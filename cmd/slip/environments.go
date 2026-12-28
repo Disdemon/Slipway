@@ -140,7 +140,7 @@ func listEnvironments(c *client, project string, stdout io.Writer) error {
 		for _, e := range p.Environments {
 			note := ""
 			if pv := e.Preview; pv != nil {
-				note = fmt.Sprintf("preview of %s#%d, expires %s", pv.Repository, pv.PR, pv.ExpiresAt.Local().Format(time.DateTime))
+				note = fmt.Sprintf("preview of %s, expires %s", pv.of(), pv.ExpiresAt.Local().Format(time.DateTime))
 			}
 			fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", e.Name, count[e.Name], e.CreatedAt.Local().Format(time.DateTime), orDash(note))
 		}

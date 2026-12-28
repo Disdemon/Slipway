@@ -15,7 +15,8 @@ import (
 )
 
 // Preview environments: a temporary environment per pull request, copied
-// from a base environment. See docs/adr/0009-preview-environments.md.
+// from a base environment. See docs/adr/0009-preview-environments.md, and
+// branchpreviews.go for those of branches and images.
 
 // PreviewSweepInterval is how often expired previews are removed.
 const PreviewSweepInterval = time.Minute
@@ -85,11 +86,17 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 	var errs []error
 	for _, p := range expired {
 		reason := fmt.Sprintf("nothing was pushed to the pull request for %s", cp.now().Sub(p.UpdatedAt).Round(time.Hour))
+		about := map[string]any{"pr": p.PR}
+		if p.Kind != state.PreviewPullRequest {
+			reason = fmt.Sprintf("it was not updated for %s", cp.now().Sub(p.UpdatedAt).Round(time.Hour))
+			about = map[string]any{"of": p.Of()}
+		}
 		if err := cp.RemovePreview(ctx, p.Project, p.Environment, reason); err != nil && !errors.Is(err, state.ErrNotFound) {
 			errs = append(errs, fmt.Errorf("remove preview %s: %w", p.Label(), err))
 			continue
 		}
-		cp.auditSystem(ctx, "preview.expire", p.Project, p.Environment, "", map[string]any{"pr": p.PR, "reason": reason})
+		about["reason"] = reason
+		cp.auditSystem(ctx, "preview.expire", p.Project, p.Environment, "", about)
 	}
 	return errors.Join(errs...)
 }
@@ -242,10 +249,12 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 	if !state.ValidCommit(head) {
 		return HookResult{Status: http.StatusBadRequest, Message: "the pull request has no valid head commit"}
 	}
-	if c.Action == gitsource.ChangeUpdate {
+	var have *state.Preview
+	if p, err := cp.store.PreviewByPR(ctx, svc.Project, repository, c.Number); err == nil {
+		have = &p
 		// Bitbucket sends an update for an edit too: the same commit again
 		// changes nothing.
-		if p, err := cp.store.PreviewByPR(ctx, svc.Project, repository, c.Number); err == nil && p.Commit == head {
+		if c.Action == gitsource.ChangeUpdate && p.Commit == head {
 			return ignored("pull request #%d is already previewed at %s", c.Number, shortSHA(head))
 		}
 	}
@@ -254,7 +263,7 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 		cp.skipRequest(ctx, svc, repository, c, head, why)
 		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("skipped pull request #%d for %s: %s", c.Number, svc.Project, why)}
 	}
-	filter := cp.filterPreview(ctx, svc, repository, c, head)
+	filter := cp.filterPreview(ctx, svc, have, c.Number, head)
 	if filter.nothing {
 		return ignored("pull request #%d changes no watched files of %s, so it gets no preview", c.Number, svc.Project)
 	}
@@ -289,13 +298,19 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 	}
 	cp.auditSystem(ctx, "preview."+strings.TrimSuffix(verb, "d"), svc.Project, sync.Preview.Environment, "",
 		map[string]any{"pr": c.Number, "commit": head, "author": c.Author, "repository": repository})
+	return HookResult{Status: http.StatusAccepted, Message: cp.synced(ctx, verb, sync, filter, head, c.HeadBranch, c.Title)}
+}
+
+// synced says what a push did to a preview, and notes on the services it left
+// alone why it did.
+func (cp *ControlPlane) synced(ctx context.Context, verb string, sync state.PreviewSync, filter previewFilter, head, branch, title string) string {
 	msg := fmt.Sprintf("%s preview %s", verb, sync.Preview.Label())
 	var unbuilt []string
 	for _, s := range sync.Services {
 		// One whose build values changed is built all the same.
 		built := slices.ContainsFunc(sync.Build, func(b state.Service) bool { return b.Name == s.Name })
 		if !built && (slices.Contains(filter.fromBase, s.Name) || slices.Contains(filter.keep, s.Name)) {
-			cp.skipPush(ctx, s, head, c.HeadBranch, c.Title, skippedUnchanged)
+			cp.skipPush(ctx, s, head, branch, title, skippedUnchanged)
 			unbuilt = append(unbuilt, s.Name)
 		}
 	}
@@ -309,11 +324,11 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 	if len(unbuilt) > 0 {
 		msg += "; skipped " + strings.Join(unbuilt, ", ") + ": " + skippedUnchanged
 	}
-	return HookResult{Status: http.StatusAccepted, Message: msg}
+	return msg
 }
 
-// SyncPreview makes or updates a pull request's preview, builds its services
-// from the pull request's repository and updates its pull request comment.
+// SyncPreview makes or updates a preview, builds its services from the
+// repository it is of, and updates its pull request comment if it has one.
 func (cp *ControlPlane) SyncPreview(ctx context.Context, req state.PreviewRequest) (state.PreviewSync, error) {
 	sync, err := cp.store.SyncPreview(ctx, req, cp.now())
 	if err != nil {
@@ -321,7 +336,7 @@ func (cp *ControlPlane) SyncPreview(ctx context.Context, req state.PreviewReques
 	}
 	cp.notify(sync.Change)
 	cp.emit(EventProject, req.Project, sync.Preview.Environment, "")
-	cp.log.Info("preview set", "preview", sync.Preview.Label(), "pr", req.PR, "commit", req.Commit,
+	cp.log.Info("preview set", "preview", sync.Preview.Label(), "of", sync.Preview.Of(), "commit", req.Commit,
 		"created", sync.Created, "services", len(sync.Services), "builds", len(sync.Build), "skipped", len(sync.Skipped))
 	var errs []string
 	for _, svc := range sync.Build {
@@ -330,7 +345,8 @@ func (cp *ControlPlane) SyncPreview(ctx context.Context, req state.PreviewReques
 			errs = append(errs, fmt.Sprintf("%s was not built: %v", svc.Name, err))
 		}
 	}
-	cp.previewComment(sync.Preview, &sync, strings.Join(append(sync.Skipped, errs...), "\n"))
+	sync.Skipped = append(sync.Skipped, errs...)
+	cp.previewComment(sync.Preview, &sync, strings.Join(sync.Skipped, "\n"))
 	return sync, nil
 }
 
@@ -373,6 +389,9 @@ func (cp *ControlPlane) previewToken(ctx context.Context, p state.Preview) (toke
 // when the project has a token for the repository. With sync nil, the preview
 // is gone and note says why.
 func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync, note string) {
+	if p.Kind != state.PreviewPullRequest {
+		return
+	}
 	cp.statusWG.Add(1)
 	go func() {
 		defer cp.statusWG.Done()

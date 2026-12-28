@@ -384,7 +384,7 @@ type Store interface {
 	// FailCIBuild ends a waiting build without building it; ok is false if it
 	// no longer waits.
 	FailCIBuild(ctx context.Context, serviceID string, number int, message, url string, now time.Time) (bool, error)
-	// SyncPreview makes or updates a pull request's preview.
+	// SyncPreview makes or updates a preview.
 	SyncPreview(ctx context.Context, req PreviewRequest, now time.Time) (PreviewSync, error)
 	// ListPreviews returns a project's previews, or all if project is empty.
 	ListPreviews(ctx context.Context, project string) ([]Preview, error)
@@ -392,6 +392,9 @@ type Store interface {
 	GetPreview(ctx context.Context, project, env string) (Preview, error)
 	// PreviewByPR returns a pull request's preview; ErrNotFound if none.
 	PreviewByPR(ctx context.Context, project, repository string, pr int) (Preview, error)
+	// PreviewsOfBranch returns the previews of a repository's branch, in
+	// every project if project is empty.
+	PreviewsOfBranch(ctx context.Context, project, repository, branch string) ([]Preview, error)
 	// ExpiredPreviews returns the previews that expired by now.
 	ExpiredPreviews(ctx context.Context, now time.Time) ([]Preview, error)
 	// SetPreviewComment records a preview's pull request comment.

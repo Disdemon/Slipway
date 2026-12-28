@@ -32,7 +32,7 @@ func TestRewriteNames(t *testing.T) {
 }
 
 func TestPreviewNames(t *testing.T) {
-	names := previewEnvironmentNames(12)
+	names := previewEnvironmentNames(PreviewRequest{PR: 12})
 	if names[0] != "pr-12" || names[1] != "pr-12-2" {
 		t.Fatalf("names = %q", names[:2])
 	}
@@ -43,6 +43,23 @@ func TestPreviewNames(t *testing.T) {
 	}
 	if got := previewHost("web", "shop", "pr-12", "preview.example.com"); got != "web-shop-pr-12.preview.example.com" {
 		t.Errorf("previewHost = %q", got)
+	}
+	for text, want := range map[string]string{"feature/Gift_Cards": "gift-cards", "main": "main", "pr-12": "branch", "fix/": "branch",
+		"production": "branch", "a-very-long-branch-name-indeed": "a-very-long-branch-n", "ünïcode": "n-code"} {
+		names := previewEnvironmentNames(PreviewRequest{Kind: PreviewBranch, Branch: text})
+		if names[0] != want {
+			t.Errorf("%s: %q, want %q", text, names[0], want)
+		}
+		for _, n := range names {
+			if !ValidEnvironmentName(n) || reservedEnvironmentRe.MatchString(n) {
+				t.Errorf("%s: %q cannot name an environment", text, n)
+			}
+		}
+	}
+	for image, want := range map[string]string{"acme/web:2.0": "2.0", "localhost:5000/web": "latest", "web@sha256:0123456789ab": "01234567"} {
+		if got := imageVersion(image); got != want {
+			t.Errorf("%s: %q, want %q", image, got, want)
+		}
 	}
 	long := previewHost("a-service-name-of-thirty-two-cha", "a-very-long-project-name-abcde", "pr-123456", "x.com")
 	if label := strings.TrimSuffix(long, ".x.com"); len(label) > 63 || !strings.HasSuffix(label, "-pr-123456") {

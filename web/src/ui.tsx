@@ -473,7 +473,7 @@ export function Toaster() {
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-4">
       {list.map((t) => (
         <div key={t.id} className="toast-in flex max-w-full items-center gap-2 rounded-xl border border-line-strong bg-raised px-3.5 py-2 text-sm text-zinc-100 shadow-xl shadow-black/40">
-          <Icon name="check" className="size-4 text-emerald-300" /><span className="truncate">{t.text}</span>
+          <Icon name="check" className="size-4 shrink-0 text-emerald-300" /><span className="min-w-0 break-words">{t.text}</span>
         </div>
       ))}
     </div>

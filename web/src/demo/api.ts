@@ -1,5 +1,5 @@
 import {
-  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Engine, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Project, type RecordQuery, type RepositoryLook,
+  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Engine, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
   type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
 } from '../api'
 import { answer } from './ask'
@@ -57,7 +57,7 @@ const emptiest = () => (services.filter((s) => s.node_id === 'fra-1').length > s
 /* New services */
 
 const loadFor = (s: Service): Load => (s.database ? { cpu: 2, memory: 70 * MiB, requests: 0, ms: 0 } : { cpu: 4, memory: 110 * MiB, requests: s.domains.length ? 24 : 0, ms: 32 })
-function add(s: Partial<Service> & Pick<Service, 'project' | 'name' | 'spec'>, o: { env?: string; deploy?: boolean; actor?: string } = {}): Service {
+function add(s: Partial<Service> & Pick<Service, 'project' | 'name' | 'spec'>, o: { env?: string; deploy?: boolean; actor?: string; built?: boolean } = {}): Service {
   const env = o.env || PROD
   if (services.some((x) => x.project === s.project && x.environment === env && x.name === s.name)) throw new APIError(`there is already a service ${s.name} here`, 409)
   const full: Service = { id: `svc_${hex(12, s.project, env, s.name, Date.now())}`, environment: env, domains: [], deploy: { number: 0, status: 'pending' }, build: { number: 0 }, node_id: emptiest(), replicas: 1, created_at: now(), updated_at: now(), ...s }
@@ -65,7 +65,7 @@ function add(s: Partial<Service> & Pick<Service, 'project' | 'name' | 'spec'>, o
   deploys.set(key(full), [])
   loads.set(key(full), loadFor(full))
   for (const d of full.domains) if (env === PROD) checks.push(Object.assign(auto(full, d.host), { status_since: now(), created_at: now() }))
-  if (full.git) startBuild(full, { title: 'First deploy from the demo', trigger: 'manual' })
+  if (full.git && !o.built) startBuild(full, { title: 'First deploy from the demo', trigger: 'manual' })
   else startDeploy(full, { changes: ['created'] })
   return full
 }
@@ -295,6 +295,33 @@ export const demo: Demo = {
   deleteEnvironment: (project, name) => { for (const s of inEnv(project, name)) remove(s); const p = projectOf(project); p.environments = p.environments.filter((e) => e.name !== name) },
   setReviewChanges: (project, env, on) => { const e = environmentOf(project, env); if (e) e.review_changes = on },
   setPreviews: (project, p) => Object.assign(projectOf(project), { previews: p }),
+  branches: (project, env, name) => {
+    const git = find(project, env, name).git!, own = git.branch || 'main'
+    return { branches: [...new Set([own, 'develop', 'dark-checkout', 'fix/address-form', 'gift-cards', 'renovate/postgres-18', 'spring-sale', 'try-new-search'])].sort(), default: 'main' }
+  },
+  createPreview: (project, of) => {
+    const p = projectOf(project), base = p.previews!.base || PROD, svc = find(project, base, of.service!)
+    const kind = of.branch ? 'branch' as const : 'image' as const
+    const same = p.environments.find((e) => e.preview?.kind === kind && (kind === 'branch' ? e.preview.branch === of.branch : e.preview.image === of.image && e.preview.service === of.service))
+    const expires_at = iso(Date.now() + p.previews!.ttl_seconds * 1000)
+    if (same) {
+      Object.assign(same.preview!, { expires_at, updated_at: now() })
+      return { preview: same.preview!, created: false, building: [], notes: [] }
+    }
+    if (p.environments.filter((e) => e.preview).length >= p.previews!.max) throw new APIError(`there are already ${p.previews!.max} previews of ${project}, its limit`, 400)
+    const name = (of.branch ? of.branch.split('/').pop()! : `${of.service}-${of.image!.split(':').pop()}`).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20).replace(/-$/, '')
+    if (p.environments.some((e) => e.name === name)) throw new APIError(`there is already an environment ${name}`, 409)
+    const preview: Preview = { kind, project, environment: name, created_at: now(), updated_at: now(), expires_at, ...(of.branch ? { branch: of.branch, repository: svc.git!.repository, commit: hex(40, of.branch), title: 'A banner for the spring sale' } : { service: of.service, image: of.image }) }
+    p.environments.push({ name, created_at: now(), review_changes: true, preview })
+    // As on a server, only what comes from the branch's repository is built.
+    const builds = (s: Service) => !!of.branch && !!s.git && s.git.repository === svc.git?.repository
+    const made = inEnv(project, base).map((s) => add({ project, name: s.name, spec: { ...clone(s.spec), ...(s.name === of.service && of.image ? { image: of.image } : {}) }, secret_keys: [],
+      domains: s.domains.slice(0, 1).map((d) => ({ host: `${s.name}-${project}-${name}.${p.previews!.domain}`, port: d.port })),
+      git: s.name === of.service && of.image ? undefined : builds(s) ? { ...s.git!, branch: of.branch } : s.git, database: s.database && { engine: s.database.engine, version: s.database.version }, build: { number: 0 } }, { env: name, built: !builds(s) }))
+    const kept = inEnv(project, base).filter((s) => s.secret_keys?.length && !s.database).map((s) => `${s.name}'s secrets (${s.secret_keys!.join(', ')}) are not copied`)
+    wrote('preview.create', project, name)
+    return { preview, created: true, building: made.filter(builds).map((s) => s.name), notes: kept }
+  },
   disablePreviews: (project) => { const p = projectOf(project); delete p.previews; return p },
   removePreview: (project, env) => { for (const s of inEnv(project, env)) remove(s); const p = projectOf(project); p.environments = p.environments.filter((e) => e.name !== env) },
   shared: sharedView,

@@ -236,9 +236,10 @@ type previewFilter struct {
 	nothing bool
 }
 
-// filterPreview decides what a merge or pull request's preview builds, from
-// the watch paths of the base environment's services.
-func (cp *ControlPlane) filterPreview(ctx context.Context, svc state.Service, repository string, c *gitsource.Change, head string) previewFilter {
+// filterPreview decides what a preview of svc's repository builds, from the
+// watch paths of the base environment's services. have is the preview if
+// there is one, and number that of its merge or pull request, or 0.
+func (cp *ControlPlane) filterPreview(ctx context.Context, svc state.Service, have *state.Preview, number int, head string) previewFilter {
 	var out previewFilter
 	settings := cp.previewSettings(ctx, svc.Project)
 	if settings == nil {
@@ -254,9 +255,8 @@ func (cp *ControlPlane) filterPreview(ctx context.Context, svc state.Service, re
 	}
 
 	current := map[string]state.Service{}
-	exists := false
-	if p, err := cp.store.PreviewByPR(ctx, svc.Project, repository, c.Number); err == nil {
-		exists = true
+	exists := have != nil
+	if p := have; exists {
 		services, err := cp.store.ListServices(ctx, p.Project, p.Environment)
 		if err != nil {
 			cp.log.Warn("list a preview's services", "preview", p.Label(), "err", err)
@@ -265,7 +265,11 @@ func (cp *ControlPlane) filterPreview(ctx context.Context, svc state.Service, re
 			current[s.Name] = s
 		}
 	}
-	files, known := cp.requestFiles(ctx, svc, c.Number)
+	var files []string
+	known := false
+	if number > 0 {
+		files, known = cp.requestFiles(ctx, svc, number)
+	}
 	changes := changeLists{}
 	for _, b := range base {
 		if len(b.Git.Watch) == 0 {

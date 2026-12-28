@@ -29,6 +29,15 @@ func (f *fakeControlPlane) ListPreviews(_ context.Context, project string) ([]st
 	return []state.Preview{{Project: "shop", Environment: "pr-12", Repository: "acme/shop", PR: 12, CommentID: 5}}, nil
 }
 
+func (f *fakeControlPlane) CreatePreview(_ context.Context, project string, of controlplane.PreviewOf) (controlplane.PreviewMade, error) {
+	return controlplane.PreviewMade{Preview: state.Preview{Project: project, Environment: of.Branch, Kind: state.PreviewBranch}, Created: true,
+		Building: []string{of.Service}, Notes: []string{}}, nil
+}
+
+func (f *fakeControlPlane) Branches(context.Context, string, string, string) (controlplane.BranchList, error) {
+	return controlplane.BranchList{Branches: []string{"cart", "main"}, Default: "main"}, nil
+}
+
 func (f *fakeControlPlane) RemovePreview(_ context.Context, project, env, reason string) error {
 	if project != "shop" || env != "pr-12" {
 		return controlplane.ErrNotFound
@@ -96,6 +105,14 @@ func TestPreviewRoutes(t *testing.T) {
 	}
 	if serve(t, cp, http.MethodGet, "/api/v1/previews", ""); cp.listedProject != "" {
 		t.Fatalf("listing every preview asked for %q", cp.listedProject)
+	}
+
+	rec = serve(t, cp, http.MethodPost, "/api/v1/projects/shop/previews", `{"service":"web","branch":"cart"}`)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"building":["web"]`) {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodGet, "/api/v1/projects/shop/services/web/branches", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"default":"main"`) {
+		t.Fatalf("branches: %d %s", rec.Code, rec.Body)
 	}
 
 	if rec := serve(t, cp, http.MethodDelete, "/api/v1/projects/shop/previews/pr-12", ""); rec.Code != http.StatusNoContent ||

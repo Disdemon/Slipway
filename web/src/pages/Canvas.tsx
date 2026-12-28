@@ -205,7 +205,7 @@ export function Canvas(props: CanvasProps) {
   if (services.length === 0) {
     return (
       <div className="dot-grid absolute inset-0 flex flex-col overflow-auto">
-        {banner}
+        {banner && <div className="p-4">{banner}</div>}
         <EmptyCanvas env={env} onCreate={props.onCreate} />
       </div>
     )
@@ -214,7 +214,7 @@ export function Canvas(props: CanvasProps) {
     const list = [...services.filter((s) => !isDatabase(s)), ...services.filter(isDatabase)]
     return (
       <div className="dot-grid absolute inset-0 overflow-auto">
-        {banner}
+        {banner && <div className="px-4 pt-4">{banner}</div>}
         <Phone {...props} list={list} visitors={visitors} />
       </div>
     )
@@ -224,7 +224,7 @@ export function Canvas(props: CanvasProps) {
     return (
       <>
       <div className="absolute inset-0 overflow-auto">
-        {banner && <div className="relative h-24">{banner}</div>}
+        {banner && <div className="px-4 pt-4 sm:px-6">{banner}</div>}
         <div className="px-4 pb-24 pt-5 sm:px-6">
           <ServiceViews as={as} services={services} nodes={props.nodes} selected={props.selected} picked={picked}
             visitors={Object.fromEntries(services.flatMap((s) => (visitors[s.name] ? [[s.id, visitors[s.name]]] : [])))}
@@ -529,8 +529,12 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
       </div>
       <div data-still className="contents" onPointerDown={(e) => e.stopPropagation()}>
         {menu && shown && <CardMenu key={`${menu.x},${menu.y}`} s={shown} at={menu} onClose={() => setMenu(null)} picked={picked} />}
-        {banner}
-        {env.preview ? problems && <div className="absolute left-4 top-4 z-10">{problems}</div> : <StackList project={p.name} env={env.name} lead={problems} />}
+        {env.preview ? (
+          <div className="pointer-events-none absolute inset-x-4 top-4 z-10 space-y-3 *:pointer-events-auto">
+            {banner}
+            {problems && <div className="w-fit">{problems}</div>}
+          </div>
+        ) : <StackList project={p.name} env={env.name} lead={problems} />}
         <div className="absolute bottom-4 left-4 z-10 flex cursor-default overflow-hidden rounded-lg border border-line-strong bg-panel shadow-lg shadow-black/30">
           {control('Zoom out', 'minus', () => zoom((k) => k / 1.2))}
           <span className="grid w-11 place-items-center text-xs tabular-nums text-zinc-400">{Math.round(view.k * 100)}%</span>

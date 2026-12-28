@@ -96,6 +96,9 @@ type Config struct {
 	// ResolveBranch finds the commit at a branch's head; tests replace it.
 	// Nil means gitsource.ResolveBranch over GitHTTP.
 	ResolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
+	// Branches lists a repository's branches and says which one it starts
+	// on; tests replace it. Nil means gitsource.Branches over GitHTTP.
+	Branches func(ctx context.Context, repo, token string) (names []string, head string, err error)
 	// DefaultBranch finds the branch a repository starts on; tests replace
 	// it. Nil means gitsource.DefaultBranch over GitHTTP.
 	DefaultBranch func(ctx context.Context, repo, token string) (string, error)
@@ -160,6 +163,7 @@ type ControlPlane struct {
 	linkUses      linkLimiter
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
 	defaultBranch func(ctx context.Context, repo, token string) (string, error)
+	branches      func(ctx context.Context, repo, token string) ([]string, string, error)
 	// imagePorts reads the ports an image names; tests replace it.
 	imagePorts   func(ctx context.Context, image string, login *imageauth.Login) ([]string, error)
 	readRepoFile func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
@@ -284,8 +288,16 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 			return gitsource.DefaultBranch(ctx, hc, repo, token)
 		}
 	}
+	branches := cfg.Branches
+	if branches == nil {
+		hc := cfg.GitHTTP
+		branches = func(ctx context.Context, repo, token string) ([]string, string, error) {
+			return gitsource.Branches(ctx, hc, repo, token)
+		}
+	}
 	cp := &ControlPlane{
 		defaultBranch: defaultBranch,
+		branches:      branches,
 		alertNow:      make(chan struct{}, 1),
 		ciNow:         make(chan struct{}, 1),
 		ciHolds:       map[string]time.Time{},

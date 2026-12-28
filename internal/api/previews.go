@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -78,6 +79,31 @@ func (s *server) removePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// createPreview serves POST /api/v1/projects/{project}/previews: a preview of
+// a branch or an image. Asked again, it brings that preview up to date and
+// starts its time over.
+func (s *server) createPreview(w http.ResponseWriter, r *http.Request) {
+	var req controlplane.PreviewOf
+	if !decodeStrict(w, r, &req, 1<<12) {
+		return
+	}
+	out, err := s.cp.CreatePreview(r.Context(), r.PathValue("project"), req)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, out)
+}
+
+func (s *server) listBranches(w http.ResponseWriter, r *http.Request) {
+	out, err := s.cp.Branches(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // CreateEnvironmentRequest is the body of POST
