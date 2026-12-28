@@ -17,6 +17,8 @@ workflow fails for a tag without one.
 - **A Compose stack can have a `.env` file** of its own, kept as secrets.
 - **A domain gets its certificate within minutes of pointing here**, however long it
   was set up before. It could take up to six hours.
+- **The Marketplace fills on the first try** more often: a catalogue whose server is busy
+  is asked again right away, not an hour later.
 - MongoDB older than 5.0 in a Compose file runs as written: Slipway's own databases
   need 5.0 or newer.
 
