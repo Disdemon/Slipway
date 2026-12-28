@@ -354,16 +354,19 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
 
   // An open panel takes its room from the map's box.
   const room = useCallback(() => ({ w: box.current?.clientWidth ?? 0, h: box.current?.clientHeight ?? 0 }), [])
+  // What a preview says about itself lies over the top of the map.
+  const head = useRef<HTMLDivElement>(null)
 
   const fit = useCallback((): View => {
     const { w, h } = room()
     // With a panel open the map may not fit beside it at a size to read.
     const least = selected ? 0.75 : MIN_ZOOM
+    const top = Math.max(56, (head.current?.offsetHeight ?? 0) + 32)
     const at = services.map((s) => ({ ...positions[s.name], h: heightOf(s) }))
     const x0 = Math.min(...at.map((a) => a.x)), x1 = Math.max(...at.map((a) => a.x)) + CARD_W
     const y0 = Math.min(...at.map((a, i) => a.y - (services[i].domains.length ? VISITORS_H : 0))), y1 = Math.max(...at.map((a) => a.y + a.h))
-    const k = Math.min(largest(w, h), Math.max(least, Math.min((w - 48) / (x1 - x0), (h - 140) / (y1 - y0))))
-    const v = { k, x: (w - (x1 - x0) * k) / 2 - x0 * k, y: Math.max(56, (h - (y1 - y0) * k) * 0.42) - y0 * k }
+    const k = Math.min(largest(w, h), Math.max(least, Math.min((w - 48) / (x1 - x0), (h - top - 84) / (y1 - y0))))
+    const v = { k, x: (w - (x1 - x0) * k) / 2 - x0 * k, y: Math.max(top, (h - (y1 - y0) * k) * 0.42) - y0 * k }
     const s = selected ? at[services.findIndex((q) => q.name === selected)] : undefined
     return s ? reveal(v, s, w, h) : v
   }, [positions, room, selected, services])
@@ -378,6 +381,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
     if (!box.current) return
     const ro = new ResizeObserver(() => { if (!own && !drag.current) setView(fit()) })
     ro.observe(box.current)
+    if (head.current) ro.observe(head.current)
     return () => ro.disconnect()
   }, [fit, own])
   // A service opened from elsewhere is brought into view, out of the panel's way.
@@ -566,7 +570,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
       <div data-still className="contents" onPointerDown={(e) => e.stopPropagation()}>
         {menu && shown && <CardMenu key={`${menu.x},${menu.y}`} s={shown} at={menu} onClose={() => setMenu(null)} picked={picked} />}
         {env.preview ? (
-          <div className="pointer-events-none absolute inset-x-4 top-4 z-10 space-y-3 *:pointer-events-auto">
+          <div ref={head} className="pointer-events-none absolute inset-x-4 top-4 z-10 space-y-3 *:pointer-events-auto">
             {banner}
             {problems && <div className="w-fit">{problems}</div>}
           </div>

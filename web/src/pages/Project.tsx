@@ -63,22 +63,25 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="relative z-30 flex shrink-0 flex-wrap items-center gap-x-2 border-b border-line bg-panel px-4 sm:h-14 sm:flex-nowrap">
-        <Link to="/" className="hidden text-sm text-zinc-400 hover:text-zinc-100 sm:block">Projects</Link>
-        <span className="hidden text-zinc-500 sm:block">/</span>
-        <span className="truncate text-sm font-semibold">{project.name}</span>
+      {/* Two rows where one does not hold it all, by its own width: the sidebar takes some. */}
+      <div className="@container relative z-30 shrink-0">
+      <header className="flex flex-wrap items-center gap-x-2 border-b border-line bg-panel px-4 @4xl:h-14 @4xl:flex-nowrap">
+        <Link to="/" className="hidden text-sm text-zinc-400 hover:text-zinc-100 @5xl:block">Projects</Link>
+        <span className="hidden text-zinc-500 @5xl:block">/</span>
+        <span className="min-w-14 truncate text-sm font-semibold" title={project.name}>{project.name}</span>
         <span className="text-zinc-500">/</span>
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} onPreview={deploy ? () => setNewPreview(true) : undefined} onCopy={deploy ? () => setCopying(true) : undefined} />
-        <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 sm:order-none sm:mx-0 sm:ml-4 sm:h-full sm:w-auto`} value={route.tab}
+        <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 @4xl:order-none @4xl:mx-0 @4xl:ml-1 @4xl:h-full @4xl:w-auto @5xl:ml-4`} value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
           tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
-        <div className="ml-auto flex h-12 items-center gap-2 sm:h-auto">
+        <div className="ml-auto flex h-12 items-center gap-2 @4xl:h-auto">
           {route.tab === 'canvas' && services.length > 0 && <span className="max-sm:hidden"><ViewSwitch project={name} /></span>}
           {deploy && environment && (
             <Button variant="accent" title="Add a service (C)" onClick={() => setCreating({ kind: 'search' })}><Icon name="plus" /> Create</Button>
           )}
         </div>
       </header>
+      </div>
 
       {deploy && environment && <ChangesBar key={env} project={name} env={env} services={services} onChanged={reload} />}
 
@@ -193,7 +196,7 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew, onPreview, o
   return (
     <Menu button={(open) => (
       <button type="button" aria-label={`Environment ${current}`} aria-expanded={open}
-        className={`flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm transition-colors ${open ? 'border-line-strong bg-raised' : 'border-line hover:border-line-strong hover:bg-raised'}`}>
+        className={`flex h-8 items-center gap-2 whitespace-nowrap rounded-lg border px-2.5 text-sm transition-colors ${open ? 'border-line-strong bg-raised' : 'border-line hover:border-line-strong hover:bg-raised'}`}>
         {cur && <StatusDot tone={toneOf(cur) ?? 'idle'} />}
         {cur?.preview ? <><Icon name={ofPreview(cur.preview).icon} className="size-3.5 text-accent-strong" />{current}</> : current}
         <Icon name="chevron" className="size-3.5 text-zinc-500" />

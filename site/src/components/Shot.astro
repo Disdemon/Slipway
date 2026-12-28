@@ -1,0 +1,14 @@
+---
+// A picture of the dashboard, taken from the demo when the site is built
+// (scripts/demo-pictures.mjs): dark and light, with one of a phone's screen
+// for phones. A browser fetches only the one it shows.
+interface Props { name: string; width: number; height: number; phone?: number; alt: string; look?: string; hidden?: boolean }
+const { name, width, height, phone = 560, alt, look, hidden } = Astro.props
+const demo = import.meta.env.BASE_URL.replace(/\/?$/, '/') + 'demo/'
+---
+{['dark', 'light'].map((t) => (
+  <picture class={t} data-look={look} hidden={hidden}>
+    <source media="(max-width: 520px)" srcset={`${demo}${name}-phone-${t}.webp`} width="390" height={phone} />
+    <img src={`${demo}${name}-${t}.webp`} width={width} height={height} loading="lazy" alt={alt} />
+  </picture>
+))}
