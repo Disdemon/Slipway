@@ -252,12 +252,12 @@ func (cp *ControlPlane) lookAtStack(ctx context.Context, it *movein.Item) []stri
 	for _, p := range plans {
 		names = append(names, p.Name)
 		for _, v := range p.Spec.Volumes {
-			if !slices.Contains(it.Data, v.Path) {
+			if p.Database == nil && !slices.Contains(it.Data, v.Path) {
 				it.Data = append(it.Data, v.Path)
 			}
 		}
-		if p.Database != nil && !slices.Contains(it.Data, p.Database.DataPath()) {
-			it.Data = append(it.Data, p.Database.DataPath())
+		if p.Database != nil {
+			it.Databases = append(it.Databases, movein.StackDatabase{Service: p.Name, Engine: p.Database.Engine})
 		}
 	}
 	it.Notes = append(it.Notes, warnings...)
@@ -295,6 +295,10 @@ type MoveInResult struct {
 	Service string `json:"service,omitempty"`
 	// Try is an address it answers at now.
 	Try string `json:"try,omitempty"`
+	// Databases are those of a Compose file, to copy the data into, and
+	// Domains the domains it got, with the service that has each.
+	Databases []movein.StackDatabase `json:"databases,omitempty"`
+	Domains   map[string]string      `json:"domains,omitempty"`
 	// Message says why it failed, and Notes what was left out.
 	Message string   `json:"message,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
@@ -514,6 +518,7 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 		if len(old.Services) > 0 {
 			m.res.Service = old.Services[0]
 		}
+		m.res.Databases = cp.databasesOf(ctx, m, old.Services)
 		return nil
 	} else if !errors.Is(err, state.ErrNotFound) {
 		return storeErr(err)
@@ -530,6 +535,7 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 	if len(view.Services) > 0 {
 		m.res.Service = view.Services[0]
 	}
+	m.res.Databases = cp.databasesOf(ctx, m, view.Services)
 	for _, w := range view.Warnings {
 		if !slices.Contains(it.Notes, w) {
 			m.res.Notes = append(m.res.Notes, w)
@@ -537,6 +543,17 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 	}
 	cp.moveInJobs(ctx, m)
 	return nil
+}
+
+// databasesOf are those of a stack's services that Slipway runs as databases.
+func (cp *ControlPlane) databasesOf(ctx context.Context, m *moving, services []string) []movein.StackDatabase {
+	var out []movein.StackDatabase
+	for _, name := range services {
+		if svc, err := cp.store.GetService(ctx, m.project, m.env, name); err == nil && svc.Database != nil {
+			out = append(out, movein.StackDatabase{Service: name, Engine: svc.Database.Engine})
+		}
+	}
+	return out
 }
 
 // serviceOf is the service made of one a Compose file names, or of an app.
@@ -617,6 +634,12 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 				own, taken := owners[a.Host]
 				if !taken {
 					added := add(m, service, a)
+					if added {
+						if m.res.Domains == nil {
+							m.res.Domains = map[string]string{}
+						}
+						m.res.Domains[a.Host] = service
+					}
 					if free && m.res.Try == "" {
 						if f, err := cp.FreeDomain(ctx, m.project, m.env, service); err == nil && f.Host == "" && f.Message != "" {
 							m.note("%s", f.Message)

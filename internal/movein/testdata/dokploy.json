@@ -311,7 +311,7 @@
   "name": "analytics",
   "appName": "compose-bypass-virtual-pixel-j1k2l3",
   "env": "BASE_URL=https://stats.example.com",
-  "composeFile": "services:\n  web:\n    image: plausible/analytics:v2\n    environment:\n      - BASE_URL=${BASE_URL}\n    volumes:\n      - data:/var/lib/plausible\n      - ../files/conf:/etc/app\nvolumes:\n  data:\n",
+  "composeFile": "services:\n  web:\n    image: plausible/analytics:v2\n    environment:\n      - BASE_URL=${BASE_URL}\n    volumes:\n      - data:/var/lib/plausible\n      - ../files/conf:/etc/app\n  events:\n    image: postgres:16\n    environment:\n      - POSTGRES_PASSWORD=fake-events-pass\n    volumes:\n      - rows:/var/lib/postgresql/data\nvolumes:\n  data:\n  rows:\n",
   "sourceType": "raw",
   "composeType": "docker-compose",
   "autoDeploy": true,

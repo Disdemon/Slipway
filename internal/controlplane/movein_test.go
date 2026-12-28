@@ -16,6 +16,7 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/movein"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/state/statetest"
 )
@@ -127,6 +128,12 @@ func TestMoveIn(t *testing.T) {
 			for _, r := range res {
 				if r.ID == byName[stack] {
 					at = r.Project
+					if r.Domains["stats.example.com"] == "" {
+						t.Errorf("domains of the stack: %v", r.Domains)
+					}
+					if platform == "dokploy" && !slices.Equal(r.Databases, []movein.StackDatabase{{Service: "events", Engine: "postgres"}}) {
+						t.Errorf("databases of the stack: %v", r.Databases)
+					}
 				}
 				// Only one of what has a domain needs a free address to try.
 				if r.ID == byName[stack] && !strings.HasPrefix(r.Try, "https://") {

@@ -47,8 +47,9 @@ For that, the old database has to be open to other servers for a moment:
 
 - **Dokploy:** open the database and set a port under **Public access**.
 - **Coolify:** open the database, and under **Public access** set a public port and make the access public.
+- **A database inside a Compose file:** give it a port in that file on the old server, such as `ports: ["15432:5432"]`, and deploy it again. It has its own **Copy data**, under the app it belongs to.
 
-Close it again after the last copy. If you have a firewall, let only the Slipway server through: some of these databases do not encrypt the connection.
+Close it again after the last copy. In the old server's firewall, let only the Slipway server through: some of these databases do not encrypt the connection. Docker's ports go around `ufw`, so use the firewall of your hosting company.
 
 You can copy as often as you like. Each copy replaces what the one before it brought. The same button is in each database's **Database** tab, under **Copy from another server**, for this and any other database.
 
@@ -65,8 +66,8 @@ An app with a domain also gets a temporary address, with **Try it** beside it. Y
 ## 7. Switch
 
 1. Stop the apps on the old server that write to its databases, so that nothing is lost.
-2. Copy each database once more. Do not copy again after this: it would replace what is new here.
-3. Point the domains at the Slipway server. **Everything → Domains** shows where each one leads.
+2. Copy each database once more, and bring over the files that changed. Do not do this again later: it would replace what is new here.
+3. Point the domains at the address the page shows. Once a domain leads here, it gets a check mark.
 4. Turn on the scheduled commands in each app's **Cron jobs** tab.
 
 If something is wrong, point the domain back and start the old app again. What people saved here in the meantime stays here, so decide soon. Before you turn the old server off, check that nothing you still need runs only there.

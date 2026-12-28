@@ -22,10 +22,13 @@ export const oldServer = (platform: string, host: string): MoveInSurvey => ({
     ] },
     { id: 'p2', name: 'Office tools', here: 'office-tools', environments: [{ id: 'e3', name: 'production', here: 'production', items: [
       item('app', 'Uptime Kuma', 'louislam/uptime-kuma:1', { domains: ['status.example.com'], data: ['/app/data'] }),
-      item('compose', 'wiki', 'Compose file', { domains: ['wiki.example.com'], variables: 5, data: ['/app/data', '/var/lib/postgresql/data'], notes: ['wiki: its labels for Traefik were left out: Slipway gives it its domain itself.', 'wiki: container_name was left out, so that a new version can start beside the old one.', 'db: runs with nightly backups, as a database of Slipway.'] }),
+      item('compose', 'wiki', 'Compose file', { domains: ['wiki.example.com'], variables: 5, data: ['/app/data'], databases: [{ service: 'wiki-db', engine: 'postgres' }], notes: ['wiki: its labels for Traefik were left out: Slipway gives it its domain itself.', 'wiki: container_name was left out, so that a new version can start beside the old one.', "wiki-db: is a postgres database Slipway runs and backs up: its data is in Slipway's own volume, not wiki-db."] }),
       item('database', 'reports', 'clickhouse/clickhouse-server:24.8', { problem: 'Slipway runs no clickhouse databases. Add one from the marketplace, or keep it where it is.' }),
     ] }] },
   ],
 })
 
 export const copies = new Map<string, DataCopy>()
+
+// still are the domains that lead to the old server.
+export const still = new Set<string>()

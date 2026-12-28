@@ -82,6 +82,9 @@ type Item struct {
 	// is open to other servers, if it is: its data is copied from there.
 	Engine string `json:"engine,omitempty"`
 	Port   int    `json:"port,omitempty"`
+	// Databases are those of a Compose file that Slipway runs, which start
+	// empty too.
+	Databases []StackDatabase `json:"databases,omitempty"`
 	// Notes say what is different here, and Problem why it cannot be made.
 	Notes   []string `json:"notes"`
 	Problem string   `json:"problem,omitempty"`
@@ -97,6 +100,13 @@ type Item struct {
 	app      *app
 	database *database
 	Compose  *Compose `json:"-"`
+}
+
+// StackDatabase is a service of a Compose file that Slipway runs as a
+// database.
+type StackDatabase struct {
+	Service string `json:"service"`
+	Engine  string `json:"engine"`
 }
 
 // Address is a domain, or a path of one, an item answers at.

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { api, can, type MoveInItem, type MoveInProject, type MoveInResult, type MoveInSurvey, type Service } from '../api'
+import { api, can, type Engine, type MoveInItem, type MoveInProject, type MoveInResult, type MoveInSurvey, type Service } from '../api'
 import { plural } from '../cluster'
-import { queries } from '../live'
+import { queries, useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useMe } from '../me'
 import { Link, navigate, projectPath, servicePath } from '../router'
@@ -126,7 +126,7 @@ function Connect({ onRead }: { onRead: (s: MoveInSurvey) => void }) {
             ['You see what is there', 'And, for each app, what would be different here.'],
             ['You choose what comes along', 'Slipway recreates it with its variables and domains, and starts it. The databases start empty.'],
             ['You try it here', 'At a temporary address, while visitors still reach the old server.'],
-            ['You copy the databases, then switch', 'Stop the old apps, copy the data once more, and point your domains here, one at a time if you like.'],
+            ['You bring the data over, then switch', 'Stop the old apps, copy the databases and files once more, and point your domains here, one at a time if you like.'],
           ] as const).map(([t, text], i) => (
             <li key={t} className="flex gap-3">
               <span className="grid size-6 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold text-zinc-300 ring-1 ring-line-strong">{i + 1}</span>
@@ -141,6 +141,7 @@ function Connect({ onRead }: { onRead: (s: MoveInSurvey) => void }) {
 
 function Chooser({ work, setWork }: { work: Work; setWork: (f: (w: Work | null) => Work | null) => void }) {
   const { survey, results } = work
+  const leads = useLeads(results)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const change = (c: Partial<Work>) => setWork((w) => w && { ...w, ...c })
@@ -180,7 +181,7 @@ function Chooser({ work, setWork }: { work: Work; setWork: (f: (w: Work | null) 
   const finished = !busy && done.length > failed
   return (
     <>
-      {finished && <Next made={all.filter((x) => settled(x.ref)).map((x) => ({ it: x.it, env: x.e.name, r: results[x.ref] }))} left={all.filter((x) => !settled(x.ref)).map((x) => ({ it: x.it, env: x.e.name }))} />}
+      {finished && <Next leads={leads} made={all.filter((x) => settled(x.ref)).map((x) => ({ it: x.it, env: x.e.name, r: results[x.ref] }))} left={all.filter((x) => !settled(x.ref)).map((x) => ({ it: x.it, env: x.e.name }))} />}
       {(!finished || wanted.length > 0 || failed > 0) && <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-line bg-panel px-5 py-3.5">
         <div className="min-w-0 flex-1 basis-80 text-sm">
           <div className="font-medium">
@@ -202,13 +203,13 @@ function Chooser({ work, setWork }: { work: Work; setWork: (f: (w: Work | null) 
       {error && <ErrorNote>{error}</ErrorNote>}
       {survey.projects.map((p) => p.environments.some((e) => e.items.length > 0) && (
         <ProjectPart key={p.id} p={p} old={survey} into={work.into[p.id]} locked={!!busy || all.some((x) => x.p === p && settled(x.ref))}
-          onInto={(v) => change({ into: { ...work.into, [p.id]: v } })} off={off} onToggle={toggle} busy={busy} results={results} />
+          onInto={(v) => change({ into: { ...work.into, [p.id]: v } })} off={off} onToggle={toggle} busy={busy} results={results} leads={leads} />
       ))}
     </>
   )
 }
 
-function ProjectPart({ p, old, into, locked, onInto, off, onToggle, busy, results }: {
+function ProjectPart({ p, old, into, locked, onInto, off, onToggle, busy, results, leads }: {
   p: MoveInProject
   old: Old
   into: string
@@ -218,6 +219,7 @@ function ProjectPart({ p, old, into, locked, onInto, off, onToggle, busy, result
   onToggle: (refs: string[], on: boolean) => void
   busy: string
   results: Record<string, MoveInResult>
+  leads: Leads
 }) {
   const free = p.environments.flatMap((e) => e.items.filter((i) => !i.problem).map((i) => refOf(p.id, e.id, i.id))).filter((r) => !results[r] || results[r].status === 'failed')
   const on = free.filter((r) => !off.has(r)).length
@@ -239,7 +241,7 @@ function ProjectPart({ p, old, into, locked, onInto, off, onToggle, busy, result
           <ul className="divide-y divide-line">
             {e.items.map((it) => {
               const ref = refOf(p.id, e.id, it.id)
-              return <ItemRow key={it.id} it={it} old={old} env={e.here} on={!off.has(ref)} waiting={busy === refOf(p.id, e.id, '') && !off.has(ref)} busy={!!busy} result={results[ref]} onToggle={(v) => onToggle([ref], v)} />
+              return <ItemRow key={it.id} it={it} old={old} place={`${p.name}, ${e.name}`} leads={leads} on={!off.has(ref)} waiting={busy === refOf(p.id, e.id, '') && !off.has(ref)} busy={!!busy} result={results[ref]} onToggle={(v) => onToggle([ref], v)} />
             })}
           </ul>
         </div>
@@ -250,7 +252,24 @@ function ProjectPart({ p, old, into, locked, onInto, off, onToggle, busy, result
 
 const sentence = (s: string) => { const t = s[0].toUpperCase() + s.slice(1); return /[.!?)]$/.test(t) ? t : `${t}.` }
 
-function ItemRow({ it, old, env, on, waiting, busy, result: r, onToggle }: { it: MoveInItem; old: Old; env: string; on: boolean; waiting: boolean; busy: boolean; result?: MoveInResult; onToggle: (on: boolean) => void }) {
+// Leads is where each domain leads now, and the address of its server here.
+type Leads = Record<string, { here: boolean; address?: string }>
+
+function useLeads(results: Record<string, MoveInResult>): Leads {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const t = window.setInterval(() => { if (!document.hidden) setTick((n) => n + 1) }, 60_000)
+    return () => window.clearInterval(t)
+  }, [])
+  const asked = [...new Set(Object.values(results).flatMap((r) => Object.values(r.domains ?? {}).map((service) => JSON.stringify([r.project, r.environment, service]))))].sort()
+  const res = useResource(['move-in-dns', asked], async () => {
+    const all = await Promise.all(asked.map((a) => { const [project, env, service] = JSON.parse(a) as string[]; return api.moveDNS(project, env, service).catch(() => undefined) }))
+    return Object.fromEntries(all.flatMap((d) => d?.hosts.map((h) => [h.host, { here: h.points === 'new', address: d.address }]) ?? []))
+  }, { again: tick })
+  return res.data ?? {}
+}
+
+function ItemRow({ it, old, place, leads, on, waiting, busy, result: r, onToggle }: { it: MoveInItem; old: Old; place: string; leads: Leads; on: boolean; waiting: boolean; busy: boolean; result?: MoveInResult; onToggle: (on: boolean) => void }) {
   const made = r && r.status !== 'failed'
   const notes = [...it.notes, ...(r?.notes ?? [])]
   const shown = notes.length > 5 ? 4 : 5
@@ -259,6 +278,8 @@ function ItemRow({ it, old, env, on, waiting, busy, result: r, onToggle }: { it:
     it.cron_jobs > 0 && plural(it.cron_jobs, 'scheduled command'),
   ].filter(Boolean)
   const pick = !made && !it.problem
+  const several = new Set(Object.values(leads).map((l) => l.address).filter(Boolean)).size > 1
+  const inside = r?.databases ?? it.databases ?? []
   return (
     <li className={`px-5 py-3 ${!on && !made ? 'opacity-60' : ''}`}>
       <div className="flex items-start gap-3">
@@ -270,12 +291,13 @@ function ItemRow({ it, old, env, on, waiting, busy, result: r, onToggle }: { it:
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             {made && r.service ? <Link to={servicePath(r.project, r.environment, r.service)} className="text-sm font-medium hover:underline">{it.name}</Link> : <span className="text-sm font-medium">{it.name}</span>}
             {it.service !== it.name && <span className="text-xs text-zinc-500">named {it.service} here</span>}
-            <span className="min-w-0 break-all font-mono text-xs text-zinc-500">{it.what}</span>
+            <span className="min-w-0 font-mono text-xs text-zinc-500 wrap-anywhere">{it.what}</span>
             {!r && !waiting && !it.problem && it.data.length > 0 && <span className="text-xs" title={`Not copied: ${it.data.join(', ')}`}><Pill tone="warn">{it.kind === 'database' ? 'Starts empty' : 'Files stay behind'}</Pill></span>}
+            {!r && !waiting && !it.problem && inside.length > 0 && <span className="text-xs"><Pill tone="warn">{inside.length === 1 ? 'Its database starts empty' : 'Its databases start empty'}</Pill></span>}
           </div>
           {(it.domains.length > 0 || facts.length > 0) && (
             <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-zinc-400">
-              {it.domains.map((d) => <span key={d} className="break-all">{d}</span>)}
+              {it.domains.map((d) => <span key={d} className="inline-flex items-center gap-1 wrap-anywhere">{d}{leads[d]?.here && <span className="inline-flex text-emerald-300" title="Leads here now"><Icon name="check" className="size-3.5" /><span className="sr-only">leads here now</span></span>}{leads[d]?.address && !leads[d].here && several && <span className="font-mono text-zinc-500">→ {leads[d].address}</span>}</span>)}
               {facts.map((f) => <span key={String(f)} className="text-zinc-500">{f}</span>)}
             </div>
           )}
@@ -293,25 +315,34 @@ function ItemRow({ it, old, env, on, waiting, busy, result: r, onToggle }: { it:
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5 text-xs">
           {waiting && !made ? <span className="text-zinc-400">Making it…</span> : r?.status === 'exists' ? <span className="text-zinc-500">Already here</span> : made ? null : r?.status === 'failed' && <Pill tone="bad">Not made</Pill>}
-          {made && r.service && it.engine && <CopyButton it={it} r={r} old={old} />}
+          {made && r.service && it.engine && <CopyButton engine={it.engine} port={it.port} at={{ project: r.project, env: r.environment, name: r.service }} old={old} what={`${it.name} (${place})`} />}
           {made && r.try && <a href={r.try} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-accent-strong hover:underline">Try it <Icon name="external" className="size-3.5" /></a>}
         </div>
       </div>
-      <span className="sr-only">{env}</span>
+      {made && inside.length > 0 && (
+        <ul className="ml-7 mt-2.5 space-y-2 border-l border-line pl-4 sm:ml-[3.25rem]">
+          {inside.map((d) => (
+            <li key={d.service} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <ServiceTile size="sm" service={{ spec: { name: d.service, image: `${d.engine}:1` } } as unknown as Service} />
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5"><Link to={servicePath(r.project, r.environment, d.service)} className="text-sm font-medium hover:underline">{d.service}</Link><span className="text-xs text-zinc-500">the database of {it.name}</span></span>
+              <span className="flex items-center gap-1.5 text-xs"><CopyButton stack engine={d.engine as Engine} at={{ project: r.project, env: r.environment, name: d.service }} old={old} what={`${d.service} of ${it.name} (${place})`} /></span>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   )
 }
 
 // CopyButton brings a database's data over from the old server.
-function CopyButton({ it, r, old }: { it: MoveInItem; r: MoveInResult; old: Old }) {
-  const at = { project: r.project, env: r.environment, name: r.service! }
+function CopyButton({ engine, port, at, old, what, stack }: { engine: Engine; port?: number; at: { project: string; env: string; name: string }; old: Old; what: string; stack?: boolean }) {
   const copy = useCopy(at)
   const [open, setOpen] = useState(false)
   return (
     <>
       {copy.data?.status && <CopyState copy={copy.data} />}
       {copy.data?.status !== 'running' && <Button size="sm" onClick={() => setOpen(true)}>{copy.data?.status ? 'Copy again' : 'Copy data'}</Button>}
-      {open && <CopyDialog at={at} engine={it.engine!} host={old.host} port={it.port} same platform={old.platform} onClose={() => setOpen(false)} onStarted={copy.reload} />}
+      {open && <CopyDialog at={at} engine={engine} host={old.host} port={port} old={{ platform: old.platform, what, stack }} onClose={() => setOpen(false)} onStarted={copy.reload} />}
     </>
   )
 }
@@ -322,26 +353,28 @@ function Note({ children }: { children: string }) {
 
 // Next is what is left to do, which only the person can.
 type Moved = { it: MoveInItem; env: string }
-function Next({ made, left }: { made: (Moved & { r: MoveInResult })[]; left: Moved[] }) {
+function Next({ made, left, leads }: { made: (Moved & { r: MoveInResult })[]; left: Moved[]; leads: Leads }) {
   // The same name in two environments says which it is.
   const twice = (name: string) => new Set([...made, ...left].filter((x) => x.it.name === name).map((x) => x.env)).size > 1
-  const names = (list: Moved[]) => {
-    const all = list.map((x) => twice(x.it.name) ? `${x.it.name} (${x.env})` : x.it.name)
-    return all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
-  }
-  const databases = made.filter((x) => x.it.engine)
+  const and = (all: string[]) => all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
+  const called = (x: Moved) => twice(x.it.name) ? `${x.it.name} (${x.env})` : x.it.name
+  const names = (list: Moved[]) => and(list.map(called))
+  const databases = made.flatMap((x) => x.it.engine ? [called(x)] : (x.r.databases ?? []).map((d) => `${d.service} of ${called(x)}`))
   const files = made.filter((x) => !x.it.engine && x.it.data.length > 0)
   const crons = made.some((x) => x.it.cron_jobs > 0)
   const domains = made.some((x) => x.it.domains.length > 0)
+  const hosts = made.flatMap((x) => Object.keys(x.r.domains ?? {}))
+  const here = hosts.filter((h) => leads[h]?.here).length
+  const addresses = [...new Set(hosts.map((h) => leads[h]?.address).filter((a) => a !== undefined))]
   const B = ({ children }: { children: string }) => <b className="font-medium text-zinc-200">{children}</b>
   const steps: [string, ReactNode][] = [
     ['Try each one', <>Look at what starts and what does not. {made.some((x) => x.r.try) ? <>Those with a domain have <B>Try it</B> beside them.</> : null}</>],
   ]
-  if (databases.length) steps.push(['Copy the databases to try with', <>{names(databases)} {databases.length === 1 ? 'starts' : 'start'} empty. Press <B>Copy data</B> below. You can do it again later.</>])
+  if (databases.length) steps.push(['Copy the databases to try with', <>{and(databases)} {databases.length === 1 ? 'starts' : 'start'} empty. Press <B>Copy data</B> below. You can do it again later.</>])
   if (files.length) steps.push(['Bring the files over', <>{names(files)} {files.length === 1 ? 'starts' : 'start'} without {files.length === 1 ? 'its' : 'their'} files. Download them from the old server, then upload them in the <B>Files</B> tab of {files.length === 1 ? 'the app' : 'each app'}.</>])
   if (databases.length) steps.push(['Set up backups', <>Those of the old server did not come along. Choose a schedule in each database’s <B>Database</B> tab.</>])
-  steps.push(['Stop the old apps, then copy once more', <>Stop the apps on the old server that save something, so that nothing is lost{databases.length ? <>, and press <B>Copy again</B> one last time</> : null}. Never copy after you have switched: it would replace what is new.</>])
-  if (domains) steps.push(['Point the domains here', <>Change their DNS records. <Link to="/everything/domains" className="underline decoration-zinc-600 underline-offset-2 hover:text-zinc-100">Everything, Domains</Link> shows where each one points now.</>])
+  steps.push(['Stop the old apps, then copy once more', <>Stop the apps on the old server that save something, so that nothing is lost.{databases.length ? <> Press <B>Copy again</B> one last time for each database.</> : null}{files.length ? <> Bring the files of {names(files)} over again if they changed.</> : null} Never do this after you have switched: it would replace what is new.</>])
+  if (domains) steps.push(['Point the domains here', <>Change their DNS records {addresses.length === 1 ? <>to <Mono>{addresses[0]}</Mono>, the address of this server</> : addresses.length ? <>to the address beside each one below</> : 'to the address of your Slipway server'}. {hosts.length > 0 && <>{here === hosts.length ? 'All of them lead' : here ? `${here} of ${hosts.length} lead` : 'None of them leads'} here now.</>}</>])
   if (crons) steps.push(['Turn on the scheduled commands', <>They are off, so that nothing runs in two places. They are in each app’s <B>Cron jobs</B> tab.</>])
   steps.push(['Keep the old server for a while', <>{left.length ? <>{names(left)} {left.length === 1 ? 'is' : 'are'} still only there. </> : null}You can point a domain back, but what people saved here since then stays here.</>])
   return (

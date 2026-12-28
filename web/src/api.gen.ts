@@ -5593,6 +5593,8 @@ export interface components {
             cron_jobs: number;
             /** @description The folders whose files stay on the old server. */
             data: string[];
+            /** @description Those of a Compose file that Slipway runs, which start empty too. */
+            databases?: components["schemas"]["StackDatabase"][];
             domains: string[];
             /** @description Set for a database Slipway runs, and `port` is where the old one is open to other servers, if it is: its data is copied from there. */
             engine?: string;
@@ -5816,6 +5818,11 @@ export interface components {
         };
         /** @description What became of one. */
         MoveInResult: {
+            /** @description Those of a Compose file, to copy the data into, and `domains` the domains it got, with the service that has each. */
+            databases?: components["schemas"]["StackDatabase"][];
+            domains?: {
+                [key: string]: string;
+            };
             environment: string;
             id: string;
             /** @description Says why it failed, and `notes` what was left out. */
@@ -7012,6 +7019,11 @@ export interface components {
             user?: string;
             volumes?: components["schemas"]["Volume"][];
             wait_for?: string[];
+        };
+        /** @description A service of a Compose file that Slipway runs as a database. */
+        StackDatabase: {
+            engine: string;
+            service: string;
         };
         /** @description Where a stack's file is: a path in a repository's branch. */
         StackGit: {

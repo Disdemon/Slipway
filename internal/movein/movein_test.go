@@ -158,6 +158,7 @@ func TestRead(t *testing.T) {
 				t.Fatal(err)
 			}
 			plans, _ := compose.Translate(f, compose.Source{})
+			plans = slices.DeleteFunc(plans, func(p compose.Plan) bool { return p.Database != nil })
 			if len(plans) != 1 || plans[0].Spec.Env["BASE_URL"] != "https://stats.example.com" {
 				t.Errorf("stack: %+v", plans)
 			}

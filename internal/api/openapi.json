@@ -4759,6 +4759,13 @@
       },
       "type": "array"
      },
+     "databases": {
+      "description": "Those of a Compose file that Slipway runs, which start empty too.",
+      "items": {
+       "$ref": "#/components/schemas/StackDatabase"
+      },
+      "type": "array"
+     },
      "domains": {
       "items": {
        "type": "string"
@@ -5432,6 +5439,19 @@
    "MoveInResult": {
     "description": "What became of one.",
     "properties": {
+     "databases": {
+      "description": "Those of a Compose file, to copy the data into, and `domains` the domains it got, with the service that has each.",
+      "items": {
+       "$ref": "#/components/schemas/StackDatabase"
+      },
+      "type": "array"
+     },
+     "domains": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
      "environment": {
       "type": "string"
      },
@@ -9266,6 +9286,22 @@
     "required": [
      "image",
      "name"
+    ],
+    "type": "object"
+   },
+   "StackDatabase": {
+    "description": "A service of a Compose file that Slipway runs as a database.",
+    "properties": {
+     "engine": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "engine",
+     "service"
     ],
     "type": "object"
    },

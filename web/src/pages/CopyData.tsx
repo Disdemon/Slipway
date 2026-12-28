@@ -29,18 +29,19 @@ export function CopyState({ copy }: { copy: DataCopy }) {
   return copy.status === 'failed' ? <Pill tone="bad">Copy failed</Pill> : null
 }
 
-// CopyDialog asks where the other database is. With same, it was moved in and
-// has the old one's credentials, so only the address is asked for.
-export function CopyDialog({ at, engine, host = '', port, same, platform, onClose, onStarted }: {
+// CopyDialog asks where the other database is. With old, it was moved in and
+// has the old one's credentials, so only the address is asked for. A stack's
+// database is opened in its Compose file.
+export function CopyDialog({ at, engine, host = '', port, old, onClose, onStarted }: {
   at: At
   engine: Engine
   host?: string
   port?: number
-  same?: boolean
-  platform?: string
+  old?: { platform: string; what: string; stack?: boolean }
   onClose: () => void
   onStarted: () => void
 }) {
+  const same = !!old
   const [form, setForm] = useState({ host, port: port ? String(port) : same ? '' : String(ports[engine] ?? ''), username: '', password: '', database: '' })
   const [own, setOwn] = useState(!same)
   const [busy, setBusy] = useState(false)
@@ -62,6 +63,9 @@ export function CopyDialog({ at, engine, host = '', port, same, platform, onClos
   return (
     <Modal title={at.env === PRODUCTION ? `Copy data into ${at.name}` : `Copy data into ${at.name} (${at.env})`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
+        {old && (
+          <p className="text-sm text-zinc-400">From <b className="font-medium text-zinc-200">{old.what}</b> on the old server, into <Code>{at.name}</Code> in {at.project}, {at.env}.</p>
+        )}
         <p className="text-sm text-zinc-400">
           {engine === 'redis' ? <>Everything in <Code>{at.name}</Code> is replaced with what the other Redis has.</>
             : <>What the other database has replaces what has the same name in <Code>{at.name}</Code>.</>} The other one is only read.{same && ' Do not do this any more once your visitors are here.'}
@@ -70,9 +74,10 @@ export function CopyDialog({ at, engine, host = '', port, same, platform, onClos
           <Field label="Its server" hint="An IP address, or a name that points straight at it."><Input mono value={form.host} onChange={set('host')} placeholder="203.0.113.10" autoComplete="off" required /></Field>
           <Field label="Port"><Input mono value={form.port} onChange={(e) => set('port')({ target: { value: e.target.value.replace(/\D/g, '') } })} inputMode="numeric" required /></Field>
         </div>
-        {same && !port && (
+        {old && !port && (
           <p className="rounded-xl border border-amber-500/25 bg-amber-400/5 px-3.5 py-2.5 text-xs text-amber-200">
-            The old database is not open to other servers yet. {platform === 'coolify' ? 'In Coolify, open the database, set a Public port under Public access and make the access public.' : 'In Dokploy, open the database and set a port under Public access.'} Enter that port here, and close it again when the copy is done. In a firewall, let only this server in: some databases send everything unencrypted.
+            {old.stack ? <>The old database has to be open to other servers for this. In its Compose file on the old server, give it <Code>ports: [&quot;15432:{ports[engine]}&quot;]</Code> and deploy it again.</>
+              : <>The old database is not open to other servers yet. {old.platform === 'coolify' ? 'In Coolify, open it, set a Public port under Public access and make the access public.' : 'In Dokploy, open it and set a port under Public access.'}</>} Enter that port here{old.stack && ', the first of the two'}, and close it again when the copy is done. In the old server’s firewall, let only your Slipway server in: some databases send everything unencrypted.
           </p>
         )}
         {same && <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400"><input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} />The old database’s user or password changed since it was moved in</label>}
