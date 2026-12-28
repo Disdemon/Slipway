@@ -849,7 +849,8 @@ func (p *Proxy) containerConfig() docker.ContainerConfig {
 
 // joinMeshNetworks attaches the proxy to every environment's mesh network,
 // where it reaches workloads by name, and detaches it from networks no longer
-// wanted so they can be removed. See docs/adr/0016-mesh.md.
+// wanted so they can be removed. It leaves before it joins: a new network may
+// have to wait for the subnet of one that is going. See docs/adr/0016-mesh.md.
 func (p *Proxy) joinMeshNetworks(ctx context.Context, id string, m *agentv1.Mesh) error {
 	if m == nil {
 		return nil
@@ -861,6 +862,16 @@ func (p *Proxy) joinMeshNetworks(ctx context.Context, id string, m *agentv1.Mesh
 	wanted := map[string]bool{}
 	for _, n := range m.GetNetworks() {
 		wanted[n.GetName()] = true
+	}
+	for name := range d.NetworkSettings.Networks {
+		if strings.HasPrefix(name, meshNetworkPrefix) && !wanted[name] {
+			if err := p.Runtime.DisconnectNetwork(ctx, name, id); err != nil {
+				return err
+			}
+			p.Log.Info("edge proxy left network", "network", name)
+		}
+	}
+	for _, n := range m.GetNetworks() {
 		// A fixed address, so the proxies on other nodes can pass on ACME
 		// challenges for the domains they share with this one.
 		at, err := mesh.ProxyAddress(n.GetSubnet())
@@ -882,20 +893,18 @@ func (p *Proxy) joinMeshNetworks(ctx context.Context, id string, m *agentv1.Mesh
 				p.Log.Info("edge proxy joined network", "network", n.GetName(), "address", at)
 				continue
 			}
+			// Its workloads say why it could not be made. The proxy goes on
+			// serving the other environments, and joins in a later pass.
+			if errors.Is(err, docker.ErrNotFound) {
+				p.Log.Warn("edge proxy waits for a network", "network", n.GetName())
+				continue
+			}
 			p.Log.Warn("edge proxy could not take its address on a network", "network", n.GetName(), "address", at, "err", err)
 		}
 		if err := p.Runtime.ConnectNetwork(ctx, n.GetName(), id, nil); err != nil {
 			return err
 		}
 		p.Log.Info("edge proxy joined network", "network", n.GetName())
-	}
-	for name := range d.NetworkSettings.Networks {
-		if strings.HasPrefix(name, meshNetworkPrefix) && !wanted[name] {
-			if err := p.Runtime.DisconnectNetwork(ctx, name, id); err != nil {
-				return err
-			}
-			p.Log.Info("edge proxy left network", "network", name)
-		}
 	}
 	return nil
 }

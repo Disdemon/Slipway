@@ -37,6 +37,8 @@ type Reconciler struct {
 	Log      *slog.Logger
 	// Labels mark the networks the workload reconciler makes for the mesh.
 	Labels map[string]string
+	// Wake asks for another pass straight away; nil waits for the next.
+	Wake func()
 	// Run runs a command with stdin and returns its output; nil runs it.
 	Run func(ctx context.Context, stdin, name string, args ...string) (string, error)
 	// Configure configures a WireGuard interface; nil uses wgctrl.
@@ -85,7 +87,9 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 
 // Cleanup removes the mesh networks of environments that left the node,
 // after their containers have gone and the edge proxy has left them. One
-// that still has containers attached goes in a later pass.
+// that still has containers attached goes in a later pass. If a network that
+// is wanted does not exist yet, it asks for another pass: that one may have
+// been waiting for the subnet of one removed here.
 func (r *Reconciler) Cleanup(ctx context.Context) error {
 	m := r.Desired()
 	if m == nil || r.Docker == nil || !r.Ready() {
@@ -99,8 +103,10 @@ func (r *Reconciler) Cleanup(ctx context.Context) error {
 	for _, n := range m.GetNetworks() {
 		wanted[n.GetName()] = true
 	}
+	missing, removed := len(wanted), false
 	for _, n := range nets {
 		if wanted[n.Name] {
+			missing--
 			continue
 		}
 		if err := r.Docker.RemoveNetwork(ctx, n.Name); err != nil {
@@ -108,6 +114,10 @@ func (r *Reconciler) Cleanup(ctx context.Context) error {
 			continue
 		}
 		r.Log.Info("mesh network removed", "network", n.Name)
+		removed = true
+	}
+	if removed && missing > 0 && r.Wake != nil {
+		r.Wake()
 	}
 	return nil
 }

@@ -107,6 +107,42 @@ func TestProxyJoinsMeshNetworks(t *testing.T) {
 	assertCalls(t, h.rt.takeCalls(), "disconnect c01 slipway-shop")
 }
 
+// A new environment may get the subnet of one that is going: its network
+// cannot be made until the proxy has left the old one.
+func TestProxyLeavesNetworksBeforeItJoins(t *testing.T) {
+	h := newProxyHarness(t)
+	h.route("shop.example.com")
+	h.desired.Mesh = &agentv1.Mesh{NodeAddress: "10.240.0.1", Networks: []*agentv1.MeshNetwork{{Name: "slipway-old", Subnet: "10.240.0.64/26"}}}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	h.rt.takeCalls()
+
+	h.desired.Mesh = &agentv1.Mesh{NodeAddress: "10.240.0.1", Networks: []*agentv1.MeshNetwork{
+		{Name: "slipway-new", Subnet: "10.240.0.64/26"}, {Name: "slipway-other", Subnet: "10.240.0.128/26"}}}
+	h.desired.Routes = append(h.desired.Routes, &agentv1.Route{Domain: "other.example.com", Workload: "default-web", Port: 8080})
+	h.rt.gone = map[string]bool{"slipway-new": true}
+	loads := len(h.loader.configs)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	calls := strings.Join(h.rt.takeCalls(), "\n")
+	if !strings.Contains(calls, "disconnect c01 slipway-old") || !strings.Contains(calls, "connect c01 slipway-other at ") {
+		t.Fatalf("calls %q", calls)
+	}
+	if len(h.loader.configs) == loads {
+		t.Fatal("the other environments' new domain was not loaded")
+	}
+
+	h.rt.gone = nil
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if calls := strings.Join(h.rt.takeCalls(), "\n"); !strings.Contains(calls, "connect c01 slipway-new at ") {
+		t.Fatalf("calls %q", calls)
+	}
+}
+
 func TestBuiltImageComesFromItsBuildersRegistry(t *testing.T) {
 	h := newHarness()
 	image := "slipway.local/shop-web:b3-0123456789ab"
