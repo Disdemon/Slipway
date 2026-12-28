@@ -322,8 +322,8 @@ type Store interface {
 	DeleteAPIToken(ctx context.Context, userID, id string) error
 	// RenewAPIToken gives an app its next token for its renewal key.
 	// ErrNotFound if the key does not work; ErrConflict, and the app is
-	// signed out, if it was used before.
-	RenewAPIToken(ctx context.Context, key []byte, client string, next Renewal, now time.Time) (APIToken, error)
+	// signed out, if it is not the family's newest.
+	RenewAPIToken(ctx context.Context, key, family []byte, client string, next Renewal, now time.Time) (APIToken, error)
 
 	AddJoinToken(ctx context.Context, t JoinToken) error
 	// EnrollNode consumes one use of the join token, creates the node and

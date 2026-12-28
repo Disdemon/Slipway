@@ -29,13 +29,14 @@ key makes the next one, and works once. Each lives as a hash in `api_tokens`, so
 member's role, the project limits, the audit log, and removal with the member or a new
 password hold with no second set of rules. After 30 days without use it ends.
 
-**Copies are noticed.** A renewal key or a code that turns up a second time ends the
-tool's access, since one of the two who hold it stole it. For a minute the same key gets
+**Copies are noticed.** All renewal keys of one sign-in share a part. A code used twice, or
+a renewal key that is not the newest, ends the tool's access, since one of the two who hold
+it stole it. For a minute the same key gets
 the same answer, for a tool whose answer got lost or that runs in two windows.
 
 **Its token opens only the MCP server.** The rest of the API refuses it. The tools there
-turn changes into plans, so an AI tool cannot go around the rules for what an AI may do
-without asking (ADR-039). A pasted API token can, as before.
+turn changes to an app into plans, so an AI tool cannot go around the rules for what an AI
+may do without asking (ADR-039). A pasted API token can, as before.
 
 **Two ways to be known, neither stored.** A tool may be named by the address of a page
 that describes it, which its domain vouches for. slipd reads that page only for somebody
@@ -45,7 +46,8 @@ may register, so a table of registrations would only be something to fill.
 
 **Where the browser may go.** To an HTTPS address, to this computer over HTTP on any port,
 or to an app that opens its own kind of address: known editors, or one named after a
-domain. It must be one the tool named.
+domain. It must be one the tool named. Domains with letters that can look like others are
+refused unless written as `xn--`, which is then what the page shows.
 
 **No scopes.** The person chooses on the page, in words. A tool asking for scopes changes
 nothing.

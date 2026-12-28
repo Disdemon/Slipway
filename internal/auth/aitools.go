@@ -156,7 +156,8 @@ func (s *Service) aiTool(ctx context.Context, id string) (AITool, error) {
 		return t, err
 	}
 	u, err := url.Parse(id)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || strings.Trim(u.Path, "/") == "" || strings.Contains(u.Path, "/.") {
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || strings.Trim(u.Path, "/") == "" || !ascii(u.Host) ||
+		slices.ContainsFunc(strings.Split(u.Path, "/"), func(p string) bool { return p == "." || p == ".." }) {
 		return AITool{}, oauthErr("invalid_client", "Slipway does not know this client_id")
 	}
 	s.ai.mu.Lock()
@@ -279,13 +280,19 @@ func cleanName(name string) string {
 // address. Others must use one named after a domain, such as com.example.app.
 var editors = []string{"cursor", "vscode", "vscode-insiders", "windsurf"}
 
+// ascii reports whether a host has only plain letters. Others can look like a
+// domain people know; a real tool writes them as xn--, and so are they shown.
+func ascii(host string) bool {
+	return !strings.ContainsFunc(host, func(r rune) bool { return r > unicode.MaxASCII })
+}
+
 // checkRedirect checks an address a tool wants the browser sent back to:
 // a website over HTTPS, an app listening on this computer, or an app that
 // opens its own kind of address.
 func checkRedirect(raw string) error {
 	u, err := url.Parse(raw)
 	switch {
-	case err != nil || len(raw) > 500 || u.Fragment != "" || u.User != nil || u.Opaque != "":
+	case err != nil || len(raw) > 500 || u.Fragment != "" || u.User != nil || u.Opaque != "" || !ascii(u.Host):
 	case u.Scheme == "https" && u.Host != "":
 		return nil
 	case u.Scheme == "http" && loopback(u.Hostname()):
@@ -452,6 +459,8 @@ func (s *Service) TradeAI(ctx context.Context, t AITrade, origin string) (AIToke
 }
 
 func (s *Service) tradeCode(ctx context.Context, t AITrade, origin string) (AITokens, error) {
+	ctx, cancel := finish(ctx)
+	defer cancel()
 	s.ai.mu.Lock()
 	defer s.ai.mu.Unlock()
 	c := s.ai.codes[t.Code]
@@ -472,11 +481,23 @@ func (s *Service) tradeCode(ctx context.Context, t AITrade, origin string) (AITo
 	if c.tool != t.ClientID || c.redirect != t.RedirectURI || c.resource != origin || subtle.ConstantTimeCompare([]byte(proof), []byte(c.challenge)) != 1 {
 		return AITokens{}, errGrant
 	}
-	out, next, err := s.newAITokens()
+	// Nor does a code outlive the password the member had when they said yes.
+	u, err := s.store.UserByEmail(ctx, c.user.Email)
+	if errors.Is(err, state.ErrNotFound) || err == nil && (u.ID != c.user.ID || u.PasswordHash != c.user.PasswordHash) {
+		return AITokens{}, errGrant
+	}
 	if err != nil {
 		return AITokens{}, err
 	}
-	tok, err := s.store.CreateAPIToken(ctx, state.APIToken{UserID: c.user.ID, Name: c.name, Hash: next.Hash, Prefix: next.Prefix, CreatedAt: s.now(),
+	family, err := newSecret()
+	if err != nil {
+		return AITokens{}, err
+	}
+	out, next, err := s.newAITokens(family)
+	if err != nil {
+		return AITokens{}, err
+	}
+	tok, err := s.store.CreateAPIToken(ctx, state.APIToken{FamilyHash: digest(family), UserID: c.user.ID, Name: c.name, Hash: next.Hash, Prefix: next.Prefix, CreatedAt: s.now(),
 		ReadOnly: c.spec.ReadOnly, Projects: c.spec.Projects, ExpiresAt: &next.ExpiresAt, Client: c.tool, RenewHash: next.RenewHash, RenewBy: &next.RenewBy})
 	if errors.Is(err, state.ErrInvalid) || errors.Is(err, state.ErrConflict) {
 		return AITokens{}, oauthErr("invalid_grant", "%s", err)
@@ -490,9 +511,12 @@ func (s *Service) tradeCode(ctx context.Context, t AITrade, origin string) (AITo
 }
 
 func (s *Service) renewAI(ctx context.Context, t AITrade) (AITokens, error) {
-	if !strings.HasPrefix(t.RefreshToken, renewPrefix) || len(t.RefreshToken) > 100 {
+	family, _, ok := strings.Cut(strings.TrimPrefix(t.RefreshToken, renewPrefix), ".")
+	if !ok || !strings.HasPrefix(t.RefreshToken, renewPrefix) || len(t.RefreshToken) > 200 {
 		return AITokens{}, errGrant
 	}
+	ctx, cancel := finish(ctx)
+	defer cancel()
 	s.ai.renewing.Lock()
 	defer s.ai.renewing.Unlock()
 	key := digest(t.RefreshToken)
@@ -501,14 +525,17 @@ func (s *Service) renewAI(ctx context.Context, t AITrade) (AITokens, error) {
 			delete(s.ai.recent, k)
 		}
 	}
-	if r, ok := s.ai.recent[string(key)]; ok && r.tool == t.ClientID {
+	if r, ok := s.ai.recent[string(key)]; ok {
+		if r.tool != t.ClientID {
+			return AITokens{}, errGrant
+		}
 		return r.tokens, nil
 	}
-	out, next, err := s.newAITokens()
+	out, next, err := s.newAITokens(family)
 	if err != nil {
 		return AITokens{}, err
 	}
-	_, err = s.store.RenewAPIToken(ctx, key, t.ClientID, next, s.now())
+	_, err = s.store.RenewAPIToken(ctx, key, digest(family), t.ClientID, next, s.now())
 	if errors.Is(err, state.ErrConflict) {
 		s.log.Warn("an AI tool's old refresh token was used again; its access was ended")
 		return AITokens{}, errGrant
@@ -526,7 +553,13 @@ func (s *Service) renewAI(ctx context.Context, t AITrade) (AITokens, error) {
 	return out, nil
 }
 
-func (s *Service) newAITokens() (AITokens, state.Renewal, error) {
+// finish lets a trade run to its end when the tool hangs up: one that is
+// half done would look like a stolen key when the tool asks again.
+func finish(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+}
+
+func (s *Service) newAITokens(family string) (AITokens, state.Renewal, error) {
 	a, err := newSecret()
 	if err != nil {
 		return AITokens{}, state.Renewal{}, err
@@ -535,7 +568,7 @@ func (s *Service) newAITokens() (AITokens, state.Renewal, error) {
 	if err != nil {
 		return AITokens{}, state.Renewal{}, err
 	}
-	out := AITokens{AccessToken: TokenPrefix + a, TokenType: "Bearer", ExpiresIn: int(aiTokenTTL / time.Second), RefreshToken: renewPrefix + r}
+	out := AITokens{AccessToken: TokenPrefix + a, TokenType: "Bearer", ExpiresIn: int(aiTokenTTL / time.Second), RefreshToken: renewPrefix + family + "." + r}
 	return out, state.Renewal{Hash: digest(out.AccessToken), Prefix: out.AccessToken[:len(TokenPrefix)+6], RenewHash: digest(out.RefreshToken),
 		ExpiresAt: s.now().Add(aiTokenTTL), RenewBy: s.now().Add(aiRenewTTL)}, nil
 }

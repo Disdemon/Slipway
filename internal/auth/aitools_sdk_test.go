@@ -140,15 +140,17 @@ func TestMCPClientSignsIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/projects", nil)
-	req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusForbidden {
-		t.Errorf("the API with a tool's token: %d", res.StatusCode)
+	for _, path := range []string{"/api/v1/projects", "/api/v1/auth/session"} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("%s with a tool's token: %d", path, res.StatusCode)
+		}
 	}
 
 	cp.mu.Lock()

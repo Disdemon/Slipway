@@ -57,7 +57,7 @@ type Store interface {
 	TokenUser(ctx context.Context, hash []byte, now time.Time) (state.User, state.APIToken, error)
 	ListAPITokens(ctx context.Context, userID string) ([]state.APIToken, error)
 	DeleteAPIToken(ctx context.Context, userID, id string) error
-	RenewAPIToken(ctx context.Context, key []byte, client string, next state.Renewal, now time.Time) (state.APIToken, error)
+	RenewAPIToken(ctx context.Context, key, family []byte, client string, next state.Renewal, now time.Time) (state.APIToken, error)
 	SSOProviders(ctx context.Context) ([]state.SSOProvider, error)
 	SSOProvider(ctx context.Context, id string) (state.SSOProvider, error)
 	SaveSSOProvider(ctx context.Context, p state.SSOProvider) error

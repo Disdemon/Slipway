@@ -6,8 +6,8 @@ import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Loading, Tab
 
 function Line({ text }: { text: string }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-line bg-canvas py-1 pl-3 pr-1">
-      <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap py-1 font-mono text-xs text-zinc-200 [scrollbar-width:none]">{text}</code>
+    <div className="flex items-start gap-2 rounded-lg border border-line bg-canvas py-1 pl-3 pr-1">
+      <code className="min-w-0 flex-1 whitespace-pre-wrap py-1.5 font-mono text-xs text-zinc-200 [overflow-wrap:anywhere]">{text}</code>
       <CopyButton text={text} />
     </div>
   )
@@ -16,7 +16,7 @@ function Line({ text }: { text: string }) {
 type Kind = 'claude-code' | 'claude' | 'cursor' | 'vscode' | 'other'
 
 const kinds: { id: Kind; label: string }[] = [
-  { id: 'claude-code', label: 'Claude Code' }, { id: 'claude', label: 'Claude' }, { id: 'cursor', label: 'Cursor' }, { id: 'vscode', label: 'VS Code' }, { id: 'other', label: 'Others' },
+  { id: 'claude-code', label: 'Claude Code' }, { id: 'claude', label: 'Claude app' }, { id: 'cursor', label: 'Cursor' }, { id: 'vscode', label: 'VS Code' }, { id: 'other', label: 'Others' },
 ]
 
 // AIToolsCards are the AI tools of Settings: how to connect one, and those
@@ -30,18 +30,19 @@ export function AIToolsCards() {
   const plain = window.location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(window.location.hostname)
   const steps: Record<Kind, ReactNode> = {
     'claude-code': <><p>Run this once in a terminal:</p><Line text={`claude mcp add --transport http slipway ${at}`} /><p>Then type <Code>/mcp</Code> in Claude Code, choose <b className="font-medium text-zinc-200">slipway</b> and sign in.</p></>,
-    claude: <><p>In Claude, open the settings for connectors, add a custom connector and paste this address:</p><Line text={at} /><p>Claude reaches it from the internet, so the dashboard needs a public address.</p></>,
-    cursor: <><p>Add this to <Code>~/.cursor/mcp.json</Code>, then sign in from Cursor's MCP settings:</p><Line text={JSON.stringify({ mcpServers: { slipway: { url: at } } })} /></>,
+    claude: <><p>On claude.ai or in the Claude app, open <b className="font-medium text-zinc-200">Settings</b>, then <b className="font-medium text-zinc-200">Connectors</b>, add a custom connector and paste this address:</p><Line text={at} /><p>Claude reaches it from the internet, so the dashboard needs a public address.</p></>,
+    cursor: <><p>Add this to <Code>~/.cursor/mcp.json</Code>, then sign in from Cursor's MCP settings. If the file has <Code>mcpServers</Code> already, add only the <Code>slipway</Code> part inside it.</p><Line text={JSON.stringify({ mcpServers: { slipway: { url: at } } }, null, 2)} /></>,
     vscode: <><p>Run <b className="font-medium text-zinc-200">MCP: Add Server</b> from the command palette, choose HTTP and paste this address:</p><Line text={at} /></>,
-    other: <><p>Any tool that speaks MCP over HTTP and can sign in works. Give it this address:</p><Line text={at} /><p>One that cannot sign in takes an <Link to="/settings#tokens" className="text-zinc-200 underline">API token</Link> as <Code>Authorization: Bearer</Code>.</p></>,
+    other: <><p>Any tool that speaks MCP over HTTP and can sign in works. Give it this address:</p><Line text={at} /></>,
   }
   return (
     <>
       <Card title="Connect a tool">
-        <div className="h-11 overflow-hidden border-b border-line px-2"><Tabs tabs={kinds} value={kind} onChange={setKind} className="h-full overflow-x-auto [scrollbar-width:none]" /></div>
+        <div className="h-11 overflow-hidden border-b border-line px-2"><Tabs tabs={kinds} value={kind} onChange={setKind} className="h-full overflow-x-auto whitespace-nowrap [scrollbar-width:none]" /></div>
         <div className="space-y-3 px-5 py-4 text-sm text-zinc-400">
           {steps[kind]}
           <p>Your browser opens this dashboard, and you choose what the tool may do. No key to copy.</p>
+          {kind === 'other' && <p>For a tool that cannot sign in, make an <Link to="/settings#tokens" className="text-zinc-200 underline">API token</Link> and have it send <Code>Authorization: Bearer</Code> with it.</p>}
           {plain && <p className="text-amber-300">This dashboard has no HTTPS yet, and most tools refuse to sign in without it. Give it a domain first.</p>}
         </div>
       </Card>

@@ -67,7 +67,7 @@ export function ConnectPage({ user, onSignOut }: { user: User; onSignOut: () => 
             <option value="read">Only look</option>
           </select>
           <span className="block text-xs text-zinc-500">
-            {readOnly || !mayChange ? 'It reads apps, logs and numbers, and can change nothing.' : 'Changes to production wait for a person to approve them, unless your team set other rules.'}
+            {readOnly || !mayChange ? 'It reads apps, logs and numbers, and can change nothing.' : 'It can add apps from templates and start backups. Changes to apps you have wait for approval in production and happen at once elsewhere, unless your team set other rules.'}
           </span>
         </label>
         <label className="block space-y-1.5">
@@ -81,8 +81,8 @@ export function ConnectPage({ user, onSignOut }: { user: User; onSignOut: () => 
       <div className="flex gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-200">
         <Icon name="lock" className="mt-0.5 size-4 shrink-0" />
         <p>
-          Allow this only if you just connected {tool.name} yourself. {tool.site ? <>The name comes from <b className="font-medium">{tool.site}</b>.</> : 'The tool chose that name, and nobody checked it.'}{' '}
-          {site ? <>You go back to <b className="font-medium">{site}</b>.</> : 'You go back to an app on this computer.'}
+          Allow this only if you just connected {tool.name} yourself. {tool.site ? <><b className="font-medium">{tool.site}</b> vouches for its name.</> : 'It chose that name itself, and nobody checked it.'}{' '}
+          After you answer, your browser goes to {site ? <b className="font-medium">{site}</b> : 'an app on this computer'}.
         </p>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}

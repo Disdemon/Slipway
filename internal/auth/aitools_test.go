@@ -127,8 +127,22 @@ func TestAIToolSignsIn(t *testing.T) {
 		t.Fatalf("%+v %v", now2, err)
 	}
 
-	// The old key turning up later means there is a copy: signed out.
+	// A repeat that names no tool harms nobody.
+	probe := renew
+	probe.ClientID = ""
+	if _, err := s.TradeAI(ctx, probe, origin); oauthCode(err) != "invalid_grant" {
+		t.Fatalf("a repeat with no tool: %v", err)
+	}
+	if _, _, err := s.FromToken(ctx, second.AccessToken); err != nil {
+		t.Fatalf("after a repeat with no tool: %v", err)
+	}
+
+	// An old key turning up later means there is a copy, however often it was
+	// renewed since: signed out.
 	*now = now.Add(5 * time.Minute)
+	if second, err = s.TradeAI(ctx, AITrade{GrantType: "refresh_token", ClientID: tool.ID(), RefreshToken: second.RefreshToken}, origin); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.TradeAI(ctx, renew, origin); oauthCode(err) != "invalid_grant" {
 		t.Fatalf("an old key: %v", err)
 	}
@@ -168,6 +182,18 @@ func TestAIToolCodeAndKeyEnd(t *testing.T) {
 	*now = now.Add(6 * time.Minute)
 	if _, err := s.TradeAI(ctx, trade, origin); oauthCode(err) != "invalid_grant" {
 		t.Fatalf("an old code: %v", err)
+	}
+
+	// Nor does a code outlive the password.
+	trade.Code = signIn(t, s, u, r, TokenSpec{})
+	if _, err := s.SetPassword(ctx, u.Email, pw+"2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TradeAI(ctx, trade, origin); oauthCode(err) != "invalid_grant" {
+		t.Fatalf("a code from before a new password: %v", err)
+	}
+	if u, err = s.store.UserByEmail(ctx, u.Email); err != nil {
+		t.Fatal(err)
 	}
 
 	// A month without use signs it out.
@@ -214,6 +240,7 @@ func TestAIRequestsRefused(t *testing.T) {
 		"an unknown ID":                  {func(r *AIRequest) { r.ClientID = "claude" }, "invalid_client"},
 		"a broken ID":                    {func(r *AIRequest) { r.ClientID = "app.%%" }, "invalid_client"},
 		"an ID over HTTP":                {func(r *AIRequest) { r.ClientID = "http://claude.ai/tool" }, "invalid_client"},
+		"a look-alike ID":                {func(r *AIRequest) { r.ClientID = "https://сlaude.ai/tool" }, "invalid_client"},
 		"an ID with no path":             {func(r *AIRequest) { r.ClientID = "https://claude.ai/" }, "invalid_client"},
 		"an ID on this server's network": {func(r *AIRequest) { r.ClientID = "https://127.0.0.1/tool.json" }, "invalid_client"},
 	} {
@@ -223,7 +250,7 @@ func TestAIRequestsRefused(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	for _, bad := range []string{"", "http://example.com/x", "javascript:alert(1)", "javascript://x/%0aalert(1)", "data:text/html,x", "file:///etc/passwd", "ms-msdt://x", "https://me@example.com/", "https://example.com/#x"} {
+	for _, bad := range []string{"", "http://example.com/x", "javascript:alert(1)", "javascript://x/%0aalert(1)", "data:text/html,x", "file:///etc/passwd", "ms-msdt://x", "https://me@example.com/", "https://example.com/#x", "https://сlaude.ai/cb", "https://%D1%81laude.ai/cb"} {
 		if _, err := s.RegisterAITool("x", []string{bad}); oauthCode(err) != "invalid_redirect_uri" {
 			t.Errorf("%q: %v", bad, err)
 		}
@@ -249,8 +276,8 @@ func TestAIToolWithAPage(t *testing.T) {
 	var doc string
 	loads := 0
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/tool.json" {
-			http.Redirect(w, r, "/tool.json", http.StatusFound)
+		if r.URL.Path != "/.well-known/tool.json" {
+			http.Redirect(w, r, "/.well-known/tool.json", http.StatusFound)
 			return
 		}
 		loads++
@@ -259,7 +286,7 @@ func TestAIToolWithAPage(t *testing.T) {
 	defer srv.Close()
 	s.AITools = srv.Client()
 	s.AITools.CheckRedirect = publicOnly.CheckRedirect
-	r := request(srv.URL+"/tool.json", "http://127.0.0.1:5000/callback")
+	r := request(srv.URL+"/.well-known/tool.json", "http://127.0.0.1:5000/callback")
 
 	for _, bad := range []string{"<html>", `{"client_id":"https://claude.ai/other","client_name":"Claude","redirect_uris":["http://127.0.0.1/callback"]}`,
 		`{"client_id":"HERE","redirect_uris":["http://127.0.0.1/callback"]}`, `{"client_id":"HERE","client_name":"` + strings.Repeat("x", maxAIPage) + `"}`} {

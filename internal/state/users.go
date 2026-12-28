@@ -146,6 +146,8 @@ type APIToken struct {
 	Hash []byte `json:"-"`
 	// RenewHash is the SHA-256 of the app's renewal key.
 	RenewHash []byte `json:"-"`
+	// FamilyHash is the SHA-256 of what all its renewal keys share.
+	FamilyHash []byte `json:"-"`
 }
 
 // Scoped reports whether the token is narrower than its owner: read-only,
@@ -399,9 +401,9 @@ func (s *PostgresStore) CreateAPIToken(ctx context.Context, t APIToken) (APIToke
 			}
 			projects = t.Projects
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO api_tokens (id, user_id, name, hash, prefix, created_at, read_only, projects, expires_at, client, renew_hash, renew_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-			t.ID, t.UserID, t.Name, t.Hash, t.Prefix, t.CreatedAt, t.ReadOnly, projects, t.ExpiresAt, t.Client, t.RenewHash, t.RenewBy)
+		_, err := tx.Exec(ctx, `INSERT INTO api_tokens (id, user_id, name, hash, prefix, created_at, read_only, projects, expires_at, client, renew_hash, family_hash, renew_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			t.ID, t.UserID, t.Name, t.Hash, t.Prefix, t.CreatedAt, t.ReadOnly, projects, t.ExpiresAt, t.Client, t.RenewHash, t.FamilyHash, t.RenewBy)
 		return err
 	})
 	return t, err
@@ -454,18 +456,18 @@ type Renewal struct {
 	ExpiresAt, RenewBy time.Time
 }
 
-// RenewAPIToken implements Store. A renewal key works once. One that was
-// used before means that somebody else holds a copy, so the app is signed
-// out: ErrConflict.
-func (s *PostgresStore) RenewAPIToken(ctx context.Context, key []byte, client string, next Renewal, now time.Time) (APIToken, error) {
+// RenewAPIToken implements Store. A renewal key works once. One of the same
+// family that is not the newest means that somebody holds a copy, so the app
+// is signed out: ErrConflict.
+func (s *PostgresStore) RenewAPIToken(ctx context.Context, key, family []byte, client string, next Renewal, now time.Time) (APIToken, error) {
 	t, err := scanToken(s.pool.QueryRow(ctx, `UPDATE api_tokens
-		SET hash = $3, prefix = $4, expires_at = $5, renew_hash = $6, renew_by = $7, spent_hash = renew_hash
+		SET hash = $3, prefix = $4, expires_at = $5, renew_hash = $6, renew_by = $7
 		WHERE renew_hash = $1 AND client = $2 AND renew_by > $8 RETURNING `+tokenCols,
 		key, client, next.Hash, next.Prefix, next.ExpiresAt, next.RenewHash, next.RenewBy, now))
 	if !errors.Is(err, ErrNotFound) {
 		return t, err
 	}
-	tag, err := s.pool.Exec(ctx, "DELETE FROM api_tokens WHERE spent_hash = $1", key)
+	tag, err := s.pool.Exec(ctx, "DELETE FROM api_tokens WHERE family_hash = $1 AND renew_hash <> $2", family, key)
 	if err != nil {
 		return APIToken{}, err
 	}

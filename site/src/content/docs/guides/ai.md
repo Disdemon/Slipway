@@ -115,7 +115,7 @@ When an alert about a service fires and an AI provider is set, Slipway starts a 
 
 ## MCP server
 
-Agents such as Claude Code, Cursor or Claude Desktop can work through Slipway's MCP server. It offers tools to list services, projects and servers, read logs, metrics, traffic between apps, the health of a database, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
+Agents such as Claude Code, Cursor or the Claude app can work through Slipway's MCP server. It offers tools to list services, projects and servers, read logs, metrics, traffic between apps, the health of a database, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
 
 No tool deletes anything, restores a backup, or reads secret values.
 
@@ -129,7 +129,7 @@ claude mcp add --transport http slipway https://<your dashboard>/mcp
 
 Then type `/mcp` in Claude Code, choose **slipway** and sign in. Your browser opens the dashboard, which asks what the tool may do:
 
-- **Look, and make changes**, or **only look**.
+- **Look, and make changes**, or **only look**. Changes to an app that is there follow the policies above: they wait for approval in production. Adding an app from a template and starting a backup do not wait.
 - In **every project** you can open, or in one.
 
 There is no key to copy. The tool gets access that lasts an hour and renews it by itself. That access works only for the MCP server, not for the rest of Slipway's API.
@@ -141,7 +141,7 @@ Two things it needs:
 - **HTTPS.** Most tools refuse to sign in without it, except on `localhost`. See [Domains and HTTPS](/guides/domains-and-https/).
 - **An address the tool can reach.** Claude Code and Cursor connect from your own computer. Claude on the web connects from the internet, so there the dashboard must be public.
 
-Allow a tool only if you just connected it yourself. The page says where the tool's name comes from, and where your browser goes next.
+Allow a tool only if you just connected it yourself. The page says whether a site vouches for the tool's name, and where your browser goes next.
 
 ### Without signing in
 

@@ -255,6 +255,10 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := s.authenticate(r)
+	if errors.Is(err, errOnlyMCP) {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
 	if err != nil {
 		if !errors.Is(err, auth.ErrUnauthenticated) && !errors.Is(err, errForgery) {
 			s.fail(w, err)
