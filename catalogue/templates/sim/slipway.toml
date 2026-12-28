@@ -4,8 +4,8 @@
   [services.sim]
     image = "ghcr.io/simstudioai/simstudio:latest@sha256:5e6ce05b23053087221cb5f2b9ec7ea20219d0b346bfa43e16bcf6d719103419"
     domains = ["{{domain}}:3000"]
-    secrets = ["API_ENCRYPTION_KEY", "ENCRYPTION_KEY"]
-    wait_for = ["sim-db", "sim-migrations", "sim-realtime"]
+    secrets = ["API_ENCRYPTION_KEY"]
+    wait_for = ["sim-db", "sim-migrations", "sim-realtime", "sim-redis"]
     [services.sim.domain_rules]
       [services.sim.domain_rules."{{domain}}"]
 
@@ -19,9 +19,11 @@
       BETTER_AUTH_SECRET = "${{sim-realtime.BETTER_AUTH_SECRET}}"
       BETTER_AUTH_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://postgres:${{sim-db.POSTGRES_PASSWORD}}@${{sim-db.SLIPWAY_PRIVATE_HOST}}:5432/simstudio"
+      ENCRYPTION_KEY = "${{sim-realtime.ENCRYPTION_KEY}}"
       INTERNAL_API_SECRET = "${{sim-realtime.INTERNAL_API_SECRET}}"
       NEXT_PUBLIC_APP_URL = "https://{{domain}}"
       NODE_ENV = "production"
+      REDIS_URL = "redis://${{sim-redis.SLIPWAY_PRIVATE_HOST}}:6379"
       SOCKET_SERVER_URL = "http://${{sim-realtime.SLIPWAY_PRIVATE_HOST}}:3002"
   [services.sim-db]
     image = "pgvector/pgvector:pg17"
@@ -40,10 +42,14 @@
       DATABASE_URL = "postgresql://postgres:${{sim-db.POSTGRES_PASSWORD}}@${{sim-db.SLIPWAY_PRIVATE_HOST}}:5432/simstudio"
   [services.sim-realtime]
     image = "ghcr.io/simstudioai/realtime:latest@sha256:91e844f5f8969bf3e8f86bf12ba7158ec85957fd6f90071992ff0bcd125fcd83"
-    secrets = ["BETTER_AUTH_SECRET", "INTERNAL_API_SECRET"]
-    wait_for = ["sim-db"]
+    secrets = ["BETTER_AUTH_SECRET", "ENCRYPTION_KEY", "INTERNAL_API_SECRET"]
+    wait_for = ["sim-db", "sim-redis"]
     [services.sim-realtime.env]
       BETTER_AUTH_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://postgres:${{sim-db.POSTGRES_PASSWORD}}@${{sim-db.SLIPWAY_PRIVATE_HOST}}:5432/simstudio"
       NEXT_PUBLIC_APP_URL = "https://{{domain}}"
       NODE_ENV = "production"
+      REDIS_URL = "redis://${{sim-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.sim-redis]
+    image = "redis:7-alpine"
+    volumes = ["sim-redis-data:/data"]

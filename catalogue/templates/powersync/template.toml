@@ -10,6 +10,8 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
   [generate.powersync]
     GEN_ADMIN_TOKEN = "alnum:32"
     GEN_JWKS_KEY = "alnum:48"
+  [generate.powersync-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

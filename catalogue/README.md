@@ -27,6 +27,10 @@ format as a verified template, and a `logo.svg` or `logo.png` of at most
   `import-report-dokploy.md` lists what was left out. Images with a tag that
   moves, such as `latest`, are pinned to the digest in `digests.json`: delete
   one there to take the newest.
+- **Mend an imported one:** an import would undo a change to its folder, so
+  put what its Compose file leaves out or gets wrong in
+  `internal/convert/fixes.yaml`, which is laid over that file like a Compose
+  override file.
 - **After both,** run the Coolify import once more, which takes logos from the
   apps both have, then `build-index`.
 

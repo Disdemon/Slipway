@@ -1,0 +1,137 @@
+# What an app's Compose file leaves out or gets wrong, by app: laid over that
+# file before it is translated, as a Compose override file is. A map is added
+# to, a list of depends_on too, null takes something out, and anything else
+# replaces what is there. A secret everybody gets their own of has any value
+# here, and its shape in own (convert.go). Found by starting every app: see
+# docs/adr/0081-catalogue-checks.md. Checked 2026-12-27.
+
+ackee:
+  ackee:
+    depends_on: [mongo]
+
+budget-board: # version 3 names these differently
+  budget-board-server:
+    image: ghcr.io/teelur/budget-board/server:v3
+    environment: {CLIENT_URL: null, CLIENT_ADDRESS: budget-board-client, ASPNETCORE_HTTP_PORTS: "8080"}
+  budget-board-client:
+    image: ghcr.io/teelur/budget-board/client:v3
+    environment: {VITE_API_URL: null, VITE_SERVER_ADDRESS: budget-board-server}
+
+barrage:
+  barrage:
+    environment: {NEXTAUTH_URL: "${NEXTAUTH_URL}"}
+
+castopod: # looks for its database at a name of its own otherwise
+  castopod:
+    environment: {CP_DATABASE_HOSTNAME: mariadb}
+
+chevereto:
+  chevereto:
+    environment: {CHEVERETO_HTTPS: "1"}
+
+crawl4ai: # without a token it answers only itself
+  crawl4ai:
+    environment: {CRAWL4AI_API_TOKEN: own}
+
+cryptgeon:
+  app:
+    environment: {REDIS: "redis://redis/"}
+
+docmost: # must be smtp or postmark, or not there
+  docmost:
+    environment: {MAIL_DRIVER: null}
+
+# These three stream the changes of their Postgres, which Slipway's own does
+# not write down. The same Postgres in an image Slipway runs as it is.
+electricsql:
+  postgres:
+    image: pgvector/pgvector:pg16
+powersync:
+  postgres:
+    image: pgvector/pgvector:pg17
+zero:
+  postgres:
+    image: pgvector/pgvector:pg18
+
+grimoire: # keeps its data somewhere else since 1.6
+  grimoire:
+    volumes: ["grimoire_data:/data"]
+
+hi-events: # has to be there, even empty
+  hi-events:
+    environment: {VITE_STRIPE_PUBLISHABLE_KEY: ""}
+
+homebox:
+  homebox:
+    environment: {HBOX_AUTH_API_KEY_PEPPER: own}
+
+# Finds its own parts only because Compose calls them what it expects.
+immich:
+  immich:
+    environment: {DB_HOSTNAME: database, REDIS_HOSTNAME: redis, IMMICH_MACHINE_LEARNING_URL: "http://immich-machine-learning:3003"}
+linkwarden:
+  linkwarden:
+    environment: {MEILI_HOST: "http://meilisearch:7700"}
+
+langflow:
+  langflow:
+    environment: {LANGFLOW_CONFIG_DIR: /app/langflow}
+
+movary:
+  movary:
+    environment: {APPLICATION_SECRET: own}
+
+odoo: # refuses the user postgres
+  odoo:
+    environment: {USER: odoo}
+  postgresql:
+    environment: {POSTGRES_USER: odoo}
+
+penpot:
+  penpot-exporter:
+    environment: {PENPOT_SECRET_KEY: $SERVICE_REALBASE64_64_PENPOT, PENPOT_INTERNAL_URI: "http://frontend:8080"}
+
+seaweedfs:
+  s3:
+    depends_on: [filer]
+
+semantius:
+  semantius:
+    depends_on: [nginx, postgrest]
+
+sim: # neither part starts without a Redis
+  simstudio:
+    environment: ["REDIS_URL=redis://redis:6379"]
+    depends_on: [redis]
+  realtime:
+    environment: ["REDIS_URL=redis://redis:6379", "ENCRYPTION_KEY=${ENCRYPTION_KEY}"]
+    depends_on: [redis]
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes: ["redis_data:/data"]
+
+stack-auth: # keeps its events in ClickHouse now
+  stack-auth:
+    environment:
+      STACK_CLICKHOUSE_URL: http://clickhouse:8123
+      STACK_CLICKHOUSE_DATABASE: analytics
+      STACK_CLICKHOUSE_ADMIN_USER: stackframe
+      STACK_CLICKHOUSE_ADMIN_PASSWORD: "$${{stack-auth-clickhouse.CLICKHOUSE_PASSWORD}}"
+      STACK_CLICKHOUSE_EXTERNAL_PASSWORD: own
+      CRON_SECRET: own
+      HEXCLAVE_TRUSTED_PROXY: generic
+    depends_on: [clickhouse]
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.10
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: stackframe
+      CLICKHOUSE_PASSWORD: own
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes: ["clickhouse_data:/var/lib/clickhouse"]
+
+unleash-without-database:
+  unleash:
+    command: [node, dist/server.js]

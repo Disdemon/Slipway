@@ -35,6 +35,7 @@ type Converted struct {
 type Input struct {
 	Name     string
 	Required bool
+	Default  string
 }
 
 // A sentinel stands for a value the other tool fills in, such as a password
@@ -226,6 +227,7 @@ type service struct {
 }
 
 type health struct {
+	Path    string `toml:"path,omitempty"`
 	Port    int    `toml:"port,omitzero"`
 	Timeout string `toml:"timeout"`
 }
@@ -275,22 +277,52 @@ var moved = map[string]string{
 // oldMongo is a MongoDB with that same trouble.
 var oldMongo = regexp.MustCompile(`^8\.0\.([0-9]|[12][0-9]|3[0-6])$`)
 
+// madeBefore5 is a MongoDB without mongosh, which Slipway sets a database up
+// with. They are no longer mended either.
+var madeBefore5 = regexp.MustCompile(`^[1-4](\.|$)`)
+
 // untalkative are ports that take connections and answer no plain request,
 // as they speak WebSocket only, by image: a connection is what shows that
 // they run.
-var untalkative = map[string]int{"klausenschaefersinho/quant-ux-websocket": 8086, "hivemq/hivemq-ce": 8000}
+var untalkative = map[string]int{"klausenschaefersinho/quant-ux-websocket": 8086, "hivemq/hivemq-ce": 8000, "eclipse-mosquitto": 9001}
+
+// ports are where an app answers, where its file has another port. Checked
+// 2026-12-27.
+var ports = map[string]int{"answer": 80, "chevereto": 8080, "drawnix": 80, "grimoire": 3210}
+
+// pages are a page to ask an app for, where its first one is no answer.
+var pages = map[string]string{"mockserver": "/mockserver/dashboard"}
 
 // raised are limits an image sets itself, which it may not where Docker's
 // own are lower.
 var raised = map[string]map[string]string{"supabase/supavisor": {"nofile": "100000"}}
 
-// asked are settings an app does not start without, that its file leaves
-// empty.
-var asked = map[string][]string{"reelsaw": {"OPENAI_API_KEY"}, "librechat": {"RAG_OPENAI_API_KEY"}, "openclaw": {"ANTHROPIC_API_KEY"}}
+// asked are settings an app does not start without and only the person
+// deploying it knows, that its file leaves empty or has an example of; with
+// what to suggest, where any address will do to start.
+var asked = map[string][]string{
+	"anubis":                   {"TARGET=http://app:3000"},
+	"barrage":                  {"DELUGE_URL=http://deluge:8112"},
+	"discord-tickets":          {"DISCORD_SECRET", "DISCORD_TOKEN", "SUPER"},
+	"instantdb":                {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"},
+	"kuukura":                  {"VAULT_OIDC_CLIENT_ID", "VAULT_OIDC_CLIENT_SECRET"},
+	"librechat":                {"RAG_OPENAI_API_KEY"},
+	"openclaw":                 {"ANTHROPIC_API_KEY"},
+	"reelsaw":                  {"OPENAI_API_KEY"},
+	"systemprompt":             {"ANTHROPIC_API_KEY"},
+	"unleash-without-database": {"DATABASE_URL"},
+}
 
 // own are secrets an app's file has written out, the same for everybody:
-// here everybody gets their own. Checked 2026-12-23.
+// or in another shape than the app takes: here everybody gets their own.
+// Checked 2026-12-27.
 var own = map[string]map[string]string{
+	"cap":          {"DATABASE_ENCRYPTION_KEY": "hex:32"},
+	"crawl4ai":     {"CRAWL4AI_API_TOKEN": "alnum:48"},
+	"homebox":      {"HBOX_AUTH_API_KEY_PEPPER": "alnum:48"},
+	"movary":       {"APPLICATION_SECRET": "hex:32"},
+	"orbit":        {"ORBIT_APP_KEY": "base64:32"},
+	"stack-auth":   {"CLICKHOUSE_PASSWORD": "alnum:32", "STACK_CLICKHOUSE_EXTERNAL_PASSWORD": "alnum:32", "CRON_SECRET": "alnum:48"},
 	"karakeep":     {"NEXTAUTH_SECRET": "alnum:48"},
 	"librechat":    {"CREDS_KEY": "hex:32", "CREDS_IV": "hex:16"},
 	"healthchecks": {"SECRET_KEY": "alnum:50"},
@@ -312,14 +344,20 @@ var setUp = map[string][2]string{"affine": {"affine", "affine-migration"}}
 // newest, which knows other commands.
 var ownPrisma = map[string][]string{"hoppscotch/hoppscotch": {"pnpm", "exec"}}
 
-// mended are texts in the commands of an app's setup, and what they have to
-// be. Checked 2026-12-24.
-var mended = map[string][2]string{
+// mended are texts in an app's commands and in the files it comes with, and
+// what they have to be. Checked 2026-12-27.
+var mended = map[string][][2]string{
+	"bluesky-pds": {{"node --enable-source-maps index.js", "node --enable-source-maps index.ts"}},
 	// Frappe's server for live updates asks for these two since 16.53.
-	"erpnext-v16": {"bench set-config -gp socketio_port", "bench set-config -g webserver_host erpnext-v16-backend; bench set-config -gp webserver_port 8000; bench set-config -gp socketio_port"},
+	"erpnext-v16": {{"bench set-config -gp socketio_port", "bench set-config -g webserver_host erpnext-v16-backend; bench set-config -gp webserver_port 8000; bench set-config -gp socketio_port"}},
+	"frappe-lms":  {{"bench set-config -gp socketio_port", "bench set-config -g webserver_host frappe-lms-backend; bench set-config -gp webserver_port 8000; bench set-config -gp socketio_port"}},
 	// Docker fills an empty volume with what the image has there, which
 	// this step, the first to use it, keeps from happening.
-	"puppetflow": {"touch /framework/database.sqlite", "mkdir -p /framework/app /framework/logs /framework/framework/cache/data /framework/framework/sessions /framework/framework/views && touch /framework/database.sqlite"},
+	"puppetflow": {{"touch /framework/database.sqlite", "mkdir -p /framework/app /framework/logs /framework/framework/cache/data /framework/framework/sessions /framework/framework/views && touch /framework/database.sqlite"}},
+	// The name each part tells the others to find it at.
+	"seaweedfs": {{"-ip=filer", "-ip=seaweedfs"}, {"-ip=master", "-ip=seaweedfs-master"}},
+	// Slipway's own passwords for databases have other letters too.
+	"silentsuite": {{"'' | *[!0-9a-f]*)", "'')"}},
 }
 
 // startTime is how long the first page of an app may take: many set up
@@ -381,25 +419,33 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		if c, run := plans[i].Spec.Command, ownPrisma[repository(*image)]; run != nil && len(c) > 2 && c[0] == "pnpx" && c[1] == "prisma" {
 			plans[i].Spec.Command = append(slices.Clone(run), c[1:]...)
 		}
-		if to, ok := mended[tpl]; ok {
+		for _, to := range mended[tpl] {
+			mend := func(v string) string {
+				// Build may come here more than once.
+				if strings.Contains(v, to[1]) {
+					return v
+				}
+				return strings.ReplaceAll(v, to[0], to[1])
+			}
 			c := slices.Clone(plans[i].Spec.Command)
 			for j := range c {
-				// Build may come here more than once.
-				if !strings.Contains(c[j], to[1]) {
-					c[j] = strings.ReplaceAll(c[j], to[0], to[1])
-				}
+				c[j] = mend(c[j])
 			}
 			plans[i].Spec.Command = c
+			for k, v := range plans[i].Spec.Env {
+				plans[i].Spec.Env[k] = mend(v)
+			}
 		}
 		for _, k := range asked[tpl] {
+			k, example, _ := strings.Cut(k, "=")
 			// An importer may have left it out for having no value. Build may
 			// come here more than once, and has it then.
-			if v, ok := plans[i].Spec.Env[k]; v == InputSentinel(k) || v == "" && (ok || plans[i].Name == tpl && !slices.ContainsFunc(plans, func(p compose.Plan) bool { _, has := p.Spec.Env[k]; return has })) {
+			if _, ok := plans[i].Spec.Env[k]; ok || plans[i].Name == tpl && !slices.ContainsFunc(plans, func(p compose.Plan) bool { _, has := p.Spec.Env[k]; return has }) {
 				if plans[i].Spec.Env == nil {
 					plans[i].Spec.Env = map[string]string{}
 				}
 				plans[i].Spec.Env[k] = InputSentinel(k)
-				if in := (Input{Name: k, Required: true}); !slices.Contains(app.Inputs, in) {
+				if in := (Input{Name: k, Required: true, Default: example}); !slices.Contains(app.Inputs, in) {
 					app.Inputs = append(slices.Clone(app.Inputs), in)
 				}
 			}
@@ -412,6 +458,11 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		return Converted{}, errors.New("has no web address: Slipway templates answer at a domain")
 	}
 	web = whole(plain(web))
+	if port := ports[tpl]; port != 0 {
+		for i := range web {
+			web[i].Port = port
+		}
+	}
 	byFrom := map[string]*compose.Plan{}
 	for i := range plans {
 		byFrom[plans[i].From] = &plans[i]
@@ -542,7 +593,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			kind = templates.KindSecret
 		}
 		inputKeys[in.Name] = key
-		m.Inputs = append(m.Inputs, templates.Input{Key: key, Label: in.Name, Kind: kind, Optional: !in.Required,
+		m.Inputs = append(m.Inputs, templates.Input{Key: key, Label: in.Name, Kind: kind, Default: in.Default, Optional: !in.Required,
 			Hint: map[bool]string{true: "Required by the app.", false: "Optional: leave it empty if you do not use it."}[in.Required]})
 	}
 
@@ -714,6 +765,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			if d.Engine == "mongodb" && oldMongo.MatchString(d.Version) {
 				d.Version = "8.0.40"
 			}
+			if d.Engine == "mongodb" && madeBefore5.MatchString(d.Version) {
+				d.Version = "7.0"
+			}
 			if len(env) > 0 {
 				d.Env = env
 			}
@@ -745,6 +799,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		}
 		if len(s.Domains) > 0 {
 			s.Health = &health{Port: untalkative[repository(s.Image)], Timeout: startTime}
+			if n == tpl {
+				s.Health.Path = pages[tpl]
+			}
 		}
 		for _, line := range []struct {
 			args []string
@@ -869,12 +926,19 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		}
 	}
 	notes := []string{"A community template converted from " + app.Origin + "; Slipway has not deploy-tested it."}
-	notes = append(notes, "Open https://{{domain}} once it is running.")
+	open := "{{domain}}"
+	if _, ok := at[open]; !ok && len(domains[main]) > 0 {
+		open, _, _ = strings.Cut(domains[main][0], ":") // a part of the domain, as app.{{domain}}
+	}
+	notes = append(notes, "Open https://"+open+" once it is running.")
 	if len(app.Optional) > 0 {
 		notes = append(notes, "Optional settings it reads, which you can add on the Variables tab: "+strings.Join(app.Optional, ", ")+".")
 	}
 	m.Notes = strings.Join(notes, "\n")
-	m.Check = templates.Check{Path: "/"}
+	m.Check = templates.Check{Path: cmp.Or(pages[tpl], "/")}
+	if h := f.Services[names[main]].Health; h != nil && h.Port != 0 {
+		m.Check.Status = 502 // what the edge proxy says for an app that answers no plain request
+	}
 
 	var mt, st bytes.Buffer
 	if err := toml.NewEncoder(&mt).Encode(m); err != nil {
@@ -1077,7 +1141,7 @@ func leavesFirst(plans []compose.Plan, plainHosts bool) []compose.Plan {
 // name says it is a host, and a name in an address, as in @db:5432 or
 // //db/. Plain ones are the name itself, not a reference to it.
 func rewriteHosts(key, v string, names map[string]string, plain bool) string {
-	hostKey := regexp.MustCompile(`(?i)(host|hostname|server|addr|address|endpoint)$`).MatchString(key)
+	hostKey := regexp.MustCompile(`(?i)(host|hostname|server|addr|address|endpoint)$|_DB_(POSTGRES|MYSQL)$`).MatchString(key)
 	for _, old := range slices.Sorted(maps.Keys(names)) {
 		n := names[old]
 		if old == n {
@@ -1095,8 +1159,9 @@ func rewriteHosts(key, v string, names map[string]string, plain bool) string {
 		}
 		// In an address only: //name, @name, or name:port.
 		q := regexp.QuoteMeta(old)
-		// In a configuration file, a line of its own: address: name.
-		line := regexp.MustCompile(`(?m)(\b(?:address|host|hostname): *["']?)` + q + `(["']?\s*$)`)
+		// In a configuration file, a line of its own: address: name, or
+		// host = "name", or <host>name</host>.
+		line := regexp.MustCompile(`(?m)(\b(?:address|host|hostname)(?: *[:=] *["']?|>))` + q + `(["']?\s*$|</host)`)
 		v = line.ReplaceAllString(v, "${1}"+strings.ReplaceAll(ref, "$", "$$")+"${2}")
 		re := regexp.MustCompile(`(//|@)` + q + `(:[0-9]|/|$|[,;\s"')?])|(^|[=,;\s"'(])` + q + `(:[0-9])`)
 		v = re.ReplaceAllString(v, "${1}${3}"+strings.ReplaceAll(ref, "$", "$$")+"${2}${4}")

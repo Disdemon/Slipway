@@ -9,11 +9,11 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 [generate]
   [generate.sim]
     API_ENCRYPTION_KEY = "hex:32"
-    ENCRYPTION_KEY = "hex:32"
   [generate.sim-db]
     POSTGRES_PASSWORD = "alnum:32"
   [generate.sim-realtime]
     BETTER_AUTH_SECRET = "alnum:32"
+    ENCRYPTION_KEY = "hex:32"
     INTERNAL_API_SECRET = "alnum:32"
 
 [check]

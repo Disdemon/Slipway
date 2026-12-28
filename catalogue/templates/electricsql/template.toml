@@ -1,23 +1,16 @@
 title = "ElectricSQL"
-description = "Sync shape-based subsets of your Postgres data over HTTP."
-category = "Development"
-website = "https://electric-sql.com/docs/guides/deployment"
-tags = ["electric", "electricsql", "realtime", "sync", "postgresql"]
-source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
-
-[[inputs]]
-  key = "database_url"
-  label = "DATABASE_URL"
-  hint = "Required by the app."
-  kind = "secret"
-  default = ""
-  optional = false
+description = "Electric is the real-time sync engine behind ElectricSQL: it streams changes out of Postgres (via logical replication) to clients over HTTP, so apps can sync data to the edge, browsers and devices with the Shape API."
+category = "Database"
+website = "https://electric-sql.com"
+tags = ["database", "sync", "postgres"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.electricsql]
-    DATABASE_URL = "input:database_url"
-    ELECTRIC_SECRET = "alnum:64"
+    ELECTRIC_SECRET = "alnum:32"
+  [generate.electricsql-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

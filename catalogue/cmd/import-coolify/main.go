@@ -74,7 +74,7 @@ func main() {
 			pins.Look([]string{image})
 			return pins.Pin(image)
 		})
-		if err == nil && slices.Contains(better, files.Name) {
+		if slices.Contains(better, files.Name) {
 			err = errors.New("the template from Dokploy's catalogue is the more complete one")
 		}
 		if err == nil && slices.ContainsFunc(verified, func(t templates.Template) bool { return t.Name == files.Name }) {
@@ -442,9 +442,9 @@ func sentinels(text []byte, defaults map[string]string) ([]byte, []convert.Input
 }
 
 // better are apps whose template in Dokploy's catalogue is kept: these ask
-// for a second domain, or leave out how the app reaches its cache. Checked
-// 2026-12-23.
-var better = []string{"argilla", "hatchet", "mindsdb", "paymenter"}
+// for a second domain, or leave out its database, or how the app reaches its
+// cache. Checked 2026-12-27.
+var better = []string{"argilla", "electricsql", "hatchet", "mindsdb", "paymenter"}
 
 // itself reports whether the value of a domain's variable is only that domain
 // again, as SERVICE_URL_APP_3000: ${SERVICE_URL_APP_3000}.

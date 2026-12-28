@@ -3,7 +3,7 @@
 [services]
   [services.answer]
     image = "apache/answer:1.4.1"
-    domains = ["{{domain}}:9080"]
+    domains = ["{{domain}}"]
     volumes = ["answer-data:/data"]
     wait_for = ["answer-db"]
     [services.answer.health]

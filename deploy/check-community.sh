@@ -3,7 +3,8 @@
 # which start and answer: install Slipway from built binaries, add the
 # catalogue, then for each app deploy it with test inputs, wait until every
 # deploy has gone well, open its page through the edge proxy, and delete it.
-# An app that fails is a result, not an error of this script. Needs root,
+# An app that fails is a result, not an error of this script, unless it asks
+# for something only its user has, such as a key of another service. Needs root,
 # Docker, jq, and free ports 80, 443 and 7443. For CI machines only: it
 # deletes every unused image and volume. See docs/adr/0081-catalogue-checks.md.
 # Usage: sudo deploy/check-community.sh DIST CATALOGUE_URL RESULTS APP...
@@ -72,9 +73,15 @@ check() {
 	# an API. 5xx is the proxy without an app behind it, or a broken app.
 	# Then it has to stay up for a while.
 	path="$(printf '%s\n' "$t" | jq -r '.check.path')"
+	want="$(printf '%s\n' "$t" | jq -r '.check.status // 0')"
+	# The app may answer at a part of its domain only, as dashboard.APP.localhost.
+	host="$(printf '%s\n' "$all" | jq -r --arg n "$1" '([.services[].domains[]?] | map(.host)) as $all |
+		([.services[] | select(.name == $n) | .domains[]?] | map(.host)) as $own |
+		if ($all | index($n + ".localhost")) or ($own | length) == 0 then $n + ".localhost" else $own[0] end')"
 	i=0
 	while :; do
-		got="$(curl -sk -o "$body" -w '%{http_code}' --max-time 20 --resolve "$1.localhost:443:127.0.0.1" "https://$1.localhost$path" || true)"
+		got="$(curl -sk -o "$body" -w '%{http_code}' --max-time 20 --resolve "$host:443:127.0.0.1" "https://$host$path" || true)"
+		[ "$got" != "$want" ] || break
 		case "$got" in [1234]??) grep -q "^No Slipway service has this domain" "$body" || break ;; esac
 		i=$((i + 1))
 		[ "$i" -lt 20 ] || { why="its page answered $got"; return 0; }
@@ -123,6 +130,7 @@ for app in "$@"; do
 	api POST /api/v1/projects "{\"name\":\"c$n\"}" >/dev/null || die "create project c$n"
 	check "$app" "c$n"
 	digest="$(printf '%s\n' "$t" | jq -r '.digest // ""')"
+	needs="$(printf '%s\n' "$t" | jq -r '[.inputs[]? | select((.kind | IN("domain", "email") | not) and (.optional | not) and (.default // "") == "") | .label] | join(", ")')"
 	[ -z "$why" ] || report "c$n" || true
 	clear "c$n"
 	echo "::endgroup::"
@@ -132,6 +140,10 @@ for app in "$@"; do
 		echo "SKIP $app: $why"
 		continue ;;
 	esac
+	if [ -n "$why" ] && [ -n "$needs" ]; then
+		echo "SKIP $app: it cannot be tried without your own $needs ($why)"
+		continue
+	fi
 	if [ -z "$why" ]; then echo "OK   $app ($(($(date +%s) - start)) s)"; else echo "FAIL $app: $why"; fi
 	jq -cn --arg name "$app" --arg digest "$digest" --arg at "$(date -u +%Y-%m-%d)" --arg why "$why" \
 		'{name: $name, digest: $digest, at: $at, ok: ($why == ""), why: ($why | .[:200])}' >>"$results"

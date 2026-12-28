@@ -12,7 +12,6 @@
     [services.docmost.env]
       APP_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://postgres:${{docmost-postgresql.POSTGRES_PASSWORD}}@${{docmost-postgresql.SLIPWAY_PRIVATE_HOST}}/docmost?schema=public"
-      MAIL_DRIVER = "{{mail_driver}}"
       REDIS_URL = "redis://${{docmost-redis.SLIPWAY_PRIVATE_HOST}}:6379"
   [services.docmost-redis]
     image = "redis:8.10-alpine"
