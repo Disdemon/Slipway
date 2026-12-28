@@ -144,7 +144,7 @@ func (cp *ControlPlane) EnvironmentLinks(ctx context.Context, project, env, rng 
 	of := map[string]state.Service{}
 	nodes := map[string]bool{}
 	for _, svc := range list {
-		for _, w := range workloadsOf(svc) {
+		for _, w := range append(workloadsOf(svc), failoverNames(svc)...) {
 			workloads = append(workloads, w)
 			of[w] = svc
 		}

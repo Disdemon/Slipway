@@ -16,6 +16,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/failover"
 	"github.com/Disdemon/Slipway/internal/guard"
 	"github.com/Disdemon/Slipway/internal/imageauth"
 	"github.com/Disdemon/Slipway/internal/workload"
@@ -122,6 +123,8 @@ type Desired struct {
 	// Waiting says, by workload, what its deploy waits for before anything
 	// new of it starts.
 	Waiting map[string]string
+	// Copies names the workloads that are one of two copies of a database.
+	Copies map[string]bool
 	// OnceDone names the workloads that run once whose deploy has ended.
 	OnceDone map[string]bool
 	// Sleep is how long each workload that may sleep is idle before it does.
@@ -313,6 +316,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 				d.Waiting = map[string]string{}
 			}
 			d.Waiting[w.GetName()] = w.GetWaiting()
+		}
+		if w.GetCopy() {
+			if d.Copies == nil {
+				d.Copies = map[string]bool{}
+			}
+			d.Copies[w.GetName()] = true
 		}
 		if w.GetOnceDone() {
 			if d.OnceDone == nil {
@@ -543,6 +552,9 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		}
 		st.Sleep = w.Sleep.status(spec.Name)
 		st.Address = w.address(ctx, spec.Name, desired.Names[spec.Name].Network)
+		if desired.Copies[spec.Name] {
+			st.Copy = askCopy(ctx, st.GetAddress())
+		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("workload %s: %w", spec.Name, err))
 			if st.State == agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED {
@@ -1080,6 +1092,9 @@ func (w *Workloads) EnsureImage(ctx context.Context, image, source string) error
 		var cancel context.CancelFunc
 		pullCtx, cancel = context.WithTimeout(ctx, w.PullTimeout)
 		defer cancel()
+	}
+	if base, ok := failover.BaseImage(image); ok {
+		return w.makeFailoverImage(pullCtx, image, base)
 	}
 	if !workload.IsBuiltImage(image) {
 		return w.pull(pullCtx, image)

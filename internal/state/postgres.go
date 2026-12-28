@@ -209,6 +209,14 @@ func (s *PostgresStore) BumpGeneration(ctx context.Context, id string) (uint64, 
 func (s *PostgresStore) DeleteNode(ctx context.Context, id string) (Change, error) {
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		var main string
+		err := tx.QueryRow(ctx, "SELECT s.name FROM services s JOIN failovers f ON f.service_id = s.id WHERE s.node_id = $1 AND f.stage <> 'off' LIMIT 1", id).Scan(&main)
+		if err == nil {
+			return kindError(ErrConflict, fmt.Errorf("the server runs the main copy of the database %s; make its other copy the main one first, or turn the second copy off", main))
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		left, err := s.leaveMoves(ctx, tx, id, time.Now())
 		if err != nil {
 			return err
@@ -423,7 +431,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	` + waitsColumn + `,
 	` + pathOfColumn + `,
 	s.autoscale, coalesce(s.drain_to, 0), s.drain_at, s.query_stats,
-	` + holesColumn + `
+	` + holesColumn + `, ` + failoverColumn + `
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
@@ -448,7 +456,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
 	var maintenance, waiting, waits, pathOf, autoscale []byte
-	var holes []byte
+	var holes, secondCopy []byte
 	var buildStarted *time.Time
 	var buildLog string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
@@ -461,7 +469,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
 		&svc.SleepAfter, &waiting, &svc.ReviewChanges, &waits, &pathOf,
-		&autoscale, &svc.DrainTo, &svc.DrainAt, &svc.QueryStats, &holes)
+		&autoscale, &svc.DrainTo, &svc.DrainAt, &svc.QueryStats, &holes, &secondCopy)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
@@ -561,6 +569,9 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	}
 	if err := s.openPublic(&svc, publicPort, publicAllow, publicCert, publicKey, endpoint); err != nil {
 		return Service{}, fmt.Errorf("service %s public access: %w", svc.ID, err)
+	}
+	if err := s.openFailover(&svc, secondCopy); err != nil {
+		return Service{}, fmt.Errorf("service %s second copy: %w", svc.ID, err)
 	}
 	if waiting != nil {
 		svc.held = &held{}
@@ -1310,6 +1321,12 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 		if err := keepSharedImages(ctx, tx, "b.service_id = $1", svc.ID); err != nil {
 			return err
 		}
+		if svc.Failover.Active() {
+			// Each has a proxy for it.
+			if change.Nodes, err = environmentNodes(ctx, tx, svc.ID); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, "DELETE FROM services WHERE id = $1", svc.ID); err != nil {
 			return err
 		}
@@ -1360,6 +1377,13 @@ func (s *PostgresStore) chooseNode(ctx context.Context, tx pgx.Tx, svc Service) 
 // nodes unless it is pinned to one, and off nodes that run its other
 // replicas when it can.
 func (s *PostgresStore) chooseNodeAvoiding(ctx context.Context, tx pgx.Tx, svc Service, avoid []string) (nodeID string, placed bool, err error) {
+	if svc.Failover.Active() && svc.NodeID != "" {
+		// Its data says where it runs, not a pin.
+		if svc.PinnedNode != "" && svc.PinnedNode != svc.NodeID {
+			return "", false, fmt.Errorf("%s has a second copy on another server; change its main server there, not here", svc.Label())
+		}
+		return svc.NodeID, true, s.fits(ctx, tx, svc)
+	}
 	all, err := nodesByLoad(ctx, tx, svc)
 	if err != nil {
 		return "", false, err

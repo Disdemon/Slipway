@@ -70,6 +70,8 @@ func (s Service) AsReplica(n int, nodeID string) Service {
 const replicaPeersSQL = `SELECT b.node_id FROM placements a
 	JOIN placements b ON b.service_id = a.service_id JOIN services s ON s.id = a.service_id
 	WHERE a.node_id = ANY($1) AND b.node_id IS NOT NULL AND s.replicas > 1
+	UNION SELECT b.node_id FROM failover_parts a JOIN failover_parts b ON b.service_id = a.service_id AND b.kind = 'copy'
+	WHERE a.kind = 'copy' AND a.node_id = ANY($1) AND b.node_id IS NOT NULL
 	UNION SELECT CASE WHEN a.node_id = ANY($1) THEN m.from_node ELSE a.node_id END
 	FROM service_moves m JOIN placements a ON a.service_id = m.service_id
 	WHERE m.forwarding AND a.node_id IS NOT NULL AND (a.node_id = ANY($1) OR m.from_node = ANY($1))
@@ -424,6 +426,9 @@ func nodesByLoad(ctx context.Context, tx pgx.Tx, svc Service) ([]nodeRow, error)
 // fits checks that a node can run a replica of a service, svc as that
 // replica on that node, beside everything else placed there.
 func (s *PostgresStore) fits(ctx context.Context, q querier, svc Service) error {
+	if err := svc.failoverFits(); err != nil {
+		return err
+	}
 	placed, err := s.placedOn(ctx, q, svc.NodeID)
 	if err != nil {
 		return err
@@ -440,7 +445,8 @@ func (s *PostgresStore) fits(ctx context.Context, q querier, svc Service) error 
 }
 
 // placedOn returns the services placed on a node, with a copy of each for
-// every other replica of it there.
+// every other replica of it there, and the databases whose second copy is
+// there.
 func (s *PostgresStore) placedOn(ctx context.Context, q querier, nodeID string) ([]Service, error) {
 	out, err := s.listServices(ctx, q, "s.node_id = $1", nodeID)
 	if err != nil {
@@ -457,6 +463,14 @@ func (s *PostgresStore) placedOn(ctx context.Context, q querier, nodeID string) 
 				out = append(out, svc.AsReplica(r.Ordinal, nodeID))
 			}
 		}
+	}
+	copied, err := s.listServices(ctx, q, `s.node_id <> $1 AND s.id IN (SELECT p.service_id FROM failover_parts p JOIN failovers f USING (service_id)
+		WHERE p.node_id = $1 AND p.kind = 'copy' AND f.stage IN ('copying', 'on'))`, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	for _, svc := range copied {
+		out = append(out, svc.asSecond(nodeID))
 	}
 	return out, nil
 }

@@ -12,6 +12,7 @@ export const ruleNames: Record<string, string> = {
   error_rate: 'Many requests fail',
   image_holes: 'Critical hole in an image',
   secrets_stale: 'Secrets out of date',
+  no_second_copy: 'Database without its second copy',
   backup_failed: 'Backup failed',
   cron_failed: 'Cron job failed',
   cron_skipped: 'Cron job skipped',

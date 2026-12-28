@@ -812,6 +812,10 @@ message WatchDesiredStateRequest {
   // The agent backs volumes up with restic (Backup.restic). slipd keeps
   // making whole archives on a node whose agent does not say so.
   bool restic = 17;
+  // The agent makes the image of a database's copies and says how they do
+  // (Workload.copy). slipd gives no such database to an agent that does not
+  // say so.
+  bool database_copies = 18;
 }
 
 message WatchDesiredStateResponse {
@@ -1359,6 +1363,10 @@ message Workload {
   // bucket of file storage. Not part of the spec. See
   // docs/adr/0092-file-storage.md.
   repeated string subdomains = 30;
+  // The workload is one of two copies of a database: say how it does in
+  // WorkloadStatus.copy. Not part of the spec. See
+  // docs/adr/0109-database-failover.md.
+  bool copy = 31;
 }
 
 // ContainerSettings are settings of a workload's container that give it no
@@ -1731,6 +1739,34 @@ message WorkloadStatus {
   SleepStatus sleep = 12;
   // The deploy whose run ended well, for a workload that runs once.
   uint64 finished_deploy = 13;
+  // What Patroni in the container said, for one of two copies of a database.
+  DatabaseCopy copy = 14;
+}
+
+// DatabaseCopy is how one of two copies of a database does. See
+// docs/adr/0109-database-failover.md.
+message DatabaseCopy {
+  // Set when Patroni did not answer.
+  string error = 1;
+  // The copy's own state, such as running or starting, or streaming for one
+  // that follows, and whether it is the main one: it takes writes, and the
+  // keepers agree.
+  string state = 2;
+  bool main = 3;
+  // Counts the times another copy became the main one.
+  uint32 timeline = 4;
+  // Every copy the keepers know, as this one sees them.
+  repeated DatabaseMember members = 5;
+}
+
+// DatabaseMember is a copy, seen from another or from itself.
+message DatabaseMember {
+  string name = 1;
+  // leader, sync_standby or replica, and a state such as streaming.
+  string role = 2;
+  string state = 3;
+  // About how far it is behind the main one, in bytes; -1 when not known.
+  int64 behind_bytes = 4;
 }
 
 // SleepStatus is when a workload that may sleep did. Times are Unix seconds,

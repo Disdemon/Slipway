@@ -69,6 +69,11 @@ Commands:
   duplicate [--project P] <name> <new> Make a new service with the settings of another
   move [--project P] <name> <server>   Move a service to another server with its files
   move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left
+  failover on|off <name>               Keep a second copy of a Postgres database on
+                                       another server, which takes over if one is lost
+  failover status|switch|replace <name>
+                                       Show how it does, change places, or give a lost
+                                       server's part to another one
   service maintenance on|off <name>    Show visitors a maintenance page (slip service help)
   service sleep --after T <name>       Stop a service while nobody visits it, or never
   service wake <name>                  Wake a sleeping service now

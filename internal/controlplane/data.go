@@ -74,6 +74,11 @@ func (cp *ControlPlane) stream(ctx context.Context, project, env, name string, c
 	if err != nil {
 		return 0, err
 	}
+	return cp.streamShell(ctx, sh, in, out)
+}
+
+// streamShell is stream for a session that is open. It closes it.
+func (cp *ControlPlane) streamShell(ctx context.Context, sh ShellSession, in io.Reader, out io.Writer) (int, error) {
 	defer sh.Close()
 	var mu sync.Mutex
 	over := false

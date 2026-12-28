@@ -18,6 +18,21 @@ func (c *Client) TagImage(ctx context.Context, source, target string) error {
 	return c.do(ctx, http.MethodPost, "/images/"+escapeRef(source)+"/tag", url.Values{"repo": {repo}, "tag": {tag}}, nil, nil)
 }
 
+// CommitContainer makes target, repository:tag, of a container's files: an
+// image that starts entrypoint with cmd, whatever the container ran.
+func (c *Client) CommitContainer(ctx context.Context, containerID, target string, entrypoint, cmd []string) error {
+	repo, tag := SplitTag(target)
+	body := struct {
+		Entrypoint []string
+		Cmd        []string
+	}{entrypoint, cmd}
+	err := c.do(ctx, http.MethodPost, "/commit", url.Values{"container": {containerID}, "repo": {repo}, "tag": {tag}}, body, nil)
+	if err != nil {
+		return fmt.Errorf("make image %s: %w", target, err)
+	}
+	return nil
+}
+
 // PushImage pushes ref, repository:tag, to its registry. Docker finds the
 // registry's TLS files in /etc/docker/certs.d.
 func (c *Client) PushImage(ctx context.Context, ref string) error {

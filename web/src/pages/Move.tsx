@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Move, type MoveDNS, type Node, type Service } from '../api'
 import { bytes } from '../charts'
 import { useResource } from '../live'
+import { copied } from './SecondCopy'
 import { navigate, servicePath } from '../router'
 import { Button, Code, Confirm, CopyButton, duration, ErrorNote, Field, Host, Icon, Modal, Pill, StatusDot, Time, type Tone } from '../ui'
 
@@ -156,6 +157,7 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
   const last = newestMove(s)
   const servers = [...new Set((s.replica_status ?? []).map((r) => r.node_id).filter((x): x is string => !!x))]
   const why = s.autoscale ? 'It scales automatically, on servers Slipway chooses itself.'
+    : copied(s) ? 'It has a second copy on another server. To change places, swap the copies on the Database tab.'
     : s.replicas > 1 ? 'Slipway spreads the copies over your servers itself.'
     : s.preview ? 'Previews are not moved.'
       : !others.length ? 'This is your only server. Add another to be able to move it.' : ''

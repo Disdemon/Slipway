@@ -338,6 +338,9 @@ type serviceView struct {
 	// Moves are its newest move to another server, and older ones that left
 	// something there.
 	Moves []moveView `json:"moves"`
+	// Failover is a database's second copy on another server.
+	Failover       *failoverView   `json:"failover"`
+	FailoverStatus *failoverStatus `json:"failover_status"`
 }
 
 func (s serviceView) ref() svcRef {

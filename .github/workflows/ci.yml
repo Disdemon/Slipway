@@ -200,3 +200,40 @@ jobs:
         run: sudo deploy/ci-docker-mirror.sh
       - name: Break things around running apps
         run: sudo deploy/test-chaos.sh dist
+
+  # A Postgres database with a second copy loses servers, and no row it said
+  # was saved: with the containers alone, then with Slipway on four servers.
+  # See docs/adr/0109-database-failover.md.
+  failover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the dashboard
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Build the binaries
+        run: |
+          mkdir -p dist
+          for c in slipd slip-agent slip; do
+            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+          done
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
+      - name: Lose the main copy, a vote and the second copy
+        run: go test -count=1 -timeout 25m -v -run InDocker ./internal/failover
+        env:
+          SLIPWAY_FAILOVER_TESTS: "1"
+      - name: Lose servers under Slipway
+        run: sudo deploy/test-failover.sh dist

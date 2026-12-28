@@ -220,6 +220,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		Container:       true,
 		Tunnel:          true,
 		Restic:          true,
+		DatabaseCopies:  true,
 		Dashboard:       a.Dashboard,
 	})
 	if err != nil {

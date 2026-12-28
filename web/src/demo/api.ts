@@ -1,5 +1,5 @@
 import {
-  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Engine, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
+  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Engine, type Failover, type FailoverStatus, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
   type SecretStore, type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
 } from '../api'
 import { answer } from './ask'
@@ -39,7 +39,20 @@ function shown(s: Service): Service {
   const u = usage(s, Date.now())
   if (s.autoscale && s.autoscale_status) Object.assign(s.autoscale_status, { replicas: s.replicas, wanted: Math.max(s.autoscale.min, Math.min(s.autoscale.max, s.replicas)), measured_at: ago(20_000) })
   const d = s.database && backups(s).find((b) => b.kind === 'drill' && b.status !== 'queued' && b.status !== 'running')
-  return { ...s, ...(scanSettings.enabled && { holes: scanOf(s)?.counts }), ...(d && { last_drill: { number: d.number, status: d.status, finished_at: d.finished_at, backup: d.restore_of ?? 0, verified: d.finished_at } }), review_changes: !!environmentOf(s.project, s.environment)?.review_changes, in_use: s.status?.state === 'asleep' ? undefined : { memory: Math.round(u.memory / Math.max(1, s.replicas)), cpu: u.cpu / Math.max(1, s.replicas) } }
+  return { ...s, failover_status: copyStates(s), ...(scanSettings.enabled && { holes: scanOf(s)?.counts }), ...(d && { last_drill: { number: d.number, status: d.status, finished_at: d.finished_at, backup: d.restore_of ?? 0, verified: d.finished_at } }), review_changes: !!environmentOf(s.project, s.environment)?.review_changes, in_use: s.status?.state === 'asleep' ? undefined : { memory: Math.round(u.memory / Math.max(1, s.replicas)), cpu: u.cpu / Math.max(1, s.replicas) } }
+}
+
+// copyStates is how a database's second copy does.
+function copyStates(s: Service): FailoverStatus | undefined {
+  const f = s.failover
+  if (!f || f.stage === 'off') return undefined
+  const second = f.stage === 'on' ? 'in_step' : f.stage === 'copying' ? 'copying' : 'waiting'
+  const gone = (id?: string) => (!id ? 'lost' : nodes.some((n) => n.id === id && !n.connected) ? 'away' : undefined)
+  return {
+    protected: f.stage === 'on' && !f.copies.some((c) => gone(c.node_id)), waiting: f.stage === 'preparing' ? `server ${f.keepers[2].node_id} is getting ready` : undefined,
+    copies: f.copies.map((c) => ({ node_id: c.node_id, state: gone(c.node_id) ?? (c.node_id === s.node_id ? (f.stage === 'switching' ? 'starting' : 'main') : second) })),
+    keepers: f.keepers.map((k) => ({ node_id: k.node_id, state: gone(k.node_id) ?? (f.stage === 'preparing' && k.n === 3 ? 'starting' : 'ready') })),
+  }
 }
 
 const scanView = (s: Service, deploy = 0) => ({ ...scanSettings, scanning: looking.has(s.id), scan: scanOf(s, deploy) })
@@ -492,6 +505,24 @@ export const demo: Demo = {
     later(1500, () => { m.status = s.spec.volumes?.length ? 'copying' : 'starting'; m.stopped_at = now(); m.bytes = m.total_bytes / 3 })
     later(3500, () => { m.bytes = m.total_bytes; m.files = m.total_bytes ? 1210 : 0; m.status = 'starting' })
     later(6000, () => { Object.assign(m, { status: 'succeeded', finished_at: now(), copied_at: now(), forwarding: s.domains.length > 0, cleanup: s.spec.volumes?.length ? 'kept' : undefined }); s.node_id = to; happened({ kind: 'move', project: s.project, environment: s.environment, service: n, title: `Moved to ${to}` }) })
+    return s
+  },
+  setFailover: (p, e, n, second, third) => {
+    const s = find(p, e, n)
+    const go = (stage: Failover['stage']) => { if (s.failover?.stage !== 'off') s.failover = { ...s.failover!, stage, since: now() } }
+    s.failover = { stage: 'preparing', since: now(), copies: [{ n: 1, node_id: s.node_id }, { n: 2, node_id: second }], keepers: [s.node_id, second, third].map((node_id, i) => ({ n: i + 1, node_id })) }
+    later(3000, () => go('switching'))
+    later(5000, () => go('copying'))
+    later(9000, () => go('on'))
+    happened({ kind: 'change', project: s.project, environment: s.environment, service: n, title: 'Settings changed', changes: ['second copy on another server: on'] })
+    return s
+  },
+  removeFailover: (p, e, n) => { const s = find(p, e, n); delete s.failover; return s },
+  switchFailover: (p, e, n) => { const s = find(p, e, n); s.node_id = s.failover!.copies.find((c) => c.node_id !== s.node_id)!.node_id; s.failover = { ...s.failover!, switched_at: now() }; return s },
+  replaceFailover: (p, e, n, lost, to) => {
+    const s = find(p, e, n)
+    const put = (c: { n: number; node_id?: string }) => ((c.node_id ?? '') === lost ? { ...c, node_id: to } : c)
+    s.failover = { ...s.failover!, copies: s.failover!.copies.map(put), keepers: s.failover!.keepers.map(put) }
     return s
   },
   cleanUpMoves: (p, e, n) => { const s = find(p, e, n); for (const m of s.moves ?? []) { delete m.cleanup; delete m.forwarding } return s },

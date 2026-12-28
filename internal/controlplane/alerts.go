@@ -265,6 +265,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 	if err := cp.secretStoreConditions(ctx, now, book, add); err != nil {
 		return nil, err
 	}
+	if err := cp.failoverConditions(ctx, book, lasted, add); err != nil {
+		return nil, err
+	}
 
 	services, err := cp.store.ListServices(ctx, "", "")
 	if err != nil {

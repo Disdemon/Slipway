@@ -153,6 +153,9 @@ func (cp *ControlPlane) deployOutcome(svc state.Service) (status state.DeploySta
 	if svc.NeedsPreDeploy() || svc.WaitingFor() != "" {
 		return "", "", false
 	}
+	if message, failed := cp.secondFailed(svc); failed {
+		return state.DeployFailed, message, true
+	}
 	running := 0
 	for _, p := range svc.Placements() {
 		if p.NodeID == "" {

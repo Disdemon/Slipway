@@ -211,6 +211,13 @@ func (cp *ControlPlane) OpenShell(ctx context.Context, project, env, name string
 	if svc.NodeID == "" {
 		return nil, &invalidArgError{errors.New("the service is not placed on a server yet")}
 	}
+	o.Command = cmd
+	return cp.openShellOn(ctx, svc.NodeID, svc.WorkloadName(), o)
+}
+
+// openShellOn is OpenShell for a workload on a node.
+func (cp *ControlPlane) openShellOn(ctx context.Context, node, workload string, o ShellOptions) (ShellSession, error) {
+	cmd := o.Command
 	release, err := cp.shells.reserve()
 	if err != nil {
 		return nil, err
@@ -227,7 +234,7 @@ func (cp *ControlPlane) OpenShell(ctx context.Context, project, env, name string
 	if cp.shells.waiting == nil {
 		cp.shells.waiting = map[string]shellWait{}
 	}
-	cp.shells.waiting[id] = shellWait{node: svc.NodeID, stream: ready, shell: &Shell{ID: id, Command: cmd, done: make(chan struct{}), end: release}}
+	cp.shells.waiting[id] = shellWait{node: node, stream: ready, shell: &Shell{ID: id, Command: cmd, done: make(chan struct{}), end: release}}
 	cp.shells.mu.Unlock()
 	opened := false
 	defer func() {
@@ -244,8 +251,8 @@ func (cp *ControlPlane) OpenShell(ctx context.Context, project, env, name string
 		}
 	}()
 
-	rep, err := cp.requests.ask(ctx, svc.NodeID, &agentv1.WatchRequestsResponse{Request: &agentv1.WatchRequestsResponse_Shell{Shell: &agentv1.StartShellRequest{
-		Session: id, Workload: svc.WorkloadName(), Command: cmd, Tty: o.TTY, Rows: uint32(max(o.Rows, 0)), Cols: uint32(max(o.Cols, 0)),
+	rep, err := cp.requests.ask(ctx, node, &agentv1.WatchRequestsResponse{Request: &agentv1.WatchRequestsResponse_Shell{Shell: &agentv1.StartShellRequest{
+		Session: id, Workload: workload, Command: cmd, Tty: o.TTY, Rows: uint32(max(o.Rows, 0)), Cols: uint32(max(o.Cols, 0)),
 	}}})
 	switch {
 	case errors.Is(err, ErrNodeOffline):

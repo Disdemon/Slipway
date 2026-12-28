@@ -237,6 +237,10 @@ export type Service = {
   last_drill?: DrillSummary
   // pitr is set while a Postgres database ships its write-ahead log.
   pitr?: { keep: number }
+  // failover is a Postgres database's second copy on another server
+  // (ADR-109), and failover_status how it does now.
+  failover?: Failover
+  failover_status?: FailoverStatus
   // query_stats is set while a Postgres or MariaDB database counts its queries.
   query_stats?: boolean
   // restored_from is set on a database a point-in-time restore made.
@@ -260,6 +264,10 @@ export type Service = {
   // replica_status has each copy's state; it is present only when replicas > 1.
   replica_status?: ReplicaStatus[]
 }
+
+export type Failover = S['Failover']
+export type FailoverStatus = S['FailoverStatus']
+export type CopyStatus = S['CopyStatus']
 
 // Move is a service's move from one server to another.
 export type Move = {
@@ -1400,6 +1408,11 @@ export const api = {
   stopAutoscale: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/autoscale')),
   moveService: (project: string, env: string, name: string, to: string, useCopy: boolean) =>
     call<Service>('POST', svc(project, env, name, '/move'), { to, use_copy: useCopy }),
+  // Slipway chooses the servers that are left empty.
+  setFailover: (project: string, env: string, name: string, second: string, third: string) => call<Service>('PUT', svc(project, env, name, '/failover'), { second, third }),
+  removeFailover: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/failover')),
+  switchFailover: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/failover/switch')),
+  replaceFailover: (project: string, env: string, name: string, lost: string, to: string) => call<Service>('POST', svc(project, env, name, '/failover/replace'), { lost, to }),
   cancelMove: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cancel'), { force }),
   cleanUpMoves: (project: string, env: string, name: string, seen: string[]) => call<Service>('POST', svc(project, env, name, '/move/cleanup'), { force: seen.length > 0, seen }),
   moveDNS: (project: string, env: string, name: string) => call<MoveDNS>('GET', svc(project, env, name, '/move/dns')),

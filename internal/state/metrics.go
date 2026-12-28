@@ -66,8 +66,12 @@ func (s *PostgresStore) SaveMetrics(ctx context.Context, nodeID string, nodes []
 			nodeID, n.At, n.CPU, n.CPUs, n.MemoryUsed, n.MemoryTotal, n.DiskUsed, n.DiskTotal, n.NetRx, n.NetTx)
 	}
 	for _, w := range workloads {
+		// Both copies of a database have its name: the main one's count.
 		b.Queue(`INSERT INTO workload_metrics (workload, at, node_id, cpu, memory_used, memory_limit, net_rx, net_tx, restarts)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
+			SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9 WHERE NOT EXISTS (
+			  SELECT 1 FROM failover_parts p JOIN services s ON s.id = p.service_id
+			  WHERE p.kind = 'copy' AND p.node_id = $3 AND s.workload = $1 AND s.node_id <> $3)
+			ON CONFLICT DO NOTHING`,
 			w.Workload, w.At, nodeID, w.CPU, w.MemoryUsed, w.MemoryLimit, w.NetRx, w.NetTx, w.Restarts)
 	}
 	if b.Len() == 0 {

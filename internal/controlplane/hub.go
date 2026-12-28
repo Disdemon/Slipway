@@ -43,6 +43,8 @@ type hub struct {
 	noContainer map[string]bool
 	// noTunnel marks those whose agent runs no tunnel.
 	noTunnel map[string]bool
+	// noCopies marks those whose agent cannot run a copy of a database.
+	noCopies map[string]bool
 	// since is when each connected node's connection began.
 	since map[string]time.Time
 }
@@ -71,6 +73,7 @@ func newHub() *hub {
 		noPaths:      map[string]bool{},
 		noContainer:  map[string]bool{},
 		noTunnel:     map[string]bool{},
+		noCopies:     map[string]bool{},
 		since:        map[string]time.Time{},
 	}
 }
@@ -170,6 +173,21 @@ func (h *hub) lacksContainer(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noContainer[nodeID]
+}
+
+// runsCopies records whether a node's agent can run one of the copies of a
+// database with a second one.
+func (h *hub) runsCopies(nodeID string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.noCopies[nodeID] = !ok
+}
+
+// lacksCopies reports whether a node is connected with an agent that cannot.
+func (h *hub) lacksCopies(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noCopies[nodeID]
 }
 
 // runsTunnel records whether a node's agent runs a tunnel.

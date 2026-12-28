@@ -148,6 +148,7 @@ type ControlPlane struct {
 	moveIns  moveIns
 	copies   dataCopies
 	restics  restics
+	seconds  copyMemory
 	reports  *reports
 	links    linkCounting
 	events   *Broker

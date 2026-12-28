@@ -32,6 +32,7 @@ const (
 	RuleErrorRate    = "error_rate"
 	RuleImageHoles   = "image_holes"
 	RuleSecretsStale = "secrets_stale"
+	RuleNoSecondCopy = "no_second_copy"
 )
 
 // What a rule is about. A project can tune the rules about its services,
@@ -206,6 +207,11 @@ var AlertRules = defaultRules([]AlertRule{
 		hold: &holdRange{def: 30 * time.Minute, min: 5 * time.Minute, max: maxHold},
 		describe: func(_ int, d time.Duration) string {
 			return "An environment's secrets could not be read from Infisical for " + periodText(d) + ". Its services keep the last values."
+		}},
+	{ID: RuleNoSecondCopy, Name: "Database without its second copy", Scope: ScopeProject,
+		hold: &holdRange{def: 5 * time.Minute, min: time.Minute, max: maxHold},
+		describe: func(_ int, d time.Duration) string {
+			return "A database that has a second copy on another server would not have survived the loss of a server for " + periodText(d) + "."
 		}},
 	{ID: RulePITRBehind, Name: "Point-in-time recovery behind", Scope: ScopeProject,
 		hold: &holdRange{def: PITRBehind, min: time.Minute, max: maxHold},
