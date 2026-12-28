@@ -60,6 +60,7 @@ retry() { # SECONDS DESCRIPTION COMMAND...
 
 # server N: starts a container that stands for a server, and joins it.
 server() {
+	# shellcheck disable=SC1091
 	token="$(set -a && . /etc/slipway/slipd.env && set +a && slipd admin join-token)" || fail "no join token"
 	docker run -d --privileged --name "srv-$1" --hostname "srv-$1" --network "$net" --ip "172.30.0.1$1" \
 		-v "$dist:/dist:ro" -e DOCKER_TLS_CERTDIR= -e TOKEN="$token" --entrypoint sh docker:28-dind -c '
