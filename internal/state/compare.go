@@ -549,7 +549,7 @@ func (s *PostgresStore) CopyChanges(ctx context.Context, project, to string, req
 			if len(along) > 0 {
 				// They do not wait: the service starts now, and nothing
 				// else had them.
-				_, change, err := s.changeSharedTx(ctx, tx, project, to, c.to, now, false, func(shared Service) (Service, error) {
+				_, change, err := s.changeSharedTx(ctx, tx, project, to, c.to, now, false, "shared variables changed", func(shared Service) (Service, error) {
 					shared.Spec.Env = patch(shared.Spec.Env, along)
 					return shared, nil
 				})

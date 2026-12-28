@@ -33,6 +33,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/pki"
 	"github.com/Disdemon/Slipway/internal/registry"
+	"github.com/Disdemon/Slipway/internal/secretstore"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
 )
@@ -199,6 +200,7 @@ type ControlPlane struct {
 	// alertNow asks Run to check the alert rules before the next tick.
 	alertNow chan struct{}
 	scans    scanState
+	stores   storeState
 	// ciNow asks for the builds waiting for CI to be looked at before the
 	// next tick, and ciMu lets one sweep of them run at a time.
 	ciNow chan struct{}
@@ -303,6 +305,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		ciNow:         make(chan struct{}, 1),
 		ciHolds:       map[string]time.Time{},
 		readRepoFile:  readFile,
+		stores:        storeState{client: secretstore.New()},
 		sources:       sourceStore{dir: filepath.Join(cfg.DataDir, "sources")},
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
 		mesh:          plan,

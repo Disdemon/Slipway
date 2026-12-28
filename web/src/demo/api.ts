@@ -1,6 +1,6 @@
 import {
   APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Engine, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
-  type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
+  type SecretStore, type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
 } from '../api'
 import { answer } from './ask'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
@@ -131,8 +131,10 @@ async function deployTemplate(project: string, env: string, name: string, body: 
 
 /* Shared variables and changes that wait */
 
-const shared = new Map<string, { env: Record<string, string>; secret_keys: string[] }>([
-  ['storefront/production', { env: { SHOP_NAME: 'Acme Shop', SUPPORT_MAIL: 'help@example.com' }, secret_keys: [] }],
+const shared = new Map<string, { env: Record<string, string>; secret_keys: string[]; store?: SecretStore }>([
+  ['storefront/production', { env: { SHOP_NAME: 'Acme Shop', SUPPORT_MAIL: 'help@example.com' }, secret_keys: ['ANALYTICS_TOKEN', 'JWT_SECRET', 'PAYMENT_KEY', 'SMTP_PASSWORD'], store: {
+    kind: 'infisical', address: 'https://app.infisical.com', project_id: '5f1c9a52-7d0e-4c1b-9a63-0c3f7f2f8e11', environment: 'prod', path: '/shop', client_id: 'b8f7a1d4-2c6e-4f0a-8d55-91f0e6f3a7c2',
+    names: ['ANALYTICS_TOKEN', 'JWT_SECRET', 'PAYMENT_KEY', 'SMTP_PASSWORD'], changed_at: ago(9 * DAY), synced_at: ago(2 * MIN), tried_at: ago(2 * MIN) } }],
   ['storefront/staging', { env: { SHOP_NAME: 'Acme Shop (staging)', SUPPORT_MAIL: 'dev@example.com' }, secret_keys: [] }],
 ])
 function sharedOf(project: string, env: string) {
@@ -145,6 +147,7 @@ function sharedView(project: string, env: string): SharedVariables {
   const v = sharedOf(project, env)
   const used_by: Record<string, string[]> = {}
   for (const s of inEnv(project, env)) for (const x of Object.values(s.spec.env ?? {})) for (const m of x.matchAll(/\$\{\{\s*shared\.(\w+)\s*\}\}/g)) if (!used_by[m[1]]?.includes(s.name)) (used_by[m[1]] ??= []).push(s.name)
+  for (const s of inEnv(project, env)) for (const k of v.store?.names ?? []) if (s.secret_keys?.includes(k)) (used_by[k] ??= []).push(s.name)
   return { ...v, used_by }
 }
 
@@ -293,7 +296,7 @@ export const demo: Demo = {
     const environment = { name, created_at: now(), review_changes: true }
     p.environments.splice(p.environments.findIndex((e) => e.preview) >>> 0, 0, environment)
     const made = from ? inEnv(project, from).map((s) => add({ project, name: s.name, spec: clone(s.spec), secret_keys: s.secret_keys, git: s.git, database: s.database && { engine: s.database.engine, version: s.database.version }, build: { number: 0 } }, { env: name })) : []
-    if (from) shared.set(`${project}/${name}`, clone(sharedOf(project, from)))
+    if (from) shared.set(`${project}/${name}`, { env: clone(sharedOf(project, from).env), secret_keys: [] })
     return { environment, services: made, building: made.filter((s) => s.git).map((s) => s.name), notes: from ? ['Domains stay with the environment they are in, and databases start empty.'] : [] }
   },
   deleteEnvironment: (project, name) => { for (const s of inEnv(project, name)) remove(s); const p = projectOf(project); p.environments = p.environments.filter((e) => e.name !== name) },
@@ -329,6 +332,17 @@ export const demo: Demo = {
   disablePreviews: (project) => { const p = projectOf(project); delete p.previews; return p },
   removePreview: (project, env) => { for (const s of inEnv(project, env)) remove(s); const p = projectOf(project); p.environments = p.environments.filter((e) => e.name !== env) },
   shared: sharedView,
+  setSecretStore: (project, env, s) => {
+    const v = sharedOf(project, env)
+    if (!s.client_secret && !v.store) throw new APIError("give the machine identity's client secret", 400)
+    const names = v.store?.names ?? ['DATABASE_ENCRYPTION_KEY', 'PAYMENT_KEY', 'SMTP_PASSWORD']
+    v.store = { kind: 'infisical', address: s.address ?? '', project_id: s.project_id ?? '', environment: s.environment ?? '', path: s.path || '/', client_id: s.client_id ?? '', names, changed_at: now(), synced_at: now(), tried_at: now() }
+    v.secret_keys = [...new Set([...v.secret_keys, ...names])].sort()
+    wrote('secret_store.set', project, env || PROD)
+    return sharedView(project, env)
+  },
+  syncSecretStore: (project, env) => { const { store } = sharedOf(project, env); if (store) store.synced_at = store.tried_at = now(); return sharedView(project, env) },
+  removeSecretStore: (project, env) => { delete sharedOf(project, env).store; wrote('secret_store.remove', project, env || PROD); return sharedView(project, env) },
   setShared: (project, env, c) => {
     const v = sharedOf(project, env)
     if (c.env) v.env = c.env

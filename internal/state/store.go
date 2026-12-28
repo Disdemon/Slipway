@@ -172,7 +172,11 @@ type Service struct {
 	projectID string
 	// shared is true for the shared variables of an environment, which take
 	// part in references as if they were a service's.
-	shared    bool
+	shared bool
+	// store is the outside secret store that shared variables come from, and
+	// setHere names the secrets set by hand; see secretstores.go.
+	store     *storeRow
+	setHere   map[string]bool
 	WasPlaced bool      `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -528,6 +532,19 @@ type Store interface {
 	SharedService(ctx context.Context, project, env string) (Service, error)
 	GetShared(ctx context.Context, project, env string) (SharedVariables, error)
 	SetShared(ctx context.Context, project, env string, change EnvChange, now time.Time) (SharedVariables, Change, error)
+	// SetSecretStore has an environment's shared secrets come from an outside
+	// store, which had found; SyncSecretStore takes over what the store has
+	// now, and deploys the services that use what changed. SecretStoreFailed
+	// records that it could not be read. RemoveSecretStore ends it: what it
+	// had stays, as secrets set by hand.
+	SetSecretStore(ctx context.Context, project, env string, store SecretStore, c StoreCredentials, found map[string]string, now time.Time) (StoreSync, error)
+	SyncSecretStore(ctx context.Context, project, env string, store SecretStore, found map[string]string, now time.Time) (StoreSync, error)
+	SecretStoreFailed(ctx context.Context, project, env, why string, now time.Time) error
+	RemoveSecretStore(ctx context.Context, project, env string) (SharedVariables, error)
+	// SecretStoreOf returns an environment's store with its credentials, and
+	// SecretStores all of them, the longest unread first.
+	SecretStoreOf(ctx context.Context, project, env string) (StoreToSync, error)
+	SecretStores(ctx context.Context) ([]StoreToSync, error)
 	// HeldChanges returns the changes that wait to be deployed. With check it
 	// tries deploying them, and says what that would do and what fails.
 	HeldChanges(ctx context.Context, project, env string, check bool, now time.Time) (HeldChanges, error)

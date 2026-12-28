@@ -948,7 +948,9 @@ export type EnvChange = { env?: Record<string, string>; secrets?: Record<string,
 // SharedVariables are what an environment's services can refer to as
 // ${{shared.NAME}}; used_by names the services that do. notes come back from
 // a change.
-export type SharedVariables = { env?: Record<string, string>; secret_keys?: string[]; used_by?: Record<string, string[]>; notes?: string[]; review_changes?: boolean; held?: HeldView }
+export type SharedVariables = { env?: Record<string, string>; secret_keys?: string[]; used_by?: Record<string, string[]>; notes?: string[]; review_changes?: boolean; held?: HeldView; store?: SecretStore | null }
+// SecretStore is the outside store some of the secrets come from.
+export type SecretStore = S['SecretStoreView']
 
 // HeldChange is one change that waits to be deployed.
 export type HeldChange = Narrow<S['HeldChange'], { kind: 'variable' | 'file' | 'setting'; action: 'add' | 'change' | 'remove'; at?: string }>
@@ -1410,6 +1412,9 @@ export const api = {
     call<Service>('PUT', held(svc(project, env, name, '/env')), change),
 
   shared: (project: string, env: string) => call<SharedVariables>('GET', inEnv(project, env, '/shared')),
+  setSecretStore: (project: string, env: string, store: S['SetSecretStore']) => call<SharedVariables>('PUT', inEnv(project, env, '/secret-store'), store),
+  syncSecretStore: (project: string, env: string) => call<SharedVariables>('POST', inEnv(project, env, '/secret-store/sync')),
+  removeSecretStore: (project: string, env: string) => call<SharedVariables>('DELETE', inEnv(project, env, '/secret-store')),
   setShared: (project: string, env: string, change: EnvChange) => call<SharedVariables>('PUT', held(inEnv(project, env, '/shared')), change),
   // check tries the changes that wait, and says what deploying them does.
   changes: (project: string, env: string, check = false) =>

@@ -5116,6 +5116,23 @@
     ],
     "type": "object"
    },
+   "LeftOut": {
+    "description": "A secret that is not as the store has it.",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "why": {
+      "description": "`name`, value, set_here, or gone: the store no longer has it, and its last value stays as something uses it.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "why"
+    ],
+    "type": "object"
+   },
    "Limit": {
     "description": "One of a process's limits: `soft` counts, and the process may raise it up to `hard`. -1 is none.",
     "properties": {
@@ -8630,6 +8647,75 @@
     },
     "type": "object"
    },
+   "SecretStoreView": {
+    "description": "An environment's store, without credentials or values.",
+    "properties": {
+     "address": {
+      "description": "Where it answers, such as https://app.infisical.com.",
+      "type": "string"
+     },
+     "changed_at": {
+      "description": "When it last had something new, and `synced_at` when it was last read. `error` says why the newest try failed, if it did.",
+      "format": "date-time",
+      "type": "string"
+     },
+     "client_id": {
+      "description": "That of the machine identity Slipway signs in as.",
+      "type": "string"
+     },
+     "environment": {
+      "type": "string"
+     },
+     "error": {
+      "type": "string"
+     },
+     "kind": {
+      "description": "Infisical.",
+      "type": "string"
+     },
+     "left_out": {
+      "items": {
+       "$ref": "#/components/schemas/LeftOut"
+      },
+      "type": "array"
+     },
+     "names": {
+      "description": "The shared secrets that come from it.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "path": {
+      "type": "string"
+     },
+     "project_id": {
+      "description": "`project_id`, `environment` and `path` say which of its secrets.",
+      "type": "string"
+     },
+     "synced_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "tried_at": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "required": [
+     "address",
+     "changed_at",
+     "client_id",
+     "environment",
+     "kind",
+     "names",
+     "path",
+     "project_id",
+     "synced_at",
+     "tried_at"
+    ],
+    "type": "object"
+   },
    "Server": {
     "description": "One server's agent in a rollout.",
     "properties": {
@@ -9302,6 +9388,32 @@
     },
     "type": "object"
    },
+   "SetSecretStore": {
+    "description": "A store to connect.",
+    "properties": {
+     "address": {
+      "description": "Infisical's: https://app.infisical.com, https://eu.infisical.com or that of a server of one's own.",
+      "type": "string"
+     },
+     "client_id": {
+      "type": "string"
+     },
+     "client_secret": {
+      "description": "`client_secret` may be left out to keep the one there is, for the same address and client ID.",
+      "type": "string"
+     },
+     "environment": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "project_id": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "SetSharedRequest": {
     "description": "As SetEnvRequest, for the variables every service of the environment can refer to.",
     "properties": {
@@ -9469,6 +9581,17 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "store": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SecretStoreView"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The outside secret store some of the secrets come from."
      },
      "used_by": {
       "additionalProperties": {
@@ -18706,6 +18829,178 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/secret-store": {
+   "delete": {
+    "description": "The secrets stay as they are.",
+    "operationId": "disconnectSecretStore",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SharedView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Disconnect the secret store",
+    "tags": [
+     "Projects and environments"
+    ],
+    "x-role": "Admin"
+   },
+   "put": {
+    "description": "The environment's shared secrets come from Infisical from then on, read every five minutes. Leave client_secret out to keep the one there is. How it goes is in store of GET /shared.",
+    "operationId": "connectSecretStore",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "address": "https://app.infisical.com",
+        "project_id": "...",
+        "environment": "prod",
+        "path": "/",
+        "client_id": "...",
+        "client_secret": "..."
+       },
+       "schema": {
+        "$ref": "#/components/schemas/SetSecretStore"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SharedView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Connect a secret store",
+    "tags": [
+     "Projects and environments"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/projects/{project}/secret-store/sync": {
+   "post": {
+    "description": "Services that use a secret that changed are deployed.",
+    "operationId": "readSecretStoreNow",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SharedView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Read the secret store now",
+    "tags": [
+     "Projects and environments"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services": {
    "get": {
     "description": "Lists every environment's, unless you name one.",
@@ -27775,6 +28070,9 @@
     "readAnotherPlatformServer",
     "recreateWhatWasRead",
     "setSharedVariables",
+    "connectSecretStore",
+    "readSecretStoreNow",
+    "disconnectSecretStore",
     "listChangesWaitingToBeDeployed",
     "deployWaitingChanges",
     "discardWaitingChanges",

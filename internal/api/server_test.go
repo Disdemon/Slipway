@@ -26,6 +26,7 @@ import (
 )
 
 type fakeControlPlane struct {
+	gotStore     controlplane.SetSecretStore
 	scanSettings state.ScanSettings
 	accepted     controlplane.AcceptHoles
 	system       []string // what was asked of a server's system

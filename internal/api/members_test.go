@@ -81,7 +81,13 @@ func TestRolesOnRoutes(t *testing.T) {
 		{"c-shopdev", "GET", "/api/v1/projects/default/services", "", 404},
 		{"c-shopdev", "POST", "/api/v1/projects/shop/eject", `{}`, 200},
 		{"c-shopdev", "POST", "/api/v1/projects", `{"name":"newone"}`, 403},
+		{"c-dev", "PUT", "/api/v1/projects/default/secret-store", `{}`, 403},
+		{"c-dev", "DELETE", "/api/v1/projects/default/secret-store", "", 403},
+		{"c-viewer", "POST", "/api/v1/projects/default/secret-store/sync", "", 403},
+		{"c-shopdev", "POST", "/api/v1/projects/default/secret-store/sync", "", 404},
+		{"c-dev", "POST", "/api/v1/projects/default/secret-store/sync", "", 404}, // there is none
 		// Admins run it.
+		{"c-admin", "PUT", "/api/v1/projects/default/secret-store", `{"address":"https://app.infisical.com"}`, 200},
 		{"c-admin", "GET", "/api/v1/audit", "", 200},
 		{"c-admin", "GET", "/api/v1/members", "", 200},
 		{"c-admin", "POST", "/api/v1/projects/shop/eject", `{"with_secrets":true}`, 200},

@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { api, type EnvChange, type Service, type SharedVariables } from '../api'
+import { plural } from '../cluster'
 import { stagedShared, waits } from '../held'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, toast, Switch } from '../ui'
 import { ValueInput } from './Connect'
+import { ConnectStore, StoreStrip } from './SecretStore'
 
 // The variables of an environment that its services can refer to as
 // ${{shared.NAME}}. See docs/adr/0063-shared-variables.md.
@@ -21,13 +23,25 @@ const names = (list: string[]) => (list.length < 2 ? list.join('') : `${list.sli
 export function SharedCard({ project, env, services }: { project: string; env: string; services: Service[] }) {
   const res = useResource(['shared', project, env], () => api.shared(project, env))
   const deploy = useCan('developer')
+  const admin = useCan('admin')
+  const [connecting, setConnecting] = useState(false)
   // The variable being edited; '' is a new one.
   const [editing, setEditing] = useState<string | null>(null)
   const [removing, setRemoving] = useState<Row | null>(null)
+  const [switching, setSwitching] = useState<Row | null>(null)
   // As they will be, with the changes that wait.
   const v = res.data && stagedShared(res.data)
   const rows = v ? rowsOf(v) : []
+  const store = res.data?.store
+  const theirs = new Set(store?.names)
+  const left = Object.fromEntries((store?.left_out ?? []).map((l) => [l.name, l.why]))
   const used = (key: string) => v?.used_by?.[key] ?? []
+  const without = (r: Row): EnvChange => {
+    if (r.secret) return { secrets: { [r.key]: null } }
+    const env = { ...v?.env }
+    delete env[r.key]
+    return { env }
+  }
   const save = async (change: EnvChange, done: string) => {
     const out = await api.setShared(project, env, change)
     toast([out.held ? `${done}, not deployed yet` : done, ...(out.notes ?? [])].join('. '))
@@ -36,12 +50,16 @@ export function SharedCard({ project, env, services }: { project: string; env: s
   }
   return (
     <Card title="Shared variables" actions={deploy && v && editing === null && (
-      <Button size="sm" onClick={() => setEditing('')}><Icon name="plus" className="size-3.5" /> New shared variable</Button>
+      <>
+        {admin && !store && <Button size="sm" variant="ghost" onClick={() => setConnecting(true)}>Connect Infisical</Button>}
+        <Button size="sm" onClick={() => setEditing('')}><Icon name="plus" className="size-3.5" /> New shared variable</Button>
+      </>
     )}>
       <p className="px-5 pt-4 text-sm text-zinc-500">
         Set a value once and use it in any service of {env}. A service gets only the ones it asks for, in its Variables tab.
       </p>
       {res.error && <div className="px-5 pt-4"><ErrorNote>{res.error}</ErrorNote></div>}
+      {store && <StoreStrip store={store} usedBy={res.data?.used_by ?? {}} project={project} env={env} sync={deploy} admin={admin} onChange={res.reload} onEdit={() => setConnecting(true)} />}
       {v && editing === '' && (
         <div className="px-5 pt-4"><SharedForm review={!!v.review_changes} services={services} taken={rows.map((r) => r.key)} env={v.env ?? {}} used={[]} onSave={save} onClose={() => setEditing(null)} /></div>
       )}
@@ -59,8 +77,13 @@ export function SharedCard({ project, env, services }: { project: string; env: s
               <span className={`truncate font-mono text-xs text-zinc-500 ${r.secret ? 'tracking-widest' : ''}`} title={r.secret ? 'Secret: never shown again' : r.value}>{r.secret ? '••••••••' : r.value || 'empty'}</span>
             </span>
             <span className="shrink-0 text-xs text-zinc-500 max-sm:order-last max-sm:basis-full">{used(r.key).length ? `Used by ${names(used(r.key))}` : 'Not used yet'}</span>
-            {deploy && (
+            {theirs.has(r.key) ? (
+              <span className="shrink-0 text-xs text-zinc-500" title={left[r.key] === 'gone' ? undefined : 'Change it in Infisical'}>
+                {left[r.key] === 'gone' ? <span className="text-amber-300">Gone from Infisical</span> : 'From Infisical'}
+              </span>
+            ) : deploy && (
               <span className="flex shrink-0 gap-1">
+                {left[r.key] === 'set_here' && <Button size="sm" variant="ghost" disabled={editing !== null} onClick={() => setSwitching(r)}>Use Infisical’s value</Button>}
                 <Button size="sm" variant="ghost" aria-label={`Change ${r.key}`} disabled={editing !== null} onClick={() => setEditing(r.key)}>Change</Button>
                 <Button size="sm" variant="ghost" aria-label={`Remove ${r.key}`} disabled={editing !== null}
                   onClick={() => (used(r.key).length ? toast(`${names(used(r.key))} still ${used(r.key).length === 1 ? 'uses' : 'use'} ${r.key}. Take it out of the service’s Variables tab first.`) : setRemoving(r))}>Remove</Button>
@@ -72,13 +95,22 @@ export function SharedCard({ project, env, services }: { project: string; env: s
       {v && rows.length === 0 && editing === null && (
         <p className="border-t border-line px-5 py-5 text-center text-sm text-zinc-500">None yet. An API key that several services need is a good first one.</p>
       )}
+      {connecting && (
+        <ConnectStore project={project} env={env} store={store ?? undefined} onClose={() => setConnecting(false)}
+          onDone={(out) => {
+            setConnecting(false)
+            toast([`Connected: ${plural(out.store?.names.length ?? 0, 'secret')} from Infisical`, ...(out.notes ?? [])].join('. '))
+            res.reload()
+          }} />
+      )}
+      {switching && v && (
+        <Confirm title={`Use Infisical’s value of ${switching.key}?`} confirm="Use Infisical’s value"
+          body={`The value set here is removed and cannot be brought back. ${used(switching.key).length && !v.review_changes ? `${names(used(switching.key))} ${used(switching.key).length === 1 ? 'restarts' : 'restart'} if the two differ.` : ''}`}
+          onConfirm={() => save(without(switching), `${switching.key} comes from Infisical`)} onClose={() => setSwitching(null)} />
+      )}
       {removing && v && (
         <Confirm title={`Remove ${removing.key}?`} danger confirm={`Remove ${removing.key}`} body="No service uses it, so nothing restarts. Its value cannot be brought back."
-          onConfirm={() => {
-            const env = { ...v.env }
-            delete env[removing.key]
-            return save(removing.secret ? { secrets: { [removing.key]: null } } : { env }, `Removed ${removing.key}`)
-          }} onClose={() => setRemoving(null)} />
+          onConfirm={() => save(without(removing), `Removed ${removing.key}`)} onClose={() => setRemoving(null)} />
       )}
     </Card>
   )

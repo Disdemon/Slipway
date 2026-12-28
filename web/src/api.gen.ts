@@ -2063,6 +2063,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/secret-store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect a secret store
+         * @description The environment's shared secrets come from Infisical from then on, read every five minutes. Leave client_secret out to keep the one there is. How it goes is in store of GET /shared.
+         */
+        put: operations["connectSecretStore"];
+        post?: never;
+        /**
+         * Disconnect the secret store
+         * @description The secrets stay as they are.
+         */
+        delete: operations["disconnectSecretStore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/secret-store/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the secret store now
+         * @description Services that use a secret that changed are deployed.
+         */
+        post: operations["readSecretStoreNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services": {
         parameters: {
             query?: never;
@@ -5808,6 +5852,12 @@ export interface components {
             /** @description Where it comes from: a repository, an image, an engine. */
             what: string;
         };
+        /** @description A secret that is not as the store has it. */
+        LeftOut: {
+            name: string;
+            /** @description `name`, value, set_here, or gone: the store no longer has it, and its last value stays as something uses it. */
+            why: string;
+        };
         /** @description One of a process's limits: `soft` counts, and the process may raise it up to `hard`. -1 is none. */
         Limit: {
             hard?: number;
@@ -6955,6 +7005,32 @@ export interface components {
             /** @description The least severity that stops a deployment when the hole has a fix: critical, high, or empty for never. */
             stop_at?: string;
         };
+        /** @description An environment's store, without credentials or values. */
+        SecretStoreView: {
+            /** @description Where it answers, such as https://app.infisical.com. */
+            address: string;
+            /**
+             * Format: date-time
+             * @description When it last had something new, and `synced_at` when it was last read. `error` says why the newest try failed, if it did.
+             */
+            changed_at: string;
+            /** @description That of the machine identity Slipway signs in as. */
+            client_id: string;
+            environment: string;
+            error?: string;
+            /** @description Infisical. */
+            kind: string;
+            left_out?: components["schemas"]["LeftOut"][];
+            /** @description The shared secrets that come from it. */
+            names: string[];
+            path: string;
+            /** @description `project_id`, `environment` and `path` say which of its secrets. */
+            project_id: string;
+            /** Format: date-time */
+            synced_at: string;
+            /** Format: date-time */
+            tried_at: string;
+        };
         /** @description One server's agent in a rollout. */
         Server: {
             from?: string;
@@ -7154,6 +7230,17 @@ export interface components {
                 [key: string]: string | null;
             };
         };
+        /** @description A store to connect. */
+        SetSecretStore: {
+            /** @description Infisical's: https://app.infisical.com, https://eu.infisical.com or that of a server of one's own. */
+            address?: string;
+            client_id?: string;
+            /** @description `client_secret` may be left out to keep the one there is, for the same address and client ID. */
+            client_secret?: string;
+            environment?: string;
+            path?: string;
+            project_id?: string;
+        };
         /** @description As SetEnvRequest, for the variables every service of the environment can refer to. */
         SetSharedRequest: {
             env?: {
@@ -7194,6 +7281,8 @@ export interface components {
             /** @description `review_changes` and `held` are as a Service's. */
             review_changes?: boolean;
             secret_keys: string[];
+            /** @description The outside secret store some of the secrets come from. */
+            store?: components["schemas"]["SecretStoreView"] | null;
             /** @description Names the services that refer to each variable. */
             used_by: {
                 [key: string]: string[];
@@ -12875,6 +12964,125 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    connectSecretStore: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "address": "https://app.infisical.com",
+                 *       "project_id": "...",
+                 *       "environment": "prod",
+                 *       "path": "/",
+                 *       "client_id": "...",
+                 *       "client_secret": "..."
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetSecretStore"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    disconnectSecretStore: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readSecretStoreNow: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedView"];
+                };
             };
             /** @description What is wrong. */
             default: {
