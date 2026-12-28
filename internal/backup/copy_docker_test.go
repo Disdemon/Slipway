@@ -26,6 +26,8 @@ func TestCopyInDocker(t *testing.T) {
 		t.Fatal(err)
 	}
 	const pw = `o"l\d#Pass word`
+	// MySQL's own entrypoint fails on a password with a quote or a backslash.
+	const mysqlPW = `old#Pass $word`
 	mongo := func(user, pass string) string {
 		return `mongosh --quiet --host 127.0.0.1 -u "$` + user + `" -p "$` + pass + `" --authenticationDatabase admin app --eval `
 	}("MONGO_INITDB_ROOT_USERNAME", "MONGO_INITDB_ROOT_PASSWORD")
@@ -47,7 +49,7 @@ func TestCopyInDocker(t *testing.T) {
 		other: psql + `"CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ('tom')"`, read: psql + `'SELECT name FROM pets'`,
 	}, {
 		engine: state.EngineMySQL, image: "mysql:8.0",
-		env: []string{"MYSQL_USER=shop", "MYSQL_DATABASE=shopdb", "MYSQL_PASSWORD=x", "MYSQL_ROOT_PASSWORD=" + pw}, src: Source{Port: 3306, Username: "root", Database: "shopdb"},
+		env: []string{"MYSQL_USER=shop", "MYSQL_DATABASE=shopdb", "MYSQL_PASSWORD=x", "MYSQL_ROOT_PASSWORD=" + mysqlPW}, src: Source{Port: 3306, Username: "root", Database: "shopdb"},
 		ready: mysql + `'SELECT 1'`, write: mysql + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("rex")'`,
 		other: mysql + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("tom")'`, read: mysql + `'SELECT name FROM pets' 2>/dev/null`,
 	}, {
@@ -163,6 +165,9 @@ func TestCopyInDocker(t *testing.T) {
 				t.Errorf("a failed copy changed something: %q %v", got, err)
 			}
 			src.Password = pw
+			if c.engine == state.EngineMySQL {
+				src.Password = mysqlPW
+			}
 			if code, out := run(src); code != 0 {
 				t.Fatalf("exit %d: %s", code, out)
 			}
