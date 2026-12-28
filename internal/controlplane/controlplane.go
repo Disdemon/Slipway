@@ -141,6 +141,8 @@ type ControlPlane struct {
 	hub      *hub
 	requests requests
 	shells   shells
+	moveIns  moveIns
+	copies   dataCopies
 	restics  restics
 	reports  *reports
 	links    linkCounting

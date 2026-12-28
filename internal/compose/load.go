@@ -848,6 +848,9 @@ func (in *interpolator) node(n *yaml.Node) error {
 
 var varNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*`)
 
+// ValidVariable reports whether a Compose file can name a variable so.
+func ValidVariable(name string) bool { return name != "" && varNameRe.FindString(name) == name }
+
 // expand interpolates one value: $$ is a dollar sign, $VAR and ${VAR} take
 // the variable, and ${VAR:-default}, ${VAR-default}, ${VAR:?error},
 // ${VAR?error}, ${VAR:+other} and ${VAR+other} work as in Compose.

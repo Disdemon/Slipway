@@ -20,7 +20,7 @@ const tabs = {
   'shop-db': ['', 'deployments', 'data', 'database', 'variables', 'logs', 'settings', 'shell'], cache: ['', 'data', 'database'], uploads: ['', 'database', 'domains'],
 }
 const screens = [
-  '/', '/marketplace', '/marketplace/n8n', '/everything', '/everything/domains', '/everything/deployments', '/everything/deployments?status=failed', '/everything/backups', '/everything/backups?show=history', '/servers', '/servers/fra-1', '/servers/fra-2', '/uptime', '/alerts', '/approvals', '/settings/audit',
+  '/', '/move-in', '/marketplace', '/marketplace/n8n', '/everything', '/everything/domains', '/everything/deployments', '/everything/deployments?status=failed', '/everything/backups', '/everything/backups?show=history', '/servers', '/servers/fra-1', '/servers/fra-2', '/uptime', '/alerts', '/approvals', '/settings/audit',
   ...['account', 'appearance', 'tokens', 'team', 'git', 'registries', 'servers', 'templates', 'backups', 'notifications', 'logs', 'ai', 'updates'].map((s) => `/settings#${s}`),
   ...['', '/logs', '/logs?show=history&range=24h&level=error', '/metrics', '/activity', '/settings'].map((t) => shop + t), '/projects/storefront/staging', '/projects/storefront/pr-42', '/projects/blog', '/projects/statistics',
   ...Object.entries(tabs).flatMap(([s, list]) => list.map((t) => `${shop}/services/${s}${t && `/${t}`}`)),

@@ -3,6 +3,22 @@
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one.
 
+## Unreleased
+
+- **Move in from Dokploy or Coolify.** Slipway reads the server you use now and
+  recreates its projects, apps, databases, variables, domains and schedules. The old
+  server keeps running until you point your domains here. See
+  [the guide](https://disdemon.github.io/Slipway/guides/moving-in/).
+- **Copy a database from another server** into one of yours, in its **Database** tab.
+  Works for PostgreSQL, MySQL, MariaDB, MongoDB and Redis.
+- **A Compose stack can have a `.env` file** of its own, kept as secrets.
+- **A domain gets its certificate within minutes of pointing here**, however long it
+  was set up before. It could take up to six hours.
+- **The Marketplace fills on the first try** more often: a catalogue whose server is busy
+  is asked again right away, not an hour later.
+- MongoDB older than 5.0 in a Compose file runs as written: Slipway's own databases
+  need 5.0 or newer.
+
 ## v0.3.0
 
 This release is about seeing and finding things: a dashboard you can arrange and

@@ -119,6 +119,12 @@ slip db public off db                        # close it
 
 The same controls are in the **Public access** section of the **Database** tab.
 
+## Copy one from another server
+
+In the **Database** tab, **Copy data**, under **Copy from another server**, brings the data of a database that runs somewhere else, of the same kind. Give its address, port and credentials. The other database is only read. Here, tables with the same names are replaced; in Redis, everything is.
+
+Slipway uses the tools of this database's version, so choose one that is as new as the other or newer. To bring a whole Dokploy or Coolify server, see [Move in](/guides/moving-in/).
+
 ## Learn more
 
 - [File storage](/guides/file-storage/), for uploads and pictures

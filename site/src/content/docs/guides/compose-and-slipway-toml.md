@@ -24,6 +24,8 @@ From a repository, with `--git`:
 - `${VARIABLES}` come from the `.env` file beside it, and `env_file:` files are read from the repository;
 - a push to the branch applies the file again.
 
+In the dashboard you can give a stack a `.env` file of its own. It is kept as secrets, used each time the file is applied, and wins over the one in the repository. `env_file: .env` gets these values too.
+
 Domains come from the `slipway.domains` and `slipway.port` labels, or from Traefik `Host(...)` rules.
 
 Services can [share a domain](/guides/domains-and-https/#several-apps-on-one-domain) with Traefik's `PathPrefix(...)`: the service with the rest of the host gets the domain, and the others their paths of it. A `stripprefix` middleware cuts the path off. If no service has the rest, the one with the shortest path gets all of the domain, with a warning. `PathRegexp` is left out with a warning. Applying the file again replaces the domain's paths and keeps its password, redirects and headers.

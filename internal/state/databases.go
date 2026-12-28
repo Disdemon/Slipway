@@ -315,6 +315,10 @@ func (d Database) Normalized() (Database, error) {
 	if !versionRe.MatchString(d.Version) || e.files && (strings.Count(d.Version, ".") != 2 || strings.HasSuffix(d.Version, "-alpine")) {
 		return d, fmt.Errorf("database version %q must be a version such as %s", d.Version, e.defaultVersion)
 	}
+	if d.Engine == EngineMongoDB && major(d.Version) < 5 {
+		// Older images lack mongosh, which sets the database up.
+		return d, fmt.Errorf("MongoDB %s is older than Slipway can run as a database: use 5.0 or newer", d.Version)
+	}
 	d.Backup = strings.ToLower(strings.TrimSpace(d.Backup))
 	if _, ok := BackupEvery[d.Backup]; !ok && d.Backup != "" {
 		return d, fmt.Errorf("backup schedule %q is not hourly, daily or weekly", d.Backup)

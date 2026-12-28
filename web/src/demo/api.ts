@@ -1,11 +1,12 @@
 import {
-  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Project, type RecordQuery, type RepositoryLook,
+  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Engine, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Project, type RecordQuery, type RepositoryLook,
   type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
 } from '../api'
 import { answer } from './ask'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { counts, recent, search } from './logs'
+import { copies as dataCopies, oldServer, still } from './movein'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
 import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline } from './sim'
@@ -449,7 +450,7 @@ export const demo: Demo = {
     return s
   },
   cleanUpMoves: (p, e, n) => { const s = find(p, e, n); for (const m of s.moves ?? []) { delete m.cleanup; delete m.forwarding } return s },
-  moveDNS: (p, e, n) => { const s = find(p, e, n); return { address: s.node_id === 'fra-1' ? '203.0.113.10' : '203.0.113.20', hosts: s.domains.map((d) => ({ host: d.host, points: 'new' as const, managed: true })) } },
+  moveDNS: (p, e, n) => { const s = find(p, e, n); return { address: s.node_id === 'fra-1' ? '203.0.113.10' : '203.0.113.20', hosts: s.domains.map((d) => ({ host: d.host, points: still.has(d.host) ? 'other' as const : 'new' as const, managed: !still.has(d.host) })) } },
   setWatch: (p, e, n, watch) => { const s = find(p, e, n); s.git = { ...s.git!, watch }; return s },
   setCIGate: (p, e, n, wait_for_ci, ci_timeout_seconds) => { const s = find(p, e, n); s.git = { ...s.git!, wait_for_ci, ci_timeout_seconds }; return s },
   webhook: (p, e, n) => { const s = find(p, e, n); return { path: '/webhooks/github', secret: '', repository: s.git?.repository ?? '', branch: s.git?.branch ?? 'main', token_set: false, via_app: true, provider: 'github', via_connection: false } },
@@ -482,6 +483,37 @@ export const demo: Demo = {
     const of = backup ?? backups(s).find((b) => b.kind === 'backup' && b.status === 'succeeded')?.number
     if (!of) throw new APIError('there is no backup to try yet', 409)
     return newBackup(s, { kind: 'drill', restore_of: of }, 4500, (b) => { b.counts = backups(s).find((x) => x.number === of)?.counts; s.last_drill = { number: b.number, status: 'succeeded', finished_at: now(), backup: of, verified: now() } })
+  },
+  readMoveIn: async ({ platform, address }) => { await new Promise((r) => setTimeout(r, 900)); return oldServer(platform ?? '', (address ?? '').replace(/^https?:\/\//, '').split(/[/:]/)[0]) },
+  makeMoveIn: async (_, { project, environment, into, items, free_addresses }) => {
+    const p = oldServer('', '').projects.find((x) => x.id === project)!, e = p.environments.find((x) => x.id === environment)!
+    const name = into || p.here
+    if (!projects.some((x) => x.name === name)) await demo.createProject!(name)
+    if (!projectOf(name).environments.some((x) => x.name === e.here)) await demo.createEnvironment!(name, e.here, '')
+    await new Promise((r) => setTimeout(r, 700))
+    return e.items.filter((i) => items?.includes(i.id)).map((i) => {
+      const at = { id: i.id, project: name, environment: e.here, service: i.service }
+      if (i.problem) return { ...at, status: 'failed' as const, message: i.problem }
+      if (services.some((s) => s.project === name && s.environment === e.here && s.name === i.service)) return { ...at, status: 'exists' as const, databases: i.databases }
+      for (const d of i.databases ?? []) {
+        const own = { engine: d.engine as Engine, version: '16' }, made = databaseSpec(d.service, own)
+        add({ project: name, name: d.service, database: own, secret_keys: made.secrets, domains: [], spec: made.spec }, { env: e.here })
+      }
+      for (const d of i.domains) still.add(d)
+      const free = free_addresses && i.domains.length ? `${i.service}-${name}.203-0-113-10.sslip.io` : ''
+      const git = i.kind === 'app' && i.what.includes(', ') ? { repository: `https://${i.what.split(', ')[0]}`, branch: i.what.split(', ')[1] } : undefined
+      const d = i.engine && { engine: i.engine, version: i.what.split(':')[1], }, db = d && databaseSpec(i.service, d)
+      add({ project: name, name: i.service, ...(git && { git: git as Service['git'] }), ...(d && { database: d, secret_keys: db!.secrets }), domains: [...i.domains, ...(free ? [free] : [])].map((host) => ({ host, port: 3000 })),
+        spec: db?.spec ?? { name: i.service, image: git ? '' : i.kind === 'compose' ? 'requarks/wiki:2' : i.what, volumes: i.data.slice(0, 1).map((path) => ({ name: `${i.service}-data`, path })) } }, { env: e.here })
+      return { ...at, status: 'made' as const, try: free ? `https://${free}` : undefined, databases: i.databases, domains: Object.fromEntries(i.domains.map((d) => [d, i.service])) }
+    })
+  },
+  copyOf: (p, e, n) => dataCopies.get(key(find(p, e, n))) ?? {},
+  copyFrom: (p, e, n, from) => {
+    const k = key(find(p, e, n)), d: DataCopy = { status: 'running', from: `${from.host}:${from.port}`, started_at: now() }
+    dataCopies.set(k, d)
+    later(6000, () => dataCopies.set(k, { ...d, status: 'succeeded', finished_at: now() }))
+    return d
   },
   setDrill: (p, e, n, d) => Object.assign(find(p, e, n), { drill: d }),
   restoreBackup: (p, e, n, number) => newBackup(find(p, e, n), { kind: 'restore', restore_of: number }, 4200, () => happened({ kind: 'restore', project: p, environment: e || PROD, service: n, title: `Restored backup #${number}` })),

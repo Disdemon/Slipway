@@ -9,7 +9,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //   /projects/<project>/<environment>/services/<name>[/<tab>]
 //   /marketplace, /marketplace/[<catalogue>/]<app>
 //   /everything[/<tab>]?project=&env=&status=&q=
-//   /servers, /uptime, /alerts, /approvals, /settings, /settings/audit
+//   /move-in, /servers, /uptime, /alerts, /approvals, /settings, /settings/audit
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
 
@@ -27,6 +27,7 @@ export type Route =
   | { page: 'everything'; tab: EverythingTab }
   | { page: 'server'; id: string }
   | { page: 'marketplace' }
+  | { page: 'move-in' }
   | { page: 'app'; name: string; catalogue: string }
   | { page: 'alerts' }
   | { page: 'uptime' }
@@ -69,6 +70,7 @@ export function parse(path: string): Route {
   }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
   if (parts.length === 2 && parts[0] === 'servers') return { page: 'server', id: parts[1] }
+  if (parts.length === 1 && parts[0] === 'move-in') return { page: 'move-in' }
   if (parts.length === 1 && parts[0] === 'marketplace') return { page: 'marketplace' }
   if (parts[0] === 'marketplace' && parts.length <= 3) return { page: 'app', name: parts[parts.length - 1], catalogue: parts.length === 3 ? parts[1] : '' }
   if (parts.length === 1 && parts[0] === 'alerts') return { page: 'alerts' }

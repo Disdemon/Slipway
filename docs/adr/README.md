@@ -109,6 +109,7 @@ later record supersedes an earlier one instead.
 | [101](0101-readable-logs.md) | Logs one can read | Accepted |
 | [102](0102-traffic-between-apps.md) | Traffic between apps, counted in the kernel | Accepted |
 | [103](0103-ask-or-change.md) | Ask or change, in the search box | Accepted |
+| [104](0104-moving-in.md) | Moving in from another platform | Accepted |
 
 ## Template
 

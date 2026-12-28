@@ -40,8 +40,10 @@ type catalogueServer struct {
 	mu     sync.Mutex
 	body   []byte
 	status int
-	auth   []string
-	hits   int
+	// busy answers that many requests with a 503 first.
+	busy int
+	auth []string
+	hits int
 	// checks is its checks.json, and checksAuth what came with a request
 	// for it.
 	checks     []byte
@@ -61,6 +63,11 @@ func (c *catalogueServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	c.hits++
 	c.auth = append(c.auth, r.Header.Get("Authorization"))
+	if c.busy > 0 {
+		c.busy--
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	if c.status != 0 {
 		w.WriteHeader(c.status)
 		return
@@ -192,6 +199,15 @@ func TestTemplateCatalogues(t *testing.T) {
 	}
 	if v, _ := cp.catalogueView(ctx, "acme"); v.Templates != 1 || srv.hits != 2 {
 		t.Fatalf("after 304: %+v, %d hits", v, srv.hits)
+	}
+	// Busy for a moment: it is asked again.
+	catalogueWaits = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { catalogueWaits = []time.Duration{time.Second, 4 * time.Second} })
+	srv.mu.Lock()
+	srv.busy = 2
+	srv.mu.Unlock()
+	if err := cp.RefreshCatalogues(ctx, "acme"); err != nil {
+		t.Fatal("a catalogue that was busy twice: ", err)
 	}
 	// Down, or serving something else: the error shows, the last copy stays.
 	for _, broken := range []func(){

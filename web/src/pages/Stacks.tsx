@@ -7,6 +7,7 @@ import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, Tabs
 import { Editor } from '../Editor'
 import { AppUpdateDialog } from './AppUpdate'
 import { plural } from '../cluster'
+import { readEnv } from '../dotenv'
 import { AppMark, hasMark } from '../logos'
 import { RepoPicker } from './GitHub'
 
@@ -35,6 +36,7 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
   const [branch, setBranch] = useState(initial?.branch || 'main')
   const [path, setPath] = useState(initial?.path ?? '')
   const [content, setContent] = useState('')
+  const [vars, setVars] = useState('')
   const [name, setName] = useState(() => guessName(initial?.source ?? ''))
   const [named, setNamed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -50,11 +52,12 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
     e.preventDefault()
     setError('')
     if (!stackNameRe.test(name)) return setError('Give the stack a name: lowercase letters, digits and dashes.')
+    const variables = vars.trim() ? Object.fromEntries(readEnv(vars).map((r) => [r.key, r.value])) : undefined
     setBusy(true)
     try {
       const st = await api.putStack(project, env, name, from === 'git'
-        ? { git: { repository: repo.trim(), branch: branch.trim() || 'main', path: path.trim() || undefined } }
-        : { content })
+        ? { git: { repository: repo.trim(), branch: branch.trim() || 'main', path: path.trim() || undefined }, variables }
+        : { content, variables })
       setDone(st)
       onCreated()
     } catch (err) {
@@ -96,6 +99,10 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
               className="h-80 w-full resize-y rounded-xl border border-line bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
           </Field>
         )}
+        <Field label="Its .env file (optional)" hint={<>The values its file takes as <code>{'${NAME}'}</code>. They are kept as secrets, and used again whenever the file is applied.</>}>
+          <textarea value={vars} onChange={(e) => setVars(e.target.value)} spellCheck={false} rows={3} placeholder={'DB_PASSWORD=...'}
+            className="w-full resize-y rounded-lg border border-line-strong/70 bg-canvas px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 hover:border-line-strong focus:border-accent focus:outline-none" />
+        </Field>
         <Field label="Stack name" hint="Each of its services becomes a service of its own; the stack only keeps them in step with the file.">
           <Input mono value={name} onChange={(e) => { setNamed(true); setName(e.target.value.toLowerCase()) }} placeholder="app" />
         </Field>

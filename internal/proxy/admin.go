@@ -38,11 +38,25 @@ func NewAdmin(socketPath string) *Admin {
 // dropped, so the agent does not reload to move a domain to other
 // containers: Caddy looks those up (see Resolver).
 func (a *Admin) Load(ctx context.Context, config []byte) error {
+	return a.load(ctx, config, false)
+}
+
+// Reload is Load, but Caddy starts over even if it runs config already. It
+// then asks for the certificates it is missing at once, in place of at the
+// end of a wait that grows to six hours.
+func (a *Admin) Reload(ctx context.Context, config []byte) error {
+	return a.load(ctx, config, true)
+}
+
+func (a *Admin) load(ctx context.Context, config []byte, again bool) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://caddy/load", bytes.NewReader(config))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if again {
+		req.Header.Set("Cache-Control", "must-revalidate")
+	}
 	resp, err := a.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("caddy admin: %w", err)

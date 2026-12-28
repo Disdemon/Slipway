@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/ai"
+	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/cloud"
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/dbdata"
@@ -176,6 +177,10 @@ type ControlPlane interface {
 	DeleteCloudToken(ctx context.Context, provider string) error
 	CloudOptions(ctx context.Context, provider string) (cloud.Options, error)
 	CloudServers(ctx context.Context) ([]state.CloudServer, error)
+	CopyFrom(ctx context.Context, project, env, name string, src backup.Source) (controlplane.DataCopy, error)
+	CopyOf(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
+	ReadMoveIn(ctx context.Context, req controlplane.MoveInRequest) (controlplane.MoveInSurvey, error)
+	MakeMoveIn(ctx context.Context, id string, req controlplane.MoveInMake) ([]controlplane.MoveInResult, error)
 	CreateCloudServer(ctx context.Context, req controlplane.CreateCloudServerRequest) (state.CloudServer, error)
 	RemoveCloudServer(ctx context.Context, id string) error
 	DNSStatus(ctx context.Context) (controlplane.DNSStatus, error)
@@ -598,6 +603,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/cloud/providers/{provider}/token", admin(s.deleteCloudToken))
 	mux.HandleFunc("GET /api/v1/cloud/providers/{provider}/options", admin(s.cloudOptions))
 	mux.HandleFunc("POST /api/v1/cloud/servers", admin(s.createCloudServer))
+	mux.HandleFunc("POST /api/v1/move-in", admin(s.readMoveIn))
+	mux.HandleFunc("POST /api/v1/move-in/{id}", admin(s.makeMoveIn))
 	mux.HandleFunc("DELETE /api/v1/cloud/servers/{id}", admin(s.removeCloudServer))
 	mux.HandleFunc("GET /api/v1/dns", admin(s.getDNS))
 	mux.HandleFunc("PUT /api/v1/dns", admin(s.setDNS))
@@ -621,6 +628,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/backups/{number}/download", admin(s.downloadBackup))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/volume-backup", deploy(s.setVolumeBackup))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/drills", deploy(s.drillNow))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/copy-from", deploy(s.copyOf))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/copy-from", deploy(s.copyFrom))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/drill", deploy(s.setDrill))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/pitr", view(s.getPITR))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pitr", deploy(s.setPITR))

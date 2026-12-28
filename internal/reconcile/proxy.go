@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -93,6 +94,8 @@ type LookupTable interface {
 // ConfigLoader loads a Caddy configuration. *proxy.Admin implements it.
 type ConfigLoader interface {
 	Load(ctx context.Context, config []byte) error
+	// Reload loads a configuration even if Caddy runs it already.
+	Reload(ctx context.Context, config []byte) error
 }
 
 // Proxy runs the node's Caddy edge proxy and keeps its routes current.
@@ -143,6 +146,9 @@ type Proxy struct {
 	// (the process pid's) match: so it reaches the replicas on other
 	// nodes. NetnsRoutes by default, which needs Linux.
 	SetRoutes func(ctx context.Context, pid int, routes []NetRoute) error
+
+	domains   atomic.Pointer[[]string] // what WatchDomains looks at
+	startOver atomic.Bool              // Caddy should ask for its missing certificates again now
 
 	loaded     []byte // the configuration Caddy last accepted
 	loadedInto string // the container it was loaded into
@@ -393,9 +399,17 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		if err := p.load(ctx, config, started); err != nil {
 			return nil, err
 		}
+		p.startOver.Store(false) // it just did
 		p.loaded, p.loadedInto = config, id
 		p.Log.Info("edge proxy configured", "routes", len(routes))
+	} else if p.startOver.Swap(false) {
+		if err := p.Admin.Reload(ctx, config); err != nil {
+			p.startOver.Store(true)
+			return nil, err
+		}
+		p.Log.Info("a domain points somewhere else now: asking for the missing certificates again")
 	}
+	p.waitFor(desired)
 	st := &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, Message: p.waiting}
 	// Once the proxy takes its requests.
 	if tunnelErr == nil {
