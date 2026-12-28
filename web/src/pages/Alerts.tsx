@@ -2,9 +2,8 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { RulesCard } from './AlertRules'
 import { api, type Alert, type AlertChannel, type AlertRule, type SMTPSettings } from '../api'
 import { useResource } from '../live'
-import { ruleNames } from '../rules'
 import { Link, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Status, Time, duration, localTimes, Loading, Page } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, StatusDot, Time, duration, localTimes, Loading, Page } from '../ui'
 
 // Alerts (ADR-014, ADR-023, ADR-054, ADR-082): built-in rules send to the
 // channels below when a condition starts and when it ends. Each channel gets
@@ -88,12 +87,10 @@ function AlertRow({ a }: { a: Alert }) {
     : a.node_id ? <Link to="/servers" className="font-medium text-zinc-100 hover:underline">{a.subject}</Link>
       : <span className="font-medium text-zinc-100">{a.subject}</span>
   return (
-    <li className="flex items-start gap-3 px-5 py-3 text-sm max-sm:flex-wrap max-sm:justify-between">
-      <div className="w-24 shrink-0 pt-0.5">
-        <Status tone={a.firing ? 'bad' : 'ok'}>{a.firing ? 'Firing' : 'Resolved'}</Status>
-      </div>
-      <div className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full">
-        <div className="flex flex-wrap items-baseline gap-x-2">{subject}<span className="text-xs text-zinc-500">{ruleNames[a.rule] ?? a.rule}</span></div>
+    <li className="flex items-start gap-3 px-5 py-3 text-sm">
+      <span className="flex h-5 items-center"><StatusDot tone={a.firing ? 'bad' : 'ok'} /><span className="sr-only">{a.firing ? 'Firing' : 'Resolved'}</span></span>
+      <div className="min-w-0 flex-1">
+        <div>{subject}</div>
         <p className="mt-0.5 text-zinc-400">{localTimes(a.message)}</p>
         {a.service && a.project && a.firing && (
           <Link to={servicePath(a.project, a.environment ?? '', a.service, 'diagnosis')} className="mt-1 inline-flex items-center gap-1 text-xs text-accent-strong hover:underline">
@@ -120,6 +117,8 @@ function ChannelsCard() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [created, setCreated] = useState<AlertChannel | null>(null)
+  // The form is there at once when there is no channel yet.
+  const [adding, setAdding] = useState(false)
   const [testing, setTesting] = useState('')
   const [tested, setTested] = useState<{ id: string; error?: string } | null>(null)
   const [remove, setRemove] = useState<AlertChannel | null>(null)
@@ -134,6 +133,7 @@ function ChannelsCard() {
       setCreated(c.secret ? c : null)
       setName('')
       setValues({})
+      setAdding(false)
       channels.reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -159,10 +159,10 @@ function ChannelsCard() {
   const noSMTP = kind === 'email' && smtp.data?.configured === false
   const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
   return (
-    <Card title="Channels">
+    <Card title="Channels" actions={list.length > 0 && !adding && <Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add a channel</Button>}>
       {list.length === 0 && !channels.loading && <Empty>No channels yet: alerts are only shown here.</Empty>}
       {list.length > 0 && (
-        <ul className="divide-y divide-line border-b border-line">
+        <ul className="divide-y divide-line">
           {list.map((c) => (
             <li key={c.id} className="px-5 py-3 text-sm">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -191,7 +191,7 @@ function ChannelsCard() {
           ))}
         </ul>
       )}
-      <form onSubmit={add} className="space-y-3 px-5 py-4">
+      {(adding || (list.length === 0 && !channels.loading) || created) && <form onSubmit={add} className={`space-y-3 px-5 py-4 ${list.length ? 'border-t border-line' : ''}`}>
         <h3 className="text-sm font-medium text-zinc-100">Add a channel</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Send to">
@@ -230,7 +230,7 @@ function ChannelsCard() {
           </p>
         )}
         {error && <ErrorNote>{error[0].toUpperCase() + error.slice(1)}</ErrorNote>}
-        <div className="flex justify-end"><Button type="submit" variant="primary" busy={busy} disabled={noSMTP}>Add channel</Button></div>
+        <div className="flex justify-end gap-2">{list.length > 0 && <Button variant="ghost" onClick={() => { setAdding(false); setCreated(null); setError('') }}>{created ? 'Close' : 'Cancel'}</Button>}<Button type="submit" variant="primary" busy={busy} disabled={noSMTP}>Add channel</Button></div>
         {created?.secret && (
           <div className="space-y-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm">
             <div>Webhook <span className="font-medium">{created.name}</span> added. Its signing secret is shown only now:</div>
@@ -239,7 +239,7 @@ function ChannelsCard() {
             </div>
           </div>
         )}
-      </form>
+      </form>}
       {editRules && rules.data && (
         <RulesDialog channel={editRules} rules={rules.data} onClose={() => setEditRules(null)}
           onSaved={() => { setEditRules(null); channels.reload() }} />

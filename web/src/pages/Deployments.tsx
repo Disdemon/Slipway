@@ -48,14 +48,14 @@ export const buildState: Record<NonNullable<Build['status']>, [Tone, string]> = 
   failed: ['bad', 'Build failed'], canceled: ['idle', 'Canceled'], ci_failed: ['warn', 'CI failed'],
 }
 
-function stateOf({ deploy: d, build: b }: Entry, current: number, s: Service): [Tone, string] {
+function stateOf({ deploy: d, build: b }: Entry, current: number, s: Service, broken?: boolean): [Tone, string] {
   if (!d) return buildState[b?.status ?? 'queued']
   if (d.status === 'pending' && s.waits?.length) return ['busy', 'Waiting']
   if (d.status === 'pending' && d.scan === 'waiting') return ['busy', 'Scanning']
   if (d.scan === 'stopped' && d.status === 'failed') return ['bad', 'Stopped']
   if (d.spec.once && d.status === 'succeeded') return [d.number === current ? 'ok' : 'idle', 'Finished']
   if (d.spec.once && d.status === 'pending') return ['busy', 'Running']
-  if (d.status === 'succeeded') return d.number === current ? ['ok', 'Active'] : ['idle', 'Deployed']
+  if (d.status === 'succeeded') return d.number === current ? [broken ? 'bad' : 'ok', 'Active'] : ['idle', 'Deployed']
   return ({ pending: ['busy', 'Deploying'], failed: ['bad', 'Failed'], superseded: ['idle', 'Replaced'] } as Record<string, [Tone, string]>)[d.status]
 }
 
@@ -80,23 +80,30 @@ type ListProps = {
   onOpen: (key: string | null) => void
   onRollback?: (d: Deploy) => void
   onDiagnose?: (d: Deploy) => void
+  // broken says that what runs now does not work.
+  broken?: boolean
+  // few shows that many older ones and no more, on the overview.
+  few?: number
 }
 
 // Deployments is what runs now, and what came before it.
-export function Deployments({ service: s, deploys, builds, open, onOpen, onRollback, onDiagnose }: ListProps) {
+export function Deployments({ service: s, deploys, builds, open, onOpen, onRollback, onDiagnose, broken, few }: ListProps) {
   const [all, setAll] = useState(false)
   const entries = useMemo(() => entriesOf(deploys, builds), [deploys, builds])
   const current = s.deploy.number
   const active = entries.find((e) => e.deploy?.number === current)
   const newer = active ? entries.slice(0, entries.indexOf(active)) : []
   const older = active ? entries.slice(entries.indexOf(active) + 1) : entries
+  // The version to go back to: the newest that worked before this one.
+  const before = older.find((e) => e.deploy?.status === 'succeeded')
   const row = (e: Entry) => (
-    <Row key={e.key} e={e} service={s} current={current} open={open === e.key} onToggle={() => onOpen(open === e.key ? null : e.key)}
+    <Row key={e.key} e={e} service={s} current={current} broken={broken} before={e === before} open={open === e.key} onToggle={() => onOpen(open === e.key ? null : e.key)}
       onRollback={onRollback} onDiagnose={onDiagnose} />
   )
   if (entries.length === 0) {
     return <div className="rounded-xl border border-dashed border-line-strong px-4 py-10 text-center text-sm text-zinc-400">Nothing deployed yet.</div>
   }
+  if (few !== undefined) return <ul className="space-y-2">{newer.map(row)}{active && row(active)}{older.slice(0, few).map(row)}</ul>
   return (
     <div className="space-y-6">
       {(newer.length > 0 || active) && <ul className="space-y-2">{newer.map(row)}{active && row(active)}</ul>}
@@ -111,24 +118,26 @@ export function Deployments({ service: s, deploys, builds, open, onOpen, onRollb
   )
 }
 
-function Row({ e, service: s, current, open, onToggle, onRollback, onDiagnose }: {
+function Row({ e, service: s, current, broken, before, open, onToggle, onRollback, onDiagnose }: {
   e: Entry
   service: Service
   current: number
+  broken?: boolean
+  before?: boolean
   open: boolean
   onToggle: () => void
   onRollback?: (d: Deploy) => void
   onDiagnose?: (d: Deploy) => void
 }) {
   const { deploy: d, build: b } = e
-  const [tone, state] = stateOf(e, current, s)
+  const [tone, state] = stateOf(e, current, s, broken)
   const active = d?.number === current && d.status === 'succeeded'
   const failure = d?.status === 'failed' ? d.message : b?.status === 'failed' && !d ? b.message : undefined
   const refused = refusedImage(failure)
   const admin = useCan('admin')
   const took = duration(b?.started_at ?? d?.created_at, d ? d.finished_at : b?.finished_at)
   return (
-    <li className={`rounded-xl border transition-colors ${active ? 'border-emerald-500/35 bg-emerald-500/[0.06]' : tone === 'busy' ? 'border-sky-500/35 bg-sky-500/[0.05]' : 'border-line bg-raised/40 hover:border-line-strong'}`}>
+    <li className={`group/row rounded-xl border transition-colors ${active && broken ? 'border-rose-500/40 bg-rose-500/[0.06]' : active ? 'border-emerald-500/35 bg-emerald-500/[0.06]' : tone === 'busy' ? 'border-sky-500/35 bg-sky-500/[0.05]' : 'border-line bg-raised/40 hover:border-line-strong'}`}>
       <div className="relative flex items-center gap-3 px-4 py-3">
         <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} details of ${d ? `deploy #${d.number}` : `build #${b?.number}`}`}
           className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-accent" />
@@ -172,7 +181,8 @@ function Row({ e, service: s, current, open, onToggle, onRollback, onDiagnose }:
             <Button variant="ghost" size="sm" onClick={() => onDiagnose(d)} title={`Ask the AI why deploy #${d.number} failed`}><Icon name="sparkle" className="size-3.5" /> <span className="max-sm:sr-only">Diagnose</span></Button>
           )}
           {onRollback && d?.status === 'succeeded' && !active && !s.spec.once && (
-            <Button variant="ghost" size="sm" onClick={() => onRollback(d)}><Icon name="undo" className="size-3.5" /> <span className="max-sm:sr-only">Roll back</span></Button>
+            <Button variant={before && broken ? 'secondary' : 'ghost'} size="sm" onClick={() => onRollback(d)} title={`Run the version of #${d.number} again`}
+              className={before ? '' : 'opacity-0 transition-opacity focus-visible:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100'}><Icon name="undo" className="size-3.5" /> <span className="max-sm:sr-only">Roll back</span></Button>
           )}
         </div>
         <Icon name="chevron" className={`size-4 text-zinc-500 transition-transform ${open ? 'rotate-180' : ''}`} />

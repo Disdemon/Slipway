@@ -131,7 +131,9 @@ const axisTime = (t: number, span: number) => (span > DAY_AND_HALF ? shortDay(t)
 // StackBars counts things over time: one bar a step, its parts stacked in the
 // order given. A part that is there at all is at least 2px high, so that one
 // failure among thousands can be seen.
-export type BarPart = { label: string; note?: string; color: string; values: number[] }
+// A quiet part is left out of a bar it is under 1% of: drawn as thin as a line
+// can be, a few failures in thousands would look like many. The tooltip has it.
+export type BarPart = { label: string; note?: string; color: string; values: number[]; quiet?: boolean }
 
 export function StackBars({ title, value, more, times, step, parts, format, loading, marks, head, onSelect }: {
   title: string
@@ -208,7 +210,7 @@ export function StackBars({ title, value, more, times, step, parts, format, load
               let from = y(0)
               return parts.map((p) => {
                 const v = p.values[i]
-                if (!v) return null
+                if (!v || (p.quiet && v < sums[i] * 0.01)) return null
                 const tall = Math.max(2, (v / top) * ih)
                 from -= tall
                 // The surface shows between the parts of a bar.

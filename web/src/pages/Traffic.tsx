@@ -29,9 +29,9 @@ export function share(part: number, whole: number): string {
 // red for what went wrong. The legend and tooltip name each.
 const partsOf = (points: TrafficPoint[]): BarPart[] => [
   { label: 'Answered', note: '2xx', color: 'var(--chart-1)', values: points.map((p) => p.ok) },
-  { label: 'Redirected', note: '3xx', color: 'var(--chart-calm)', values: points.map((p) => p.redirects) },
-  { label: 'Refused', note: '4xx', color: 'var(--chart-warn)', values: points.map((p) => p.client_errors) },
-  { label: 'Failed', note: '5xx', color: 'var(--chart-bad)', values: points.map((p) => p.server_errors) },
+  { label: 'Redirected', note: '3xx', color: 'var(--chart-calm)', values: points.map((p) => p.redirects), quiet: true },
+  { label: 'Refused', note: '4xx', color: 'var(--chart-warn)', values: points.map((p) => p.client_errors), quiet: true },
+  { label: 'Failed', note: '5xx', color: 'var(--chart-bad)', values: points.map((p) => p.server_errors), quiet: true },
 ]
 
 // slowness is how long requests took, as the lines of a chart.

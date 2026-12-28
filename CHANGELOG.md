@@ -26,6 +26,12 @@ workflow fails for a tag without one.
   and it takes over by itself, usually within a minute. It takes three servers; the
   third only votes. Turn it on in a database's **Database** tab. See
   [the guide](https://disdemon.github.io/Slipway/guides/database-failover/).
+- **An app opens on how it is doing**: its requests, failures, speed and memory of the last
+  day, where it is, what it works with, and its last versions. When it is broken, the page
+  starts with the way out: the proposed fix, the version to go back to, and what the app
+  said last.
+- **The project map shows the last hour** of every service on its card, and uses large
+  screens better.
 - **Previews need no domain** when you have one server: use the free address offered.
 - **Copy a database from another server** into one of yours, in its **Database** tab.
   Works for PostgreSQL, MySQL, MariaDB, MongoDB and Redis.

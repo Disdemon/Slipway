@@ -89,7 +89,7 @@ function Tiles({ n }: { n: Node }) {
       <Tile title="Memory" share={c.memory_used / c.memory_total} value={of(c.memory_used, c.memory_total)}>
         {[`Apps can use ${size(c.memory_for_apps)}`,
           c.memory_reserved > 0 && `${size(c.memory_reserved)} set aside for certain apps`,
-          c.unlimited > 0 && (c.unlimited === c.services ? 'no app has a limit' : `${c.unlimited} of ${c.services} apps have no limit`),
+          c.unlimited > 0 && (c.unlimited === c.services ? 'no app has a limit' : `${c.unlimited} of ${c.services} apps ${c.unlimited === 1 ? 'has' : 'have'} no limit`),
         ].filter(Boolean).join(' · ')}
       </Tile>
       {c.disk_total > 0 && (
@@ -323,6 +323,8 @@ export function ServerPage({ id }: { id: string }) {
   const chores = verdict.filter((v) => v.chore)
   // Replicas elsewhere keep answering while this server restarts.
   const elsewhere = here.some((s) => (s.replicas ?? 1) > 1)
+  // Its updates come first while there is something to do about them.
+  const pressing = !!y && (y.updates > 0 || !!y.restart_required || !!y.installing || !!y.check_error)
   return (
     <Page above={back}
       title={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="min-w-0 break-all">{n.hostname}</span>
@@ -353,7 +355,7 @@ export function ServerPage({ id }: { id: string }) {
           <div className="order-3 min-w-0"><Runs here={here} nodes={nodes} warn={!!c?.warning} away={!n.connected} /></div>
         </div>
         <div className="contents 3xl:grid 3xl:gap-6">
-        <div className="order-1 grid min-w-0 gap-6 lg:col-span-2 3xl:col-span-1">
+        <div className={`${pressing ? 'order-1' : 'order-5'} grid min-w-0 gap-6 lg:col-span-2 3xl:col-span-1`}>
           {admin && <Updates n={n} onRestart={() => setRestarting(true)} />}
           <TunnelPanel n={n} here={here} />
         </div>

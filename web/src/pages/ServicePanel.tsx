@@ -1,9 +1,10 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type Service } from '../api'
+import { api, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type Service } from '../api'
 import { isStorage, plural, privateHost } from '../cluster'
 import { readEnv } from '../dotenv'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
+import { AppOverview } from './AppOverview'
 import { DatabaseOverview } from './DatabaseOverview'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DataTab } from './Data'
@@ -53,11 +54,15 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
     ])
     return { service, deploys, builds, nodes, node: nodes.find((n) => n.id === service.node_id) }
   })
-  const hasOverview = !!res.data?.service.database && !isStorage(res.data.service)
+  // What runs once and stops, and file storage, open on their deployments.
+  const hasOverview = !!res.data && !isStorage(res.data.service) && !res.data.service.spec.once
   const tab: PanelTab = asked === 'overview' && !hasOverview ? 'deployments' : asked
   // The tabs' forms were filled from what an earlier visit left, if that is what
   // shows first: they are made again when the service turns out to differ.
   const renewed = useRenewed(res, ({ service: s }) => [s.spec, s.domains, s.git, s.held, s.database, s.volume_backup, s.pitr, s.secret_keys, s.build_vars, s.autoscale, s.replicas, s.review_changes])
+  // A fix that waits for someone's yes stands before every other way out.
+  const plans = useResource(['plans', project, env, name, 'proposed'], () => api.plans(project, { environment: env, service: name, status: ['proposed'], limit: 1 }).catch(() => []), { again: res.data?.service.status?.state })
+  const plan = plans.data?.[0]
   const [action, setAction] = useState<Action | null>(null)
   const [duplicating, setDuplicating] = useState(false)
   // The open deployment; undefined until someone opens or closes one.
@@ -132,6 +137,18 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
     },
   }
 
+  const onDiagnose = deploy ? (d: Deploy) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined
+  const onRollback = !deploy ? undefined : (d: Deploy) => setAction({
+    title: `Roll back to deploy #${d.number}?`,
+    body: <>Slipway runs the version of #{d.number} (<Code>{d.spec.image}</Code>) again, as a new deploy, health-checked like any other.</>,
+    confirm: `Roll back to #${d.number}`,
+    danger: true,
+    run: async () => {
+      await api.rollback(project, env, name, d.number)
+      toast(`Rolling back to #${d.number}`)
+    },
+  })
+
   return shell(
     <>
       <header className="shrink-0 space-y-4 border-b border-line px-4 pt-5 sm:px-6">
@@ -162,7 +179,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           <div className="flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:w-full">
             {deploy && (
               <>
-                {!s.git ? <Button onClick={() => setAction(redeploy)} disabled={!canRedeploy}><Icon name="refresh" /> {s.spec.once ? 'Run again' : 'Redeploy'}</Button> :                 <Button variant="accent" onClick={() => setAction(build)}><Icon name="rocket" /> Deploy</Button>}
+                {!s.git ? <Button onClick={() => setAction(redeploy)} disabled={!canRedeploy}><Icon name="refresh" /> {s.spec.once ? 'Run again' : 'Redeploy'}</Button> : <Button variant={plan ? 'secondary' : 'accent'} onClick={() => setAction(build)}><Icon name="rocket" /> Deploy</Button>}
                 <Menu align="right" button={(open) => (
                   <button type="button" aria-label="More actions" aria-expanded={open} title="More actions" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>
                 )}>
@@ -185,13 +202,14 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           <span className="flex shrink-0 items-center"><FullButton /><CloseButton onClose={onClose} /></span>
         </div>
         {!calm && (!activeMove(s) || activeMove(s)?.status === 'preparing') && <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
-          onDiagnose={deploy && health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined}
-          onLimit={deploy && /out of memory/.test(health.detail ?? '') ? () => {
+          onDiagnose={deploy && health.tone === 'bad' && !plan ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined}
+          onLimit={deploy && !plan && /out of memory/.test(health.detail ?? '') ? () => {
             go('settings')
             window.setTimeout(() => document.getElementById('memory-and-cpu')?.scrollIntoView({ block: 'start' }), 150)
           } : undefined}
           extra={blocker ? <Button size="sm" onClick={() => navigate(servicePath(project, env, blocker, 'deployments'), { keepScroll: true })}>Open {blocker}</Button>
             : s.spec.once && s.deploy.status === 'failed' && tab !== 'logs' ? <Button size="sm" onClick={() => go('logs')}>Open logs</Button>
+              : plan && hasOverview && tab !== 'overview' ? <Button size="sm" onClick={() => go('overview')}><Icon name="sparkle" className="size-3.5" />See the proposed fix</Button>
               : deploy && asleep(s) && <WakeButton s={s} onWoken={res.reload} onError={setWakeError} />} />}
         {asleep(s) && wakeError && <ErrorNote>{wakeError}</ErrorNote>}
         <MoveStatus s={s} nodes={nodes} canEdit={deploy} onChanged={res.reload} onSettings={() => {
@@ -209,8 +227,8 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           { id: 'deployments', label: 'Deployments' },
           ...(s.database && !isStorage(s) && deploy ? [{ id: 'data' as const, label: 'Data' }] : []),
           ...(s.database ? [{ id: 'database' as const, label: isStorage(s) ? 'Storage' : 'Database' }] : []),
-          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(next).env).length + variablesOf(next).secrets.length}</span></> },
           { id: 'logs', label: 'Logs' },
+          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(next).env).length + variablesOf(next).secrets.length}</span></> },
           { id: 'metrics', label: 'Metrics' },
           ...((!s.database || isStorage(s)) && !s.spec.once ? [{ id: 'domains' as const, label: 'Domains' }] : []),
           { id: 'settings', label: 'Settings' },
@@ -225,21 +243,13 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
       </header>
 
       <div className={`@container min-h-0 flex-1 overflow-y-auto ${wideTabs.includes(tab) ? '' : '[&>*]:max-w-[96rem]'}`}>
-        {tab === 'overview' && <DatabaseOverview key={s.id} s={s} siblings={siblings} onChanged={res.reload} go={go} />}
+        {tab === 'overview' && (s.database
+          ? <DatabaseOverview key={s.id} s={s} siblings={siblings} onChanged={res.reload} go={go} />
+          : <AppOverview key={s.id} s={s} siblings={siblings} nodes={nodes} deploys={deploys} builds={builds} health={health} plan={plan} open={opened} onOpen={setOpened} go={go} onRollback={onRollback} onDiagnose={onDiagnose} />)}
         {tab === 'deployments' && (
           <div className="p-4 sm:p-6">
             <Deployments service={s} deploys={deploys} builds={builds} open={opened === undefined ? openBuild(builds) : opened} onOpen={setOpened}
-              onDiagnose={deploy ? (d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined}
-              onRollback={!deploy ? undefined : (d) => setAction({
-                title: `Roll back to deploy #${d.number}?`,
-                body: <>Slipway runs the version of #{d.number} (<Code>{d.spec.image}</Code>) again, as a new deploy, health-checked like any other.</>,
-                confirm: `Roll back to #${d.number}`,
-                danger: true,
-                run: async () => {
-                  await api.rollback(project, env, name, d.number)
-                  toast(`Rolling back to #${d.number}`)
-                },
-              })} />
+              broken={health.tone === 'bad'} onDiagnose={onDiagnose} onRollback={onRollback} />
           </div>
         )}
         <Fragment key={renewed}>
@@ -411,17 +421,17 @@ function HealthStrip({ tone, label, detail, onDiagnose, onLimit, extra }: { tone
   }[tone]
   return (
     <div className={`rounded-lg border px-3.5 py-2.5 text-sm ${style}`} role={tone === 'bad' ? 'alert' : 'status'}>
-      <div className="flex items-center gap-2 max-sm:flex-wrap">
+      <div className="flex flex-wrap items-center gap-x-2">
         <Status tone={tone}><span className="font-medium">{label}</span></Status>
         {(onDiagnose || onLimit || extra) && (
-          <span className={`flex shrink-0 items-center gap-1 sm:-my-1 ${extra ? 'ml-auto' : 'sm:ml-auto'}`}>
+          <span className={`flex shrink-0 items-center gap-1 sm:-my-1 ${extra ? 'ml-auto' : 'max-sm:order-last max-sm:mt-2 sm:ml-auto'}`}>
             {extra}
             {onLimit && <Button size="sm" variant="ghost" onClick={onLimit}>Memory settings</Button>}
             {onDiagnose && <Button size="sm" variant="ghost" onClick={onDiagnose}><Icon name="sparkle" className="size-3.5" /> Diagnose</Button>}
           </span>
         )}
+        {detail && <pre className="mt-1 max-h-24 min-w-0 basis-full overflow-y-auto whitespace-pre-wrap break-words pl-4 font-sans text-xs text-zinc-400">{detail}</pre>}
       </div>
-      {detail && <pre className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-words pl-4 font-sans text-xs text-zinc-400">{detail}</pre>}
     </div>
   )
 }
