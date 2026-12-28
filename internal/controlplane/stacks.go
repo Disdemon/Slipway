@@ -31,7 +31,11 @@ type StackRequest struct {
 	// Uploads, for a pasted slipway.toml, name the source uploaded for
 	// each service built from a folder.
 	Uploads map[string]string
+	// Variables, if not nil, replaces those a Compose file takes as ${NAME}.
+	Variables map[string]string
 }
+
+const maxStackVariables = 512
 
 // StackView is a stack with the services it made that its file no longer
 // has: they keep running, for their owner to remove.
@@ -70,6 +74,9 @@ func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string,
 		}
 	}
 	st := state.Stack{Project: project, Environment: env, Name: name, Kind: kind, Uploads: req.Uploads}
+	if err := cp.stackVariables(ctx, &st, req.Variables); err != nil {
+		return StackView{}, err
+	}
 	if req.Git == nil {
 		if len(req.Content) > compose.MaxFileSize {
 			return StackView{}, invalidArg("the file is larger than %d bytes", compose.MaxFileSize)
@@ -99,6 +106,38 @@ func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string,
 	st.Git = &g
 	cp.hookRepository(g.Repository)
 	return cp.applyStack(ctx, st, content, commit, token)
+}
+
+// stackVariables gives a stack the variables asked for, or those it has.
+func (cp *ControlPlane) stackVariables(ctx context.Context, st *state.Stack, vars map[string]string) error {
+	if st.Kind != state.StackCompose {
+		if len(vars) > 0 {
+			return invalidArg("variables are for a Compose file; a slipway.toml names its own")
+		}
+		return nil
+	}
+	if vars == nil {
+		old, err := cp.store.GetStack(ctx, st.Project, st.Environment, st.Name)
+		if errors.Is(err, state.ErrNotFound) {
+			return nil
+		}
+		st.Variables = old.Variables
+		return err
+	}
+	if len(vars) > maxStackVariables {
+		return invalidArg("a stack has at most %d variables", maxStackVariables)
+	}
+	size := 0
+	for k, v := range vars {
+		if !compose.ValidVariable(k) {
+			return invalidArg("%q cannot name a variable of a Compose file: use letters, digits and underscores", k)
+		}
+		if size += len(k) + len(v); size > compose.MaxFileSize {
+			return invalidArg("the variables are larger than %d bytes", compose.MaxFileSize)
+		}
+	}
+	st.Variables = vars
+	return nil
 }
 
 func kindLabel(kind string) string {
@@ -255,7 +294,7 @@ func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content,
 		}
 		return plans, warnings, nil
 	}
-	var vars map[string]string
+	vars := map[string]string{}
 	if src.ReadFile != nil {
 		// Compose reads ${VARIABLES} from the .env file beside the file.
 		if b, err := src.ReadFile(path.Join(src.Dir, ".env")); err == nil {
@@ -264,6 +303,9 @@ func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content,
 			}
 		}
 	}
+	// The stack's own come first, and are the .env file of one without.
+	maps.Copy(vars, st.Variables)
+	src.Env = vars
 	f, err := compose.Load([]byte(content), vars)
 	if err != nil {
 		return nil, nil, invalidArg("the Compose file: %v", err)

@@ -4711,6 +4711,74 @@
     ],
     "type": "object"
    },
+   "Item": {
+    "description": "An app, a database or a Compose file.",
+    "properties": {
+     "apart": {
+      "description": "The project it goes to instead, when its services have the names of others.",
+      "type": "string"
+     },
+     "cron_jobs": {
+      "type": "integer"
+     },
+     "data": {
+      "description": "The folders whose files stay on the old server.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "domains": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "notes": {
+      "description": "`notes` say what is different here, and `problem` why it cannot be made.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "problem": {
+      "type": "string"
+     },
+     "service": {
+      "description": "The name it gets here: of a service, or of a stack.",
+      "type": "string"
+     },
+     "variables": {
+      "type": "integer"
+     },
+     "what": {
+      "description": "Where it comes from: a repository, an image, an engine.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "cron_jobs",
+     "data",
+     "domains",
+     "id",
+     "kind",
+     "name",
+     "notes",
+     "service",
+     "variables",
+     "what"
+    ],
+    "type": "object"
+   },
    "Limit": {
     "description": "One of a process's limits: `soft` counts, and the process may raise it up to `hard`. -1 is none.",
     "properties": {
@@ -5276,6 +5344,196 @@
     "required": [
      "host",
      "points"
+    ],
+    "type": "object"
+   },
+   "MoveInMake": {
+    "description": "What to make of what was read, one environment at a time.",
+    "properties": {
+     "environment": {
+      "type": "string"
+     },
+     "free_addresses": {
+      "description": "`free_addresses` also gives what has a domain one that works at once, to try it before the domain points here.",
+      "type": "boolean"
+     },
+     "into": {
+      "description": "The project here; empty is the name the survey gave.",
+      "type": "string"
+     },
+     "items": {
+      "description": "The ones to make, by ID; empty is all.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "project": {
+      "description": "`project` and `environment` are the old ones, by ID.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MoveInRequest": {
+    "description": "Where to read from. The key is used for that and not kept.",
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "platform": {
+      "description": "Dokploy or coolify.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MoveInResult": {
+    "description": "What became of one.",
+    "properties": {
+     "environment": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "message": {
+      "description": "Says why it failed, and `notes` what was left out.",
+      "type": "string"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "project": {
+      "type": "string"
+     },
+     "service": {
+      "description": "The one to open.",
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "try": {
+      "description": "An address it answers at now.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "environment",
+     "id",
+     "project",
+     "status"
+    ],
+    "type": "object"
+   },
+   "MoveInSurvey": {
+    "description": "What runs on another platform's server, and what Slipway would make of it.",
+    "properties": {
+     "id": {
+      "description": "What to make it by, for an hour.",
+      "type": "string"
+     },
+     "platform": {
+      "type": "string"
+     },
+     "projects": {
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/MoveinProject"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "platform",
+     "projects"
+    ],
+    "type": "object"
+   },
+   "MoveinEnvironment": {
+    "description": "An environment of one.",
+    "properties": {
+     "here": {
+      "description": "The name it gets.",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Item"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "here",
+     "id",
+     "items",
+     "name"
+    ],
+    "type": "object"
+   },
+   "MoveinProject": {
+    "description": "A project of the old server.",
+    "properties": {
+     "environments": {
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/MoveinEnvironment"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array"
+     },
+     "here": {
+      "description": "The name it gets.",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "environments",
+     "here",
+     "id",
+     "name"
     ],
     "type": "object"
    },
@@ -7100,6 +7358,13 @@
        "type": "string"
       },
       "description": "`uploads`, for a pasted slipway.toml, are the digests of the source uploaded for its services built from folders.",
+      "type": "object"
+     },
+     "variables": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "The values a Compose file takes as ${NAME}, as its .env file has them. Left out, a stack keeps those it has.",
       "type": "object"
      }
     },
@@ -9065,6 +9330,12 @@
       },
       "description": "`uploads` name, for a slipway.toml applied with slip up, the source uploaded for each service it builds from a folder.",
       "type": "object"
+     },
+     "variable_names": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      },
      "warnings": {
       "description": "`warnings` name what the file has that Slipway left out; `error` is why the last apply failed, if it did.",
@@ -14782,6 +15053,116 @@
     "summary": "Turn off a member's two-factor sign-in",
     "tags": [
      "Members and tokens"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/move-in": {
+   "post": {
+    "description": "What runs on a Dokploy or Coolify server, and what Slipway would make of it. The key is used for this and not kept; what was read stays for an hour.",
+    "operationId": "readAnotherPlatformServer",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "platform": "dokploy",
+        "address": "https://panel.example.com",
+        "key": "..."
+       },
+       "schema": {
+        "$ref": "#/components/schemas/MoveInRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoveInSurvey"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Read another platform's server",
+    "tags": [
+     "Projects and environments"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/move-in/{id}": {
+   "post": {
+    "description": "One environment at a time, by the IDs in the answer above. What exists already stays as it is.",
+    "operationId": "recreateWhatWasRead",
+    "parameters": [
+     {
+      "description": "The ID that reading the server gave.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "project": "...",
+        "environment": "...",
+        "free_addresses": true
+       },
+       "schema": {
+        "$ref": "#/components/schemas/MoveInMake"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/MoveInResult"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Recreate what was read",
+    "tags": [
+     "Projects and environments"
     ],
     "x-role": "Admin"
    }
@@ -26308,6 +26689,8 @@
     "changeEnvironmentSettings",
     "deleteEnvironment",
     "showSharedVariables",
+    "readAnotherPlatformServer",
+    "recreateWhatWasRead",
     "setSharedVariables",
     "listChangesWaitingToBeDeployed",
     "deployWaitingChanges",

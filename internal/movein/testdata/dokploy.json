@@ -1,0 +1,483 @@
+{
+ "/api/project.all": [
+  {
+   "projectId": "prj_demo0001",
+   "name": "Shop",
+   "description": "Demo shop",
+   "env": "SHARED_REGION=eu",
+   "environments": [
+    {
+     "name": "production",
+     "environmentId": "env_demo0001",
+     "isDefault": true,
+     "applications": [
+      {
+       "applicationId": "app_docker01",
+       "name": "api",
+       "applicationStatus": "done"
+      },
+      {
+       "applicationId": "app_nixpk001",
+       "name": "web",
+       "applicationStatus": "done"
+      },
+      {
+       "applicationId": "app_image001",
+       "name": "uptime",
+       "applicationStatus": "done"
+      }
+     ],
+     "compose": [
+      {
+       "composeId": "cmp_demo0001",
+       "name": "analytics",
+       "composeStatus": "done"
+      }
+     ],
+     "postgres": [
+      {
+       "postgresId": "pg_demo0001",
+       "name": "main-db",
+       "applicationStatus": "done"
+      }
+     ],
+     "redis": [
+      {
+       "redisId": "rd_demo0001",
+       "name": "cache",
+       "applicationStatus": "done"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "/api/settings.getDokployVersion": "v0.32.0",
+ "/api/application.one?applicationId=app_docker01": {
+  "applicationId": "app_docker01",
+  "name": "api",
+  "appName": "app-parse-digital-bus-a1b2c3",
+  "env": "DATABASE_URL=postgres://shop:fake-pg-pass@postgres-main-db-abc:5432/shop\nREGION=${{project.SHARED_REGION}}\nDB_PASSWORD=fake-pg-pass\nCACHE_HOST=redis-cache-def\nKEY=\"line one\nline two\"",
+  "watchPaths": [
+   "src/**"
+  ],
+  "previewPort": 3000,
+  "previewHttps": false,
+  "previewPath": "/",
+  "previewCertificateType": "none",
+  "previewLimit": 3,
+  "isPreviewDeploymentsActive": false,
+  "rollbackActive": false,
+  "buildArgs": "NODE_VERSION=22",
+  "buildSecrets": "NPM_TOKEN=fake-token",
+  "memoryLimit": "536870912",
+  "resourceLimitsOverride": false,
+  "cpuLimit": "500000000",
+  "sourceType": "git",
+  "cleanCache": false,
+  "buildPath": "/",
+  "triggerType": "push",
+  "autoDeploy": true,
+  "customGitUrl": "https://git.example.com/demo/api.git",
+  "customGitBranch": "main",
+  "customGitBuildPath": "/",
+  "enableSubmodules": false,
+  "dockerfile": "Dockerfile",
+  "healthCheckSwarm": {
+   "Test": [
+    "CMD-SHELL",
+    "curl -f http://localhost:8080/health"
+   ],
+   "Interval": 30000000000,
+   "Timeout": 5000000000,
+   "StartPeriod": 10000000000,
+   "Retries": 3
+  },
+  "replicas": 2,
+  "applicationStatus": "done",
+  "buildType": "dockerfile",
+  "railpackVersion": "0.15.4",
+  "herokuVersion": "24",
+  "createEnvFile": true,
+  "environmentId": "env_demo0001",
+  "detachDokployNetwork": false,
+  "environment": {
+   "environmentId": "env_demo0001",
+   "name": "production",
+   "description": "Production environment",
+   "env": "LOG_LEVEL=info",
+   "projectId": "prj_demo0001",
+   "isDefault": true,
+   "project": {
+    "projectId": "prj_demo0001",
+    "name": "Shop",
+    "description": "Demo shop",
+    "env": "SHARED_REGION=eu"
+   }
+  },
+  "domains": [
+   {
+    "domainId": "dom_api00001",
+    "host": "api.example.com",
+    "https": true,
+    "port": 8080,
+    "path": "/",
+    "domainType": "application",
+    "applicationId": "app_docker01",
+    "certificateType": "letsencrypt",
+    "internalPath": "/",
+    "stripPath": false,
+    "forwardAuthEnabled": false,
+    "enabled": true
+   }
+  ],
+  "security": [
+   {
+    "username": "team",
+    "password": "fake-basic-pass"
+   }
+  ],
+  "hasGitProviderAccess": true
+ },
+ "/api/application.one?applicationId=app_nixpk001": {
+  "applicationId": "app_nixpk001",
+  "name": "web",
+  "appName": "app-index-neural-port-d4e5f6",
+  "env": "NIXPACKS_BUILD_CMD=npm run build\nNIXPACKS_START_CMD=npm start",
+  "previewPort": 3000,
+  "previewHttps": false,
+  "previewPath": "/",
+  "previewCertificateType": "none",
+  "previewLimit": 3,
+  "isPreviewDeploymentsActive": false,
+  "rollbackActive": false,
+  "resourceLimitsOverride": false,
+  "sourceType": "github",
+  "cleanCache": false,
+  "repository": "web",
+  "owner": "demo-owner",
+  "branch": "main",
+  "buildPath": "/",
+  "triggerType": "push",
+  "autoDeploy": true,
+  "enableSubmodules": false,
+  "dockerfile": "Dockerfile",
+  "replicas": 1,
+  "applicationStatus": "done",
+  "buildType": "nixpacks",
+  "railpackVersion": "0.15.4",
+  "herokuVersion": "24",
+  "publishDirectory": "dist",
+  "createEnvFile": true,
+  "environmentId": "env_demo0001",
+  "githubId": "gh_demo0001",
+  "detachDokployNetwork": false,
+  "environment": {
+   "environmentId": "env_demo0001",
+   "name": "production",
+   "description": "Production environment",
+   "env": "LOG_LEVEL=info",
+   "projectId": "prj_demo0001",
+   "isDefault": true,
+   "project": {
+    "projectId": "prj_demo0001",
+    "name": "Shop",
+    "description": "Demo shop",
+    "env": "SHARED_REGION=eu"
+   }
+  },
+  "domains": [
+   {
+    "domainId": "dom_web00001",
+    "host": "www.example.com",
+    "https": true,
+    "port": 3000,
+    "path": "/",
+    "domainType": "application",
+    "applicationId": "app_nixpk001",
+    "certificateType": "letsencrypt",
+    "internalPath": "/",
+    "stripPath": false,
+    "forwardAuthEnabled": false,
+    "enabled": true
+   }
+  ],
+  "github": {
+   "githubId": "gh_demo0001",
+   "githubAppName": "demo-app",
+   "gitProviderId": "gp_demo0001"
+  },
+  "hasGitProviderAccess": true
+ },
+ "/api/application.one?applicationId=app_image001": {
+  "applicationId": "app_image001",
+  "name": "uptime",
+  "appName": "app-input-open-card-g7h8i9",
+  "previewPort": 3000,
+  "previewHttps": false,
+  "previewPath": "/",
+  "previewCertificateType": "none",
+  "previewLimit": 3,
+  "isPreviewDeploymentsActive": false,
+  "rollbackActive": false,
+  "resourceLimitsOverride": false,
+  "sourceType": "docker",
+  "cleanCache": false,
+  "buildPath": "/",
+  "triggerType": "push",
+  "autoDeploy": true,
+  "dockerImage": "louislam/uptime-kuma:1",
+  "enableSubmodules": false,
+  "dockerfile": "Dockerfile",
+  "replicas": 1,
+  "applicationStatus": "done",
+  "buildType": "nixpacks",
+  "railpackVersion": "0.15.4",
+  "herokuVersion": "24",
+  "createEnvFile": true,
+  "environmentId": "env_demo0001",
+  "detachDokployNetwork": false,
+  "environment": {
+   "environmentId": "env_demo0001",
+   "name": "production",
+   "description": "Production environment",
+   "env": "LOG_LEVEL=info",
+   "projectId": "prj_demo0001",
+   "isDefault": true,
+   "project": {
+    "projectId": "prj_demo0001",
+    "name": "Shop",
+    "description": "Demo shop",
+    "env": "SHARED_REGION=eu"
+   }
+  },
+  "domains": [
+   {
+    "domainId": "dom_upt00001",
+    "host": "status.example.com",
+    "https": true,
+    "port": 3001,
+    "path": "/",
+    "domainType": "application",
+    "applicationId": "app_image001",
+    "certificateType": "letsencrypt",
+    "internalPath": "/",
+    "stripPath": false,
+    "forwardAuthEnabled": false,
+    "enabled": true
+   }
+  ],
+  "mounts": [
+   {
+    "mountId": "mnt_vol00001",
+    "type": "volume",
+    "volumeName": "uptime-data",
+    "serviceType": "application",
+    "mountPath": "/app/data",
+    "applicationId": "app_image001"
+   },
+   {
+    "mountId": "mnt_fil00001",
+    "type": "file",
+    "filePath": "config.yml",
+    "content": "debug: false\n",
+    "serviceType": "application",
+    "mountPath": "/app/config.yml",
+    "applicationId": "app_image001"
+   },
+   {
+    "mountId": "mnt_bin00001",
+    "type": "bind",
+    "hostPath": "/var/log/uptime",
+    "serviceType": "application",
+    "mountPath": "/host-logs",
+    "applicationId": "app_image001"
+   }
+  ],
+  "ports": [
+   {
+    "portId": "prt_00000001",
+    "publishedPort": 13001,
+    "publishMode": "host",
+    "targetPort": 3001,
+    "protocol": "tcp",
+    "applicationId": "app_image001"
+   }
+  ],
+  "hasGitProviderAccess": true
+ },
+ "/api/compose.one?composeId=cmp_demo0001": {
+  "composeId": "cmp_demo0001",
+  "name": "analytics",
+  "appName": "compose-bypass-virtual-pixel-j1k2l3",
+  "env": "BASE_URL=https://stats.example.com",
+  "composeFile": "services:\n  web:\n    image: plausible/analytics:v2\n    environment:\n      - BASE_URL=${BASE_URL}\n    volumes:\n      - data:/var/lib/plausible\n      - ../files/conf:/etc/app\nvolumes:\n  data:\n",
+  "sourceType": "raw",
+  "composeType": "docker-compose",
+  "autoDeploy": true,
+  "createEnvFile": true,
+  "enableSubmodules": false,
+  "composePath": "./docker-compose.yml",
+  "randomize": false,
+  "isolatedDeployment": false,
+  "isolatedDeploymentsVolume": false,
+  "pullImages": false,
+  "triggerType": "push",
+  "composeStatus": "done",
+  "resourceLimitsOverride": false,
+  "environmentId": "env_demo0001",
+  "environment": {
+   "environmentId": "env_demo0001",
+   "name": "production",
+   "description": "Production environment",
+   "env": "LOG_LEVEL=info",
+   "projectId": "prj_demo0001",
+   "isDefault": true,
+   "project": {
+    "projectId": "prj_demo0001",
+    "name": "Shop",
+    "description": "Demo shop",
+    "env": "SHARED_REGION=eu"
+   }
+  },
+  "mounts": [
+   {
+    "type": "file",
+    "filePath": "conf/app.ini",
+    "content": "price = $5\n"
+   }
+  ],
+  "domains": [
+   {
+    "domainId": "dom_cmp00001",
+    "host": "stats.example.com",
+    "https": true,
+    "port": 8000,
+    "path": "/",
+    "serviceName": "web",
+    "domainType": "compose",
+    "composeId": "cmp_demo0001",
+    "certificateType": "letsencrypt",
+    "internalPath": "/",
+    "stripPath": false,
+    "forwardAuthEnabled": false,
+    "enabled": true
+   }
+  ],
+  "hasGitProviderAccess": true
+ },
+ "/api/postgres.one?postgresId=pg_demo0001": {
+  "postgresId": "pg_demo0001",
+  "name": "main-db",
+  "appName": "postgres-main-db-abc",
+  "databaseName": "shop",
+  "databaseUser": "shop",
+  "databasePassword": "fake-pg-pass",
+  "dockerImage": "postgres:18",
+  "resourceLimitsOverride": false,
+  "applicationStatus": "done",
+  "replicas": 1,
+  "environmentId": "env_demo0001",
+  "detachDokployNetwork": false,
+  "environment": {
+   "environmentId": "env_demo0001",
+   "name": "production",
+   "description": "Production environment",
+   "env": "LOG_LEVEL=info",
+   "projectId": "prj_demo0001",
+   "isDefault": true,
+   "project": {
+    "projectId": "prj_demo0001",
+    "name": "Shop",
+    "description": "Demo shop",
+    "env": "SHARED_REGION=eu"
+   }
+  },
+  "mounts": [
+   {
+    "mountId": "mnt_pg000001",
+    "type": "volume",
+    "volumeName": "postgres-main-db-abc-data",
+    "serviceType": "postgres",
+    "mountPath": "/var/lib/postgresql/18/docker",
+    "postgresId": "pg_demo0001"
+   }
+  ],
+  "backups": [
+   {
+    "backupId": "bk_demo0001",
+    "appName": "backup-x-y-z-000000",
+    "schedule": "0 3 * * *",
+    "enabled": true,
+    "database": "shop",
+    "prefix": "/shop",
+    "destinationId": "dst_demo0001",
+    "keepLatestCount": 7,
+    "includeEncryptionKey": true,
+    "backupType": "database",
+    "databaseType": "postgres",
+    "postgresId": "pg_demo0001",
+    "destination": {
+     "destinationId": "dst_demo0001",
+     "name": "offsite",
+     "provider": "AWS",
+     "bucket": "demo-backups",
+     "region": "eu-central-1",
+     "endpoint": "https://s3.example.com",
+     "encryptionEnabled": false
+    }
+   }
+  ]
+ },
+ "/api/redis.one?redisId=rd_demo0001": {
+  "redisId": "rd_demo0001",
+  "name": "cache",
+  "appName": "redis-cache-def",
+  "databasePassword": "fake-redis-pass",
+  "dockerImage": "redis:8",
+  "resourceLimitsOverride": false,
+  "externalPort": 16379,
+  "applicationStatus": "done",
+  "replicas": 1,
+  "environmentId": "env_demo0001",
+  "detachDokployNetwork": false,
+  "environment": {
+   "environmentId": "env_demo0001",
+   "name": "production",
+   "description": "Production environment",
+   "env": "LOG_LEVEL=info",
+   "projectId": "prj_demo0001",
+   "isDefault": true,
+   "project": {
+    "projectId": "prj_demo0001",
+    "name": "Shop",
+    "description": "Demo shop",
+    "env": "SHARED_REGION=eu"
+   }
+  },
+  "mounts": [
+   {
+    "mountId": "mnt_rd000001",
+    "type": "volume",
+    "volumeName": "redis-cache-def-data",
+    "serviceType": "redis",
+    "mountPath": "/data",
+    "redisId": "rd_demo0001"
+   }
+  ]
+ },
+ "/api/schedule.list?id=app_docker01&scheduleType=application": [
+  {
+   "scheduleId": "sch_demo0001",
+   "name": "nightly-report",
+   "cronExpression": "0 2 * * *",
+   "appName": "schedule-a-b-c-000000",
+   "shellType": "sh",
+   "scheduleType": "application",
+   "command": "node report.js",
+   "applicationId": "app_docker01",
+   "enabled": true,
+   "timezone": "UTC"
+  }
+ ]
+}

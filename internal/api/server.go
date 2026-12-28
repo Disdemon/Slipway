@@ -176,6 +176,8 @@ type ControlPlane interface {
 	DeleteCloudToken(ctx context.Context, provider string) error
 	CloudOptions(ctx context.Context, provider string) (cloud.Options, error)
 	CloudServers(ctx context.Context) ([]state.CloudServer, error)
+	ReadMoveIn(ctx context.Context, req controlplane.MoveInRequest) (controlplane.MoveInSurvey, error)
+	MakeMoveIn(ctx context.Context, id string, req controlplane.MoveInMake) ([]controlplane.MoveInResult, error)
 	CreateCloudServer(ctx context.Context, req controlplane.CreateCloudServerRequest) (state.CloudServer, error)
 	RemoveCloudServer(ctx context.Context, id string) error
 	DNSStatus(ctx context.Context) (controlplane.DNSStatus, error)
@@ -598,6 +600,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/cloud/providers/{provider}/token", admin(s.deleteCloudToken))
 	mux.HandleFunc("GET /api/v1/cloud/providers/{provider}/options", admin(s.cloudOptions))
 	mux.HandleFunc("POST /api/v1/cloud/servers", admin(s.createCloudServer))
+	mux.HandleFunc("POST /api/v1/move-in", admin(s.readMoveIn))
+	mux.HandleFunc("POST /api/v1/move-in/{id}", admin(s.makeMoveIn))
 	mux.HandleFunc("DELETE /api/v1/cloud/servers/{id}", admin(s.removeCloudServer))
 	mux.HandleFunc("GET /api/v1/dns", admin(s.getDNS))
 	mux.HandleFunc("PUT /api/v1/dns", admin(s.setDNS))

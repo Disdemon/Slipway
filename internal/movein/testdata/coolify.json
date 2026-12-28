@@ -1,0 +1,414 @@
+{
+ "/api/v1/projects": [
+  {
+   "id": 1,
+   "uuid": "prj0demo0uuid",
+   "name": "Shop",
+   "description": "Demo shop"
+  }
+ ],
+ "/api/v1/projects/prj0demo0uuid/environments": [
+  {
+   "id": 1,
+   "uuid": "env0demo0uuid",
+   "name": "production"
+  }
+ ],
+ "/api/v1/projects/prj0demo0uuid/envs": [
+  {
+   "key": "SHARED_REGION",
+   "value": "eu"
+  }
+ ],
+ "/api/v1/applications": [
+  {
+   "uuid": "appdocker0uuid",
+   "name": "api",
+   "fqdn": "https://api.example.com",
+   "git_repository": "https://git.example.com/demo/api.git",
+   "git_branch": "main",
+   "git_commit_sha": "HEAD",
+   "build_pack": "dockerfile",
+   "static_image": "nginx:alpine",
+   "ports_exposes": "8080",
+   "base_directory": "/",
+   "publish_directory": "/",
+   "health_check_enabled": true,
+   "health_check_path": "/health",
+   "health_check_port": "8080",
+   "health_check_method": "GET",
+   "health_check_return_code": 200,
+   "health_check_scheme": "http",
+   "health_check_interval": 5,
+   "health_check_timeout": 5,
+   "health_check_retries": 10,
+   "health_check_start_period": 5,
+   "health_check_type": "http",
+   "limits_memory": "512M",
+   "limits_memory_swap": "0",
+   "limits_memory_swappiness": 60,
+   "limits_memory_reservation": "0",
+   "limits_cpus": "0.5",
+   "limits_cpu_shares": 1024,
+   "status": "running:healthy",
+   "destination_type": "App\\Models\\StandaloneDocker",
+   "destination_id": 1,
+   "environment_id": 1,
+   "dockerfile_location": "/Dockerfile",
+   "docker_compose_location": "/docker-compose.yaml",
+   "swarm_replicas": 1,
+   "pre_deployment_command": "npm run migrate",
+   "watch_paths": "src/**",
+   "redirect": "both",
+   "server_status": true
+  },
+  {
+   "uuid": "appnixpk00uuid",
+   "name": "web",
+   "fqdn": "https://www.example.com",
+   "git_repository": "demo-owner/web",
+   "git_branch": "main",
+   "git_commit_sha": "HEAD",
+   "build_pack": "nixpacks",
+   "static_image": "nginx:alpine",
+   "install_command": "npm ci",
+   "build_command": "npm run build",
+   "start_command": "npm start",
+   "ports_exposes": "3000",
+   "base_directory": "/",
+   "publish_directory": "/",
+   "health_check_enabled": false,
+   "health_check_path": "/",
+   "health_check_method": "GET",
+   "health_check_return_code": 200,
+   "health_check_scheme": "http",
+   "health_check_interval": 5,
+   "health_check_timeout": 5,
+   "health_check_retries": 10,
+   "health_check_start_period": 5,
+   "health_check_type": "http",
+   "limits_memory": "0",
+   "limits_memory_swap": "0",
+   "limits_memory_swappiness": 60,
+   "limits_memory_reservation": "0",
+   "limits_cpus": "0",
+   "limits_cpu_shares": 1024,
+   "status": "running:healthy",
+   "destination_type": "App\\Models\\StandaloneDocker",
+   "destination_id": 1,
+   "source_id": 2,
+   "environment_id": 1,
+   "dockerfile_location": "/Dockerfile",
+   "docker_compose_location": "/docker-compose.yaml",
+   "swarm_replicas": 1,
+   "redirect": "both",
+   "server_status": true,
+   "source_type": "App\\Models\\GithubApp"
+  },
+  {
+   "uuid": "appimage00uuid",
+   "name": "uptime",
+   "fqdn": "https://status.example.com",
+   "git_repository": "coollabsio/coolify",
+   "git_branch": "main",
+   "git_commit_sha": "HEAD",
+   "docker_registry_image_name": "louislam/uptime-kuma",
+   "docker_registry_image_tag": "1",
+   "build_pack": "dockerimage",
+   "static_image": "nginx:alpine",
+   "ports_exposes": "3001",
+   "ports_mappings": "13001:3001",
+   "base_directory": "/",
+   "publish_directory": "/",
+   "health_check_enabled": false,
+   "health_check_path": "/",
+   "health_check_method": "GET",
+   "health_check_return_code": 200,
+   "health_check_scheme": "http",
+   "health_check_interval": 5,
+   "health_check_timeout": 5,
+   "health_check_retries": 10,
+   "health_check_start_period": 5,
+   "health_check_type": "http",
+   "limits_memory": "0",
+   "limits_memory_swap": "0",
+   "limits_memory_swappiness": 60,
+   "limits_memory_reservation": "0",
+   "limits_cpus": "0",
+   "limits_cpu_shares": 1024,
+   "status": "running:healthy",
+   "destination_type": "App\\Models\\StandaloneDocker",
+   "destination_id": 1,
+   "environment_id": 1,
+   "dockerfile_location": "/Dockerfile",
+   "docker_compose_location": "/docker-compose.yaml",
+   "swarm_replicas": 1,
+   "redirect": "both",
+   "server_status": true
+  }
+ ],
+ "/api/v1/services": [
+  {
+   "uuid": "svcdemo00uuid",
+   "name": "plausible",
+   "environment_id": 1,
+   "server_id": 1,
+   "destination_id": 1,
+   "destination_type": "App\\Models\\StandaloneDocker",
+   "docker_compose_raw": "services:\n  plausible:\n    image: 'ghcr.io/plausible/community-edition:v2'\n    environment:\n      - SERVICE_URL_PLAUSIBLE_8000\n      - 'BASE_URL=${SERVICE_URL_PLAUSIBLE}'\n    volumes:\n      - 'plausible-data:/var/lib/plausible'\n",
+   "docker_compose": "services:\n  plausible:\n    image: 'ghcr.io/plausible/community-edition:v2'\n    environment:\n      - SERVICE_URL_PLAUSIBLE_8000\n      - 'BASE_URL=${SERVICE_URL_PLAUSIBLE}'\n    volumes:\n      - 'svcdemo00uuid_plausible-data:/var/lib/plausible'\n",
+   "connect_to_docker_network": false,
+   "is_container_label_escape_enabled": true,
+   "is_container_label_readonly_enabled": true,
+   "redact_all_env_values_in_logs": false,
+   "config_hash": "fake",
+   "service_type": "plausible",
+   "status": "running:healthy",
+   "server_status": true
+  }
+ ],
+ "/api/v1/databases": [
+  {
+   "uuid": "pgdemo000uuid",
+   "name": "main-db",
+   "database_type": "standalone-postgresql",
+   "image": "postgres:18-alpine",
+   "status": "running:healthy",
+   "server_status": true,
+   "environment_id": 1,
+   "destination_id": 1,
+   "destination_type": "App\\Models\\StandaloneDocker",
+   "is_public": false,
+   "public_port_timeout": 3600,
+   "enable_ssl": false,
+   "limits_memory": "0",
+   "limits_cpus": "0",
+   "health_check_enabled": true,
+   "backup_configs": [
+    {
+     "uuid": "bkp1",
+     "enabled": true,
+     "save_s3": true,
+     "frequency": "0 3 * * *",
+     "databases_to_backup": "shop",
+     "dump_all": false,
+     "database_backup_retention_amount_locally": 7,
+     "database_backup_retention_days_locally": 0,
+     "database_backup_retention_max_storage_locally": 0,
+     "database_backup_retention_amount_s3": 7,
+     "database_backup_retention_days_s3": 0,
+     "database_backup_retention_max_storage_s3": 0,
+     "timeout": 3600,
+     "disable_local_backup": false
+    }
+   ],
+   "postgres_user": "shop",
+   "postgres_password": "fake-pg-pass",
+   "postgres_db": "shop",
+   "ssl_mode": "require",
+   "internal_db_url": "postgres://shop:fake-pg-pass@pgdemo000uuid:5432/shop"
+  },
+  {
+   "uuid": "rddemo000uuid",
+   "name": "cache",
+   "database_type": "standalone-redis",
+   "image": "redis:7.2",
+   "status": "running:healthy",
+   "server_status": true,
+   "environment_id": 1,
+   "destination_id": 1,
+   "destination_type": "App\\Models\\StandaloneDocker",
+   "is_public": true,
+   "public_port": 16379,
+   "public_port_timeout": 3600,
+   "enable_ssl": false,
+   "limits_memory": "0",
+   "limits_cpus": "0",
+   "health_check_enabled": true,
+   "internal_db_url": "redis://default:fake-redis-pass@rddemo000uuid:6379/0",
+   "external_db_url": "redis://default:fake-redis-pass@203.0.113.10:16379/0"
+  }
+ ],
+ "/api/v1/applications/appdocker0uuid/envs": [
+  {
+   "uuid": "ev1",
+   "key": "DATABASE_URL",
+   "value": "postgres://shop:fake-pg-pass@pgdemo000uuid:5432/shop",
+   "real_value": "postgres://shop:fake-pg-pass@pgdemo000uuid:5432/shop",
+   "is_literal": false,
+   "is_multiline": false,
+   "is_preview": false,
+   "is_runtime": true,
+   "is_buildtime": false,
+   "is_shared": false,
+   "is_shown_once": false,
+   "version": "4.0.0-beta.239"
+  },
+  {
+   "uuid": "ev2",
+   "key": "NPM_TOKEN",
+   "value": "fake-token",
+   "real_value": "fake-token",
+   "is_literal": false,
+   "is_multiline": false,
+   "is_preview": false,
+   "is_runtime": false,
+   "is_buildtime": true,
+   "is_shared": false,
+   "is_shown_once": false,
+   "version": "4.0.0-beta.239"
+  },
+  {
+   "uuid": "ev3",
+   "key": "REGION",
+   "value": "{{project.SHARED_REGION}}",
+   "real_value": "eu",
+   "is_literal": false,
+   "is_multiline": false,
+   "is_preview": false,
+   "is_runtime": true,
+   "is_buildtime": true,
+   "is_shared": true,
+   "is_shown_once": false,
+   "version": "4.0.0-beta.239"
+  }
+ ],
+ "/api/v1/applications/appimage00uuid/storages": {
+  "persistent_storages": [
+   {
+    "uuid": "vol1",
+    "name": "appimage00uuid-data",
+    "mount_path": "/app/data",
+    "resource_type": "App\\Models\\Application",
+    "resource_id": 3,
+    "is_preview_suffix_enabled": true
+   },
+   {
+    "uuid": "vol2",
+    "name": "appimage00uuid-logs",
+    "mount_path": "/host-logs",
+    "host_path": "/var/log/uptime",
+    "resource_type": "App\\Models\\Application",
+    "resource_id": 3,
+    "is_preview_suffix_enabled": true
+   }
+  ],
+  "file_storages": [
+   {
+    "uuid": "fil1",
+    "fs_path": "/data/coolify/applications/appimage00uuid/app/config.yml",
+    "mount_path": "/app/config.yml",
+    "content": "debug: false\n",
+    "is_directory": false,
+    "is_host_file": false,
+    "is_based_on_git": false,
+    "is_binary": false,
+    "is_too_large": false,
+    "resource_type": "App\\Models\\Application",
+    "resource_id": 3
+   }
+  ]
+ },
+ "/api/v1/applications/appdocker0uuid/scheduled-tasks": [
+  {
+   "uuid": "tsk1",
+   "enabled": true,
+   "name": "nightly-report",
+   "command": "node report.js",
+   "frequency": "0 2 * * *",
+   "timeout": 300,
+   "use_shell": true,
+   "consecutive_failures": 0
+  }
+ ],
+ "/api/v1/services/svcdemo00uuid": {
+  "uuid": "svcdemo00uuid",
+  "name": "plausible",
+  "environment_id": 1,
+  "server_id": 1,
+  "destination_id": 1,
+  "destination_type": "App\\Models\\StandaloneDocker",
+  "docker_compose_raw": "services:\n  plausible:\n    image: 'ghcr.io/plausible/community-edition:v2'\n    environment:\n      - SERVICE_URL_PLAUSIBLE_8000\n      - 'BASE_URL=${SERVICE_URL_PLAUSIBLE}'\n    volumes:\n      - 'plausible-data:/var/lib/plausible'\n",
+  "docker_compose": "services:\n  plausible:\n    image: 'ghcr.io/plausible/community-edition:v2'\n    environment:\n      - SERVICE_URL_PLAUSIBLE_8000\n      - 'BASE_URL=${SERVICE_URL_PLAUSIBLE}'\n    volumes:\n      - 'svcdemo00uuid_plausible-data:/var/lib/plausible'\n",
+  "connect_to_docker_network": false,
+  "is_container_label_escape_enabled": true,
+  "is_container_label_readonly_enabled": true,
+  "redact_all_env_values_in_logs": false,
+  "config_hash": "fake",
+  "service_type": "plausible",
+  "status": "running:healthy",
+  "server_status": true,
+  "applications": [
+   {
+    "uuid": "sapp1",
+    "name": "plausible",
+    "fqdn": "https://stats.example.com",
+    "url": "https://stats.example.com:8000",
+    "image": "ghcr.io/plausible/community-edition:v2",
+    "status": "running:healthy",
+    "required_fqdn": true,
+    "exclude_from_status": false
+   }
+  ]
+ },
+ "/api/v1/services/svcdemo00uuid/envs": [
+  {
+   "uuid": "ev4",
+   "key": "SERVICE_URL_PLAUSIBLE",
+   "value": "https://stats.example.com",
+   "real_value": "https://stats.example.com",
+   "is_literal": false,
+   "is_multiline": false,
+   "is_preview": false,
+   "is_runtime": true,
+   "is_buildtime": true,
+   "is_shared": false,
+   "is_shown_once": false,
+   "version": "4.0.0-beta.239"
+  }
+ ],
+ "/api/v1/services/svcdemo00uuid/storages": {
+  "persistent_storages": [
+   {
+    "uuid": "vol3",
+    "name": "svcdemo00uuid_plausible-data",
+    "mount_path": "/var/lib/plausible",
+    "resource_type": "application",
+    "resource_id": 3,
+    "is_preview_suffix_enabled": true,
+    "resource_uuid": "sapp1"
+   }
+  ]
+ },
+ "/api/v1/databases/rddemo000uuid/envs": [
+  {
+   "uuid": "ev5",
+   "key": "REDIS_PASSWORD",
+   "value": "fake-redis-pass",
+   "real_value": "fake-redis-pass",
+   "is_literal": false,
+   "is_multiline": false,
+   "is_preview": false,
+   "is_runtime": true,
+   "is_buildtime": true,
+   "is_shared": false,
+   "is_shown_once": false,
+   "version": "4.0.0-beta.239"
+  },
+  {
+   "uuid": "ev6",
+   "key": "REDIS_USERNAME",
+   "value": "default",
+   "real_value": "default",
+   "is_literal": false,
+   "is_multiline": false,
+   "is_preview": false,
+   "is_runtime": true,
+   "is_buildtime": true,
+   "is_shared": false,
+   "is_shown_once": false,
+   "version": "4.0.0-beta.239"
+  }
+ ],
+ "/api/v1/version": "4.7.13"
+}

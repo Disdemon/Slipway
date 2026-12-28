@@ -27,6 +27,8 @@ type Source struct {
 	// and bind mounts; nil when there are no files to read, as for a pasted
 	// file.
 	ReadFile func(name string) ([]byte, error)
+	// Env are the variables the file was given: what its .env file has.
+	Env map[string]string
 }
 
 // Plan is one Slipway service a Compose file or a slipway.toml makes.
@@ -180,6 +182,12 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 					warn(s.Name, "is a %s database Slipway runs and backs up: its data is in Slipway's own volume, not %s",
 						db.Engine, mountNames(s.Volumes))
 				}
+				if len(s.Command) > 0 && db.Engine != state.EngineRedis {
+					warn(s.Name, "its command was left out: Slipway starts its databases itself. If the app needs %q, run the image under another name", strings.Join(s.Command, " "))
+				}
+				if slices.ContainsFunc(s.Volumes, func(m Mount) bool { return strings.HasPrefix(m.Target, "/docker-entrypoint-initdb.d") }) {
+					warn(s.Name, "the scripts in /docker-entrypoint-initdb.d were left out: run them in its Data tab")
+				}
 				if s.Replicas > 1 {
 					warn(s.Name, "runs one replica, not %d: a database runs as one container", s.Replicas)
 				}
@@ -273,6 +281,9 @@ func ServiceName(s string) string {
 }
 
 func readEnvFile(src Source, ef EnvFile) (map[string]string, error) {
+	if len(src.Env) > 0 && path.Clean(ef.Path) == ".env" {
+		return src.Env, nil
+	}
 	if src.ReadFile == nil {
 		return nil, fmt.Errorf("is not read: a pasted file has no files beside it, so set its variables in Slipway")
 	}

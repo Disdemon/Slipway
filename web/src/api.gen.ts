@@ -1190,6 +1190,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/move-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read another platform's server
+         * @description What runs on a Dokploy or Coolify server, and what Slipway would make of it. The key is used for this and not kept; what was read stays for an hour.
+         */
+        post: operations["readAnotherPlatformServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/move-in/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recreate what was read
+         * @description One environment at a time, by the IDs in the answer above. What exists already stays as it is.
+         */
+        post: operations["recreateWhatWasRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes": {
         parameters: {
             query?: never;
@@ -5513,6 +5553,26 @@ export interface components {
             token: string;
             uses: number;
         };
+        /** @description An app, a database or a Compose file. */
+        Item: {
+            /** @description The project it goes to instead, when its services have the names of others. */
+            apart?: string;
+            cron_jobs: number;
+            /** @description The folders whose files stay on the old server. */
+            data: string[];
+            domains: string[];
+            id: string;
+            kind: string;
+            name: string;
+            /** @description `notes` say what is different here, and `problem` why it cannot be made. */
+            notes: string[];
+            problem?: string;
+            /** @description The name it gets here: of a service, or of a stack. */
+            service: string;
+            variables: number;
+            /** @description Where it comes from: a repository, an image, an engine. */
+            what: string;
+        };
         /** @description One of a process's limits: `soft` counts, and the process may raise it up to `hard`. -1 is none. */
         Limit: {
             hard?: number;
@@ -5698,6 +5758,63 @@ export interface components {
             /** @description True when Slipway changes the domain's records itself. */
             managed?: boolean;
             points: string;
+        };
+        /** @description What to make of what was read, one environment at a time. */
+        MoveInMake: {
+            environment?: string;
+            /** @description `free_addresses` also gives what has a domain one that works at once, to try it before the domain points here. */
+            free_addresses?: boolean;
+            /** @description The project here; empty is the name the survey gave. */
+            into?: string;
+            /** @description The ones to make, by ID; empty is all. */
+            items?: string[];
+            /** @description `project` and `environment` are the old ones, by ID. */
+            project?: string;
+        };
+        /** @description Where to read from. The key is used for that and not kept. */
+        MoveInRequest: {
+            address?: string;
+            key?: string;
+            /** @description Dokploy or coolify. */
+            platform?: string;
+        };
+        /** @description What became of one. */
+        MoveInResult: {
+            environment: string;
+            id: string;
+            /** @description Says why it failed, and `notes` what was left out. */
+            message?: string;
+            notes?: string[];
+            project: string;
+            /** @description The one to open. */
+            service?: string;
+            status: string;
+            /** @description An address it answers at now. */
+            try?: string;
+        };
+        /** @description What runs on another platform's server, and what Slipway would make of it. */
+        MoveInSurvey: {
+            /** @description What to make it by, for an hour. */
+            id: string;
+            platform: string;
+            projects: (components["schemas"]["MoveinProject"] | null)[];
+            version?: string;
+        };
+        /** @description An environment of one. */
+        MoveinEnvironment: {
+            /** @description The name it gets. */
+            here: string;
+            id: string;
+            items: (components["schemas"]["Item"] | null)[];
+            name: string;
+        };
+        /** @description A project of the old server. */
+        MoveinProject: {
+            environments: (components["schemas"]["MoveinEnvironment"] | null)[];
+            /** @description The name it gets. */
+            here: string;
+            id: string;
+            name: string;
         };
         /** @description What an Admin gives to add a member. */
         NewMember: {
@@ -6279,6 +6396,10 @@ export interface components {
             kind?: string;
             /** @description `uploads`, for a pasted slipway.toml, are the digests of the source uploaded for its services built from folders. */
             uploads?: {
+                [key: string]: string;
+            };
+            /** @description The values a Compose file takes as ${NAME}, as its .env file has them. Left out, a stack keeps those it has. */
+            variables?: {
                 [key: string]: string;
             };
         };
@@ -6892,6 +7013,7 @@ export interface components {
             uploads?: {
                 [key: string]: string;
             };
+            variable_names?: string[];
             /** @description `warnings` name what the file has that Slipway left out; `error` is why the last apply failed, if it did. */
             warnings: string[];
         };
@@ -10343,6 +10465,89 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    readAnotherPlatformServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "platform": "dokploy",
+                 *       "address": "https://panel.example.com",
+                 *       "key": "..."
+                 *     }
+                 */
+                "application/json": components["schemas"]["MoveInRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveInSurvey"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recreateWhatWasRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID that reading the server gave. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "project": "...",
+                 *       "environment": "...",
+                 *       "free_addresses": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["MoveInMake"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveInResult"][];
+                };
             };
             /** @description What is wrong. */
             default: {

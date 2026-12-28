@@ -27,6 +27,8 @@ var groups = []group{
 		{"PATCH " + project + "/environments/{environment}", "Change an environment's settings", "", `{"review_changes": true}`},
 		{"DELETE " + project + "/environments/{environment}", "Delete an environment", "Its services go with it.", ""},
 		{"GET " + project + "/shared", "Show the shared variables", "Variables that every service of the environment can refer to.", ""},
+		{"POST /move-in", "Read another platform's server", "What runs on a Dokploy or Coolify server, and what Slipway would make of it. The key is used for this and not kept; what was read stays for an hour.", `{"platform": "dokploy", "address": "https://panel.example.com", "key": "..."}`},
+		{"POST /move-in/{id}", "Recreate what was read", "One environment at a time, by the IDs in the answer above. What exists already stays as it is.", `{"project": "...", "environment": "...", "free_addresses": true}`},
 		{"PUT " + project + "/shared", "Set the shared variables", "`env` replaces every shared variable: send them all, or leave it out. `secrets` changes only those you name.", `{"secrets": {"API_KEY": "..."}}`},
 		{"GET " + project + "/changes", "List the changes waiting to be deployed", "", ""},
 		{"POST " + project + "/changes/deploy", "Deploy the waiting changes", "", `{"message": "Newer image"}`},
@@ -470,6 +472,7 @@ var parts = map[string]string{
 	"sso/provider":             "The provider, as in the list of providers.",
 	"status/slug":              "The status page's name in its address.",
 	"nodes/id":                 "The server's ID.",
+	"move-in/id":               "The ID that reading the server gave.",
 	"deploy/id":                "The first part of the deploy link.",
 	"id/secret":                "The second part of the deploy link.",
 }

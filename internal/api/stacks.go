@@ -21,6 +21,9 @@ type PutStackRequest struct {
 	// Uploads, for a pasted slipway.toml, are the digests of the source
 	// uploaded for its services built from folders.
 	Uploads map[string]string `json:"uploads,omitempty"`
+	// Variables are the values a Compose file takes as ${NAME}, as its .env
+	// file has them. Left out, a stack keeps those it has.
+	Variables map[string]string `json:"variables,omitempty"`
 }
 
 func (s *server) putStack(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +33,7 @@ func (s *server) putStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := s.cp.PutStack(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"),
-		controlplane.StackRequest{Kind: req.Kind, Git: req.Git, Content: req.Content, Uploads: req.Uploads})
+		controlplane.StackRequest{Kind: req.Kind, Git: req.Git, Content: req.Content, Uploads: req.Uploads, Variables: req.Variables})
 	if err != nil {
 		s.fail(w, err)
 		return

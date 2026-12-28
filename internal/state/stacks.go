@@ -29,6 +29,10 @@ type Stack struct {
 	// Content is the file as last applied; Commit is where it came from.
 	Content string `json:"content"`
 	Commit  string `json:"commit,omitempty"`
+	// Variables are those a Compose file takes as ${NAME}, before its own .env
+	// file; VariableNames are their names. The values are not shown.
+	Variables     map[string]string `json:"-"`
+	VariableNames []string          `json:"variable_names,omitempty"`
 	// Template is what the file was made from, for an app deployed from a
 	// template whose file nobody replaced since.
 	Template *StackTemplate `json:"template,omitempty"`
@@ -100,15 +104,18 @@ func (g StackGit) Dir() string {
 // ValidStackName reports whether name can name a stack: as a service.
 func ValidStackName(name string) bool { return ValidServiceName(name) }
 
+const labelStackVariables = "stacks.variables"
+
 const stackSelect = `SELECT st.id, p.name, e.name, st.name, st.kind, st.git, st.uploads, st.content, st.commit, st.services,
-	st.warnings, st.error, st.created_at, st.applied_at, st.template
+	st.warnings, st.error, st.created_at, st.applied_at, st.template, st.variables, p.id
 	FROM stacks st JOIN environments e ON e.id = st.environment_id JOIN projects p ON p.id = e.project_id`
 
-func scanStack(row pgx.Row) (Stack, error) {
+func (s *PostgresStore) scanStack(row pgx.Row) (Stack, error) {
 	var st Stack
-	var git, uploads, services, warnings, template []byte
+	var git, uploads, services, warnings, template, variables []byte
+	var projectID string
 	if err := row.Scan(&st.ID, &st.Project, &st.Environment, &st.Name, &st.Kind, &git, &uploads, &st.Content, &st.Commit, &services,
-		&warnings, &st.Error, &st.CreatedAt, &st.AppliedAt, &template); err != nil {
+		&warnings, &st.Error, &st.CreatedAt, &st.AppliedAt, &template, &variables, &projectID); err != nil {
 		return st, err
 	}
 	if err := json.Unmarshal(uploads, &st.Uploads); err != nil {
@@ -129,6 +136,12 @@ func scanStack(row pgx.Row) (Stack, error) {
 			return st, fmt.Errorf("stack %s template: %w", st.ID, err)
 		}
 	}
+	if variables != nil {
+		if err := s.keys.openJSON(projectScope(projectID), labelStackVariables, variables, &st.Variables); err != nil {
+			return st, fmt.Errorf("stack %s variables: %w", st.ID, err)
+		}
+		st.VariableNames = sortedKeys(st.Variables)
+	}
 	if err := json.Unmarshal(services, &st.Services); err != nil {
 		return st, fmt.Errorf("stack %s services: %w", st.ID, err)
 	}
@@ -138,7 +151,7 @@ func scanStack(row pgx.Row) (Stack, error) {
 	return st, nil
 }
 
-func listStacks(ctx context.Context, q querier, where string, args ...any) ([]Stack, error) {
+func (s *PostgresStore) listStacks(ctx context.Context, q querier, where string, args ...any) ([]Stack, error) {
 	rows, err := q.Query(ctx, stackSelect+" WHERE "+where+" ORDER BY p.name, e.name <> 'production', e.name, st.name", args...)
 	if err != nil {
 		return nil, err
@@ -146,7 +159,7 @@ func listStacks(ctx context.Context, q querier, where string, args ...any) ([]St
 	defer rows.Close()
 	out := []Stack{}
 	for rows.Next() {
-		st, err := scanStack(rows)
+		st, err := s.scanStack(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -157,7 +170,7 @@ func listStacks(ctx context.Context, q querier, where string, args ...any) ([]St
 
 // GetStack implements Store.
 func (s *PostgresStore) GetStack(ctx context.Context, project, env, name string) (Stack, error) {
-	st, err := scanStack(s.pool.QueryRow(ctx, stackSelect+" WHERE p.name = $1 AND e.name = $2 AND st.name = $3",
+	st, err := s.scanStack(s.pool.QueryRow(ctx, stackSelect+" WHERE p.name = $1 AND e.name = $2 AND st.name = $3",
 		project, environmentName(env), name))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, kindError(ErrNotFound, fmt.Errorf("stack %s does not exist", serviceLabel(project, env, name)))
@@ -171,18 +184,18 @@ func (s *PostgresStore) ListStacks(ctx context.Context, project, env string) ([]
 		if _, err := projectIDOf(ctx, s.pool, project); err != nil {
 			return nil, err
 		}
-		return listStacks(ctx, s.pool, "p.name = $1", project)
+		return s.listStacks(ctx, s.pool, "p.name = $1", project)
 	}
 	e, err := lookupEnvironment(ctx, s.pool, project, env)
 	if err != nil {
 		return nil, err
 	}
-	return listStacks(ctx, s.pool, "st.environment_id = $1", e.id)
+	return s.listStacks(ctx, s.pool, "st.environment_id = $1", e.id)
 }
 
 // StacksForPush implements Store.
 func (s *PostgresStore) StacksForPush(ctx context.Context, project, repository, branch string) ([]Stack, error) {
-	return listStacks(ctx, s.pool,
+	return s.listStacks(ctx, s.pool,
 		`($1 = '' OR p.name = $1) AND st.git IS NOT NULL AND lower(st.git->>'repository') = lower($2)
 		 AND st.git->>'branch' = $3
 		 AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = st.environment_id)`,
@@ -222,6 +235,18 @@ func (s *PostgresStore) PutStack(ctx context.Context, st Stack, now time.Time) (
 	if st.Uploads == nil {
 		st.Uploads = map[string]string{}
 	}
+	var variables []byte
+	st.VariableNames = nil
+	if len(st.Variables) > 0 {
+		projectID, err := projectIDOf(ctx, s.pool, st.Project)
+		if err != nil {
+			return st, err
+		}
+		if variables, err = s.keys.sealJSON(projectScope(projectID), labelStackVariables, st.Variables); err != nil {
+			return st, err
+		}
+		st.VariableNames = sortedKeys(st.Variables)
+	}
 	uploads, _ := json.Marshal(st.Uploads)
 	if len(st.Uploads) == 0 {
 		st.Uploads = nil
@@ -236,12 +261,12 @@ func (s *PostgresStore) PutStack(ctx context.Context, st Stack, now time.Time) (
 	warnings, _ := json.Marshal(st.Warnings)
 	err = s.pool.QueryRow(ctx,
 		`INSERT INTO stacks (id, environment_id, name, git, content, commit, services, warnings, error, created_at, applied_at,
-		   kind, uploads, template)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, $12, $13)
+		   kind, uploads, template, variables)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, $12, $13, $14)
 		 ON CONFLICT (environment_id, name) DO UPDATE SET git = $4, content = $5, commit = $6, services = $7,
-		   warnings = $8, error = $9, applied_at = $10, kind = $11, uploads = $12, template = $13
+		   warnings = $8, error = $9, applied_at = $10, kind = $11, uploads = $12, template = $13, variables = $14
 		 RETURNING id, created_at, applied_at`,
-		newID("stk"), e.id, st.Name, git, st.Content, st.Commit, services, warnings, st.Error, now, st.Kind, uploads, template).
+		newID("stk"), e.id, st.Name, git, st.Content, st.Commit, services, warnings, st.Error, now, st.Kind, uploads, template, variables).
 		Scan(&st.ID, &st.CreatedAt, &st.AppliedAt)
 	st.Environment = environmentName(st.Environment)
 	return st, err
