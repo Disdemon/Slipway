@@ -3,62 +3,96 @@
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one.
 
-## Unreleased
+## v0.3.0
 
-- The dashboard uses the whole window, however wide. An open app sits beside the
-  map instead of over it: drag its edge to make it wider, or open it as a full page.
-- Home has the buttons for what needs you: restart an app, open its logs, or read
-  and approve a proposed fix.
-- Home, the activity page and the marks on charts call a deploy by its commit
-  message or by what was changed, no longer "Deploy #19".
-- Logs, charts and lists all show the time the way your browser does. Logs used 24
-  hours whatever the rest did.
-- Uptime says how many days it covers when a check is younger than 30 days, and
-  100% now means never down.
-- Themes: eight looks, each dark and light, with an accent colour of your own,
-  text size, spacing and a 24-hour or AM/PM clock. They are in Settings, under
-  Appearance, and follow your account to every browser.
-- Everything, a new page: the apps, domains, deployments and backups of all your
-  projects, by status, project and environment. Save a filter to come back to
-  it. It says which apps with data are not backed up.
-- Show a project as a map, cards or a list you can sort. Select several apps to
-  deploy, restart, delete or put on Home together. Pin, color and drag your
+This release is about seeing and finding things: a dashboard you can arrange and
+color yourself, databases and logs you can read at a glance, a map that shows what
+your apps send each other, and a search box you can ask questions.
+
+New here? Click around in the
+[live demo](https://disdemon.github.io/Slipway/demo/), the real dashboard on
+made-up apps, or [install it](https://disdemon.github.io/Slipway/start/install/).
+
+### Before you upgrade
+
+Upgrade in **Settings → Updates** or with `slip upgrade latest`. Slipway upgrades
+itself and then your servers, a few at a time. If an upgrade fails, it is undone by
+itself. If it succeeds, **you cannot go back to v0.2.0**, because Slipway's own
+database has changed; your apps' databases are not touched. The upgrade restarts
+none of your apps and databases.
+
+This works differently afterwards:
+
+- **An app opens beside the map**, not over it. Drag its edge to make it wider, or
+  open it as a full page.
+- **Times follow your browser's clock everywhere.** Logs used 24 hours whatever the
+  rest did. Choose 24-hour or AM/PM yourself in **Settings → Appearance**.
+- **Each server counts how much your apps send each other** over their private
+  network. It never reads what they say. Servers with a Linux older than 5.7 count
+  nothing; everything else works there as before.
+- **Uptime of 100% now means never down**, and a check younger than 30 days says how
+  many days its number covers.
+
+Charts of 30 days, and what apps send each other, start filling up from the
+upgrade on. A server that was off during the upgrade keeps working on the old
+version. Upgrade it in **Settings → Updates** when it is back.
+
+The search box's answers have passed our tests but are hardly used with a real key
+yet. [Tell us](https://github.com/Disdemon/Slipway/issues) what goes wrong.
+
+### Make it yours
+
+- **Themes**: eight looks, each dark and light, with an accent color of your own,
+  text size, spacing and a clock. They follow your account to every browser.
+- **Arrange Home**: move, size and take off its panels, and add cards and charts of
+  your apps, projects and servers. Charts have a pin that puts them there. An Admin
+  can set the order the team starts with.
+- **Your own name and logo** on the dashboard, its sign-in page and the browser's
+  tab, and a theme that new members start with. An Admin sets them.
+- **A project as a map, cards or a list** you can sort. Pin, color and drag your
   projects in the sidebar.
-- A database opens on an overview: its size, connections and how much it reads from
-  memory, whether its data is safe (last backup, last tested restore), where to reach
-  it, what runs now, its slowest queries and its largest tables. New PostgreSQL
-  databases count their queries from the start; for one you have, turn it on there,
-  which restarts it.
-- Logs you can read. Fields of JSON and logfmt lines become columns, a line unfolds
-  to all of them, and each app has its own color where their lines are together.
-  Bars show when there were many lines, warnings and errors: click or drag over
-  them to see that moment. Search for errors alone, send a search to somebody by
-  its address, or pin it to Home. `slip logs --level error` does it in a terminal.
-- The map shows what your apps send each other: dashes run from the app that calls
-  to the one that answers, with the amount on the line. An app's Metrics tab lists
-  who it talks to, in both directions. Nothing to add to your apps, and nothing of
-  what they say is read, only how much. It needs Linux 5.7 or later on the server.
-- Ask in the search box. Type "why is checkout slow" and Claude, with your own API
-  key, looks at the logs, charts, deployments and databases and answers there. Type
-  "give the worker more memory" and the change waits in the review, like one you
-  made yourself. It sees what you may see, with secrets taken out, and nothing it
-  prepares runs without a yes.
+
+### See more
+
+- The dashboard uses the whole window, however wide.
+- **Everything**, a new page: the apps, domains, deployments and backups of all
+  your projects, by status, project and environment. Save a filter to come back to
+  it. It says which apps with data are not backed up.
+- **A database opens on an overview**: its size, connections and how much it reads
+  from memory, its last backup and last tested restore, where to reach it, what
+  runs now, its slowest queries and its largest tables. New PostgreSQL databases
+  count their queries from the start; for one you have, turn it on there, which
+  restarts it.
+- **Logs you can read**: fields of JSON and logfmt lines become columns, and each
+  app has its own color where their lines are together. Bars show when there were
+  many lines, warnings and errors: click or drag over them to see that moment.
+  Search for errors alone, send a search to somebody by its address, or pin it to
+  Home. `slip logs --level error` does it in a terminal.
+- **The map shows what your apps send each other**, with the amount on the line, and
+  an app's **Metrics** tab lists who it talks to. Nothing to add to your apps.
+- Charts reach back 30 days instead of 7. They are calmer, and those beside each
+  other line up.
+
+### Do more from where you are
+
+- **Ask in the search box.** Type "why is checkout slow" and Claude, with your own
+  API key, looks at the logs, charts, deployments and databases and answers there.
+  Type "give the worker more memory" and the change waits in the review, like one
+  you made yourself. It sees what you may see, with secrets taken out, and nothing
+  it prepares runs without a yes.
+- **Home has the buttons for what needs you**: restart an app, open its logs, or
+  read and approve a proposed fix.
+- **Select several apps** to deploy, restart, delete or put on Home together.
+- Deploys are called by their commit message or by what was changed, no longer
+  "Deploy #19".
 - AI agents over MCP can look at the servers, at what apps send each other and at
   how a database is doing.
-- Charts reach back 30 days instead of 7. After an update the longer ones fill up
-  day by day.
-- Arrange Home: move, size and take off its panels, and add cards and charts of
-  your apps, projects and servers. Charts have a pin that puts them there. An
-  Admin can set the order the team starts with.
-- Your own name and logo on the dashboard, its sign-in page and the browser's
-  tab, and a theme that new members start with. An Admin sets them in Settings,
-  under Appearance.
-- A finer look. Charts are teal and calmer: deploys and alerts sit on a line
-  above the plot instead of over it, and charts beside each other line up. A
-  project's card says when it last changed and shows its day of visitors along
-  its foot. A service's settings have headings that say what each part is about,
-  settings that are on or off are switches, and buttons without a border have a
-  light fill.
+
+### Fixed
+
+- A project created right after another one was deleted could leave its server
+  stuck: the new apps did not start, and new domains on that server were not
+  applied. A server that is stuck this way recovers with the upgrade.
 - When GitHub or another git host is too busy to answer, or the connection breaks,
   Slipway tries twice more before it says that a branch or a file cannot be read.
 
