@@ -7,7 +7,7 @@ import { Shortcuts } from './Shortcuts'
 import { Link, navigate, useRoute } from './router'
 import { InboxButton, InboxPanel, useInbox } from './Inbox'
 import { MeContext } from './me'
-import { Alerts, AppPage, ApprovalsPage, AuditPage, DuplicateHost, EverythingPage, Home, Login, Marketplace, MoveInPage, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
+import { Alerts, AppPage, ApprovalsPage, AuditPage, ConnectPage, DuplicateHost, EverythingPage, Home, Login, Marketplace, MoveInPage, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
 import { TwoFactorBanner } from './TwoFactorBanner'
 import { BrandMark, keepBrand, useName } from './brand'
 import { loadPrefs, usePrefs } from './prefs'
@@ -27,6 +27,7 @@ export function App() {
 
 // Gate shows the dashboard to who is signed in, and asks the others to.
 function Gate() {
+  const route = useRoute()
   const [session, setSession] = useState<Session>({ kind: 'loading' })
   // Who was signed in last. What was fetched for them is dropped when they
   // sign out, and for somebody else the dashboard starts over.
@@ -72,6 +73,7 @@ function Gate() {
       }
       if (session.user.must_change_password) return <PasswordGate user={session.user} onDone={check} onSignOut={signOut} />
       if (session.totpSetup) return <TwoFactorGate onDone={check} onSignOut={signOut} />
+      if (route.page === 'connect') return <ConnectPage user={session.user} onSignOut={async () => { await api.logout().catch(() => {}); check() }} />
       return (
         <MeContext.Provider value={session.user}>
           <LiveProvider>

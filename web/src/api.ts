@@ -433,7 +433,14 @@ export type Token = {
   read_only?: boolean
   projects?: string[]
   expires_at?: string
+  // An AI tool that signed in with the account, not a token somebody made.
+  app?: boolean
 }
+// AIRequest is what an AI tool that asks to sign in put in the address.
+export type AIRequest = { client_id: string; redirect_uri: string; response_type: string; code_challenge: string; code_challenge_method: string; resource?: string; state?: string }
+// AISignIn says who asks. site vouches for the name; returns_to is empty for an app on this computer.
+export type AISignIn = { tool: { name: string; site?: string }; returns_to?: string }
+export type ConnectAnswer = { request: AIRequest; allow: boolean; read_only?: boolean; projects?: string[] }
 export type TokenScope = { read_only?: boolean; projects?: string[]; expires_in_days?: number }
 
 export class APIError extends Error {
@@ -1426,6 +1433,8 @@ export const api = {
 
   tokens: () => call<{ tokens: Token[] }>('GET', '/api/v1/tokens').then((r) => r.tokens),
   createToken: (name: string, scope: TokenScope = {}) => call<Token & { token: string }>('POST', '/api/v1/tokens', { name, ...scope }),
+  checkConnect: (request: AIRequest) => call<AISignIn>('POST', '/api/v1/auth/connect/check', request),
+  answerConnect: (a: ConnectAnswer) => call<{ redirect: string }>('POST', '/api/v1/auth/connect', a),
   revokeToken: (id: string) => call<void>('DELETE', `/api/v1/tokens/${encodeURIComponent(id)}`),
 
   github: () => call<GitHubInfo>('GET', '/api/v1/github'),

@@ -115,17 +115,43 @@ When an alert about a service fires and an AI provider is set, Slipway starts a 
 
 ## MCP server
 
-Agents such as Claude Code, Cursor or Claude Desktop can work through Slipway's MCP server. It offers tools to list services, projects and servers, read logs, metrics, traffic between apps, the health of a database, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
+Agents such as Claude Code, Cursor or the Claude app can work through Slipway's MCP server. It offers tools to list services, projects and servers, read logs, metrics, traffic between apps, the health of a database, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
 
 No tool deletes anything, restores a backup, or reads secret values.
 
+### Connect a tool
+
+Open **Settings → AI tools** and follow the steps for your tool. All of them come down to one address, `https://<your dashboard>/mcp`. For Claude Code that is:
+
 ```sh
-claude mcp add slipway -- slip mcp        # an agent on this computer, as your slip login
-slip tokens create claude --project shop --expires 30d     # or a narrower token
-SLIP_TOKEN=... slip mcp
+claude mcp add --transport http slipway https://<your dashboard>/mcp
 ```
 
-Agents elsewhere connect over HTTP to `https://<your dashboard>/mcp` with `Authorization: Bearer <token>`. A request without a token gets 401.
+Then type `/mcp` in Claude Code, choose **slipway** and sign in. Your browser opens the dashboard, which asks what the tool may do:
+
+- **Look, and make changes**, or **only look**. Changes to an app that is there follow the policies above: they wait for approval in production. Adding an app from a template and starting a backup do not wait.
+- In **every project** you can open, or in one.
+
+There is no key to copy. The tool gets access that lasts an hour and renews it by itself. That access works only for the MCP server, not for the rest of Slipway's API.
+
+The tools you connected are listed in **Settings → AI tools**, where **Disconnect** ends one's access at once. A tool nobody used for 30 days is disconnected by itself, and so are all of yours when you change your password.
+
+Two things it needs:
+
+- **HTTPS.** Most tools refuse to sign in without it, except on `localhost`. See [Domains and HTTPS](/guides/domains-and-https/).
+- **An address the tool can reach.** Claude Code and Cursor connect from your own computer. Claude on the web connects from the internet, so there the dashboard must be public.
+
+Allow a tool only if you just connected it yourself. The page says whether a site vouches for the tool's name, and where your browser goes next.
+
+### Without signing in
+
+A tool that starts a program on your computer can use the CLI, with your `slip login`:
+
+```sh
+claude mcp add slipway -- slip mcp
+```
+
+A script, or a tool that cannot sign in, takes an API token: `slip tokens create claude --project shop --expires 30d`. Give it to `slip mcp` as `SLIP_TOKEN`, or send it to `/mcp` as `Authorization: Bearer <token>`.
 
 ### Scoped tokens
 
@@ -138,4 +164,5 @@ Every tool is a call to Slipway's own API with the token, so the member's role, 
 - [ADR-013: AI diagnosis](/adr/0013-ai-diagnosis/)
 - [ADR-039: AI actions](/adr/0039-ai-actions/)
 - [ADR-040: MCP server](/adr/0040-mcp-server/)
+- [ADR-106: AI tools sign in with your account](/adr/0106-ai-tools-sign-in/)
 - [ADR-103: Ask or change, in the search box](/adr/0103-ask-or-change/)

@@ -377,7 +377,7 @@ func (s *Service) StartSSO(ctx context.Context, id, base, next string) (authURL,
 
 // SafeNext keeps a path on this site to go to after signing in, or "/".
 func SafeNext(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\r\n") || len(next) > 500 {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\r\n") || len(next) > 6000 {
 		return "/"
 	}
 	return next

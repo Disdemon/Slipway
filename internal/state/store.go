@@ -320,6 +320,10 @@ type Store interface {
 	ListAPITokens(ctx context.Context, userID string) ([]APIToken, error)
 	// DeleteAPIToken revokes one of a user's tokens.
 	DeleteAPIToken(ctx context.Context, userID, id string) error
+	// RenewAPIToken gives an app its next token for its renewal key.
+	// ErrNotFound if the key does not work; ErrConflict, and the app is
+	// signed out, if it is not the family's newest.
+	RenewAPIToken(ctx context.Context, key, family []byte, client string, next Renewal, now time.Time) (APIToken, error)
 
 	AddJoinToken(ctx context.Context, t JoinToken) error
 	// EnrollNode consumes one use of the join token, creates the node and

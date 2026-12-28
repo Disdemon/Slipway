@@ -13,8 +13,9 @@ import (
 const Path = "/mcp"
 
 // HTTPHandler serves MCP over Streamable HTTP at /mcp, for agents that
-// reach slipd over the network. Each request carries an API token as
-// "Authorization: Bearer"; its tools call api, slipd's own API handler, in
+// reach slipd over the network. Each request carries a token as
+// "Authorization: Bearer": one a tool got by signing in with a member's
+// account (ADR-106), or an API token. Its tools call api, slipd's own API handler, in
 // process with that token, so the token's scope and the member's role apply
 // as they do anywhere else. Requests without a token get 401.
 //
@@ -41,7 +42,7 @@ func HTTPHandler(api http.Handler, log *slog.Logger, opts Options) http.Handler 
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		token = strings.TrimSpace(token)
 		if !ok || token == "" {
-			unauthorized(w, "send a Slipway API token as Authorization: Bearer <token>; make one with slip tokens create or in Settings")
+			unauthorized(w, r, "", "sign in with your Slipway account, or send an API token as Authorization: Bearer <token>")
 			return
 		}
 		client := &API{
@@ -54,7 +55,7 @@ func HTTPHandler(api http.Handler, log *slog.Logger, opts Options) http.Handler 
 		if err != nil {
 			var apiErr *APIError
 			if errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized {
-				unauthorized(w, "Slipway did not accept the token")
+				unauthorized(w, r, "invalid_token", "Slipway did not accept the token")
 				return
 			}
 			log.Error("mcp: who am I", "err", err)
@@ -63,19 +64,30 @@ func HTTPHandler(api http.Handler, log *slog.Logger, opts Options) http.Handler 
 		}
 		o := opts
 		if o.DashboardURL == "" && r.Host != "" {
-			scheme := "http"
-			if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
-				scheme = "https"
-			}
-			o.DashboardURL = scheme + "://" + r.Host
+			o.DashboardURL = Origin(r)
 		}
 		srv := New(client, who, o)
 		streamable.ServeHTTP(w, r.WithContext(withValue(r, ctxKey{}, srv)))
 	})
 }
 
-func unauthorized(w http.ResponseWriter, msg string) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="slipway"`)
+// Origin is the address a request came to, as https://slip.example.com.
+func Origin(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + strings.ToLower(r.Host)
+}
+
+// unauthorized answers 401, and says where a tool learns how to sign in
+// (RFC 9728, ADR-106).
+func unauthorized(w http.ResponseWriter, r *http.Request, code, msg string) {
+	challenge := `Bearer realm="slipway", resource_metadata="` + Origin(r) + "/.well-known/oauth-protected-resource" + Path + `"`
+	if code != "" {
+		challenge += `, error="` + code + `"`
+	}
+	w.Header().Set("WWW-Authenticate", challenge)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUnauthorized)
 	_, _ = w.Write([]byte(`{"error":` + quote(msg) + `}`))

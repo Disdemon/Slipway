@@ -647,6 +647,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/git/connections/{id}", admin(s.deleteGitConnection))
 	mux.HandleFunc("GET /api/v1/git/connections/{id}/repositories", deploy(s.gitConnectionRepositories))
 	s.uptimeRoutes(mux, view, deploy, admin)
+	s.aiToolRoutes(mux, view)
 	// Webhook deliveries are checked by their signature instead.
 	s.hookRoutes(mux)
 

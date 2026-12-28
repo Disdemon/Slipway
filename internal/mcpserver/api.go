@@ -116,6 +116,12 @@ func servicePath(project, env, name, suffix string, q url.Values) string {
 	return p
 }
 
+type inProcessKey struct{}
+
+// InProcess reports whether a tool made a request, through
+// HandlerTransport. No request from outside can say so.
+func InProcess(ctx context.Context) bool { return ctx.Value(inProcessKey{}) != nil }
+
 // HandlerTransport sends requests straight to an http.Handler in the same
 // process, as slipd's /mcp endpoint does with its own API. From names the
 // client the requests act for, for the audit log.
@@ -129,7 +135,7 @@ func (t HandlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Body == nil {
 		r.Body = http.NoBody
 	}
-	r = r.Clone(r.Context())
+	r = r.Clone(context.WithValue(r.Context(), inProcessKey{}, true))
 	r.RemoteAddr = t.From
 	r.RequestURI = r.URL.RequestURI()
 	w := &recorder{header: http.Header{}, status: http.StatusOK}

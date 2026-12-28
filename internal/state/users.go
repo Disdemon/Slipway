@@ -134,8 +134,20 @@ type APIToken struct {
 	Projects []string `json:"projects,omitempty"`
 	// ExpiresAt, when set, is when the token stops working.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// App: an AI tool that signed in with the member's account, not a token
+	// they made. It works only for the MCP server, and ExpiresAt moves on
+	// each time the tool renews it.
+	App bool `json:"app,omitempty"`
+	// RenewBy, for an app, is when it must sign in again unless it is used.
+	RenewBy *time.Time `json:"renew_by,omitempty"`
+	// Client is the app's OAuth client ID.
+	Client string `json:"-"`
 	// Hash is the SHA-256 of the token.
 	Hash []byte `json:"-"`
+	// RenewHash is the SHA-256 of the app's renewal key.
+	RenewHash []byte `json:"-"`
+	// FamilyHash is the SHA-256 of what all its renewal keys share.
+	FamilyHash []byte `json:"-"`
 }
 
 // Scoped reports whether the token is narrower than its owner: read-only,
@@ -331,11 +343,12 @@ func (s *PostgresStore) DeleteSession(ctx context.Context, id []byte) error {
 	return err
 }
 
-const tokenCols = "id, user_id, name, prefix, created_at, last_used_at, read_only, coalesce(projects, '{}'), expires_at, hash"
+const tokenCols = "id, user_id, name, prefix, created_at, last_used_at, read_only, coalesce(projects, '{}'), expires_at, hash, client, renew_by"
 
 func scanToken(row pgx.Row) (APIToken, error) {
 	var t APIToken
-	err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.CreatedAt, &t.LastUsedAt, &t.ReadOnly, &t.Projects, &t.ExpiresAt, &t.Hash)
+	err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.CreatedAt, &t.LastUsedAt, &t.ReadOnly, &t.Projects, &t.ExpiresAt, &t.Hash, &t.Client, &t.RenewBy)
+	t.App = t.Client != ""
 	if len(t.Projects) == 0 {
 		t.Projects = nil
 	}
@@ -358,6 +371,10 @@ func (s *PostgresStore) CreateAPIToken(ctx context.Context, t APIToken) (APIToke
 		t.ID = "tok_" + randomHex(8)
 	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Apps nobody used for long do not count.
+		if _, err := tx.Exec(ctx, "DELETE FROM api_tokens WHERE user_id = $1 AND renew_by < $2", t.UserID, t.CreatedAt); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRow(ctx, "SELECT count(*) FROM api_tokens WHERE user_id = $1", t.UserID).Scan(&n); err != nil {
 			return err
@@ -384,9 +401,9 @@ func (s *PostgresStore) CreateAPIToken(ctx context.Context, t APIToken) (APIToke
 			}
 			projects = t.Projects
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO api_tokens (id, user_id, name, hash, prefix, created_at, read_only, projects, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			t.ID, t.UserID, t.Name, t.Hash, t.Prefix, t.CreatedAt, t.ReadOnly, projects, t.ExpiresAt)
+		_, err := tx.Exec(ctx, `INSERT INTO api_tokens (id, user_id, name, hash, prefix, created_at, read_only, projects, expires_at, client, renew_hash, family_hash, renew_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			t.ID, t.UserID, t.Name, t.Hash, t.Prefix, t.CreatedAt, t.ReadOnly, projects, t.ExpiresAt, t.Client, t.RenewHash, t.FamilyHash, t.RenewBy)
 		return err
 	})
 	return t, err
@@ -430,6 +447,34 @@ func (s *PostgresStore) ListAPITokens(ctx context.Context, userID string) ([]API
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// Renewal is the next token and renewal key of an app.
+type Renewal struct {
+	Hash, RenewHash    []byte
+	Prefix             string
+	ExpiresAt, RenewBy time.Time
+}
+
+// RenewAPIToken implements Store. A renewal key works once. One of the same
+// family that is not the newest means that somebody holds a copy, so the app
+// is signed out: ErrConflict.
+func (s *PostgresStore) RenewAPIToken(ctx context.Context, key, family []byte, client string, next Renewal, now time.Time) (APIToken, error) {
+	t, err := scanToken(s.pool.QueryRow(ctx, `UPDATE api_tokens
+		SET hash = $3, prefix = $4, expires_at = $5, renew_hash = $6, renew_by = $7
+		WHERE renew_hash = $1 AND client = $2 AND renew_by > $8 RETURNING `+tokenCols,
+		key, client, next.Hash, next.Prefix, next.ExpiresAt, next.RenewHash, next.RenewBy, now))
+	if !errors.Is(err, ErrNotFound) {
+		return t, err
+	}
+	tag, err := s.pool.Exec(ctx, "DELETE FROM api_tokens WHERE family_hash = $1 AND renew_hash <> $2", family, key)
+	if err != nil {
+		return APIToken{}, err
+	}
+	if tag.RowsAffected() > 0 {
+		return APIToken{}, fmt.Errorf("%w: this renewal key was used before", ErrConflict)
+	}
+	return APIToken{}, ErrNotFound
 }
 
 // DeleteAPIToken implements Store.

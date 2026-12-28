@@ -11,6 +11,9 @@ workflow fails for a tag without one.
   [the guide](https://disdemon.github.io/Slipway/guides/moving-in/).
 - **Preview any branch or image**, not only pull requests: a temporary copy of your
   apps at an address of its own. It follows the branch, and goes when the branch does.
+- **AI tools sign in with your account**, instead of with a key you paste. Give Claude,
+  Cursor or another tool your dashboard's `/mcp` address, and your browser asks what it
+  may do and where. See and disconnect your tools in **Settings → AI tools**.
 - **Previews need no domain** when you have one server: use the free address offered.
 - **Copy a database from another server** into one of yours, in its **Database** tab.
   Works for PostgreSQL, MySQL, MariaDB, MongoDB and Redis.

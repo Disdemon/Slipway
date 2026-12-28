@@ -32,6 +32,7 @@ export type Route =
   | { page: 'alerts' }
   | { page: 'uptime' }
   | { page: 'approvals' }
+  | { page: 'connect' }
   | { page: 'settings' }
   | { page: 'audit' }
   | { page: 'project'; project: string; env: string; tab: ProjectTab; service?: string; panel: PanelTab }
@@ -75,6 +76,8 @@ export function parse(path: string): Route {
   if (parts[0] === 'marketplace' && parts.length <= 3) return { page: 'app', name: parts[parts.length - 1], catalogue: parts.length === 3 ? parts[1] : '' }
   if (parts.length === 1 && parts[0] === 'alerts') return { page: 'alerts' }
   if (parts.length === 1 && parts[0] === 'uptime') return { page: 'uptime' }
+  // /connect is where an AI tool sends its person to sign in (ADR-106).
+  if (parts.length === 1 && parts[0] === 'connect') return { page: 'connect' }
   if (parts.length === 1 && parts[0] === 'approvals') return { page: 'approvals' }
   if (parts.length === 2 && parts[0] === 'settings' && parts[1] === 'audit') return { page: 'audit' }
   // /settings/github is where GitHub sends the browser back to.
