@@ -185,7 +185,13 @@ func (cp *ControlPlane) RefreshCatalogues(ctx context.Context, only string) erro
 		if !c.Enabled || (only != "" && c.ID != only) {
 			continue
 		}
-		f := cp.fetchCatalogue(ctx, c)
+		f, busy := cp.fetchCatalogue(ctx, c)
+		for _, wait := range catalogueWaits {
+			if !busy || !sleep(ctx, wait) {
+				break
+			}
+			f, busy = cp.fetchCatalogue(ctx, c)
+		}
 		if f.Error != "" {
 			errs = append(errs, fmt.Errorf("%s: %s", c.ID, f.Error))
 			cp.log.Warn("template catalogue not fetched", "catalogue", c.ID, "err", f.Error)
@@ -207,13 +213,30 @@ func (cp *ControlPlane) RefreshCatalogues(ctx context.Context, only string) erro
 	return errors.Join(errs...)
 }
 
-// fetchCatalogue gets a catalogue's index.json and checks it loads.
-func (cp *ControlPlane) fetchCatalogue(ctx context.Context, c state.TemplateCatalogue) state.CatalogueFetch {
+// catalogueWaits is how long to wait before asking a catalogue again whose
+// server is busy; tests shorten it.
+var catalogueWaits = []time.Duration{time.Second, 4 * time.Second}
+
+// sleep waits for d, and reports false when ctx ends before that.
+func sleep(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+// fetchCatalogue gets a catalogue's index.json and checks it loads. busy
+// says that its server may answer a moment later.
+func (cp *ControlPlane) fetchCatalogue(ctx context.Context, c state.TemplateCatalogue) (f state.CatalogueFetch, busy bool) {
 	ctx, cancel := context.WithTimeout(ctx, CatalogueTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL, nil)
 	if err != nil {
-		return state.CatalogueFetch{Error: err.Error()}
+		return state.CatalogueFetch{Error: err.Error()}, false
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "Slipway/"+version.Version)
@@ -225,27 +248,28 @@ func (cp *ControlPlane) fetchCatalogue(ctx context.Context, c state.TemplateCata
 	}
 	resp, err := cp.catalogueHTTP.Do(req)
 	if err != nil {
-		return state.CatalogueFetch{Error: "could not reach it: " + redactURL(err.Error(), c.URL)}
+		return state.CatalogueFetch{Error: "could not reach it: " + redactURL(err.Error(), c.URL)}, false
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusNotModified && len(c.Body) > 0:
-		return state.CatalogueFetch{NotModified: true}
+		return state.CatalogueFetch{NotModified: true}, false
 	case resp.StatusCode != http.StatusOK:
-		return state.CatalogueFetch{Error: "it answered " + resp.Status}
+		return state.CatalogueFetch{Error: "it answered " + resp.Status},
+			resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, templates.MaxIndexSize+1))
 	if err != nil {
-		return state.CatalogueFetch{Error: "could not read it: " + err.Error()}
+		return state.CatalogueFetch{Error: "could not read it: " + err.Error()}, false
 	}
 	res, err := templates.LoadCatalogue(c.ID, body)
 	if err != nil {
-		return state.CatalogueFetch{Error: err.Error()}
+		return state.CatalogueFetch{Error: err.Error()}, false
 	}
 	if len(res.Templates) == 0 {
-		return state.CatalogueFetch{Error: fmt.Sprintf("none of its %d templates load", len(res.Skipped))}
+		return state.CatalogueFetch{Error: fmt.Sprintf("none of its %d templates load", len(res.Skipped))}, false
 	}
-	return state.CatalogueFetch{Body: body, ETag: resp.Header.Get("ETag")}
+	return state.CatalogueFetch{Body: body, ETag: resp.Header.Get("ETag")}, false
 }
 
 // fetchTrials gets which templates of a catalogue start, if it says where that
