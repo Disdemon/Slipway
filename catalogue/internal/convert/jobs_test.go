@@ -52,6 +52,11 @@ func TestJobs(t *testing.T) {
 	if strings.Contains(string(out), "migrate") || strings.Contains(string(out), "on-failure") || !strings.Contains(string(out), "service_healthy") {
 		t.Errorf("left:\n%s", out)
 	}
+	// It keeps the folder it ran in.
+	at := parse(t, strings.Replace(withJob, "  migrate:\n", "  migrate:\n    working_dir: /app/db\n", 1))
+	if got, _ := Jobs(at); got["app"] != "cd /app/db && node migrate.js && echo $HOME" {
+		t.Errorf("in a folder: %q", got)
+	}
 	// One that is more than another command of the app stays a service, and
 	// the app goes on waiting for it.
 	for _, change := range [][2]string{

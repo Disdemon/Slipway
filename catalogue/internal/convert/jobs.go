@@ -70,6 +70,12 @@ func Jobs(root *yaml.Node) (commands map[string]string, after map[string][]strin
 		if err != nil || MapValue(job.body, "entrypoint") != nil || out[o.name] != "" {
 			continue
 		}
+		// It runs in the other's folder now.
+		if dir := MapValue(job.body, "working_dir"); dir != nil && !strings.ContainsAny(dir.Value, " '\"$`;&|") {
+			if at := MapValue(o.body, "working_dir"); at == nil || at.Value != dir.Value {
+				command = "cd " + dir.Value + " && " + command
+			}
+		}
 		out[o.name] = command
 		DeleteKey(services, job.name)
 		// The service that runs it now needs what it needed, and others

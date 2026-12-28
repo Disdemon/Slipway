@@ -288,7 +288,7 @@ var untalkative = map[string]int{"klausenschaefersinho/quant-ux-websocket": 8086
 
 // ports are where an app answers, where its file has another port. Checked
 // 2026-12-27.
-var ports = map[string]int{"answer": 80, "chevereto": 8080, "drawnix": 80, "grimoire": 3210}
+var ports = map[string]int{"answer": 80, "chevereto": 8080, "coralproject": 5000, "drawnix": 80, "grimoire": 3210}
 
 // pages are a page to ask an app for, where its first one is no answer.
 var pages = map[string]string{"mockserver": "/mockserver/dashboard"}
@@ -324,6 +324,7 @@ var own = map[string]map[string]string{
 	"orbit":        {"ORBIT_APP_KEY": "base64:32"},
 	"stack-auth":   {"CLICKHOUSE_PASSWORD": "alnum:32", "STACK_CLICKHOUSE_EXTERNAL_PASSWORD": "alnum:32", "CRON_SECRET": "alnum:48"},
 	"karakeep":     {"NEXTAUTH_SECRET": "alnum:48"},
+	"libredesk":    {"LIBREDESK_APP__ENCRYPTION_KEY": "alnum:32"},
 	"librechat":    {"CREDS_KEY": "hex:32", "CREDS_IV": "hex:16"},
 	"healthchecks": {"SECRET_KEY": "alnum:50"},
 }

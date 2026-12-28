@@ -132,6 +132,10 @@ stack-auth: # keeps its events in ClickHouse now
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
     volumes: ["clickhouse_data:/var/lib/clickhouse"]
 
+libredesk: # its file is older than this setting
+  libredesk:
+    environment: {LIBREDESK_APP__ENCRYPTION_KEY: own}
+
 unleash-without-database:
   unleash:
     command: [node, dist/server.js]

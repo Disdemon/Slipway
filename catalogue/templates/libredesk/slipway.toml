@@ -6,7 +6,7 @@
     command = ["sh", "-c", "./libredesk --install --idempotent-install --yes --config /libredesk/config.toml && ./libredesk --upgrade --yes --config /libredesk/config.toml && ./libredesk --config /libredesk/config.toml"]
     domains = ["{{domain}}:9000"]
     volumes = ["libredesk-uploads:/libredesk/uploads"]
-    secrets = ["LIBREDESK_SYSTEM_USER_PASSWORD"]
+    secrets = ["LIBREDESK_APP__ENCRYPTION_KEY", "LIBREDESK_SYSTEM_USER_PASSWORD"]
     wait_for = ["libredesk-db", "libredesk-redis"]
     [services.libredesk.files]
       "/libredesk/config.toml" = "FILE_LIBREDESK_CONFIG_TOML"
