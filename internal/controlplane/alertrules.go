@@ -30,6 +30,7 @@ const (
 	RuleOutOfMemory  = "out_of_memory"
 	RuleNotAnswering = "not_answering"
 	RuleErrorRate    = "error_rate"
+	RuleImageHoles   = "image_holes"
 )
 
 // What a rule is about. A project can tune the rules about its services,
@@ -198,6 +199,8 @@ var AlertRules = defaultRules([]AlertRule{
 		}},
 	{ID: RuleDrillFailed, Name: "Restore drill failed", Scope: ScopeProject,
 		describe: text("A database's newest restore drill failed, until one passes.")},
+	{ID: RuleImageHoles, Name: "Critical hole in an image", Scope: ScopeProject,
+		describe: text("Image scanning found a critical hole that has a fix in the image a service runs, until the image is renewed or the hole is accepted.")},
 	{ID: RulePITRBehind, Name: "Point-in-time recovery behind", Scope: ScopeProject,
 		hold: &holdRange{def: PITRBehind, min: time.Minute, max: maxHold},
 		describe: func(_ int, d time.Duration) string {

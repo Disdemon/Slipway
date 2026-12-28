@@ -40,6 +40,10 @@ AI diagnosis redacts secret values before anything leaves the server, and keeps 
 
 See [Teams and access](/guides/teams-and-access/).
 
+## Known holes in images
+
+Slipway can scan the image of every app and database each day for published holes, and stop a new version that brings a serious one. It is off at first. See [Image scanning](/guides/image-scanning/).
+
 ## Audit log
 
 Every change, sign-in, secret reveal and automatic action is recorded, with secret values left out. Entries are hash-chained, so a changed or missing entry shows. See [Activity and audit](/guides/activity-and-audit/).

@@ -20,9 +20,10 @@ func (s Service) AwaitsPreDeploy() bool {
 }
 
 // PreDeployDidNotSucceed reports whether the service's latest deploy was
-// stopped by its pre-deploy command.
+// stopped by its pre-deploy command, or waits for a look at its image or was
+// stopped by that: in each case its image may not run.
 func (s Service) PreDeployDidNotSucceed() bool {
-	return s.NeedsPreDeploy() && !s.AwaitsPreDeploy()
+	return s.NeedsPreDeploy() && !s.AwaitsPreDeploy() || s.AwaitsScan() || s.StoppedByScan()
 }
 
 // PendingCronRun is a queued run that is next in line to start, with the

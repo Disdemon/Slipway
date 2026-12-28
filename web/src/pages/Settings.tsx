@@ -13,6 +13,7 @@ import { AuditCard } from './Audit'
 import { UpgradeCard } from './Upgrade'
 import { EmailCard } from './Alerts'
 import { RulesCard } from './AlertRules'
+import { ScanningCards } from './Holes'
 import { LogDrainsCard, LogsCard } from './LogSettings'
 import { GitHubCard } from './GitHub'
 import { GitHostsCard } from './GitHosts'
@@ -25,7 +26,7 @@ import { ChangePasswordForm, MembersCard } from './Members'
 import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
 import { PasskeysCard, SSOCard } from './SignInMethods'
 
-type Section = 'account' | 'appearance' | 'tools' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
+type Section = 'account' | 'appearance' | 'tools' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'scanning' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
 
 const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean }[] = [
   { id: 'account', label: 'Account', icon: 'lock', about: 'Your password and how you sign in.' },
@@ -36,6 +37,7 @@ const sections: { id: Section; label: string; icon: IconName; about: string; adm
   { id: 'git', label: 'Git', icon: 'git', about: 'Where your code lives, so pushes deploy.', admin: true },
   { id: 'registries', label: 'Registries', icon: 'box', about: 'Sign-ins for the places that hold your private images.', admin: true },
   { id: 'servers', label: 'Cloud and DNS', icon: 'globe', about: 'Accounts Slipway may make servers, DNS records and certificates with.', admin: true },
+  { id: 'scanning', label: 'Image scanning', icon: 'shield', about: 'Known security holes in what your apps are made of.', admin: true },
   { id: 'templates', label: 'Templates', icon: 'layers', about: 'Where ready-made apps come from.', admin: true },
   { id: 'backups', label: 'Backups', icon: 'disk', about: 'Where backups go, and a copy of Slipway itself.', admin: true },
   { id: 'notifications', label: 'Alerts and email', icon: 'bell', about: 'What Slipway warns about, and the server it sends email with.', admin: true },
@@ -195,6 +197,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
     git: <><GitHubCard /><GitHostsCard admin={admin} /></>,
     registries: <RegistriesCard />,
     servers: <><CloudCard /><DNSCard /><CertificatesCard /></>,
+    scanning: <ScanningCards />,
     templates: <CataloguesCard />,
     backups: <><BackupStorageCard /><ControlPlaneBackupCard /></>,
     notifications: <><RulesCard title="Alerts" /><EmailCard /></>,

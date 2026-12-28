@@ -214,6 +214,9 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		pw.DiscardVolumes = svc.Preview
 		pw.PreDeployStep = preDeployStep(svc)
 		pw.Waiting = svc.WaitingFor()
+		if svc.StoppedByScan() {
+			pw.Waiting = "stopped by the image scan"
+		}
 		pw.Subdomains = svc.Database.Subdomains(w.Env)
 		pw.OnceDone = svc.Spec.Once != nil && svc.Deploy.Status != state.DeployPending
 		if svc.CannotSleep() == "" {

@@ -104,6 +104,36 @@ func (c *Client) ImageEntrypoint(ctx context.Context, ref string) ([]string, err
 	return out.Config.Entrypoint, nil
 }
 
+// ImageID returns Docker's ID of a local image, and its size in bytes.
+func (c *Client) ImageID(ctx context.Context, ref string) (id string, size int64, err error) {
+	var out struct {
+		ID   string `json:"Id"`
+		Size int64  `json:"Size"`
+	}
+	err = c.do(ctx, http.MethodGet, "/images/"+escapeRef(ref)+"/json", nil, nil, &out)
+	return out.ID, out.Size, err
+}
+
+// SaveImage writes a local image to w as docker save does.
+func (c *Client) SaveImage(ctx context.Context, ref string, w io.Writer) error {
+	req, err := c.newRequest(ctx, http.MethodGet, "/images/"+escapeRef(ref)+"/get", nil, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("docker: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return responseError(resp)
+	}
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		return fmt.Errorf("save %s: %w", ref, err)
+	}
+	return nil
+}
+
 // ListAllContainers lists every container on the node, running or not,
 // Slipway's or not.
 func (c *Client) ListAllContainers(ctx context.Context) ([]Container, error) {

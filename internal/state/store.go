@@ -140,6 +140,9 @@ type Service struct {
 	LastDrill *DrillSummary `json:"last_drill,omitempty"`
 	// PITR is set when a Postgres database has point-in-time recovery on.
 	PITR *PITRSettings `json:"pitr,omitempty"`
+	// Holes counts the known holes in the image it runs, once that was
+	// scanned and while images are.
+	Holes *HoleCounts `json:"holes,omitempty"`
 	// QueryStats is set when a PostgreSQL or MariaDB database is started so
 	// that it counts its statements; others always do. See
 	// docs/adr/0100-database-overview.md.
@@ -558,6 +561,33 @@ type Store interface {
 	// WaitingDeploys lists the services with a pending deploy that names
 	// others to wait for, whether or not it still waits.
 	WaitingDeploys(ctx context.Context) ([]Service, error)
+	// ScanSettings say whether images are looked at for known holes, and
+	// what stops a deploy. See docs/adr/0107-image-scanning.md.
+	ScanSettings(ctx context.Context) (ScanSettings, error)
+	SetScanSettings(ctx context.Context, in ScanSettings, now time.Time) error
+	// ScanGates lists the services whose pending deploy waits for a look at
+	// its image, or was stopped by one and has not ended yet.
+	ScanGates(ctx context.Context) ([]Service, error)
+	// SettleScanGate records what a pending deploy's look came to. It
+	// returns false if the deploy no longer waits for one.
+	SettleScanGate(ctx context.Context, serviceID string, number int, to ScanGate) (bool, error)
+	// DueScans lists the services that run an image nobody looked at since
+	// done, or since failed if that look failed, the longest ago first.
+	DueScans(ctx context.Context, done, failed time.Time) ([]Service, error)
+	// LastImageScan returns the newest look at a service's image that
+	// succeeded.
+	LastImageScan(ctx context.Context, serviceID string) (ImageScan, error)
+	// SaveImageScan records a look at the image of a deploy; with an error
+	// it says only that the look failed. It returns the scan with the
+	// accepted holes marked.
+	SaveImageScan(ctx context.Context, serviceID string, i ImageScan) (ImageScan, error)
+	// ImageScan returns what was found in the image of a deploy, or of the
+	// newest one that ran and was looked at if deploy is 0.
+	ImageScan(ctx context.Context, project, env, name string, deploy int) (ImageScan, error)
+	// ImageScans returns the newest look at the image each service runs.
+	ImageScans(ctx context.Context) ([]ServiceScan, error)
+	// AcceptHoles says that a service lives with some holes, or no longer.
+	AcceptHoles(ctx context.Context, project, env, name string, holes []string, accept bool, now time.Time) error
 	// PreDeployRunners lists the servers handed a command that has not
 	// finished.
 	PreDeployRunners(ctx context.Context) ([]PreDeployRunner, error)

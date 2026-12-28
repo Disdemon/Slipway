@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { holesText } from './Holes'
 import { api, type Environment, type EnvTraffic, type Node, type Project, type Service } from '../api'
 import { bytes, percent } from '../charts'
 import { exact } from '../clock'
@@ -684,7 +685,7 @@ function Clock({ since }: { since: string }) {
 export function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foot }: { service: Service; nodes: Node[]; selected: boolean; visitors?: Visitors; failing?: Visitors; menu?: boolean; foot?: ReactNode }) {
   // What is being made shows in place of where it comes from.
   const progress = s.build.progress
-  const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.waits?.length || s.spec.once ? undefined : s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined
+  const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.waits?.length || s.spec.once ? undefined : s.deploy.scan === 'waiting' ? 'Before it goes live' : s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined
   const moving = !!progress || (s.deploy.status === 'pending' && !s.waits?.length)
   const h = stateOf(s, nodes, visitors ?? failing)
   const queued = isQueued(s) && h.tone === 'busy'
@@ -706,6 +707,7 @@ export function ServiceCard({ service: s, nodes, selected, visitors, failing, me
         <div className="flex items-center justify-between gap-3 text-xs">
           {queued ? <Status tone="idle">Queued #{s.build.number}</Status> : <Status tone={h.tone}>{h.short ?? h.label}</Status>}
           <span className="flex shrink-0 items-center gap-2 text-zinc-500">
+            {!!s.holes?.critical_fixable && <span title={`In its image, ${holesText(s.holes)}`} className="flex items-center gap-1 tabular-nums text-rose-300"><Icon name="shield" className="size-3.5" />{s.holes.critical_fixable}</span>}
             {progress ? <span className="flex items-center gap-2">{progress.steps ? <span title="Of the Dockerfile's stage it is at">step {progress.step} of {progress.steps}</span> : null}<Clock since={progress.started_at} /></span>
               : s.held ? <Pill tone="accent">{plural(s.held.changes.length, 'change')}</Pill>
               : s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill>

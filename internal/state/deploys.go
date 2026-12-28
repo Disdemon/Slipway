@@ -36,6 +36,9 @@ type DeploySummary struct {
 	Automatic bool `json:"automatic,omitempty"`
 	// PreDeploy says how the pre-deploy command went, once it finished.
 	PreDeploy PreDeployStatus `json:"pre_deploy_status,omitempty"`
+	// Scan says whether the deploy waits for a look at its image, and what
+	// that came to. Empty when it had not to wait.
+	Scan ScanGate `json:"scan,omitempty"`
 	// PreDeployNode and PreDeployReplica are the server and replica handed
 	// the pre-deploy command, once one has been. Only a Service's latest
 	// deploy says.
@@ -100,11 +103,12 @@ func insertDeploy(ctx context.Context, tx pgx.Tx, serviceID string, spec []byte,
 	}
 	err = tx.QueryRow(ctx,
 		`INSERT INTO deploys (service_id, number, spec, status, message, rollback_of, automatic, created_at, changes, actor, actor_address,
-		                      pre_deploy_node, pre_deploy_replica)
-		 SELECT $1, coalesce(max(number), 0) + 1, $2, 'pending', $3, nullif($4, 0), $5, $6, $7, $8, $9, $10, $11
+		                      pre_deploy_node, pre_deploy_replica, scan)
+		 SELECT $1, coalesce(max(number), 0) + 1, $2, 'pending', $3, nullif($4, 0), $5, $6, $7, $8, $9, $10, $11,
+		        `+scanGateColumn("$5")+`
 		 FROM deploys WHERE service_id = $1
-		 RETURNING number`,
-		serviceID, spec, meta.message, meta.rollbackOf, meta.automatic, now, changes, a.Name, a.Address, runner, replica).Scan(&d.Number)
+		 RETURNING number, scan`,
+		serviceID, spec, meta.message, meta.rollbackOf, meta.automatic, now, changes, a.Name, a.Address, runner, replica).Scan(&d.Number, &d.Scan)
 	return d, err
 }
 
@@ -115,7 +119,7 @@ func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name stri
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy, scan
 		 FROM deploys WHERE service_id = $1 ORDER BY number DESC LIMIT $2`, serviceID, limit)
 	if err != nil {
 		return nil, err
@@ -127,7 +131,7 @@ func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 	var d Deploy
 	var status, pre string
 	var spec, changes []byte
-	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt, &changes, &pre); err != nil {
+	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt, &changes, &pre, &d.Scan); err != nil {
 		return d, err
 	}
 	_ = json.Unmarshal(changes, &d.Changes)
@@ -142,7 +146,7 @@ func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 // deployToRestore finds the deploy a rollback goes to: number to, which must
 // have succeeded, or the newest succeeded deploy before the latest one.
 func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deploy, error) {
-	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy
+	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy, scan
 		FROM deploys WHERE service_id = $1 `
 	var rows pgx.Rows
 	var err error
@@ -162,6 +166,10 @@ func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deplo
 		return d, kindError(ErrInvalid, fmt.Errorf("%s has no earlier deploy that succeeded", svc.Label()))
 	case err != nil:
 		return d, err
+	case d.Scan == ScanStopped:
+		// Nothing was wrong with running it: whoever deploys it again has
+		// accepted the holes, or it is stopped again.
+		return d, nil
 	case d.Status != DeploySucceeded:
 		return d, kindError(ErrInvalid, fmt.Errorf("deploy #%d is %s; only a deploy that succeeded can be rolled back to", d.Number, d.Status))
 	}
@@ -174,7 +182,13 @@ func (s *PostgresStore) restore(ctx context.Context, tx pgx.Tx, svc Service, tar
 	spec := target.Spec
 	spec.Name = svc.Name
 	meta.force = true
-	meta.rollbackOf = target.Number
+	if target.Scan == ScanStopped {
+		// It never ran, so this goes forward.
+		meta.exactImage, meta.fromBuild = true, true
+		meta.message = fmt.Sprintf("deploy #%d again, which the image scan stopped", target.Number)
+	} else {
+		meta.rollbackOf = target.Number
+	}
 	return s.putServiceTx(ctx, tx, svc.Project, svc.Environment, spec, settingsOf(svc), now, meta)
 }
 
@@ -253,8 +267,11 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 		if err != nil {
 			return err
 		}
-		rolled, change, err := s.restore(ctx, sp, svc, target,
-			deployMeta{automatic: true, message: fmt.Sprintf("deploy #%d failed", number)}, now)
+		why := fmt.Sprintf("deploy #%d failed", number)
+		if svc.StoppedByScan() {
+			why = fmt.Sprintf("deploy #%d was stopped by the image scan", number)
+		}
+		rolled, change, err := s.restore(ctx, sp, svc, target, deployMeta{automatic: true, message: why}, now)
 		if err != nil {
 			_ = sp.Rollback(ctx)
 			if errors.Is(err, ErrInvalid) {
@@ -423,7 +440,7 @@ func (s *PostgresStore) oneDeploy(ctx context.Context, project, env, name, where
 		return Deploy{}, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy, scan
 		 FROM deploys WHERE service_id = $1 AND `+where, serviceID, n)
 	if err != nil {
 		return Deploy{}, err

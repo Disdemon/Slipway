@@ -198,6 +198,7 @@ type ControlPlane struct {
 	uptime    uptimeState
 	// alertNow asks Run to check the alert rules before the next tick.
 	alertNow chan struct{}
+	scans    scanState
 	// ciNow asks for the builds waiting for CI to be looked at before the
 	// next tick, and ciMu lets one sweep of them run at a time.
 	ciNow chan struct{}

@@ -962,6 +962,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/image-scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show image scanning and what it found
+         * @description The newest look at the image each service runs.
+         */
+        get: operations["showImageScanningAndWhatItFound"];
+        /**
+         * Set image scanning
+         * @description stop_at is the least severity that stops a deployment when the hole has a fix: critical, high, or empty for never.
+         */
+        put: operations["setImageScanning"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox": {
         parameters: {
             query?: never;
@@ -3036,6 +3060,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the known holes in a service's image
+         * @description Give deploy for the image of one deployment, such as one the scan stopped. Without it, it is the version that runs.
+         */
+        get: operations["listKnownHolesInServiceImage"];
+        put?: never;
+        /**
+         * Look for known holes now
+         * @description Read the result with GET: scanning is true until it is there.
+         */
+        post: operations["lookForKnownHolesNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/scan/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept known holes
+         * @description They no longer count or stop a deployment of this service. accept is false to take it back. With deploy, a deployment the scan stopped is tried again.
+         */
+        post: operations["acceptKnownHoles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/settings": {
         parameters: {
             query?: never;
@@ -4079,6 +4147,14 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description Says that a service lives with some holes, or no longer. */
+        AcceptHoles: {
+            /** @description False to take it back. */
+            accept?: boolean;
+            /** @description `deploy`, if set, is a deployment the image scan stopped, to be tried again now. */
+            deploy?: number;
+            holes?: string[];
+        };
         /** @description A Cloudflare account. */
         Account: {
             id: string;
@@ -4887,6 +4963,11 @@ export interface components {
             pre_deploy_status?: "failed" | "succeeded";
             /** @description The deploy whose spec a rollback restores. */
             rollback_of?: number;
+            /**
+             * @description Says whether the deploy waits for a look at its image, and what that came to. Empty when it had not to wait.
+             * @enum {string}
+             */
+            scan?: "passed" | "skipped" | "stopped" | "waiting";
             spec: components["schemas"]["Spec"];
             /** @enum {string} */
             status: "failed" | "pending" | "succeeded" | "superseded";
@@ -4949,6 +5030,11 @@ export interface components {
             project: string;
             /** @description The deploy whose spec a rollback restores. */
             rollback_of?: number;
+            /**
+             * @description Says whether the deploy waits for a look at its image, and what that came to. Empty when it had not to wait.
+             * @enum {string}
+             */
+            scan?: "passed" | "skipped" | "stopped" | "waiting";
             service: string;
             service_id: string;
             /** @enum {string} */
@@ -4967,6 +5053,11 @@ export interface components {
             pre_deploy_status?: "failed" | "succeeded";
             /** @description The deploy whose spec a rollback restores. */
             rollback_of?: number;
+            /**
+             * @description Says whether the deploy waits for a look at its image, and what that came to. Empty when it had not to wait.
+             * @enum {string}
+             */
+            scan?: "passed" | "skipped" | "stopped" | "waiting";
             /** @enum {string} */
             status: "failed" | "pending" | "succeeded" | "superseded";
         };
@@ -5445,6 +5536,42 @@ export interface components {
             secret_keys: string[];
             spec: components["schemas"]["Spec"];
         };
+        /** @description One known hole in an image. */
+        Hole: {
+            /** @description The start of its published description. */
+            about?: string;
+            /** @description `accepted`: someone chose to live with it, for this service. */
+            accepted?: boolean;
+            /** @description `attacked`: it is known to be used in attacks. */
+            attacked?: boolean;
+            id: string;
+            packages: components["schemas"]["HolePackage"][];
+            severity: string;
+            /** @description `stops`: it stops a deployment, as the settings are now. */
+            stops?: boolean;
+            url?: string;
+        };
+        /** @description How many holes there are, without the accepted ones. */
+        HoleCounts: {
+            accepted: number;
+            attacked: number;
+            critical: number;
+            /** @description `critical_fixable` and `high_fixable` are those of the first two that have a fix. */
+            critical_fixable: number;
+            high: number;
+            high_fixable: number;
+            low: number;
+            medium: number;
+            unknown: number;
+        };
+        /** @description A package of the image that has a hole. */
+        HolePackage: {
+            /** @description The version without the hole, empty while there is none. */
+            fixed_in?: string;
+            kind?: string;
+            name: string;
+            version: string;
+        };
         /** @description How Home is arranged, in the body and the answer of /api/v1/home. Without panels it is the usual order. */
         HomeLayout: {
             panels?: components["schemas"]["HomePanel"][];
@@ -5504,6 +5631,43 @@ export interface components {
         };
         ImageRequest: {
             image?: string;
+        };
+        /** @description What a look at a deploy's image found. */
+        ImageScan: {
+            counts: components["schemas"]["HoleCounts"];
+            deploy: number;
+            /** @description Says why the last look failed, if it did. */
+            error?: string;
+            holes: components["schemas"]["Hole"][];
+            image: string;
+            /** Format: date-time */
+            list_built_at?: string | null;
+            /**
+             * Format: date-time
+             * @description Missing until a look succeeds.
+             */
+            scanned_at?: string | null;
+            /** @description How many there are in all: `holes` leaves out the least of very many. */
+            total: number;
+            /** Format: date-time */
+            tried_at: string;
+        };
+        /** @description What is known of the holes in a service's image. */
+        ImageScanView: {
+            enabled: boolean;
+            /** @description Missing until the image was looked at. */
+            scan?: components["schemas"]["ImageScan"] | null;
+            /** @description `scanning`: a server looks at it now. */
+            scanning: boolean;
+            /** @description The least severity that stops a deployment when the hole has a fix: critical, high, or empty for never. */
+            stop_at: string;
+        };
+        /** @description The answer to GET /api/v1/image-scans. */
+        ImageScansView: {
+            enabled: boolean;
+            services: components["schemas"]["ServiceScan"][];
+            /** @description The least severity that stops a deployment when the hole has a fix: critical, high, or empty for never. */
+            stop_at: string;
         };
         /** @description What a service uses now. With replicas, it is that of the replica that uses most memory. */
         InUse: {
@@ -6785,6 +6949,12 @@ export interface components {
             environment: string;
             project: string;
         };
+        /** @description ScanSettings say whether images are looked at, and what stops a deploy. */
+        ScanSettings: {
+            enabled?: boolean;
+            /** @description The least severity that stops a deployment when the hole has a fix: critical, high, or empty for never. */
+            stop_at?: string;
+        };
         /** @description One server's agent in a rollout. */
         Server: {
             from?: string;
@@ -6828,6 +6998,24 @@ export interface components {
             failed: number[];
             service: string;
             total: components["schemas"]["Requests"];
+        };
+        /** @description The newest look at a service's image. */
+        ServiceScan: {
+            counts: components["schemas"]["HoleCounts"];
+            deploy: number;
+            environment: string;
+            /** @description Says why the last look failed, if it did. */
+            error?: string;
+            image: string;
+            project: string;
+            /**
+             * Format: date-time
+             * @description Missing until a look succeeds.
+             */
+            scanned_at?: string | null;
+            service: string;
+            /** Format: date-time */
+            tried_at: string;
         };
         /** @description A service's use of its server over a range: one value of each kind for every time in `at`. */
         ServiceSeries: {
@@ -6888,6 +7076,8 @@ export interface components {
             git_token_set?: boolean;
             /** @description The changes that wait to be deployed, if any do. */
             held?: components["schemas"]["HeldView"] | null;
+            /** @description Counts the known holes in the image it runs, once that was scanned and while images are. */
+            holes?: components["schemas"]["HoleCounts"] | null;
             id: string;
             /** @description What it uses now; only ListServices fills it in. */
             in_use?: components["schemas"]["InUse"] | null;
@@ -10033,6 +10223,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeLayout"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showImageScanningAndWhatItFound: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageScansView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setImageScanning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "enabled": true,
+                 *       "stop_at": "critical"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ScanSettings"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanSettings"];
                 };
             };
             /** @description What is wrong. */
@@ -15563,6 +15821,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKnownHolesInServiceImage: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description The number of a deploy. Default: the version that runs. */
+                deploy?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageScanView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lookForKnownHolesNow: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageScanView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    acceptKnownHoles: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "holes": [
+                 *         "CVE-2024-1234"
+                 *       ],
+                 *       "accept": true,
+                 *       "deploy": 12
+                 *     }
+                 */
+                "application/json": components["schemas"]["AcceptHoles"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageScanView"];
                 };
             };
             /** @description What is wrong. */

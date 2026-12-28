@@ -18,6 +18,8 @@ import (
 // of the service's latest deploy.
 func preDeployStep(svc state.Service) agentv1.PreDeployStep {
 	switch {
+	case svc.StoppedByScan():
+		return agentv1.PreDeployStep_PRE_DEPLOY_STEP_FAILED
 	case svc.WaitingFor() != "":
 		return agentv1.PreDeployStep_PRE_DEPLOY_STEP_WAIT
 	case !svc.NeedsPreDeploy():
@@ -113,7 +115,7 @@ func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Se
 				node, what = p.NodeID, "an entrypoint or user of the service's own"
 			case ownContainer(svc) && cp.hub.lacksContainer(p.NodeID):
 				node, what = p.NodeID, "container settings of the service's own"
-			case onceOrWaits(svc) && cp.hub.lacksOnce(p.NodeID):
+			case (svc.Spec.Once != nil || len(svc.Waits) > 0) && cp.hub.lacksOnce(p.NodeID):
 				node, what = p.NodeID, "services that run once or wait for others"
 			}
 		}
@@ -140,7 +142,9 @@ func ownStart(svc state.Service) bool { return len(svc.Spec.Entrypoint) > 0 || s
 
 func ownContainer(svc state.Service) bool { return svc.Spec.Container != nil }
 
-func onceOrWaits(svc state.Service) bool { return svc.Spec.Once != nil || svc.WaitingFor() != "" }
+func onceOrWaits(svc state.Service) bool {
+	return svc.Spec.Once != nil || svc.WaitingFor() != "" || svc.StoppedByScan()
+}
 
 func (cp *ControlPlane) serverName(ctx context.Context, nodeID string) string {
 	nodes, err := cp.store.ListNodes(ctx)
