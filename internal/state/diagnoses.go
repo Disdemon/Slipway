@@ -14,7 +14,7 @@ import (
 const ProviderAnthropic = "anthropic"
 
 // DefaultAIModel is the model diagnosis uses unless another is set.
-const DefaultAIModel = "claude-opus-5-5"
+const DefaultAIModel = "claude-opus-5-6"
 
 // AISettings is the AI provider diagnosis uses, with the user's own key.
 type AISettings struct {

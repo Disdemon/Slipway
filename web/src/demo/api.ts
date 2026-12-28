@@ -736,7 +736,7 @@ export const demo: Demo = {
   },
   removeStatusPage: (id) => { statusPages.splice(statusPages.findIndex((x) => x.id === id), 1) },
   incidents: () => incidents,
-  aiSettings: () => ({ configured: true, provider: 'anthropic', model: 'claude-opus-5-5', api_key_set: true, updated_at: ago(110 * DAY) }),
+  aiSettings: () => ({ configured: true, provider: 'anthropic', model: 'claude-opus-5-6', api_key_set: true, updated_at: ago(110 * DAY) }),
   plans: (project, q = {}) => plans.filter((p) => (!project || p.project === project) && (!q.environment || p.environment === q.environment) && (!q.service || p.service === q.service) && (!q.diagnosis || p.diagnosis_number === q.diagnosis) && (!q.status?.length || q.status.includes(p.status))).slice(0, q.limit ?? 50),
   plan: (_, id) => plans.find((p) => p.id === id) ?? refuse('there is no such plan'),
   decidePlan: (_, id, verb) => { wrote(`ai.plan.${verb}`, 'storefront', PROD, `#${id}`); return decide(id, verb) },
@@ -778,7 +778,7 @@ export const demo: Demo = {
   catalogues: async () => [{ id: 'community', title: 'Community', url: 'https://raw.githubusercontent.com/Disdemon/Slipway/main/catalogue/index.json', token_set: false, enabled: true, builtin: true, fetched_at: ago(22 * MIN), checked_at: ago(22 * MIN), created_at: ago(212 * DAY), templates: (await file<Template[]>('list.json')).filter((t) => t.tier === 'community').length }],
 
   /* Slipway itself */
-  upgrade: () => ({ version: 'v0.3.0', latest: { version: 'v0.3.0' }, available: false, checked_at: ago(2 * HOUR), servers: nodes.map((n) => ({ node_id: n.id, hostname: n.hostname, version: n.agent_version, connected: true })) }),
+  upgrade: () => ({ version: 'v0.4.0', latest: { version: 'v0.4.0' }, available: false, checked_at: ago(2 * HOUR), servers: nodes.map((n) => ({ node_id: n.id, hostname: n.hostname, version: n.agent_version, connected: true })) }),
   controlPlaneBackup: () => ({ available: true, storage_configured: true, enabled: true, key_id: 'c41f', key_set_at: ago(200 * DAY), key_set_by: YOU, last_run: { trigger: 'nightly', ok: true, started_at: ago(8 * HOUR), finished_at: ago(8 * HOUR - 6000), size: 4.1 * MiB }, last_success_at: ago(8 * HOUR), next_at: iso(Date.now() + 16 * HOUR), folder: 'slipway/control-plane', backups: Array.from({ length: 7 }, (_, i) => ({ name: `${ago((8 + 24 * i) * HOUR).slice(0, 10)}.bundle`, size: Math.round((4.1 - i * 0.01) * MiB), time: ago((8 + 24 * i) * HOUR) })) }),
   runControlPlaneBackup: () => refuse('The demo has nothing of its own to back up.'),
   audit: (f) => {

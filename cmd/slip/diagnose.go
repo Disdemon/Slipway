@@ -259,7 +259,7 @@ func aiCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	case len(args) > 0 && args[0] == "set":
 		fs := flag.NewFlagSet("ai set", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		model := fs.String("model", "", "the model to use (default claude-opus-5-5)")
+		model := fs.String("model", "", "the model to use (default claude-opus-5-6)")
 		keep := fs.Bool("keep-key", false, "keep the API key already set instead of reading one")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err

@@ -58,6 +58,13 @@ type Anthropic struct {
 // staying under the SDK's timeout for a request that does not stream.
 const maxOutputTokens = 16000
 
+// stopSchema ends a reply that did not follow its schema, which is rare and
+// worth asking again: at most schemaTries times in all.
+const (
+	stopSchema  = anthropic.BetaStopReasonSchemaEnforcementFailed
+	schemaTries = 2
+)
+
 func (a *Anthropic) client() anthropic.Client {
 	opts := []option.RequestOption{option.WithAPIKey(a.APIKey)}
 	if a.BaseURL != "" {
@@ -100,14 +107,22 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Reply, error) {
 			Format: anthropic.BetaJSONOutputFormatParam{Schema: req.Schema}}
 		params.Betas, params.Fallbacks = nil, anthropic.BetaFallbacksParamUnion{}
 	}
-	msg, err := c.Beta.Messages.New(ctx, params)
-	if err != nil {
-		return Reply{}, describe(err)
+	var out Reply
+	var msg *anthropic.BetaMessage
+	for range schemaTries {
+		var err error
+		if msg, err = c.Beta.Messages.New(ctx, params); err != nil {
+			return out, describe(err)
+		}
+		out.Model = string(msg.Model)
+		out.InputTokens += int(msg.Usage.InputTokens)
+		out.OutputTokens += int(msg.Usage.OutputTokens)
+		if msg.StopReason != stopSchema {
+			break
+		}
 	}
-	out := Reply{
-		Model:        string(msg.Model),
-		InputTokens:  int(msg.Usage.InputTokens),
-		OutputTokens: int(msg.Usage.OutputTokens),
+	if msg.StopReason == stopSchema {
+		return out, errors.New("the model's plan did not follow its format; try again")
 	}
 	if msg.StopReason == anthropic.BetaStopReasonRefusal {
 		return out, ErrRefused
@@ -115,6 +130,9 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Reply, error) {
 	var text strings.Builder
 	for _, block := range msg.Content {
 		if t, ok := block.AsAny().(anthropic.BetaTextBlock); ok {
+			if len(req.Schema) > 0 {
+				text.Reset() // an earlier block can hold unfinished JSON
+			}
 			text.WriteString(t.Text)
 		}
 	}
@@ -149,6 +167,11 @@ func describe(err error) error {
 		return errors.New("Anthropic's rate limit was reached; try again shortly")
 	case http.StatusPaymentRequired:
 		return errors.New("the Anthropic account has no credit left")
+	}
+	// Accounts that keep nothing at Anthropic cannot use every model. The API
+	// has no code of its own for it.
+	if apierr.StatusCode == http.StatusBadRequest && strings.Contains(strings.ToLower(apierr.RawJSON()), "retention") {
+		return errors.New("this model needs an Anthropic account that keeps data for 30 days, and yours does not; choose Claude Opus 5.5 instead")
 	}
 	if apierr.StatusCode >= 500 {
 		return fmt.Errorf("Anthropic had an error (%d); try again shortly", apierr.StatusCode)

@@ -3,47 +3,95 @@
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one.
 
-## Unreleased
+## v0.4.0
+
+This release is about trusting Slipway with your apps: moving them in from the
+platform you use now, a database that survives a lost server, image scanning, and
+an app page that starts with how the app is doing.
+
+New here? Click around in the
+[live demo](https://disdemon.github.io/Slipway/demo/), the real dashboard on
+made-up apps, or [install it](https://disdemon.github.io/Slipway/start/install/).
+
+### Before you upgrade
+
+Upgrade in **Settings → Updates** or with `slip upgrade latest`. Slipway upgrades
+itself and then your servers, a few at a time. If an upgrade fails, it is undone by
+itself. If it succeeds, **you cannot go back to v0.3.0**, because Slipway's own
+database has changed; your apps' databases are not touched. The upgrade restarts
+none of your apps and databases.
+
+This works differently afterwards:
+
+- **An app opens on its new Overview**, not on its deployments. Those are one tab
+  further.
+- **Claude Opus 5.6 is the model for new AI set-ups.** If you already chose a model, it
+  stays. Change it in **Settings → AI**. An Anthropic account with zero data retention
+  may have to stay on Opus 5.5.
+
+Image scanning, a second copy of a database, secrets from Infisical and AI tools that
+sign in are all off until you turn them on.
+
+These have passed our tests but not yet much real use: moving in from a live server,
+sign-in from each AI tool, Infisical, and a second copy on servers far apart.
+[Tell us](https://github.com/Disdemon/Slipway/issues) what goes wrong.
+
+### Move in
 
 - **Move in from Dokploy or Coolify.** Slipway reads the server you use now and
   recreates its projects, apps, databases, variables, domains and schedules. The old
-  server keeps running until you point your domains here. See
-  [the guide](https://disdemon.github.io/Slipway/guides/moving-in/).
+  server keeps running until you point your domains here. Files in volumes stay
+  behind. See [the guide](https://disdemon.github.io/Slipway/guides/moving-in/).
+- **Copy a database from another server** into one of yours, in its **Database** tab.
+  Works for PostgreSQL, MySQL, MariaDB, MongoDB and Redis.
+- **A domain gets its certificate within minutes of pointing here**, however long it
+  was set up before. It could take up to six hours.
+
+### See how it is doing
+
+- **An app opens on how it is doing**: its requests, failures, speed and memory of the
+  last day, where it is, what it works with, and its last versions. When it is broken,
+  the page starts with the way out: the proposed fix, the version to go back to, and
+  what the app said last.
+- **The project map shows the last hour** of every service on its card, and uses large
+  screens better.
+- **A project's top bar fits narrow windows and tablets.** Create could end up off the
+  screen. A preview's banner no longer covers its apps on the map.
+
+### Safer
+
+- **A Postgres database can survive a lost server.** Keep a second copy on another
+  server, and it takes over by itself, usually within a minute. It takes three servers;
+  the third only votes. Turn it on in a database's **Database** tab. See
+  [the guide](https://disdemon.github.io/Slipway/guides/database-failover/).
+- **Scan images for known vulnerabilities**, each day and before a new version goes
+  live. Choose whether a serious one stops the deployment, and accept those that do not
+  matter for your app. Turn it on in **Settings → Image scanning**. See
+  [the guide](https://disdemon.github.io/Slipway/guides/image-scanning/).
+- **Secrets from Infisical.** Keep your passwords and keys there, and Slipway fetches
+  them for an environment. When one changes, the services that use it get it within
+  five minutes. Connect it in a project's **Settings → Shared variables**. See
+  [the guide](https://disdemon.github.io/Slipway/guides/secret-stores/).
+
+### Build and preview
+
 - **Preview any branch or image**, not only pull requests: a temporary copy of your
   apps at an address of its own. It follows the branch, and goes when the branch does.
+- **Previews need no domain** when you have one server: use the free address offered.
 - **AI tools sign in with your account**, instead of with a key you paste. Give Claude,
   Cursor or another tool your dashboard's `/mcp` address, and your browser asks what it
   may do and where. See and disconnect your tools in **Settings → AI tools**.
-- **Scan images for known holes**, each day and before a new version goes live. Choose
-  whether a serious one stops the deployment, and accept those that do not matter for
-  your app. Off until you turn it on in **Settings → Image scanning**. See
-  [the guide](https://disdemon.github.io/Slipway/guides/image-scanning/).
-- **Secrets from Infisical.** Keep your passwords and keys there, and Slipway fetches them
-  for an environment. When one changes, the services that use it get it within five
-  minutes. Connect it in a project's **Settings → Shared variables**. See
-  [the guide](https://disdemon.github.io/Slipway/guides/secret-stores/).
-- **A Postgres database can survive a lost server.** Keep a second copy on another server,
-  and it takes over by itself, usually within a minute. It takes three servers; the
-  third only votes. Turn it on in a database's **Database** tab. See
-  [the guide](https://disdemon.github.io/Slipway/guides/database-failover/).
-- **An app opens on how it is doing**: its requests, failures, speed and memory of the last
-  day, where it is, what it works with, and its last versions. When it is broken, the page
-  starts with the way out: the proposed fix, the version to go back to, and what the app
-  said last.
-- **The project map shows the last hour** of every service on its card, and uses large
-  screens better.
-- **A project's top bar fits narrow windows and tablets.** Create could end up off the screen.
-  A preview's banner no longer covers its apps on the map.
-- **Previews need no domain** when you have one server: use the free address offered.
-- **Copy a database from another server** into one of yours, in its **Database** tab.
-  Works for PostgreSQL, MySQL, MariaDB, MongoDB and Redis.
 - **A Compose stack can have a `.env` file** of its own, kept as secrets.
-- **A domain gets its certificate within minutes of pointing here**, however long it
-  was set up before. It could take up to six hours.
-- **The Marketplace fills on the first try** more often: a catalogue whose server is busy
-  is asked again right away, not an hour later.
+- **The Marketplace fills on the first try** more often: a catalogue whose server is
+  busy is asked again right away, not an hour later.
+- **Newer versions of ten apps** in the Marketplace, such as n8n, Ghost and Metabase.
+
+### Fixed
+
 - MongoDB older than 5.0 in a Compose file runs as written: Slipway's own databases
   need 5.0 or newer.
+- A plan by the AI that did not follow its format is asked for once more, instead of
+  failing right away.
 
 ## v0.3.0
 
