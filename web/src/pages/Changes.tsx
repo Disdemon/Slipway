@@ -259,7 +259,7 @@ export function ReviewCard({ project, env, on, canEdit, onChanged }: { project: 
           Review changes to {env} before they deploy
           <span className="mt-0.5 block text-zinc-500">
             When on, settings and variables you save here wait until you deploy them, all together. When off, each one deploys as you save it.
-            The command line, the API and pushes to git always deploy at once.
+            The command line, the API, pushes to git and secrets changed in Infisical always deploy at once.
           </span>
         </span>
       </label>

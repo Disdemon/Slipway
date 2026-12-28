@@ -38,6 +38,8 @@ type SharedVariables struct {
 	SecretKeys []string          `json:"secret_keys"`
 	// UsedBy names the services that refer to each variable.
 	UsedBy map[string][]string `json:"used_by"`
+	// Store is the outside secret store some of the secrets come from.
+	Store *SecretStoreView `json:"store,omitempty"`
 	// ReviewChanges and Held are as a Service's.
 	ReviewChanges bool      `json:"review_changes,omitempty"`
 	Held          *HeldView `json:"held,omitempty"`
@@ -63,8 +65,13 @@ func (s *PostgresStore) loadShared(ctx context.Context, q querier, envID string)
 		if err := s.keys.openJSON(projectScope(out.projectID), labelSharedSecrets, secrets, &out.Secrets); err != nil {
 			return out, err
 		}
-		out.SecretKeys = sortedKeys(out.Secrets)
 	}
+	store, err := s.loadStore(ctx, q, envID, out.projectID)
+	if err != nil {
+		return out, err
+	}
+	out.addStore(store)
+	out.SecretKeys = sortedKeys(out.Secrets)
 	if waiting != nil {
 		out.held = &held{}
 		if err := s.keys.openJSON(projectScope(out.projectID), labelSharedHeld, waiting, out.held); err != nil {
@@ -90,8 +97,8 @@ func (s *PostgresStore) saveShared(ctx context.Context, tx pgx.Tx, envID string,
 		return err
 	}
 	var secrets []byte
-	if len(shared.Secrets) > 0 {
-		if secrets, err = s.keys.sealJSON(projectScope(shared.projectID), labelSharedSecrets, shared.Secrets); err != nil {
+	if own := shared.ownShared(); len(own) > 0 {
+		if secrets, err = s.keys.sealJSON(projectScope(shared.projectID), labelSharedSecrets, own); err != nil {
 			return err
 		}
 	}
@@ -140,7 +147,7 @@ func usedBy(services []Service) map[string][]string {
 }
 
 func sharedView(shared Service, services []Service) SharedVariables {
-	out := SharedVariables{Env: nonNil(shared.Spec.Env), SecretKeys: sortedKeys(shared.Secrets), UsedBy: map[string][]string{},
+	out := SharedVariables{Env: nonNil(shared.Spec.Env), SecretKeys: sortedKeys(shared.Secrets), UsedBy: map[string][]string{}, Store: shared.storeView(),
 		ReviewChanges: shared.ReviewChanges, Held: shared.Held}
 	if out.SecretKeys == nil {
 		out.SecretKeys = []string{}
@@ -194,7 +201,7 @@ func (s *PostgresStore) SetShared(ctx context.Context, project, env string, ch E
 		if err != nil {
 			return err
 		}
-		out, change, err = s.changeSharedTx(ctx, tx, project, env, e, now, true, func(shared Service) (Service, error) {
+		out, change, err = s.changeSharedTx(ctx, tx, project, env, e, now, true, "shared variables changed", func(shared Service) (Service, error) {
 			if ch.Env != nil {
 				shared.Spec.Env = maps.Clone(ch.Env)
 			}
@@ -210,7 +217,7 @@ func (s *PostgresStore) SetShared(ctx context.Context, project, env string, ch E
 // services that get others now, or holds the change if it may and the
 // context says so.
 func (s *PostgresStore) changeSharedTx(ctx context.Context, tx pgx.Tx, project, env string, e envRow, now time.Time, mayHold bool,
-	edit func(Service) (Service, error)) (out SharedVariables, change Change, err error) {
+	message string, edit func(Service) (Service, error)) (out SharedVariables, change Change, err error) {
 	services, err := s.listServices(ctx, tx, "s.environment_id = $1", e.id)
 	if err != nil {
 		return out, change, err
@@ -231,6 +238,9 @@ func (s *PostgresStore) changeSharedTx(ctx context.Context, tx pgx.Tx, project, 
 	}
 	shared, err := edit(before)
 	if err != nil {
+		return out, change, err
+	}
+	if shared, err = settleStore(before, shared, hold); err != nil {
 		return out, change, err
 	}
 	if err := validateShared(shared); err != nil {
@@ -262,7 +272,7 @@ func (s *PostgresStore) changeSharedTx(ctx context.Context, tx pgx.Tx, project, 
 		return out, change, err
 	}
 	out = sharedView(shared, services)
-	if err := s.redeployChanged(ctx, tx, services, all, "shared variables changed", now, &change); err != nil {
+	if err := s.redeployChanged(ctx, tx, services, all, message, now, &change); err != nil {
 		return out, change, err
 	}
 	return out, change, bumpNodes(ctx, tx, change.Nodes)

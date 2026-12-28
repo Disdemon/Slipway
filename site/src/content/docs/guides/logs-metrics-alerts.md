@@ -187,7 +187,7 @@ These rules are built in and on by default:
 | `error_rate` | more than 10% of a service's requests ended in a server error over 5 minutes, and at least 20 came in | percentage, window |
 | `backup_failed` | a database's newest backup failed | |
 
-Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)), and **Critical hole in an image** ([Image scanning](/guides/image-scanning/)). Run `slip alerts rules` for the full list.
+Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)), **Critical hole in an image** ([Image scanning](/guides/image-scanning/)), and **Secrets out of date** ([Secrets from Infisical](/guides/secret-stores/)). Run `slip alerts rules` for the full list.
 
 Slipway checks every 30 seconds. An alert is sent when it fires and again when it recovers. Switching a rule off resolves its alerts without sending anything.
 

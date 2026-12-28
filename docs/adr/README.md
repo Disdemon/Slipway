@@ -113,6 +113,7 @@ later record supersedes an earlier one instead.
 | [105](0105-branch-and-image-previews.md) | Previews of a branch or an image | Accepted |
 | [106](0106-ai-tools-sign-in.md) | AI tools sign in with your account | Accepted |
 | [107](0107-image-scanning.md) | Scan images for known holes | Accepted |
+| [108](0108-outside-secret-stores.md) | Outside secret stores, Infisical first | Accepted |
 
 ## Template
 

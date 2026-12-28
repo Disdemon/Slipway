@@ -389,6 +389,19 @@ func (f *fakeControlPlane) SetShared(_ context.Context, project, env string, cha
 	return controlplane.SharedView{}, nil
 }
 
+func (f *fakeControlPlane) SetSecretStore(_ context.Context, _, env string, req controlplane.SetSecretStore) (controlplane.SharedView, error) {
+	f.gotEnv, f.gotStore = env, req
+	return controlplane.SharedView{}, nil
+}
+
+func (f *fakeControlPlane) SyncSecretStore(context.Context, string, string) (controlplane.SharedView, error) {
+	return controlplane.SharedView{}, controlplane.ErrNotFound
+}
+
+func (f *fakeControlPlane) RemoveSecretStore(context.Context, string, string) (controlplane.SharedView, error) {
+	return controlplane.SharedView{}, nil
+}
+
 func (f *fakeControlPlane) DuplicateService(_ context.Context, project, env, from, name string) (controlplane.ServiceView, error) {
 	if name == "" {
 		return controlplane.ServiceView{}, controlplane.ErrInvalidArgument

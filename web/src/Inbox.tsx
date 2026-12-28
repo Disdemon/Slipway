@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type InboxItem } from './api'
 import { useResource } from './live'
 import { useCan } from './me'
-import { navigate, servicePath, type PanelTab } from './router'
+import { navigate, projectPath, servicePath, type PanelTab } from './router'
 import { ruleNames } from './rules'
 import { ErrorNote, Icon, Loading, Pill, Time, duration, localTimes, toast, type IconName, overlayOpen } from './ui'
 
@@ -54,6 +54,7 @@ const tabs: Record<string, PanelTab> = {
 export function target(i: InboxItem): string {
   if (i.kind === 'update') return '/settings#updates'
   if (i.rule === 'uptime_down' || i.rule === 'cert_expiring') return '/uptime'
+  if (i.rule === 'secrets_stale' && i.project) return projectPath(i.project, i.environment, '/settings')
   if (!i.service || !i.project) return i.kind === 'alert' ? '/servers' : '/approvals'
   return servicePath(i.project, i.environment ?? '', i.service, i.kind === 'approval' ? 'diagnosis' : tabs[i.rule ?? ''])
 }

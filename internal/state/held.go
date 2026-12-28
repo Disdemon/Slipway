@@ -660,6 +660,7 @@ type heldPlan struct {
 func (s *PostgresStore) revision(ctx context.Context, q querier, envID string) (string, error) {
 	var text string
 	err := q.QueryRow(ctx, `SELECT coalesce(e.shared_held::text, '') || e.shared_env::text || coalesce(e.shared_secrets::text, '') ||
+		coalesce((SELECT st.changed_at::text FROM secret_stores st WHERE st.environment_id = e.id), '') ||
 		coalesce((SELECT string_agg(s.id || s.spec::text || s.secrets::text || coalesce(s.held::text, ''), ' ' ORDER BY s.id) FROM services s WHERE s.environment_id = e.id), '')
 		FROM environments e WHERE e.id = $1`, envID).Scan(&text)
 	sum := sha256.Sum256([]byte(text))
@@ -852,7 +853,7 @@ func (s *PostgresStore) applyServiceHeld(ctx context.Context, tx pgx.Tx, project
 }
 
 func (s *PostgresStore) applySharedHeld(ctx context.Context, tx pgx.Tx, project, env string, e envRow, now time.Time) (Change, error) {
-	_, change, err := s.changeSharedTx(ctx, tx, project, env, e, now, false, func(shared Service) (Service, error) { return shared.held.on(shared) })
+	_, change, err := s.changeSharedTx(ctx, tx, project, env, e, now, false, "shared variables changed", func(shared Service) (Service, error) { return shared.held.on(shared) })
 	if err != nil {
 		return change, err
 	}

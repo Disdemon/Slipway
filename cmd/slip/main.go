@@ -60,6 +60,9 @@ Commands:
   env unset <name> KEY...              Change them, as a new deploy
   env scope <name> runtime|build|build-only KEY...
                                        Choose which of them builds get
+  secret-store [connect|sync|disconnect] [flags]
+                                       Have an environment's shared secrets come
+                                       from Infisical (see slip secret-store -h)
   changes [--project P]                Show the changes made in the dashboard that
                                        wait for review, and what they would do
   changes deploy|discard               Deploy them all together, or drop them
@@ -210,6 +213,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = watchPaths(c, args[1:], stdout, stderr)
 	case args[0] == "wait-for-ci":
 		err = waitForCI(c, args[1:], stdout, stderr)
+	case args[0] == "secret-store":
+		err = secretStore(c, args[1:], stdout, stderr)
 	case args[0] == "scan":
 		err = scanCommand(c, args[1:], stdout, stderr)
 	case args[0] == "pre-deploy":

@@ -41,7 +41,7 @@ install, guides, the CLI reference and the [architecture decisions](docs/adr/).
 | | |
 |---|---|
 | **Deploy** | Git push, Dockerfile, Railpack or an image; Docker Compose; 20 one-click templates and community catalogues; replicas across servers |
-| **Environments** | Projects with production, staging and per-PR previews; variables, secrets and references; custom domains with automatic HTTPS |
+| **Environments** | Projects with production, staging and per-PR previews; variables, secrets and references, also from Infisical; custom domains with automatic HTTPS |
 | **Data** | Postgres, MySQL, MariaDB, MongoDB and Redis; S3 backups, restore drills, point-in-time recovery for Postgres; volume backups |
 | **Operate** | Live and stored logs with search and drains, HTTP request logs, traffic and response times for each app, metrics, alerts (chat, email, phone, PagerDuty, webhooks) with thresholds per project, uptime checks and status pages, cron jobs, a shell into any container |
 | **Servers** | WireGuard mesh between servers, a registry on each builder, image cleanup, system updates; create servers on Hetzner or DigitalOcean, DNS on Cloudflare |

@@ -144,6 +144,7 @@ slip env --project shop shared                    # what is set
 - Changing one deploys the services that refer to it, each health-gated. You cannot remove one that is in use.
 - A shared variable can refer to a service's, such as `${{db.DATABASE_URL}}`.
 - Each environment has its own. A copy of an environment, and a [preview](/guides/previews/), gets the plain ones and not the secrets.
+- The secrets can come from [Infisical](/guides/secret-stores/), so that you keep them in one place.
 - They are not in `slipway.toml`. Set them in each environment the file is applied to first.
 - The name `shared` is taken, so a new service cannot have it. If an environment has one with that name already, it cannot have shared variables.
 

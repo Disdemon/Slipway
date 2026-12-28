@@ -18,6 +18,10 @@ workflow fails for a tag without one.
   whether a serious one stops the deployment, and accept those that do not matter for
   your app. Off until you turn it on in **Settings → Image scanning**. See
   [the guide](https://disdemon.github.io/Slipway/guides/image-scanning/).
+- **Secrets from Infisical.** Keep your passwords and keys there, and Slipway fetches them
+  for an environment. When one changes, the services that use it get it within five
+  minutes. Connect it in a project's **Settings → Shared variables**. See
+  [the guide](https://disdemon.github.io/Slipway/guides/secret-stores/).
 - **Previews need no domain** when you have one server: use the free address offered.
 - **Copy a database from another server** into one of yours, in its **Database** tab.
   Works for PostgreSQL, MySQL, MariaDB, MongoDB and Redis.

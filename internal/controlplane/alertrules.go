@@ -31,6 +31,7 @@ const (
 	RuleNotAnswering = "not_answering"
 	RuleErrorRate    = "error_rate"
 	RuleImageHoles   = "image_holes"
+	RuleSecretsStale = "secrets_stale"
 )
 
 // What a rule is about. A project can tune the rules about its services,
@@ -201,6 +202,11 @@ var AlertRules = defaultRules([]AlertRule{
 		describe: text("A database's newest restore drill failed, until one passes.")},
 	{ID: RuleImageHoles, Name: "Critical hole in an image", Scope: ScopeProject,
 		describe: text("Image scanning found a critical hole that has a fix in the image a service runs, until the image is renewed or the hole is accepted.")},
+	{ID: RuleSecretsStale, Name: "Secrets out of date", Scope: ScopeProject,
+		hold: &holdRange{def: 30 * time.Minute, min: 5 * time.Minute, max: maxHold},
+		describe: func(_ int, d time.Duration) string {
+			return "An environment's secrets could not be read from Infisical for " + periodText(d) + ". Its services keep the last values."
+		}},
 	{ID: RulePITRBehind, Name: "Point-in-time recovery behind", Scope: ScopeProject,
 		hold: &holdRange{def: PITRBehind, min: time.Minute, max: maxHold},
 		describe: func(_ int, d time.Duration) string {

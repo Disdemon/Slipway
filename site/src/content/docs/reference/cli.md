@@ -54,6 +54,9 @@ Commands:
   env unset <name> KEY...              Change them, as a new deploy
   env scope <name> runtime|build|build-only KEY...
                                        Choose which of them builds get
+  secret-store [connect|sync|disconnect] [flags]
+                                       Have an environment's shared secrets come
+                                       from Infisical (see slip secret-store -h)
   changes [--project P]                Show the changes made in the dashboard that
                                        wait for review, and what they would do
   changes deploy|discard               Deploy them all together, or drop them
