@@ -72,7 +72,12 @@ func (d *fakeDocker) CreateContainer(_ context.Context, name string, cfg docker.
 func (d *fakeDocker) StartContainer(_ context.Context, id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if slices.Contains(d.byID[id].cfg.Cmd, "missing") {
+	c := d.byID[id]
+	if c == nil {
+		// A run that was called off may be cleaned up before it starts.
+		return errors.New("no such container")
+	}
+	if slices.Contains(c.cfg.Cmd, "missing") {
 		return errors.New(`exec: "missing": executable file not found in $PATH`)
 	}
 	return nil
