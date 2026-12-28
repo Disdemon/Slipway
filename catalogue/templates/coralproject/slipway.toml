@@ -3,7 +3,7 @@
 [services]
   [services.coralproject]
     image = "coralproject/talk:9.7.0"
-    domains = ["{{domain}}:3000"]
+    domains = ["{{domain}}:5000"]
     secrets = ["SIGNING_SECRET"]
     wait_for = ["coralproject-mongo", "coralproject-redis"]
     [services.coralproject.health]
@@ -16,7 +16,7 @@
 [databases]
   [databases.coralproject-mongo]
     engine = "mongodb"
-    version = "4"
+    version = "7.0"
     [databases.coralproject-mongo.env]
       MONGO_INITDB_ROOT_USERNAME = "mongo"
   [databases.coralproject-redis]

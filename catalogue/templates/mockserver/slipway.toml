@@ -5,4 +5,5 @@
     image = "mockserver/mockserver:9.4.0"
     domains = ["{{domain}}:1080"]
     [services.mockserver.health]
+      path = "/mockserver/dashboard"
       timeout = "5m"

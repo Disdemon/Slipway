@@ -6,8 +6,34 @@ tags = ["discord", "tickets", "support"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
+[[inputs]]
+  key = "discord_secret"
+  label = "DISCORD_SECRET"
+  hint = "Required by the app."
+  kind = "secret"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "discord_token"
+  label = "DISCORD_TOKEN"
+  hint = "Required by the app."
+  kind = "secret"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "super"
+  label = "SUPER"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
 [generate]
   [generate.discord-tickets]
+    DISCORD_SECRET = "input:discord_secret"
+    DISCORD_TOKEN = "input:discord_token"
     ENCRYPTION_KEY = "alnum:48"
 
 [check]

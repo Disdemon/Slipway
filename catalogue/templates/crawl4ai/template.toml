@@ -8,6 +8,7 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 
 [generate]
   [generate.crawl4ai]
+    CRAWL4AI_API_TOKEN = "alnum:48"
     OPENAI_API_KEY = "alnum:48"
 
 [check]

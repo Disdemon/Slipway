@@ -5,6 +5,7 @@
     image = "ghcr.io/sysadminsmedia/homebox:0.27.1"
     domains = ["{{domain}}:7745"]
     volumes = ["homebox-data:/data"]
+    secrets = ["HBOX_AUTH_API_KEY_PEPPER"]
     [services.homebox.health]
       timeout = "5m"
     [services.homebox.env]

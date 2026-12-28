@@ -52,6 +52,11 @@ func TestJobs(t *testing.T) {
 	if strings.Contains(string(out), "migrate") || strings.Contains(string(out), "on-failure") || !strings.Contains(string(out), "service_healthy") {
 		t.Errorf("left:\n%s", out)
 	}
+	// It keeps the folder it ran in.
+	at := parse(t, strings.Replace(withJob, "  migrate:\n", "  migrate:\n    working_dir: /app/db\n", 1))
+	if got, _ := Jobs(at); got["app"] != "cd /app/db && node migrate.js && echo $HOME" {
+		t.Errorf("in a folder: %q", got)
+	}
 	// One that is more than another command of the app stays a service, and
 	// the app goes on waiting for it.
 	for _, change := range [][2]string{
@@ -130,5 +135,82 @@ services:
 		if got := until(c[0], c[1]); got != c[2] {
 			t.Errorf("%s waits for %s until %q, not %q", c[0], c[1], got, c[2])
 		}
+	}
+}
+
+// A service can have its variables as a list or a map, and depends_on too.
+// What another catalogue calls differently is left alone.
+func TestOverlay(t *testing.T) {
+	root := parse(t, `
+app:
+  image: example/app:1
+  environment: [OLD=1, KEEP=2, GONE=3]
+  depends_on: [db]
+worker:
+  environment: {OLD: "1", GONE: "3"}
+  depends_on: {db: {condition: service_healthy}}
+`)
+	overlay(root, parse(t, `
+app:
+  image: example/app:2
+  environment: {OLD: new, GONE: null, MORE: ""}
+  depends_on: [db, cache]
+worker:
+  environment: ["OLD=new=er"]
+  depends_on: [cache]
+cache: {image: "redis:7"}
+`))
+	out, err := yaml.Marshal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"image: example/app:2", "[KEEP=2, OLD=new, MORE=]", "[db, db, cache]", `GONE: "3", OLD: new=er`,
+		"{db: {condition: service_healthy}, cache: {}}", `cache: {image: "redis:7"}`} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("no %s in:\n%s", want, out)
+		}
+	}
+	other := parse(t, "services:\n  another: {image: \"example/castopod:1\"}\n")
+	Fix("castopod", other)
+	if n := MapValue(other, "services"); len(n.Content) != 2 {
+		t.Errorf("a service was added: %d", len(n.Content)/2)
+	}
+}
+
+// A migration that becomes the app's own first step leaves what it waited for
+// to the app, and those that waited for it to wait for the app.
+func TestJobsHandOver(t *testing.T) {
+	root := parse(t, `
+services:
+  migrate:
+    image: example/app:1
+    command: ["app", "migrate"]
+    restart: "no"
+    depends_on: {db: {condition: service_healthy}}
+  app:
+    image: example/app:1
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      pages: {condition: service_healthy}
+  worker:
+    image: example/app:1
+    depends_on: {migrate: {condition: service_completed_successfully}}
+  pages:
+    image: example/pages:1
+    depends_on: {migrate: {condition: service_completed_successfully}}
+  db: {image: "postgres:17"}
+`)
+	got, after := Jobs(root)
+	if got["app"] != "app migrate" {
+		t.Fatalf("%q", got)
+	}
+	services := MapValue(root, "services")
+	for name, want := range map[string]string{"app": "pages db", "worker": "app", "pages": ""} {
+		if on := strings.Join(items(MapValue(services, name), "depends_on"), " "); on != want {
+			t.Errorf("%s waits for %q, not %q", name, on, want)
+		}
+	}
+	if len(after["worker"]) != 1 {
+		t.Errorf("%v", after)
 	}
 }

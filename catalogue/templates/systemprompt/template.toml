@@ -6,6 +6,18 @@ tags = ["ai", "self-hosted"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
+[[inputs]]
+  key = "anthropic_api_key"
+  label = "ANTHROPIC_API_KEY"
+  hint = "Required by the app."
+  kind = "secret"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.systemprompt]
+    ANTHROPIC_API_KEY = "input:anthropic_api_key"
+
 [check]
   path = "/"
   status = 0

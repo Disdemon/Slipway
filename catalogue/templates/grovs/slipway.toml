@@ -31,6 +31,7 @@
     volumes = ["grovs-storage:/app/storage"]
     secrets = ["ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY", "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT", "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY", "ADMIN_API_KEY", "BOOTSTRAP_ADMIN_PASSWORD", "DIAGNOSTICS_API_KEY", "OAUTH_CLIENT_SECRET", "OAUTH_CLIENT_UID", "SECRET_KEY_BASE", "SENT_QUOTAS_WEBHOOK_KEY"]
     pre_deploy = "bin/rails db:prepare && bin/rails db:seed && bin/rails clickhouse:setup"
+    wait_for = ["grovs-clickhouse", "grovs-postgres", "grovs-redis"]
     [services.grovs-web.health]
       timeout = "5m"
     [services.grovs-web.env]

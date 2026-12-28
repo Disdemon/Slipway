@@ -6,7 +6,25 @@ tags = ["database", "real-time", "self-hosted"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
+[[inputs]]
+  key = "aws_access_key_id"
+  label = "AWS_ACCESS_KEY_ID"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "aws_secret_access_key"
+  label = "AWS_SECRET_ACCESS_KEY"
+  hint = "Required by the app."
+  kind = "secret"
+  default = ""
+  optional = false
+
 [generate]
+  [generate.instantdb]
+    AWS_SECRET_ACCESS_KEY = "input:aws_secret_access_key"
   [generate.instantdb-postgres]
     POSTGRES_PASSWORD = "alnum:32"
 

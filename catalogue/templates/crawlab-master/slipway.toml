@@ -20,6 +20,6 @@
 [databases]
   [databases.crawlab-master-mongo]
     engine = "mongodb"
-    version = "4.2"
+    version = "7.0"
     [databases.crawlab-master-mongo.env]
       MONGO_INITDB_ROOT_USERNAME = "crawlab"

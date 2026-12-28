@@ -6,6 +6,26 @@ tags = ["security", "secrets", "self-hosted"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
+[[inputs]]
+  key = "vault_oidc_client_id"
+  label = "VAULT_OIDC_CLIENT_ID"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "vault_oidc_client_secret"
+  label = "VAULT_OIDC_CLIENT_SECRET"
+  hint = "Required by the app."
+  kind = "secret"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.kuukura]
+    VAULT_OIDC_CLIENT_SECRET = "input:vault_oidc_client_secret"
+
 [check]
   path = "/"
   status = 0

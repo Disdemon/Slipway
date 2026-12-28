@@ -16,7 +16,11 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 
 [generate]
   [generate.stack-auth]
+    CRON_SECRET = "alnum:48"
+    STACK_CLICKHOUSE_EXTERNAL_PASSWORD = "alnum:32"
     STACK_SERVER_SECRET = "alnum:64"
+  [generate.stack-auth-clickhouse]
+    CLICKHOUSE_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

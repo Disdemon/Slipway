@@ -52,13 +52,24 @@ apps that speak only WebSocket are checked by a connection. MongoDB 8.0 is
 8.0.40, as older ones stop or crash on Linux 6.19 and newer. A secret that a
 file has written out, the same for everybody, is made anew for each install.
 
+**What the first full run changed** (2026-12-26: 616 of 668 started). What an
+app's file leaves out or gets wrong is laid over it from
+`catalogue/internal/convert/fixes.yaml`, like a Compose override file, so that
+the next import keeps it. A MongoDB older than 5 becomes 7.0, as Slipway sets a
+database up with a program those do not have. A Postgres that has to stream its
+changes runs as the file has it, not as one of Slipway's databases, which do
+not. A migration that becomes the app's own first step waits for what the
+migration waited for. The page opened is the one at the app's own part of a
+domain, as `dashboard.example.com`, where it has no other.
+
 ## Consequences
 
 - A weekly run is about 23 jobs, at most 10 at a time. GitHub does not charge for
   them in a public repository.
 - slipd makes one more request an hour, to where the catalogue already is.
-- An app that needs a key from another company, or a first setup before it
-  answers, shows as "did not start" though it works for somebody who has it.
+- An app that asks for something only its user has, such as a key from another
+  company, is tried with a made-up one. If it does not start, it gets no
+  result, since that says nothing about the app.
 - Some apps start and do not work. This does not find those.
 
 ## Alternatives considered

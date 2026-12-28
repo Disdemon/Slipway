@@ -14,4 +14,4 @@
       OG_EXPIRY_TIME = "1h"
       OG_PASSTHROUGH = "true"
       SERVE_ROBOTS_TXT = "false"
-      TARGET = "YOURLOCALHOST:PORT"
+      TARGET = "{{target}}"

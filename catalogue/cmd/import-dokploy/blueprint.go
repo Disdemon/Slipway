@@ -405,7 +405,8 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 		}
 	}
 	for _, p := range plans {
-		for k, v := range p.Spec.Env {
+		for _, k := range slices.Sorted(maps.Keys(p.Spec.Env)) {
+			v := p.Spec.Env[k]
 			p.Spec.Env[k] = secure(v)
 			if withPortRe.MatchString(v) {
 				return none, fmt.Errorf("%s: %s is its web address with a port, and Slipway serves it at 443 only", p.From, k)

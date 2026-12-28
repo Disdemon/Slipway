@@ -9,6 +9,7 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 
 [generate]
   [generate.libredesk]
+    LIBREDESK_APP__ENCRYPTION_KEY = "alnum:32"
     LIBREDESK_SYSTEM_USER_PASSWORD = "base64:32"
 
 [check]

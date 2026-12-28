@@ -11,7 +11,7 @@
       timeout = "5m"
     [services.langflow.env]
       LANGFLOW_AUTO_LOGIN = "false"
-      LANGFLOW_CONFIG_DIR = "app/langflow"
+      LANGFLOW_CONFIG_DIR = "/app/langflow"
       LANGFLOW_DATABASE_URL = "postgresql://postgres:${{langflow-postgres.POSTGRES_PASSWORD}}@${{langflow-postgres.SLIPWAY_PRIVATE_HOST}}:5432/langflow-db"
       LANGFLOW_HOST = "0.0.0.0"
       LANGFLOW_SUPERUSER = "langflow"
