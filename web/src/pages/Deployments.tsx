@@ -3,6 +3,7 @@ import { api, type Build, type BuildSummary, type Deploy, type Service } from '.
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link } from '../router'
+import { securityPath } from './Holes'
 import { Button, ErrorNote, Icon, Pill, Status, Time, duration, shortCommit, type Tone } from '../ui'
 
 // An entry is one change on its way out: a build and the deploy it made, a
@@ -50,6 +51,8 @@ export const buildState: Record<NonNullable<Build['status']>, [Tone, string]> = 
 function stateOf({ deploy: d, build: b }: Entry, current: number, s: Service): [Tone, string] {
   if (!d) return buildState[b?.status ?? 'queued']
   if (d.status === 'pending' && s.waits?.length) return ['busy', 'Waiting']
+  if (d.status === 'pending' && d.scan === 'waiting') return ['busy', 'Scanning']
+  if (d.scan === 'stopped' && d.status === 'failed') return ['bad', 'Stopped']
   if (d.spec.once && d.status === 'succeeded') return [d.number === current ? 'ok' : 'idle', 'Finished']
   if (d.spec.once && d.status === 'pending') return ['busy', 'Running']
   if (d.status === 'succeeded') return d.number === current ? ['ok', 'Active'] : ['idle', 'Deployed']
@@ -60,6 +63,8 @@ export const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 // titleOf says what changed, in the words of whoever changed it if there are any.
 function titleOf({ deploy: d, build: b }: Entry): string {
+  // What the scan stopped never ran, so nothing was undone.
+  if (d?.rollback_of && d.automatic && d.message?.includes('stopped by the image scan')) return `Kept #${d.rollback_of} running`
   if (d?.rollback_of) return `${d.automatic ? 'Automatic rollback' : 'Rollback'} to #${d.rollback_of}`
   if (b) return b.title || (b.commit ? `Commit ${shortCommit(b.commit)}` : `Build #${b.number}`)
   const changes = d?.changes ?? []
@@ -138,7 +143,8 @@ function Row({ e, service: s, current, open, onToggle, onRollback, onDiagnose }:
             <span aria-hidden>·</span><Time iso={e.at} />
             {took !== '–' && <span className="max-sm:hidden"><span aria-hidden className="mr-2">·</span>took {took}</span>}
           </div>
-          {failure && !refused && <p className="mt-1.5 line-clamp-2 text-xs text-rose-300">{failure}</p>}
+          {failure && !refused && <p className="mt-1.5 line-clamp-2 text-xs text-rose-300">{d?.scan === 'stopped' ? `${capital(failure)}.` : failure}</p>}
+          {d?.status === 'pending' && d.scan === 'waiting' && <p className="mt-1.5 text-xs text-zinc-400">Looking for known holes in its image before it goes live.</p>}
           {refused && (
             <div className="mt-1.5 space-y-1.5 text-xs [overflow-wrap:anywhere]">
               <p className="text-rose-300">{refused.what}</p>
@@ -151,15 +157,18 @@ function Row({ e, service: s, current, open, onToggle, onRollback, onDiagnose }:
               )}
             </div>
           )}
-          {d?.rollback_of && d.message && d.status !== 'failed' && <p className="mt-1.5 line-clamp-2 text-xs text-zinc-400">{d.message}</p>}
-          {d?.spec.pre_deploy && (d.pre_deploy_status === 'failed' || d.status === 'pending') && (
+          {d?.rollback_of && d.message && d.status !== 'failed' && <p className="mt-1.5 line-clamp-2 text-xs text-zinc-400">{capital(d.message)}</p>}
+          {d?.spec.pre_deploy && (d.pre_deploy_status === 'failed' || (d.status === 'pending' && d.scan !== 'waiting')) && (
             <p className={`mt-1.5 text-xs ${d.pre_deploy_status === 'failed' ? 'text-rose-300' : 'text-zinc-400'}`}>
               Pre-deploy command {d.pre_deploy_status ?? 'not finished yet'}
             </p>
           )}
         </div>
         <div className="relative flex shrink-0 items-center gap-1">
-          {onDiagnose && d?.status === 'failed' && (
+          {d?.scan === 'stopped' && d.status === 'failed' && (
+            <Link to={securityPath(s, d.number)} className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-2.5 text-xs font-medium text-zinc-100 hover:bg-hover"><Icon name="shield" className="size-3.5" />See holes</Link>
+          )}
+          {onDiagnose && d?.status === 'failed' && d.scan !== 'stopped' && (
             <Button variant="ghost" size="sm" onClick={() => onDiagnose(d)} title={`Ask the AI why deploy #${d.number} failed`}><Icon name="sparkle" className="size-3.5" /> <span className="max-sm:sr-only">Diagnose</span></Button>
           )}
           {onRollback && d?.status === 'succeeded' && !active && !s.spec.once && (
@@ -193,6 +202,7 @@ function Details({ e, service: s }: { e: Entry; service: Service }) {
             {b.status === 'waiting' ? 'It is built once every check passes.' : 'It was not built. The service keeps running what it ran before.'} <RunLink url={b.ci_url} />
           </span>
         ))}
+        {d?.scan && d.scan !== 'waiting' && line('Image scan', d.scan === 'skipped' ? 'It could not run, so the deployment went ahead.' : <Link to={securityPath(s, d.number)} className="text-accent-strong hover:underline">{d.scan === 'passed' ? 'Nothing that stops it' : 'Stopped it'}</Link>)}
         {d?.spec.pre_deploy && <PreDeployResult d={d} service={s} />}
       </dl>
       {b && !heldByCI(b) && <BuildLog project={s.project} env={s.environment} name={s.name} number={b.number} />}

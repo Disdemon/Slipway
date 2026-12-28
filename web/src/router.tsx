@@ -15,7 +15,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 
 // overview is a database's first page; any other service has its deployments
 // there.
-export type PanelTab = 'overview' | 'deployments' | 'logs' | 'shell' | 'files' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'data' | 'database' | 'backups' | 'settings'
+export type PanelTab = 'overview' | 'deployments' | 'logs' | 'shell' | 'files' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'data' | 'database' | 'backups' | 'security' | 'settings'
 export type ProjectTab = 'canvas' | 'logs' | 'metrics' | 'settings' | 'activity'
 
 export const everythingTabs = ['apps', 'domains', 'deployments', 'backups'] as const
@@ -49,7 +49,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 export const address = (to: string) => base + to
 export const here = () => window.location.pathname.slice(base.length) || '/'
 
-const panelTabs: PanelTab[] = ['overview', 'deployments', 'logs', 'shell', 'files', 'cron', 'metrics', 'diagnosis', 'variables', 'domains', 'data', 'database', 'backups', 'settings']
+const panelTabs: PanelTab[] = ['overview', 'deployments', 'logs', 'shell', 'files', 'cron', 'metrics', 'diagnosis', 'variables', 'domains', 'data', 'database', 'backups', 'security', 'settings']
 
 export function parse(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)

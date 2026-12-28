@@ -122,6 +122,7 @@ Commands:
                                        Check a database's backups restore, now or on a schedule
   pitr [on|off|restore|switch] [--project P] <name>
                                        Restore a Postgres database to any minute of the last days
+  scan [accept] [--project P] <name>   List the known holes in a service's image, or accept some
   timeline [--project P] [--service S] [--since 24h]
                                        What changed and what broke in a project, newest first
   templates [ls|show]                  List the app templates, or show one (community ones as catalogue/name)

@@ -213,6 +213,10 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		return long || already
 	}
 
+	holes, err := cp.criticalHoles(ctx)
+	if err != nil {
+		return nil, err
+	}
 	nodes, err := cp.ListNodes(ctx)
 	if err != nil {
 		return nil, err
@@ -359,6 +363,10 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		if a, ok := firing[RuleDeployFailed+"|"+svc.ID]; ok && (svc.Deploy.Status == state.DeployPending ||
 			slices.Contains([]state.BuildStatus{state.BuildWaiting, state.BuildQueued, state.BuildRunning}, svc.Build.Status)) {
 			add(a)
+		}
+
+		if n := holes[scanKey{svc.Project, svc.Environment, svc.Name}]; n > 0 {
+			add(about(RuleImageHoles, fmt.Sprintf("The image of %s has %s that %s a fix.", svc.Label(), count(n, "critical hole"), haveOrHas(n))))
 		}
 
 		// Backup failed: a database's newest backup.

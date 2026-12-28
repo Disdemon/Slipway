@@ -134,6 +134,26 @@
     ],
     "type": "object"
    },
+   "AcceptHoles": {
+    "description": "Says that a service lives with some holes, or no longer.",
+    "properties": {
+     "accept": {
+      "description": "False to take it back.",
+      "type": "boolean"
+     },
+     "deploy": {
+      "description": "`deploy`, if set, is a deployment the image scan stopped, to be tried again now.",
+      "type": "integer"
+     },
+     "holes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "Account": {
     "description": "A Cloudflare account.",
     "properties": {
@@ -2587,6 +2607,16 @@
       "description": "The deploy whose spec a rollback restores.",
       "type": "integer"
      },
+     "scan": {
+      "description": "Says whether the deploy waits for a look at its image, and what that came to. Empty when it had not to wait.",
+      "enum": [
+       "passed",
+       "skipped",
+       "stopped",
+       "waiting"
+      ],
+      "type": "string"
+     },
      "spec": {
       "$ref": "#/components/schemas/Spec"
      },
@@ -2766,6 +2796,16 @@
       "description": "The deploy whose spec a rollback restores.",
       "type": "integer"
      },
+     "scan": {
+      "description": "Says whether the deploy waits for a look at its image, and what that came to. Empty when it had not to wait.",
+      "enum": [
+       "passed",
+       "skipped",
+       "stopped",
+       "waiting"
+      ],
+      "type": "string"
+     },
      "service": {
       "type": "string"
      },
@@ -2817,6 +2857,16 @@
      "rollback_of": {
       "description": "The deploy whose spec a rollback restores.",
       "type": "integer"
+     },
+     "scan": {
+      "description": "Says whether the deploy waits for a look at its image, and what that came to. Empty when it had not to wait.",
+      "enum": [
+       "passed",
+       "skipped",
+       "stopped",
+       "waiting"
+      ],
+      "type": "string"
      },
      "status": {
       "enum": [
@@ -4255,6 +4305,116 @@
     ],
     "type": "object"
    },
+   "Hole": {
+    "description": "One known hole in an image.",
+    "properties": {
+     "about": {
+      "description": "The start of its published description.",
+      "type": "string"
+     },
+     "accepted": {
+      "description": "`accepted`: someone chose to live with it, for this service.",
+      "type": "boolean"
+     },
+     "attacked": {
+      "description": "`attacked`: it is known to be used in attacks.",
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     },
+     "packages": {
+      "items": {
+       "$ref": "#/components/schemas/HolePackage"
+      },
+      "type": "array"
+     },
+     "severity": {
+      "type": "string"
+     },
+     "stops": {
+      "description": "`stops`: it stops a deployment, as the settings are now.",
+      "type": "boolean"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "packages",
+     "severity"
+    ],
+    "type": "object"
+   },
+   "HoleCounts": {
+    "description": "How many holes there are, without the accepted ones.",
+    "properties": {
+     "accepted": {
+      "type": "integer"
+     },
+     "attacked": {
+      "type": "integer"
+     },
+     "critical": {
+      "type": "integer"
+     },
+     "critical_fixable": {
+      "description": "`critical_fixable` and `high_fixable` are those of the first two that have a fix.",
+      "type": "integer"
+     },
+     "high": {
+      "type": "integer"
+     },
+     "high_fixable": {
+      "type": "integer"
+     },
+     "low": {
+      "type": "integer"
+     },
+     "medium": {
+      "type": "integer"
+     },
+     "unknown": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "accepted",
+     "attacked",
+     "critical",
+     "critical_fixable",
+     "high",
+     "high_fixable",
+     "low",
+     "medium",
+     "unknown"
+    ],
+    "type": "object"
+   },
+   "HolePackage": {
+    "description": "A package of the image that has a hole.",
+    "properties": {
+     "fixed_in": {
+      "description": "The version without the hole, empty while there is none.",
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "version"
+    ],
+    "type": "object"
+   },
    "HomeLayout": {
     "description": "How Home is arranged, in the body and the answer of /api/v1/home. Without panels it is the usual order.",
     "properties": {
@@ -4420,6 +4580,119 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "ImageScan": {
+    "description": "What a look at a deploy's image found.",
+    "properties": {
+     "counts": {
+      "$ref": "#/components/schemas/HoleCounts"
+     },
+     "deploy": {
+      "type": "integer"
+     },
+     "error": {
+      "description": "Says why the last look failed, if it did.",
+      "type": "string"
+     },
+     "holes": {
+      "items": {
+       "$ref": "#/components/schemas/Hole"
+      },
+      "type": "array"
+     },
+     "image": {
+      "type": "string"
+     },
+     "list_built_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "scanned_at": {
+      "description": "Missing until a look succeeds.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "total": {
+      "description": "How many there are in all: `holes` leaves out the least of very many.",
+      "type": "integer"
+     },
+     "tried_at": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "required": [
+     "counts",
+     "deploy",
+     "holes",
+     "image",
+     "total",
+     "tried_at"
+    ],
+    "type": "object"
+   },
+   "ImageScanView": {
+    "description": "What is known of the holes in a service's image.",
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "scan": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ImageScan"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Missing until the image was looked at."
+     },
+     "scanning": {
+      "description": "`scanning`: a server looks at it now.",
+      "type": "boolean"
+     },
+     "stop_at": {
+      "description": "The least severity that stops a deployment when the hole has a fix: critical, high, or empty for never.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "enabled",
+     "scanning",
+     "stop_at"
+    ],
+    "type": "object"
+   },
+   "ImageScansView": {
+    "description": "The answer to GET /api/v1/image-scans.",
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceScan"
+      },
+      "type": "array"
+     },
+     "stop_at": {
+      "description": "The least severity that stops a deployment when the hole has a fix: critical, high, or empty for never.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "enabled",
+     "services",
+     "stop_at"
+    ],
     "type": "object"
    },
    "InUse": {
@@ -8344,6 +8617,19 @@
     ],
     "type": "object"
    },
+   "ScanSettings": {
+    "description": "ScanSettings say whether images are looked at, and what stops a deploy.",
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "stop_at": {
+      "description": "The least severity that stops a deployment when the hole has a fix: critical, high, or empty for never.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Server": {
     "description": "One server's agent in a rollout.",
     "properties": {
@@ -8486,6 +8772,55 @@
      "failed",
      "service",
      "total"
+    ],
+    "type": "object"
+   },
+   "ServiceScan": {
+    "description": "The newest look at a service's image.",
+    "properties": {
+     "counts": {
+      "$ref": "#/components/schemas/HoleCounts"
+     },
+     "deploy": {
+      "type": "integer"
+     },
+     "environment": {
+      "type": "string"
+     },
+     "error": {
+      "description": "Says why the last look failed, if it did.",
+      "type": "string"
+     },
+     "image": {
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     },
+     "scanned_at": {
+      "description": "Missing until a look succeeds.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "service": {
+      "type": "string"
+     },
+     "tried_at": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "required": [
+     "counts",
+     "deploy",
+     "environment",
+     "image",
+     "project",
+     "service",
+     "tried_at"
     ],
     "type": "object"
    },
@@ -8699,6 +9034,17 @@
        }
       ],
       "description": "The changes that wait to be deployed, if any do."
+     },
+     "holes": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HoleCounts"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Counts the known holes in the image it runs, once that was scanned and while images are."
      },
      "id": {
       "type": "string"
@@ -14527,6 +14873,84 @@
      }
     },
     "summary": "Arrange Home for everyone",
+    "tags": [
+     "Members and tokens"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/image-scans": {
+   "get": {
+    "description": "The newest look at the image each service runs.",
+    "operationId": "showImageScanningAndWhatItFound",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImageScansView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show image scanning and what it found",
+    "tags": [
+     "Members and tokens"
+    ],
+    "x-role": "Viewer"
+   },
+   "put": {
+    "description": "stop_at is the least severity that stops a deployment when the hole has a fix: critical, high, or empty for never.",
+    "operationId": "setImageScanning",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "enabled": true,
+        "stop_at": "critical"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/ScanSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScanSettings"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Set image scanning",
     "tags": [
      "Members and tokens"
     ],
@@ -23341,6 +23765,212 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/scan": {
+   "get": {
+    "description": "Give deploy for the image of one deployment, such as one the scan stopped. Without it, it is the version that runs.",
+    "operationId": "listKnownHolesInServiceImage",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The number of a deploy. Default: the version that runs.",
+      "in": "query",
+      "name": "deploy",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImageScanView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the known holes in a service's image",
+    "tags": [
+     "Deploys and builds"
+    ],
+    "x-role": "Viewer"
+   },
+   "post": {
+    "description": "Read the result with GET: scanning is true until it is there.",
+    "operationId": "lookForKnownHolesNow",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImageScanView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Look for known holes now",
+    "tags": [
+     "Deploys and builds"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/scan/accept": {
+   "post": {
+    "description": "They no longer count or stop a deployment of this service. accept is false to take it back. With deploy, a deployment the scan stopped is tried again.",
+    "operationId": "acceptKnownHoles",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "holes": [
+         "CVE-2024-1234"
+        ],
+        "accept": true,
+        "deploy": 12
+       },
+       "schema": {
+        "$ref": "#/components/schemas/AcceptHoles"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImageScanView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Accept known holes",
+    "tags": [
+     "Deploys and builds"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/settings": {
    "patch": {
     "operationId": "changeSettings",
@@ -27201,6 +27831,9 @@
     "deployAgain",
     "rollBack",
     "showOutputOfDeployPreDeployCommand",
+    "listKnownHolesInServiceImage",
+    "lookForKnownHolesNow",
+    "acceptKnownHoles",
     "startBuild",
     "listBuilds",
     "listBranchesOfItsRepository",
@@ -27482,6 +28115,8 @@
     "changeTeamSettings",
     "showHowHomeIsArranged",
     "arrangeHomeForEveryone",
+    "showImageScanningAndWhatItFound",
+    "setImageScanning",
     "showDashboardNameAndLook",
     "changeDashboardNameAndLook",
     "showLogo",

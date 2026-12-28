@@ -402,7 +402,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('host', d.host, 'port', d.port, 'proxied', nullif(d.proxied, false), 'no_cache', nullif(d.no_cache, false), 'rules', d.rules, 'auth', d.auth)) ORDER BY d.host)
 	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb),
 	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
-	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false), coalesce(dl.pre_deploy, ''),
+	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false), coalesce(dl.pre_deploy, ''), coalesce(dl.scan, ''),
 	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0),
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''), coalesce(bl.ci_url, ''),
@@ -422,12 +422,13 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	e.review_changes AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
 	` + waitsColumn + `,
 	` + pathOfColumn + `,
-	s.autoscale, coalesce(s.drain_to, 0), s.drain_at, s.query_stats
+	s.autoscale, coalesce(s.drain_to, 0), s.drain_at, s.query_stats,
+	` + holesColumn + `
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
 	                   ORDER BY number DESC LIMIT 1) dr ON s.database IS NOT NULL
-	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy,
+	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy, scan,
 	                   pre_deploy_node, pre_deploy_replica FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
 	LEFT JOIN LATERAL (SELECT number, status, commit, message, ci_url, started_at,
@@ -447,11 +448,12 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
 	var maintenance, waiting, waits, pathOf, autoscale []byte
+	var holes []byte
 	var buildStarted *time.Time
 	var buildLog string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
-		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy,
+		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy, &svc.Deploy.Scan,
 		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &buildStarted, &buildLog, &svc.Preview,
@@ -459,7 +461,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
 		&svc.SleepAfter, &waiting, &svc.ReviewChanges, &waits, &pathOf,
-		&autoscale, &svc.DrainTo, &svc.DrainAt, &svc.QueryStats)
+		&autoscale, &svc.DrainTo, &svc.DrainAt, &svc.QueryStats, &holes)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
@@ -470,6 +472,11 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		p := &BuildProgress{StartedAt: *buildStarted}
 		p.Doing, p.Step, p.Steps = buildDoing(buildLog)
 		svc.Build.Progress = p
+	}
+	if holes != nil {
+		if err := json.Unmarshal(holes, &svc.Holes); err != nil {
+			return Service{}, fmt.Errorf("service %s holes: %w", svc.ID, err)
+		}
 	}
 	if database != nil {
 		svc.Database = &Database{}

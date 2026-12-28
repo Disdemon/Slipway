@@ -682,7 +682,7 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	}
 	blocked, failed := holdForPreDeploy(turn.step, st.PreDeploy, turn.runs)
 	if turn.waiting != "" {
-		blocked, failed = turn.waiting, false
+		blocked, failed = turn.waiting, turn.step == agentv1.PreDeployStep_PRE_DEPLOY_STEP_FAILED
 	}
 	if blocked != "" && len(current) == 0 {
 		w.Watch.unserve(spec.Name)

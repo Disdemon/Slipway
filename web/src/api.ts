@@ -136,6 +136,13 @@ export type DeployStatus = 'pending' | 'succeeded' | 'failed' | 'superseded'
 
 export type DeploySummary = S['DeploySummary']
 
+// Known holes in images (ADR-107).
+export type Hole = S['Hole']
+export type HoleCounts = S['HoleCounts']
+export type ImageScan = S['ImageScan']
+export type ScanSettings = S['ScanSettings']
+export type ServiceScan = S['ServiceScan']
+
 export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[] }
 
 // waiting and ci_failed are builds held by CI (ADR-052): neither was built.
@@ -183,6 +190,8 @@ export type Autoscale = { min: number; max: number; cpu_percent?: number; reques
 export type AutoscaleStatus = { replicas: number; wanted: number; cpu_percent?: number; requests_per_minute?: number; measured_at?: string; note?: string }
 
 export type Service = {
+  // holes counts those in the image it runs, once it was scanned (ADR-107).
+  holes?: HoleCounts
   id: string
   project: string
   // environment is the project's environment the service runs in (ADR-010).
@@ -1623,6 +1632,14 @@ export const api = {
   },
   searchLogs: (project: string, env: string, name: string, q: LogSearchQuery) =>
     call<LogSearch>('GET', withQuery(svc(project, env, name, '/logs/search'), logSearchParams(q))),
+  imageScans: () => call<S['ImageScansView']>('GET', '/api/v1/image-scans'),
+  setImageScans: (s: ScanSettings) => call<ScanSettings>('PUT', '/api/v1/image-scans', s),
+  // deploy 0 is the version that runs.
+  imageScan: (project: string, env: string, name: string, deploy = 0) =>
+    call<S['ImageScanView']>('GET', withQuery(svc(project, env, name, '/scan'), new URLSearchParams(deploy ? { deploy: String(deploy) } : {}))),
+  startImageScan: (project: string, env: string, name: string) => call<S['ImageScanView']>('POST', svc(project, env, name, '/scan')),
+  acceptHoles: (project: string, env: string, name: string, req: { holes: string[]; accept: boolean; deploy?: number }) =>
+    call<S['ImageScanView']>('POST', svc(project, env, name, '/scan/accept'), req),
   logSettings: () => call<LogSettings>('GET', '/api/v1/log-settings'),
   setLogSettings: (s: { retention_days: number; max_mb: number; http_logs: boolean }) => call<LogSettings>('PUT', '/api/v1/log-settings', s),
   logDrains: () => call<{ drains: LogDrain[] }>('GET', '/api/v1/log-drains').then((r) => r.drains),

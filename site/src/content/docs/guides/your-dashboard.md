@@ -1,7 +1,7 @@
 ---
 title: Make the dashboard yours
 description: Pick a theme, arrange your home page, order your projects, and give the dashboard your team's name and logo.
-sidebar: { order: 19 }
+sidebar: { order: 20 }
 ---
 
 What you change here is kept on your account and follows you to every browser. Nobody else sees it, except where it says so.

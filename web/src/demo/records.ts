@@ -190,6 +190,7 @@ const rules: Rule[] = [
   rule('not_answering', 'Not answering', () => 'A service with a domain or a health check page stopped answering, or was restarted for that. The alert ends after 30 minutes without it happening again.'),
   rule('error_rate', 'Many requests fail', (n, s) => `A service answered more than ${n}% of its requests with an error of its own (status 500 to 599) over ${period(s)}, and at least 20 requests came in.`, { unit: 'percent', threshold: 5, for_seconds: 300 }),
   rule('backup_failed', 'Backup failed', () => "A database's newest backup failed, until one succeeds."),
+  rule('image_holes', 'Critical hole in an image', () => 'The image a service runs has a critical known hole that has a fix, until a newer version is deployed or the hole is accepted. Only while images are scanned.'),
   rule('cron_failed', 'Cron job failed', () => "A cron job's newest run failed or timed out, and has no retries left, until a run succeeds."),
   rule('cron_skipped', 'Cron run skipped or missed', () => "A cron job's newest run was skipped because the last one still ran, or missed, until a run finishes."),
   rule('uptime_down', 'Site down', (_, s) => `An uptime check failed twice in a row from most of the places that run it${s ? `, and has been down for ${period(s)}` : ''}.`, { for_seconds: 0 }),

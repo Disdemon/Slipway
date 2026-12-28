@@ -107,7 +107,7 @@ export function make(m: Make): Service {
 }
 
 export const summaryOf = (b: Build) => ({ number: b.number, status: b.status, commit: b.commit, message: b.message, progress: b.progress })
-export const deployOf = (d: Deploy): DeploySummary => ({ number: d.number, status: d.status, message: d.message, rollback_of: d.rollback_of, automatic: d.automatic })
+export const deployOf = (d: Deploy): DeploySummary => ({ number: d.number, status: d.status, message: d.message, rollback_of: d.rollback_of, automatic: d.automatic, scan: d.scan })
 
 // copies are a service's replicas, one on each server in turn.
 export function copies(s: Service, n: number): Service['replica_status'] {

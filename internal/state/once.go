@@ -46,7 +46,16 @@ const waitsColumn = `CASE WHEN s.spec ? 'wait_for' AND dl.status = 'pending' AND
 
 // WaitingFor says what the service's pending deploy waits for, or nothing.
 func (s Service) WaitingFor() string {
-	if len(s.Waits) == 0 || s.Deploy.Status != DeployPending {
+	if s.Deploy.Status != DeployPending {
+		return ""
+	}
+	if len(s.Waits) == 0 {
+		switch s.Deploy.Scan {
+		case ScanWaiting:
+			return "looking for known holes in its image"
+		case ScanStopped:
+			return "stopped by the image scan"
+		}
 		return ""
 	}
 	parts := make([]string, 0, len(s.Waits))

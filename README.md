@@ -45,7 +45,7 @@ install, guides, the CLI reference and the [architecture decisions](docs/adr/).
 | **Data** | Postgres, MySQL, MariaDB, MongoDB and Redis; S3 backups, restore drills, point-in-time recovery for Postgres; volume backups |
 | **Operate** | Live and stored logs with search and drains, HTTP request logs, traffic and response times for each app, metrics, alerts (chat, email, phone, PagerDuty, webhooks) with thresholds per project, uptime checks and status pages, cron jobs, a shell into any container |
 | **Servers** | WireGuard mesh between servers, a registry on each builder, image cleanup, system updates; create servers on Hetzner or DigitalOcean, DNS on Cloudflare |
-| **Teams** | Roles and project limits, SSO (Google, GitHub, OIDC), passkeys, two-factor sign-in, an audit log with a hash chain |
+| **Teams** | Roles and project limits, SSO (Google, GitHub, OIDC), passkeys, two-factor sign-in, an audit log with a hash chain, image scanning for known holes |
 | **AI** | Diagnosis from logs and metrics, reversible actions with approvals, and an MCP server for your own AI tools |
 
 ## Install

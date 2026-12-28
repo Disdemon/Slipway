@@ -14,6 +14,10 @@ workflow fails for a tag without one.
 - **AI tools sign in with your account**, instead of with a key you paste. Give Claude,
   Cursor or another tool your dashboard's `/mcp` address, and your browser asks what it
   may do and where. See and disconnect your tools in **Settings → AI tools**.
+- **Scan images for known holes**, each day and before a new version goes live. Choose
+  whether a serious one stops the deployment, and accept those that do not matter for
+  your app. Off until you turn it on in **Settings → Image scanning**. See
+  [the guide](https://disdemon.github.io/Slipway/guides/image-scanning/).
 - **Previews need no domain** when you have one server: use the free address offered.
 - **Copy a database from another server** into one of yours, in its **Database** tab.
   Works for PostgreSQL, MySQL, MariaDB, MongoDB and Redis.

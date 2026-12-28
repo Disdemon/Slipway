@@ -35,6 +35,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/prune"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/registry"
+	"github.com/Disdemon/Slipway/internal/scan"
 	"github.com/Disdemon/Slipway/internal/uptime"
 	"github.com/Disdemon/Slipway/internal/version"
 
@@ -354,6 +355,15 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 	}
 
+	// Known holes in images, looked for when slipd asks. See
+	// docs/adr/0107-image-scanning.md.
+	scanDir, err := filepath.Abs(filepath.Join(*dataDir, "scan"))
+	if err != nil {
+		return err
+	}
+	scanner := &scan.Scanner{Docker: dockerClient, Dir: scanDir, Ensure: workloads.EnsureImage, Log: logger,
+		Disk: func() (uint64, uint64) { return observe.DiskUsage(*dataDir) }}
+
 	// slipd asks for a workload's recent logs when a user or the AI
 	// diagnosis needs them, and for an image cleanup when a user asks.
 	up := &upgrader{agent: a, dataDir: *dataDir, log: logger, exit: exitSelf}
@@ -366,6 +376,13 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 		if req.GetCheckSystem() != nil || req.GetInstallUpdates() != nil || req.GetRestartMachine() != nil {
 			return systemRequest(ctx, system, req)
+		}
+		if sc := req.GetScanImage(); sc != nil {
+			out, err := scanner.Scan(ctx, sc)
+			if err != nil {
+				return &agentv1.ReplyRequest{Error: err.Error()}
+			}
+			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_ScanImage{ScanImage: out}}
 		}
 		if req.GetPrune() != nil {
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Prune{Prune: pruner.Prune(ctx, prune.TriggerRequest)}}

@@ -328,10 +328,59 @@ message WatchRequestsResponse {
     StartDumpRequest dump = 14;
     // Count the stored lines of a service over time.
     LogCountsRequest log_counts = 15;
+    // Look for known holes in an image. Answered when that is done.
+    ScanImageRequest scan_image = 16;
   }
 }
 
 message CheckSystemRequest {}
+
+// ScanImageRequest asks a node to look for known holes in an image it runs,
+// or is about to. See docs/adr/0107-image-scanning.md.
+message ScanImageRequest {
+  string image = 1;
+  // The registry that has it when Slipway built it on another server.
+  string source = 2;
+  // The image as it was at the last scan, if that was not long ago: the node
+  // does not look again when it is still the same.
+  string known_id = 3;
+}
+
+message ScanImageReply {
+  // Docker's ID of the image.
+  string image_id = 1;
+  // It is the image known_id names, so nothing below is set.
+  bool unchanged = 2;
+  // The worst holes first. A node leaves out the least of very many.
+  repeated ImageHole holes = 3;
+  // How many it found in all.
+  uint32 total = 4;
+  // When the list of known holes it looked in was made.
+  google.protobuf.Timestamp list_built_at = 5;
+}
+
+// ImageHole is one known hole and the packages in the image that have it.
+message ImageHole {
+  // Such as CVE-2024-1234.
+  string id = 1;
+  // critical, high, medium, low or unknown.
+  string severity = 2;
+  string url = 3;
+  // It is on the list of holes known to be used in attacks.
+  bool attacked = 4;
+  repeated HolePackage packages = 5;
+  // The start of its published description, as plain text.
+  string about = 6;
+}
+
+message HolePackage {
+  string name = 1;
+  string version = 2;
+  // The version without the hole; empty when there is none yet.
+  string fixed_in = 3;
+  // What installed it, such as deb, npm or go-module.
+  string kind = 4;
+}
 
 message InstallUpdatesRequest {
   // Only the ones that fix security holes.
@@ -457,6 +506,7 @@ message ReplyRequest {
     // Answers check_system and install_updates.
     SystemStatus system = 9;
     LogCountsReply log_counts = 10;
+    ScanImageReply scan_image = 11;
     // A test_drain request is answered with no reply, and error if the
     // line did not arrive.
   }

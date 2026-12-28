@@ -115,6 +115,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	go cp.cacheLoop(ctx)
 	go cp.certLoop(ctx)
 	go cp.runCI(ctx)
+	go cp.scanLoop(ctx)
 	previews := time.NewTicker(PreviewSweepInterval)
 	defer previews.Stop()
 	backups := time.NewTicker(BackupSweepInterval)

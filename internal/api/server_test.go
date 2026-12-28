@@ -26,20 +26,22 @@ import (
 )
 
 type fakeControlPlane struct {
-	system      []string // what was asked of a server's system
-	home        []state.HomePanel
-	inboxRead   []string
-	brand       state.Brand
-	logo        string
-	links       []string
-	envLogs     controlplane.EnvLogQuery
-	logServices []string
-	dataPage    dbdata.PageRequest
-	dataSQL     string
-	dataWrite   bool
-	dataChange  dbdata.Change
-	file        string
-	fileErr     error
+	scanSettings state.ScanSettings
+	accepted     controlplane.AcceptHoles
+	system       []string // what was asked of a server's system
+	home         []state.HomePanel
+	inboxRead    []string
+	brand        state.Brand
+	logo         string
+	links        []string
+	envLogs      controlplane.EnvLogQuery
+	logServices  []string
+	dataPage     dbdata.PageRequest
+	dataSQL      string
+	dataWrite    bool
+	dataChange   dbdata.Change
+	file         string
+	fileErr      error
 
 	deletedServices int
 	prov            provisioningFake

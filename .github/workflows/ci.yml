@@ -37,6 +37,8 @@ jobs:
           SLIPWAY_BUILD_TEST_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Count traffic between containers in the kernel
         run: sudo env "PATH=$PATH" SLIPWAY_ROOT_TESTS=1 go test -count=1 ./internal/links
+      - name: Look for known holes in an old image
+        run: sudo env "PATH=$PATH" SLIPWAY_ROOT_TESTS=1 go test -count=1 -v -run Docker ./internal/scan
       - run: go build ./cmd/...
       - name: Check the docs' CLI reference is current
         run: |

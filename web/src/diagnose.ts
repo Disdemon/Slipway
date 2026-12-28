@@ -59,6 +59,9 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
     if (d.status === 'pending') return { tone: 'busy', label: 'Doing its work', detail: `Deploy #${d.number} is finished when it stops by itself.` }
     if (d.status === 'failed') return { tone: 'bad', label: 'Did not finish', detail: `${d.message ? `${capital(d.message)}. ` : ''}Look in its logs for the cause, put it right, then press Run again.` }
   }
+  if (d.status === 'pending' && d.scan === 'waiting') {
+    return { tone: 'busy', label: 'Scanning its image', detail: `Slipway looks for known holes in the image of deploy #${d.number} before it goes live.` }
+  }
   if (d.status === 'pending') {
     return {
       tone: 'busy',
@@ -92,6 +95,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
   if (trouble?.ongoing) return { tone: 'bad', label: 'Not answering', detail: trouble.text }
   if (d.automatic && d.rollback_of) {
     const failed = deploys?.find((x) => x.number === d.number - 1 && x.status === 'failed')
+    if (d.message?.includes('stopped by the image scan')) return { tone: 'warn', label: `${up}; new version stopped`, short: 'New version stopped', detail: `Deploy #${d.number - 1} was ${failed?.message ?? 'stopped by the image scan'}. The version before it still runs.` }
     return {
       tone: 'warn',
       label: `${up} deploy #${d.rollback_of} again`,

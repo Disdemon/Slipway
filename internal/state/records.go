@@ -105,14 +105,14 @@ func (f RecordFilter) query(selectFrom string, search ...string) (string, []any)
 
 // DeployRecords implements Store.
 func (s *PostgresStore) DeployRecords(ctx context.Context, f RecordFilter) ([]DeployRecord, error) {
-	sql, args := f.query(`SELECT `+recordOf+`, x.number, x.status, x.message, coalesce(x.rollback_of, 0), x.automatic, x.pre_deploy,
+	sql, args := f.query(`SELECT `+recordOf+`, x.number, x.status, x.message, coalesce(x.rollback_of, 0), x.automatic, x.pre_deploy, x.scan,
 		x.created_at, x.finished_at, x.changes, x.commit, x.title, x.actor, x.build, x.build_status
-		FROM (SELECT d.service_id, d.number, d.status, d.message, d.rollback_of, d.automatic, d.pre_deploy, d.created_at, d.finished_at, d.changes,
+		FROM (SELECT d.service_id, d.number, d.status, d.message, d.rollback_of, d.automatic, d.pre_deploy, d.scan, d.created_at, d.finished_at, d.changes,
 			coalesce(b.commit, '') AS commit, coalesce(b.title, '') AS title, d.actor, 0 AS build, '' AS build_status
 			FROM deploys d LEFT JOIN builds b ON b.service_id = d.service_id AND b.deploy = d.number
 			UNION ALL
 			SELECT service_id, 0, CASE status WHEN 'failed' THEN 'failed' WHEN 'ci_failed' THEN 'failed' WHEN 'canceled' THEN 'superseded' ELSE 'pending' END,
-			message, NULL, false, '', created_at, finished_at, '[]', commit, title, '', number, status
+			message, NULL, false, '', '', created_at, finished_at, '[]', commit, title, '', number, status
 			FROM builds WHERE deploy IS NULL AND status <> 'succeeded') x`+serviceJoin,
 		"x.title", "x.commit")
 	rows, err := s.pool.Query(ctx, sql, args...)
@@ -122,7 +122,7 @@ func (s *PostgresStore) DeployRecords(ctx context.Context, f RecordFilter) ([]De
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (DeployRecord, error) {
 		var d DeployRecord
 		var changes []byte
-		err := row.Scan(&d.ServiceID, &d.Project, &d.Environment, &d.Service, &d.Number, &d.Status, &d.Message, &d.RollbackOf, &d.Automatic, &d.PreDeploy,
+		err := row.Scan(&d.ServiceID, &d.Project, &d.Environment, &d.Service, &d.Number, &d.Status, &d.Message, &d.RollbackOf, &d.Automatic, &d.PreDeploy, &d.Scan,
 			&d.CreatedAt, &d.FinishedAt, &changes, &d.Commit, &d.CommitTitle, &d.Actor, &d.Build, &d.BuildStatus)
 		_ = json.Unmarshal(changes, &d.Changes)
 		return d, err

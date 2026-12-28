@@ -1,3 +1,4 @@
+import { scanSettings, stops } from './scans'
 import { APIError, type Alert, type Build, type Deploy, type Diagnosis, type HeldChange, type Plan, type Service, type Spec, type TimelineEvent } from '../api'
 import { DAY, HOUR, MIN, MiB, ago, clone, hex, iso, now } from './time'
 import { BATCH, BROKE_AT, INES, JONAS, PROD, YOU, actors, builds, copies, crash, deployOf, deploys, imageOf, key, projects, services, spells, summaryOf, tooMuch } from './world'
@@ -25,17 +26,39 @@ export const environmentOf = (project: string, env: string) => projectOf(project
 
 /* Deploys and builds */
 
-type Start = { spec?: Spec; changes?: string[]; message?: string; rollback_of?: number; actor?: string; done?: (d: Deploy) => void }
+type Start = { spec?: Spec; changes?: string[]; message?: string; rollback_of?: number; automatic?: boolean; actor?: string; done?: (d: Deploy) => void }
 
 export function startDeploy(s: Service, o: Start = {}): Deploy {
   const list = deploys.get(key(s)) ?? []
+  const before = list.find((d) => d.status === 'succeeded')
   if (list[0]?.status === 'pending') Object.assign(list[0], { status: 'superseded', finished_at: now() })
-  const d: Deploy = { number: (list[0]?.number ?? 0) + 1, status: 'pending', spec: o.spec ?? s.spec, created_at: now(), changes: o.changes ?? [], message: o.message, rollback_of: o.rollback_of }
+  const d: Deploy = { number: (list[0]?.number ?? 0) + 1, status: 'pending', spec: o.spec ?? s.spec, created_at: now(), changes: o.changes ?? [], message: o.message, rollback_of: o.rollback_of, automatic: o.automatic }
+  // Only a new image is held for its scan.
+  const held = scanSettings.enabled && !!scanSettings.stop_at && !s.database && !list.some((x) => x.status === 'succeeded' && x.spec.image === d.spec.image)
+  if (held) d.scan = 'waiting'
   list.unshift(d)
   deploys.set(key(s), list)
   actors.set(`${key(s)}#${d.number}`, o.actor ?? YOU)
   Object.assign(s, { spec: d.spec, deploy: deployOf(d), updated_at: d.created_at })
-  later(4200 + 700 * s.replicas, () => {
+  if (held) {
+    later(2400, () => {
+      if (d.status !== 'pending') return
+      const bad = stops(s)
+      d.scan = bad.length ? 'stopped' : 'passed'
+      if (bad.length) {
+        const worst = bad.some((h) => h.severity === 'critical') ? 'critical' : 'high'
+        Object.assign(d, { status: 'failed', finished_at: now(), message: `stopped by the image scan: ${bad.length} ${worst} hole${bad.length === 1 ? ' that has' : 's that have'} a fix (${bad.map((h) => h.id).join(', ')})` })
+        s.deploy = deployOf(d)
+        if (before) startDeploy(s, { spec: before.spec, rollback_of: before.number, automatic: true, message: `deploy #${d.number} was stopped by the image scan` })
+        return
+      }
+      s.deploy = deployOf(d)
+      go()
+    })
+  } else go()
+  return d
+
+  function go() { later(4200 + 700 * s.replicas, () => {
     if (d.status !== 'pending') return
     Object.assign(d, { status: 'succeeded', finished_at: now() })
     s.deploy = deployOf(d)
@@ -44,8 +67,7 @@ export function startDeploy(s: Service, o: Start = {}): Deploy {
     s.replica_status = s.replicas > 1 ? copies(s, s.replicas) : undefined
     settle(s)
     o.done?.(d)
-  })
-  return d
+  }) }
 }
 
 // settle is what a new version of the worker comes to: too large a batch

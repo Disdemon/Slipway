@@ -8,6 +8,7 @@ import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { counts, recent, search } from './logs'
 import { copies as dataCopies, oldServer, still } from './movein'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
+import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
 import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline } from './sim'
 import { DAY, GiB, HOUR, MIN, MiB, ago, clone, dice, hex, iso, now } from './time'
@@ -38,9 +39,10 @@ function shown(s: Service): Service {
   const u = usage(s, Date.now())
   if (s.autoscale && s.autoscale_status) Object.assign(s.autoscale_status, { replicas: s.replicas, wanted: Math.max(s.autoscale.min, Math.min(s.autoscale.max, s.replicas)), measured_at: ago(20_000) })
   const d = s.database && backups(s).find((b) => b.kind === 'drill' && b.status !== 'queued' && b.status !== 'running')
-  return { ...s, ...(d && { last_drill: { number: d.number, status: d.status, finished_at: d.finished_at, backup: d.restore_of ?? 0, verified: d.finished_at } }), review_changes: !!environmentOf(s.project, s.environment)?.review_changes, in_use: s.status?.state === 'asleep' ? undefined : { memory: Math.round(u.memory / Math.max(1, s.replicas)), cpu: u.cpu / Math.max(1, s.replicas) } }
+  return { ...s, ...(scanSettings.enabled && { holes: scanOf(s)?.counts }), ...(d && { last_drill: { number: d.number, status: d.status, finished_at: d.finished_at, backup: d.restore_of ?? 0, verified: d.finished_at } }), review_changes: !!environmentOf(s.project, s.environment)?.review_changes, in_use: s.status?.state === 'asleep' ? undefined : { memory: Math.round(u.memory / Math.max(1, s.replicas)), cpu: u.cpu / Math.max(1, s.replicas) } }
 }
 
+const scanView = (s: Service, deploy = 0) => ({ ...scanSettings, scanning: looking.has(s.id), scan: scanOf(s, deploy) })
 const load = (n: Node, r: MetricsRange) => {
   const c = n.capacity!
   return nodeMetrics(n.id, r, { cpus: c.cpus, memory: c.memory_total, used: c.memory_used, disk: c.disk_total, diskUsed: c.disk_used })
@@ -645,6 +647,18 @@ export const demo: Demo = {
     const b = backups(s).find((b) => b.kind === 'backup' && b.status === status)
     return b ? [{ ...recordOf(s), ...b }] : []
   })),
+  imageScans: () => ({ ...scanSettings, services: scansOf() }),
+  setImageScans: (s) => Object.assign(scanSettings, s),
+  imageScan: (p, e, n, deploy) => scanView(find(p, e, n), deploy),
+  startImageScan: (p, e, n) => { const s = find(p, e, n); looking.add(s.id); later(2600, () => scanned(s)); return scanView(s) },
+  acceptHoles: (p, e, n, r) => {
+    const s = find(p, e, n)
+    accept(s, r.holes, r.accept)
+    const again = r.deploy && deploys.get(key(s))?.find((d) => d.number === r.deploy)
+    if (again) startDeploy(s, { spec: again.spec, changes: again.changes })
+    changed()
+    return scanView(s)
+  },
   logSettings: () => logSettings,
   setLogSettings: (s) => Object.assign(logSettings, s),
   logDrains: () => drains,

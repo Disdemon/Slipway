@@ -27,6 +27,7 @@ import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { setPrefs, usePrefs } from '../prefs'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
+import { HolesTab, holesText } from './Holes'
 import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing, Switch } from '../ui'
 import { Editor } from '../Editor'
 // The terminal loads only when opened: xterm.js is most of its weight.
@@ -218,6 +219,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           ...(!s.database && deploy ? [{ id: 'files' as const, label: 'Files', icon: 'folder' as const, text: 'Look, change, upload, download' }] : []),
           ...(!s.database ? [{ id: 'cron' as const, label: 'Cron jobs', icon: 'clock' as const, text: 'Commands on a schedule' }] : []),
           ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups', icon: 'disk' as const, text: 'Copies of its files' }] : []),
+          { id: 'security', label: 'Security', icon: 'shield', text: holesText(s.holes) },
           { id: 'diagnosis', label: 'Diagnosis', icon: 'sparkle', text: 'Ask the AI what is wrong' },
         ]} />
       </header>
@@ -256,6 +258,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           )}
           {tab === 'files' && !s.database && deploy && <FilesTab key={s.id} s={s} />}
           {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
+          {tab === 'security' && <HolesTab s={s} deploy={deploy} onChanged={res.reload} />}
           {tab === 'metrics' && <ServiceMetricsTab s={s} services={siblings} />}
           {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
           {tab === 'domains' && (!s.database || isStorage(s)) && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
