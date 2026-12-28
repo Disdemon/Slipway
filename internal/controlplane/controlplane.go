@@ -142,6 +142,7 @@ type ControlPlane struct {
 	requests requests
 	shells   shells
 	moveIns  moveIns
+	copies   dataCopies
 	restics  restics
 	reports  *reports
 	links    linkCounting

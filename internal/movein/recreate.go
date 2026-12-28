@@ -462,7 +462,7 @@ func (it *Item) setDatabase(engine, image string, spec workload.Spec, vars []var
 	it.What = image
 	if ok {
 		it.database = &database{Database: db, spec: spec, vars: env, passwords: passwords}
-		it.Data = []string{db.DataPath()}
+		it.Data, it.Engine = []string{db.DataPath()}, engine
 		return
 	}
 	db = state.Database{Engine: engine, Version: "17"}

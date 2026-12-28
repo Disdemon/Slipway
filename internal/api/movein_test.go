@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/movein"
 )
@@ -37,5 +38,25 @@ func TestMoveIn(t *testing.T) {
 	rec = serve(t, f, http.MethodPost, "/api/v1/move-in/m1", `{"project":"p","environment":"e","into":"shop"}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"m1","status":"made","project":"shop"`) {
 		t.Errorf("make: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func (f *fakeControlPlane) CopyFrom(_ context.Context, _, _, _ string, src backup.Source) (controlplane.DataCopy, error) {
+	return controlplane.DataCopy{Status: controlplane.CopyRunning, From: src.Host}, nil
+}
+
+func (f *fakeControlPlane) CopyOf(context.Context, string, string, string) (controlplane.DataCopy, error) {
+	return controlplane.DataCopy{Status: controlplane.CopySucceeded}, nil
+}
+
+func TestCopyFrom(t *testing.T) {
+	f := &fakeControlPlane{}
+	const path = "/api/v1/projects/shop/services/db/copy-from"
+	if rec := serve(t, f, http.MethodPost, path, `{"host":"203.0.113.10","port":5432,"password":"hidden-value"}`); rec.Code != http.StatusAccepted ||
+		!strings.Contains(rec.Body.String(), `"status":"running"`) || strings.Contains(rec.Body.String(), "hidden-value") {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodGet, path, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "succeeded") {
+		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
 }

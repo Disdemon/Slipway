@@ -100,7 +100,7 @@ func TestRead(t *testing.T) {
 			if db.Spec.Env["POSTGRES_USER"] != "shop" || db.Options.InitialSecrets["POSTGRES_PASSWORD"] != "fake-pg-pass" {
 				t.Errorf("database: %+v %v", db.Spec.Env, db.Options.InitialSecrets)
 			}
-			if c := items["cache"].Recreate(at); c.Options.InitialSecrets["REDIS_PASSWORD"] != "fake-redis-pass" {
+			if c := items["cache"].Recreate(at); c.Options.InitialSecrets["REDIS_PASSWORD"] != "fake-redis-pass" || items["cache"].Port != 16379 || items["cache"].Engine != "redis" {
 				t.Errorf("cache: %+v", c.Options)
 			}
 

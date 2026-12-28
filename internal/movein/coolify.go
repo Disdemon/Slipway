@@ -74,6 +74,8 @@ type coolifyApp struct {
 	// Databases:
 	Type          string `json:"database_type"`
 	DatabaseImage string `json:"image"`
+	Public        bool   `json:"is_public"`
+	PublicPort    int    `json:"public_port"`
 	InternalURL   string `json:"internal_db_url"`
 	Conf          string `json:"postgres_conf"`
 	PostgresUser  string `json:"postgres_user"`
@@ -586,5 +588,8 @@ func (a *coolifyApp) database(it *Item, vars []variable) {
 	default:
 		it.What = a.DatabaseImage
 		it.Problem = "Slipway runs no " + kind + " databases. Add one from the marketplace, or keep it where it is."
+	}
+	if it.Engine != "" && a.Public {
+		it.Port = a.PublicPort
 	}
 }

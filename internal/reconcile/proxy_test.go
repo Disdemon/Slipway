@@ -27,6 +27,7 @@ type fakeLoader struct {
 	// failures makes the next calls fail, like a socket that is not open yet.
 	failures int
 	refuse   bool
+	reloads  int // of the loads, how many were a Reload
 }
 
 func (f *fakeLoader) Load(_ context.Context, config []byte) error {
@@ -41,6 +42,16 @@ func (f *fakeLoader) Load(_ context.Context, config []byte) error {
 	}
 	f.configs = append(f.configs, bytes.Clone(config))
 	return nil
+}
+
+func (f *fakeLoader) Reload(ctx context.Context, config []byte) error {
+	err := f.Load(ctx, config)
+	if err == nil {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.reloads++
+	}
+	return err
 }
 
 func (f *fakeLoader) loads() int {

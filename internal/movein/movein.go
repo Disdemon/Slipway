@@ -37,8 +37,10 @@ const (
 
 // Survey is what runs on the old server.
 type Survey struct {
-	Platform string     `json:"platform"`
-	Version  string     `json:"version,omitempty"`
+	Platform string `json:"platform"`
+	Version  string `json:"version,omitempty"`
+	// Host is the old server's, as far as its address tells.
+	Host     string     `json:"host"`
 	Projects []*Project `json:"projects"`
 }
 
@@ -76,6 +78,10 @@ type Item struct {
 	CronJobs  int      `json:"cron_jobs"`
 	// Data are the folders whose files stay on the old server.
 	Data []string `json:"data"`
+	// Engine is set for a database Slipway runs, and Port is where the old one
+	// is open to other servers, if it is: its data is copied from there.
+	Engine string `json:"engine,omitempty"`
+	Port   int    `json:"port,omitempty"`
 	// Notes say what is different here, and Problem why it cannot be made.
 	Notes   []string `json:"notes"`
 	Problem string   `json:"problem,omitempty"`
@@ -177,6 +183,9 @@ func Read(ctx context.Context, platform, address, key string, transport http.Rou
 		return nil, err
 	}
 	s.Platform = platform
+	if u, err := url.Parse(base); err == nil {
+		s.Host = u.Hostname()
+	}
 	s.finish()
 	return s, nil
 }

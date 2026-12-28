@@ -136,10 +136,27 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 
 	// A new agent (restart) reloads into the running proxy without
 	// replacing it.
-	p2 := *p
-	p2.loaded, p2.loadedInto, p2.Admin = nil, "", nil
+	p2 := &Proxy{
+		Runtime: p.Runtime, NodeID: p.NodeID, Desired: p.Desired,
+		Dir: p.Dir, Name: p.Name, Volume: p.Volume, Network: p.Network,
+		HTTPPort: p.HTTPPort, HTTPSPort: p.HTTPSPort, Log: p.Log, PullTimeout: p.PullTimeout,
+	}
 	if err := p2.Reconcile(ctx); err != nil {
 		t.Fatalf("reconcile after agent restart: %v", err)
+	}
+	expectPage(ctx, t, httpsPort, first)
+
+	// Caddy has a certificate for the one name, and refuses the other; and it
+	// can start over with the configuration it runs.
+	if has, known := p2.hasCertificate(ctx, first); !has || !known {
+		t.Errorf("certificate of %s: %v, known %v", first, has, known)
+	}
+	if has, known := p2.hasCertificate(ctx, "elsewhere.example.com"); has || !known {
+		t.Errorf("certificate of a domain without one: %v, known %v", has, known)
+	}
+	p2.startOver.Store(true)
+	if err := p2.Reconcile(ctx); err != nil {
+		t.Fatalf("start over: %v", err)
 	}
 	expectPage(ctx, t, httpsPort, first)
 }

@@ -2197,6 +2197,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/copy-from": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** See how the last copy went */
+        get: operations["seeHowLastCopyWent"];
+        put?: never;
+        /**
+         * Copy a database from another server
+         * @description Replaces the data of this database with that of another one of the same kind, using the database's own tools. Credentials you leave out are the ones this database has.
+         */
+        post: operations["copyDatabaseFromAnotherServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/crons": {
         parameters: {
             query?: never;
@@ -4764,6 +4785,18 @@ export interface components {
             updated_at?: string | null;
             zones: components["schemas"]["Zone"][];
         };
+        /** @description A database's last copy from another server. slipd keeps it in memory: a restart ends one that runs, and forgets it. */
+        DataCopy: {
+            /** Format: date-time */
+            finished_at?: string | null;
+            from?: string;
+            /** @description Says why it failed. */
+            message?: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** @description Running, succeeded or failed; empty is that there was none. */
+            status?: string;
+        };
         /** @description `sql` to run. Without `write`, the database refuses to change anything. */
         DataQueryRequest: {
             sql?: string;
@@ -5561,11 +5594,14 @@ export interface components {
             /** @description The folders whose files stay on the old server. */
             data: string[];
             domains: string[];
+            /** @description Set for a database Slipway runs, and `port` is where the old one is open to other servers, if it is: its data is copied from there. */
+            engine?: string;
             id: string;
             kind: string;
             name: string;
             /** @description `notes` say what is different here, and `problem` why it cannot be made. */
             notes: string[];
+            port?: number;
             problem?: string;
             /** @description The name it gets here: of a service, or of a stack. */
             service: string;
@@ -5794,6 +5830,8 @@ export interface components {
         };
         /** @description What runs on another platform's server, and what Slipway would make of it. */
         MoveInSurvey: {
+            /** @description The old server's, as far as its address tells. */
+            host: string;
             /** @description What to make it by, for an hour. */
             id: string;
             platform: string;
@@ -6929,6 +6967,14 @@ export interface components {
             wake_ms?: number;
             /** Format: date-time */
             woken_at?: string | null;
+        };
+        /** @description The database to copy. Empty credentials are the ones the new database has: a database moved in keeps those of the old one. */
+        Source: {
+            database?: string;
+            host?: string;
+            password?: string;
+            port?: number;
+            username?: string;
         };
         /** @description An uploaded source. */
         SourceInfo: {
@@ -12977,6 +13023,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Build"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    seeHowLastCopyWent: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCopy"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    copyDatabaseFromAnotherServer: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "host": "203.0.113.10",
+                 *       "port": 5432
+                 *     }
+                 */
+                "application/json": components["schemas"]["Source"];
+            };
+        };
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCopy"];
                 };
             };
             /** @description What is wrong. */

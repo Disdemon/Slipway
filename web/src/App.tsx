@@ -7,7 +7,7 @@ import { Shortcuts } from './Shortcuts'
 import { Link, navigate, useRoute } from './router'
 import { InboxButton, InboxPanel, useInbox } from './Inbox'
 import { MeContext } from './me'
-import { Alerts, AppPage, ApprovalsPage, AuditPage, DuplicateHost, EverythingPage, Home, Login, Marketplace, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
+import { Alerts, AppPage, ApprovalsPage, AuditPage, DuplicateHost, EverythingPage, Home, Login, Marketplace, MoveInPage, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
 import { TwoFactorBanner } from './TwoFactorBanner'
 import { BrandMark, keepBrand, useName } from './brand'
 import { loadPrefs, usePrefs } from './prefs'
@@ -115,6 +115,9 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
       break
     case 'marketplace':
       page = <Marketplace />
+      break
+    case 'move-in':
+      page = <MoveInPage />
       break
     case 'app':
       page = <AppPage key={`${route.catalogue}/${route.name}`} name={route.name} catalogue={route.catalogue} />

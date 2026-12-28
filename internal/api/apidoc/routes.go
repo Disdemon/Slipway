@@ -147,6 +147,8 @@ var groups = []group{
 		{"POST " + service + "/backups/{number}/restore", "Restore a backup", "It replaces the data the service has now.", ""},
 		{"GET " + service + "/backups/{number}/download", "Download a backup", "A link for a whole archive; a restic backup is sent as a .tar.gz.", ""},
 		{"PUT " + service + "/volume-backup", "Set the backups of a service's folders", "", `{"schedule": "0 3 * * *", "keep": 7}`},
+		{"POST " + service + "/copy-from", "Copy a database from another server", "Replaces the data of this database with that of another one of the same kind, using the database's own tools. Credentials you leave out are the ones this database has.", `{"host": "203.0.113.10", "port": 5432}`},
+		{"GET " + service + "/copy-from", "See how the last copy went", "", ""},
 		{"POST " + service + "/drills", "Test a restore now", "", ""},
 		{"PUT " + service + "/drill", "Set the restore tests", "", ""},
 		{"GET " + service + "/pitr", "Show which moments a database can go back to", "", ""},

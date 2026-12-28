@@ -243,6 +243,7 @@ func TestManagedDatabases(t *testing.T) {
 		{"mariadb", "", nil, "", ""},
 		{"mongo:7", "MONGO_INITDB_ROOT_PASSWORD=pw", nil, state.EngineMongoDB, "7"},
 		{"mongo", "", nil, "", ""},
+		{"mongo:4.4", "MONGO_INITDB_ROOT_PASSWORD=pw", nil, "", ""}, // older than Slipway runs: as written
 		{"bitnami/postgresql:16", "POSTGRESQL_PASSWORD=pw", nil, "", ""},
 	} {
 		env := map[string]string{}

@@ -1,0 +1,105 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, PRODUCTION, type DataCopy, type Engine } from '../api'
+import { useResource } from '../live'
+import { Button, Code, ErrorNote, Field, Input, Modal, Pill, Time } from '../ui'
+
+// Copying a database from another server, with its own tools. See
+// docs/adr/0104-moving-in.md.
+
+const ports: Partial<Record<Engine, number>> = { postgres: 5432, mysql: 3306, mariadb: 3306, mongodb: 27017, redis: 6379 }
+
+type At = { project: string; env: string; name: string }
+
+// useCopy is a database's last copy, looked at again while it runs.
+export function useCopy({ project, env, name }: At) {
+  const res = useResource(['copy-from', project, env, name], () => api.copyOf(project, env, name))
+  const running = res.data?.status === 'running'
+  const { reload } = res
+  useEffect(() => {
+    if (!running) return
+    const t = window.setInterval(reload, 3000)
+    return () => window.clearInterval(t)
+  }, [running, reload])
+  return res
+}
+
+export function CopyState({ copy }: { copy: DataCopy }) {
+  if (copy.status === 'running') return <Pill tone="busy">Copying…</Pill>
+  if (copy.status === 'succeeded') return <Pill tone="ok">Data copied</Pill>
+  return copy.status === 'failed' ? <Pill tone="bad">Copy failed</Pill> : null
+}
+
+// CopyDialog asks where the other database is. With same, it was moved in and
+// has the old one's credentials, so only the address is asked for.
+export function CopyDialog({ at, engine, host = '', port, same, platform, onClose, onStarted }: {
+  at: At
+  engine: Engine
+  host?: string
+  port?: number
+  same?: boolean
+  platform?: string
+  onClose: () => void
+  onStarted: () => void
+}) {
+  const [form, setForm] = useState({ host, port: port ? String(port) : same ? '' : String(ports[engine] ?? ''), username: '', password: '', database: '' })
+  const [own, setOwn] = useState(!same)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await api.copyFrom(at.project, at.env, at.name, { host: form.host.trim(), port: Number(form.port), ...(own && { username: form.username, password: form.password, database: form.database }) })
+      onStarted()
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={at.env === PRODUCTION ? `Copy data into ${at.name}` : `Copy data into ${at.name} (${at.env})`} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <p className="text-sm text-zinc-400">
+          {engine === 'redis' ? <>Everything in <Code>{at.name}</Code> is replaced with what the other Redis has.</>
+            : <>What the other database has replaces what has the same name in <Code>{at.name}</Code>.</>} The other one is only read.{same && ' Do not do this any more once your visitors are here.'}
+        </p>
+        <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
+          <Field label="Its server" hint="An IP address, or a name that points straight at it."><Input mono value={form.host} onChange={set('host')} placeholder="203.0.113.10" autoComplete="off" required /></Field>
+          <Field label="Port"><Input mono value={form.port} onChange={(e) => set('port')({ target: { value: e.target.value.replace(/\D/g, '') } })} inputMode="numeric" required /></Field>
+        </div>
+        {same && !port && (
+          <p className="rounded-xl border border-amber-500/25 bg-amber-400/5 px-3.5 py-2.5 text-xs text-amber-200">
+            The old database is not open to other servers yet. {platform === 'coolify' ? 'In Coolify, open the database, set a Public port under Public access and make the access public.' : 'In Dokploy, open the database and set a port under Public access.'} Enter that port here, and close it again when the copy is done. In a firewall, let only this server in: some databases send everything unencrypted.
+          </p>
+        )}
+        {same && <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400"><input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} />The old database’s user or password changed since it was moved in</label>}
+        {own && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {engine !== 'mongodb' && engine !== 'redis' && <div className="sm:col-span-2"><Field label="Database"><Input mono value={form.database} onChange={set('database')} placeholder="app" autoComplete="off" /></Field></div>}
+            <Field label="User"><Input mono value={form.username} onChange={set('username')} placeholder={engine === 'redis' ? 'default' : engine === 'postgres' ? 'postgres' : 'root'} autoComplete="off" /></Field>
+            <Field label="Password"><Input mono type="password" value={form.password} onChange={set('password')} autoComplete="new-password" /></Field>
+          </div>
+        )}
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="accent" type="submit" busy={busy} disabled={!form.host.trim() || !form.port}>Copy data</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+// CopyNote says how the last copy went, in a database's settings.
+export function CopyNote({ copy }: { copy?: DataCopy }) {
+  if (!copy?.status) return null
+  if (copy.status === 'failed') return <ErrorNote><span className="whitespace-pre-wrap break-words">The copy from {copy.from} failed. {copy.message}</span></ErrorNote>
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm text-zinc-400"><CopyState copy={copy} />
+      {copy.status === 'running' ? <>From {copy.from}, since <Time iso={copy.started_at} />. You can leave this page.</> : <>From {copy.from}, <Time iso={copy.finished_at} />.</>}
+    </p>
+  )
+}

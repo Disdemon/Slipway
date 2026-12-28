@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -182,6 +184,29 @@ func TestMoveIn(t *testing.T) {
 	now = now.Add(2 * time.Hour)
 	if _, err := cp.MakeMoveIn(ctx, "gone", MoveInMake{}); err == nil || !strings.Contains(err.Error(), "read the old server again") {
 		t.Errorf("%v", err)
+	}
+}
+
+// A domain that works through a wildcard at Cloudflare would be here at once
+// if Slipway made it a record.
+func TestSwitchesAtOnce(t *testing.T) {
+	h := newCloudflare(t, "n1")
+	h.lookupHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+		if host == "unused.example.com" {
+			return nil, &net.DNSError{IsNotFound: true}
+		}
+		return []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nil
+	}
+	if h.switchesAtOnce(t.Context(), "wild.example.com") {
+		t.Error("without a token Slipway makes no records")
+	}
+	h.token()
+	for host, want := range map[string]bool{
+		"wild.example.com": true, "taken.example.com": false, "unused.example.com": false, "shop.elsewhere.net": false,
+	} {
+		if got := h.switchesAtOnce(t.Context(), host); got != want {
+			t.Errorf("%s: %v, want %v", host, got, want)
+		}
 	}
 }
 

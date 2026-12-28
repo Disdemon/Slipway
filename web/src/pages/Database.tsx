@@ -8,6 +8,7 @@ import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link, navigate, servicePath } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, toast, type Tone, Loading, Switch } from '../ui'
+import { CopyDialog, CopyNote, useCopy } from './CopyData'
 
 // Databases Slipway runs: see docs/adr/0012-databases.md.
 
@@ -174,6 +175,8 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
   const others = apps.filter((a) => !users.includes(a))
   const backups = useResource(['backups', project, env, name], () => api.backups(project, env, name))
   const storage = useResource(['backup-storage'], api.backupStorage)
+  const copy = useCopy({ project, env, name })
+  const [copying, setCopying] = useState(false)
   const [restore, setRestore] = useState<Backup | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -265,6 +268,12 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
 
       <PublicAccessSection s={s} onChanged={onChanged} />
 
+      <Section title="Copy from another server" actions={
+        <Button size="sm" disabled={!s.node_id || copy.data?.status === 'running'} onClick={() => setCopying(true)}><Icon name="download" className="size-3.5" /> Copy data</Button>}>
+        {copy.data?.status ? <CopyNote copy={copy.data} />
+          : <p className="text-sm text-zinc-400">Slipway reads a {engines.find((e) => e.id === d.engine)?.label} database that runs somewhere else, and puts its data in this one.</p>}
+      </Section>
+
       <Section title="Backups" hint={configured ? `to ${storage.data?.bucket}` : undefined} actions={
         <Button size="sm" busy={busy && !restore} disabled={!configured || !!active || !s.node_id} onClick={() => run(() => api.backupNow(project, env, name))}>
           <Icon name="disk" className="size-3.5" /> Back up now
@@ -291,6 +300,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
       {d.engine === 'postgres' && !s.preview && <PITRSection s={s} configured={!!configured} onChanged={onChanged} />}
       </>}
 
+      {copying && <CopyDialog at={{ project, env, name }} engine={d.engine} onClose={() => setCopying(false)} onStarted={copy.reload} />}
       {connect && (
         <Confirm title={`Connect ${connect.name} to ${name}?`} confirm="Connect"
           body={<>Slipway adds {vars.map((v, i) => <span key={v.key}>{i > 0 && (i === vars.length - 1 ? ' and ' : ', ')}<Code>{v.key}</Code></span>)} to {connect.name}, with the {files ? 'address, bucket and keys' : 'address and password'} of {name}{connect.review_changes ? ', for you to review and deploy.' : ', and deploys it.'}</>}

@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/cloudflare"
 	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/movein"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -577,6 +579,10 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 	owners := map[string]owner{}
 	rules := map[string]*state.EdgeRules{}
 	add := func(m *moving, service string, a movein.Address) bool {
+		if cp.switchesAtOnce(ctx, a.Host) {
+			m.note("%s was left out: at Cloudflare it has no record of its own, so Slipway would make one and visitors would be here at once. Add it to %s when you switch", a.Host, service)
+			return false
+		}
 		if _, err := cp.SetServiceDomain(ctx, m.project, m.env, service, state.Domain{Host: a.Host, Port: a.Port}); err != nil {
 			m.note("%s was left out: %v", a.Host, err)
 			return false
@@ -610,11 +616,7 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 				a.Port = cmp.Or(a.Port, cp.portOf(ctx, m, service))
 				own, taken := owners[a.Host]
 				if !taken {
-					if !add(m, service, a) {
-						continue
-					}
-					own = owner{m, service}
-					owners[a.Host] = own
+					added := add(m, service, a)
 					if free && m.res.Try == "" {
 						if f, err := cp.FreeDomain(ctx, m.project, m.env, service); err == nil && f.Host == "" && f.Message != "" {
 							m.note("%s", f.Message)
@@ -622,6 +624,11 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 							m.res.Try = "https://" + f.Host
 						}
 					}
+					if !added {
+						continue
+					}
+					own = owner{m, service}
+					owners[a.Host] = own
 				}
 				if a.Path == "" {
 					continue
@@ -652,6 +659,40 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 			}
 		}
 	}
+}
+
+// switchesAtOnce reports whether giving a service this domain would move its
+// visitors here: Slipway keeps the records of the domains at Cloudflare, and
+// this one works there through a wildcard, which a record of its own beats. A
+// record somebody else made is left alone. When in doubt, it does.
+func (cp *ControlPlane) switchesAtOnce(ctx context.Context, host string) bool {
+	c, err := cp.dnsClient(ctx)
+	if err != nil || c == nil {
+		return err != nil
+	}
+	zones, err := cp.zones(ctx, c)
+	if err != nil {
+		return true
+	}
+	zone, ok := cloudflare.ZoneFor(zones, host)
+	if !ok {
+		return false
+	}
+	own, err := c.Records(ctx, zone.ID, host)
+	if err != nil {
+		return true
+	}
+	if slices.ContainsFunc(own, func(r cloudflare.Record) bool { return r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME" }) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
+	defer cancel()
+	ips, err := cp.lookupHost(ctx, host)
+	var missing *net.DNSError
+	if errors.As(err, &missing) && missing.IsNotFound {
+		return false
+	}
+	return err != nil || len(ips) > 0
 }
 
 // portOf is where a service whose address names no port most likely answers.

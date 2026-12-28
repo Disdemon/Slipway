@@ -51,6 +51,13 @@ export type SettingsChange = { command?: string; entrypoint?: string; user?: str
 export type FreeDomain = S['FreeDomain']
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = S['IssuedToken']
+
+// Moving in from another platform, and copying a database from another server.
+export type MoveInItem = Narrow<S['Item'], { kind: 'app' | 'database' | 'compose'; engine?: Engine; domains: string[]; data: string[]; notes: string[] }>
+export type MoveInProject = Narrow<S['MoveinProject'], { environments: Narrow<S['MoveinEnvironment'], { items: MoveInItem[] }>[] }>
+export type MoveInSurvey = Narrow<S['MoveInSurvey'], { projects: MoveInProject[] }>
+export type MoveInResult = Narrow<S['MoveInResult'], { status: 'made' | 'exists' | 'failed' }>
+export type DataCopy = Narrow<S['DataCopy'], { status?: 'running' | 'succeeded' | 'failed' }>
 // proxied sends the domain's records through Cloudflare's proxy, when
 // Slipway manages its DNS (ADR-044).
 // no_cache asks Cloudflare to store none of its answers (ADR-087).
@@ -1400,6 +1407,8 @@ export const api = {
   duplicate: (project: string, env: string, from: string, name: string) =>
     call<Service & { notes?: string[] }>('POST', svc(project, env, from, '/duplicate'), { name }),
 
+  readMoveIn: (from: S['MoveInRequest']) => call<MoveInSurvey>('POST', '/api/v1/move-in', from),
+  makeMoveIn: (id: string, what: S['MoveInMake']) => call<MoveInResult[]>('POST', `/api/v1/move-in/${encodeURIComponent(id)}`, what),
   createProject: (name: string) => call<Project>('POST', '/api/v1/projects', { name }),
   // services is how many go with it: all it has, previews' aside, or nothing does.
   deleteProject: (name: string, services = 0) => call<void>('DELETE', proj(name), services ? { services } : undefined),
@@ -1452,6 +1461,8 @@ export const api = {
   backups: (project: string, env: string, name: string) =>
     call<{ backups: Backup[] }>('GET', svc(project, env, name, '/backups')).then((r) => r.backups),
   backupNow: (project: string, env: string, name: string) => call<Backup>('POST', svc(project, env, name, '/backups')),
+  copyOf: (project: string, env: string, name: string) => call<DataCopy>('GET', svc(project, env, name, '/copy-from')),
+  copyFrom: (project: string, env: string, name: string, from: S['Source']) => call<DataCopy>('POST', svc(project, env, name, '/copy-from'), from),
   drillNow: (project: string, env: string, name: string, backup?: number) =>
     call<Backup>('POST', svc(project, env, name, '/drills'), backup ? { backup } : {}),
   setDrill: (project: string, env: string, name: string, d: DrillSettings) =>
@@ -1685,7 +1696,7 @@ export const api = {
 
   stacks: (project: string, env: string) =>
     call<{ stacks: Stack[] }>('GET', withQuery(`${proj(project)}/stacks`, new URLSearchParams({ environment: env }))).then((r) => r.stacks),
-  putStack: (project: string, env: string, name: string, body: { git?: StackGit; content?: string }) =>
+  putStack: (project: string, env: string, name: string, body: { git?: StackGit; content?: string; variables?: Record<string, string> }) =>
     call<Stack>('PUT', stk(project, env, name), body),
   applyStack: (project: string, env: string, name: string) => call<Stack>('POST', stk(project, env, name, '/apply')),
   appUpdate: (project: string, env: string, name: string) => call<AppUpdate>('GET', stk(project, env, name, '/update')),

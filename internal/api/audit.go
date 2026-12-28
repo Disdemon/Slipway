@@ -171,6 +171,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/projects/{project}/services/{name}/backups/{number}/restore": "backup.restore",
 	"GET /api/v1/projects/{project}/services/{name}/backups/{number}/download": "backup.download",
 	"PUT /api/v1/projects/{project}/services/{name}/volume-backup":             "backup.volume_settings",
+	"POST /api/v1/projects/{project}/services/{name}/copy-from":                "database.copy",
 	"POST /api/v1/projects/{project}/services/{name}/drills":                   "drill.run",
 	"PUT /api/v1/projects/{project}/services/{name}/drill":                     "drill.settings",
 	"PUT /api/v1/projects/{project}/services/{name}/query-stats":               "database.query_stats",

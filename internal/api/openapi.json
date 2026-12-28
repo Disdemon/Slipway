@@ -2401,6 +2401,37 @@
     ],
     "type": "object"
    },
+   "DataCopy": {
+    "description": "A database's last copy from another server. slipd keeps it in memory: a restart ends one that runs, and forgets it.",
+    "properties": {
+     "finished_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "from": {
+      "type": "string"
+     },
+     "message": {
+      "description": "Says why it failed.",
+      "type": "string"
+     },
+     "started_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "status": {
+      "description": "Running, succeeded or failed; empty is that there was none.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DataQueryRequest": {
     "description": "`sql` to run. Without `write`, the database refuses to change anything.",
     "properties": {
@@ -4734,6 +4765,10 @@
       },
       "type": "array"
      },
+     "engine": {
+      "description": "Set for a database Slipway runs, and `port` is where the old one is open to other servers, if it is: its data is copied from there.",
+      "type": "string"
+     },
      "id": {
       "type": "string"
      },
@@ -4749,6 +4784,9 @@
        "type": "string"
       },
       "type": "array"
+     },
+     "port": {
+      "type": "integer"
      },
      "problem": {
       "type": "string"
@@ -5436,6 +5474,10 @@
    "MoveInSurvey": {
     "description": "What runs on another platform's server, and what Slipway would make of it.",
     "properties": {
+     "host": {
+      "description": "The old server's, as far as its address tells.",
+      "type": "string"
+     },
      "id": {
       "description": "What to make it by, for an hour.",
       "type": "string"
@@ -5461,6 +5503,7 @@
      }
     },
     "required": [
+     "host",
      "id",
      "platform",
      "projects"
@@ -9061,6 +9104,27 @@
        "string",
        "null"
       ]
+     }
+    },
+    "type": "object"
+   },
+   "Source": {
+    "description": "The database to copy. Empty credentials are the ones the new database has: a database moved in keeps those of the old one.",
+    "properties": {
+     "database": {
+      "type": "string"
+     },
+     "host": {
+      "type": "string"
+     },
+     "password": {
+      "type": "string"
+     },
+     "port": {
+      "type": "integer"
+     },
+     "username": {
+      "type": "string"
      }
     },
     "type": "object"
@@ -18896,6 +18960,139 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/copy-from": {
+   "get": {
+    "operationId": "seeHowLastCopyWent",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DataCopy"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "See how the last copy went",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "post": {
+    "description": "Replaces the data of this database with that of another one of the same kind, using the database's own tools. Credentials you leave out are the ones this database has.",
+    "operationId": "copyDatabaseFromAnotherServer",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "host": "203.0.113.10",
+        "port": 5432
+       },
+       "schema": {
+        "$ref": "#/components/schemas/Source"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DataCopy"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Copy a database from another server",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/crons": {
    "get": {
     "operationId": "listScheduledJobs",
@@ -26833,6 +27030,8 @@
     "restoreBackup",
     "downloadBackup",
     "setBackupsOfServiceFolders",
+    "copyDatabaseFromAnotherServer",
+    "seeHowLastCopyWent",
     "testRestoreNow",
     "setRestoreTests",
     "showWhichMomentsDatabaseCanGoBackTo",

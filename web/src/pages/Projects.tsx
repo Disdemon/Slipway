@@ -39,6 +39,11 @@ export function GetStarted({ projects, nodes, onNewProject }: { projects: Projec
         {admin && step(3, false, 'Back up Slipway itself', 'So you can rebuild everything on a new server if this one is lost.',
           <Button onClick={() => navigate('/settings#backups')}>Set up backups</Button>)}
       </ol>
+      {admin && ready && (
+        <p className="border-t border-line px-5 py-3 text-sm text-zinc-400">
+          Coming from Dokploy or Coolify? <Link to="/move-in" className="text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">Move your apps in</Link>, while the old server keeps running.
+        </p>
+      )}
     </section>
   )
 }
@@ -133,6 +138,7 @@ export function NewProject({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const me = useMe()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
@@ -157,6 +163,11 @@ export function NewProject({ onClose }: { onClose: () => void }) {
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button variant="accent" type="submit" busy={busy} disabled={!name}>Create project</Button>
         </div>
+        {me && can(me, 'admin') && (
+          <p className="border-t border-line pt-3 text-xs text-zinc-500">
+            Have projects on Dokploy or Coolify? <Link to="/move-in" className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">Move them in</Link>.
+          </p>
+        )}
       </form>
     </Modal>
   )

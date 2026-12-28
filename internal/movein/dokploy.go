@@ -101,6 +101,7 @@ type dokploySource struct {
 type dokployApp struct {
 	dokploySource
 	AppName      string            `json:"appName"`
+	ExternalPort int               `json:"externalPort"`
 	Env          string            `json:"env"`
 	BuildArgs    string            `json:"buildArgs"`
 	BuildSecrets string            `json:"buildSecrets"`
@@ -608,5 +609,8 @@ func (a *dokployApp) database(it *Item, kind string, vars func(string) []variabl
 			map[string]string{"MONGO_INITDB_ROOT_USERNAME": a.DatabaseUser}, map[string]string{"MONGO_INITDB_ROOT_PASSWORD": a.DatabasePassword})
 	case "redis":
 		it.setDatabase(state.EngineRedis, a.DockerImage, spec, env, nil, map[string]string{"REDIS_PASSWORD": a.DatabasePassword})
+	}
+	if it.Engine != "" {
+		it.Port = a.ExternalPort
 	}
 }

@@ -1,6 +1,7 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type Service } from '../api'
 import { isStorage, plural, privateHost } from '../cluster'
+import { readEnv } from '../dotenv'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { DatabaseOverview } from './DatabaseOverview'
@@ -561,13 +562,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
 
   const applyRaw = (text: string) => {
     const plain: VarRow[] = []
-    for (const line of text.split('\n')) {
-      const t = line.trim()
-      if (!t || t.startsWith('#')) continue
-      const i = t.indexOf('=')
-      const key = (i < 0 ? t : t.slice(0, i)).trim()
-      let value = i < 0 ? '' : t.slice(i + 1).trim()
-      if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1)
+    for (const { key, value } of readEnv(text)) {
       const scope = rows.find((r) => r.key.trim() === key)?.scope
       plain.push({ id: nextId.current++, key, value, secret: false, stored: false, replace: false, removed: false, orig: false, scope })
     }

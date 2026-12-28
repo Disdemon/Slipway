@@ -23,6 +23,8 @@ func TestDatabaseNormalized(t *testing.T) {
 		{in: Database{Engine: "postgres", Keep: 3}, want: Database{Engine: "postgres", Version: "17"}},
 		{in: Database{Engine: "mongo"}, err: "not one of"},
 		{in: Database{Engine: "MongoDB"}, want: Database{Engine: "mongodb", Version: "8.0"}},
+		{in: Database{Engine: "mongodb", Version: "5.0"}, want: Database{Engine: "mongodb", Version: "5.0"}},
+		{in: Database{Engine: "mongodb", Version: "4.4"}, err: "use 5.0 or newer"},
 		{in: Database{Engine: "mariadb", Version: "11.4"}, want: Database{Engine: "mariadb", Version: "11.4"}},
 		{in: Database{Engine: "postgres", Version: "latest"}, err: "must be a version"},
 		{in: Database{Engine: "postgres", Version: "17;rm"}, err: "must be a version"},
