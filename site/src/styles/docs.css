@@ -1,5 +1,10 @@
-/* Slipway's palette on Starlight: harbour teal (docs/adr/0046-website.md). */
+/* Slipway's palette on Starlight: harbour teal (docs/adr/0046-website.md), and
+   the letters of the dashboard. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
 :root {
+  --sl-font: 'Inter Variable';
+  --sl-font-mono: 'JetBrains Mono Variable';
   --sl-color-accent-low: #0b3b37;
   --sl-color-accent: #14b8a6;
   --sl-color-accent-high: #99f6e4;

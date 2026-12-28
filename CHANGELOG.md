@@ -32,6 +32,8 @@ workflow fails for a tag without one.
   said last.
 - **The project map shows the last hour** of every service on its card, and uses large
   screens better.
+- **A project's top bar fits narrow windows and tablets.** Create could end up off the screen.
+  A preview's banner no longer covers its apps on the map.
 - **Previews need no domain** when you have one server: use the free address offered.
 - **Copy a database from another server** into one of yours, in its **Database** tab.
   Works for PostgreSQL, MySQL, MariaDB, MongoDB and Redis.

@@ -39,7 +39,11 @@ it, and the install's speed was a claim nobody had measured.
   the docs share the reader's choice.
 - The landing page draws the project canvas in HTML instead of showing a
   screenshot, so it stays sharp, needs no demo data and follows the theme.
-  *(Since [ADR-093](0093-live-demo.md) it shows pictures of the live demo.)*
+  *(Since [ADR-093](0093-live-demo.md) it shows pictures of the live demo. They now
+  carry the page: each main feature has a picture of the real screen, which opens
+  that screen in the demo, and the picture of a shared link is made of one too.)*
+- The site has the dashboard's letters, Inter and JetBrains Mono, from its own
+  address.
 - The copy names no other product.
 
 ### The demo recording
