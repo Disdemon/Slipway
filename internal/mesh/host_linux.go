@@ -173,7 +173,7 @@ func (r *Reconciler) configureDevice(m *agentv1.Mesh, created bool) error {
 // firewall applies Slipway's chains when they changed, and puts the jumps to
 // them first in the host's chains, where Docker's rules are not.
 func (r *Reconciler) firewall(ctx context.Context, m *agentv1.Mesh) error {
-	rules := Rules(m)
+	rules := Rules(m, r.Metadata)
 	var missing []Jump
 	for _, j := range Jumps {
 		if _, err := r.run(ctx, "", "iptables", "-w", "-t", j.Table, "-C", j.Chain, "-j", j.Target); err != nil {

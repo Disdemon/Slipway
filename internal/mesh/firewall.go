@@ -16,11 +16,19 @@ const (
 	chainMSS     = "SLIPWAY-MSS" // from mangle FORWARD: MSS for the tunnel
 	mtu          = 1420          // WireGuard's usual, for a 1500-byte link
 	ifaceMatch   = "slw+"        // the tunnel and every mesh bridge
-	dnsPort      = 53
-	keepalive    = 25 // seconds, so peers behind NAT stay reachable
-	recordTTL    = 5  // seconds: names follow deploys quickly
-	upstreamWait = 3  // seconds per upstream DNS server
+	// defaultBridge is Docker's own network, which BuildKit is on.
+	defaultBridge = "docker0"
+	dnsPort       = 53
+	keepalive     = 25 // seconds, so peers behind NAT stay reachable
+	recordTTL     = 5  // seconds: names follow deploys quickly
+	upstreamWait  = 3  // seconds per upstream DNS server
 )
+
+// metadataRanges are where clouds answer a server's questions about itself,
+// which on some includes keys to the cloud account: link-local addresses
+// nearly everywhere, Alibaba Cloud's own, and the one Azure talks to its
+// servers' own agent at.
+var metadataRanges = []string{"169.254.0.0/16", "100.100.100.200/32", "168.63.129.16/32"}
 
 // Jump is a rule in one of the host's chains that sends packets to one of
 // Slipway's.
@@ -44,7 +52,10 @@ var Jumps = []Jump{
 // Docker already keeps a node's networks apart. Containers keep their own
 // addresses across the mesh, so they are masqueraded only on the way out of
 // it. See docs/adr/0016-mesh.md.
-func Rules(m *agentv1.Mesh) string {
+//
+// Unless metadata is set, containers do not reach the cloud's metadata
+// address. See docs/adr/0111-metadata-and-registry-writes.md.
+func Rules(m *agentv1.Mesh, metadata bool) string {
 	var b strings.Builder
 	w := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	node, wg := m.GetNodeCidr(), Interface
@@ -54,6 +65,16 @@ func Rules(m *agentv1.Mesh) string {
 	w(":%s - [0:0]", chainInput)
 	w("-F %s", chainForward)
 	w("-F %s", chainInput)
+	if !metadata {
+		// Apps, and the default bridge, where builds run. DNS stays open:
+		// on Google Cloud and Azure one of these is the server's resolver. Refused,
+		// not dropped, so that a cloud SDK that looks there goes on at once.
+		for _, from := range []string{"-s " + node, "-i " + defaultBridge} {
+			for _, to := range metadataRanges {
+				w("-A %s %s -d %s -p tcp ! --dport %d -j REJECT --reject-with tcp-reset", chainForward, from, to, dnsPort)
+			}
+		}
+	}
 	w("-A %s -d %s -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT", chainForward, node)
 	w("-A %s -s %s -o %s -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT", chainForward, node, wg)
 	// A database's public port that only some networks may reach: the
@@ -89,9 +110,10 @@ func Rules(m *agentv1.Mesh) string {
 	// another server's registry.
 	w("-A %s -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT", chainInput)
 	w("-A %s -p udp --dport %d -j ACCEPT", chainInput, m.GetListenPort())
-	// A builder's registry, for the other servers' Docker. Containers do not
-	// reach it: they send into the tunnel only to their environment's
-	// subnets, and the registry also wants a node's certificate.
+	// A builder's registry, for the other servers' Docker to pull from.
+	// Containers do not reach it: they send into the tunnel only to their
+	// environment's subnets, and the registry also wants a node's
+	// certificate. RegistryPushPort is not here: only the builder writes.
 	w("-A %s -i %s -d %s -p tcp --dport %d -j ACCEPT", chainInput, wg, m.GetNodeAddress(), RegistryPort)
 	// The files of a service that moves, for the server it moves to: open
 	// only while a move needs it, and it wants a node's certificate too.

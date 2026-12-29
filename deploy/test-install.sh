@@ -136,6 +136,15 @@ fetch default-web slipway-default "$app_ip" && fail "default/web reached shop's 
 fetch default-web slipway-default db.shop.internal && fail "default/web resolved db.shop.internal"
 inside default-web slipway-default wget -q -T 5 -O /dev/null https://example.com/ || fail "default/web cannot reach the internet"
 
+echo "--- apps and builds cannot ask the cloud about the server"
+# GitHub's runners are cloud servers themselves: the address answers the server.
+metadata=http://169.254.169.254/metadata/instance
+curl -s -o /dev/null --max-time 5 "$metadata" || fail "this server gets no answer from the metadata address, so this check proves nothing"
+inside default-web slipway-default wget -T 5 -O /dev/null "$metadata" 2>&1 | grep -qi "refused" ||
+	fail "default/web is not refused the metadata address"
+docker run --rm nginx:1.27-alpine wget -T 5 -O /dev/null "$metadata" 2>&1 | grep -qi "refused" ||
+	fail "a container on Docker's own network, as builds are, is not refused the metadata address"
+
 echo "--- a service with a replica on each server"
 api PUT /api/v1/projects/shop/services/echo '{"image":"traefik/whoami:v1.10","domains":[{"host":"echo.localhost","port":80}]}' >/dev/null ||
 	fail "deploy shop/echo"
@@ -248,8 +257,25 @@ site_serves() { inside shop-app slipway-shop wget -q -T 3 -O - http://site.shop.
 retry 150 "shop/site never served its build from node2" site_serves
 docker exec node2 docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -q '^slipway.local/shop-site:b1-' ||
 	fail "node2 does not have the built image under its Slipway name"
-ls /etc/docker/certs.d/10.240.0.1:5443/client.cert >/dev/null || fail "no registry trust on the builder"
-curl -sk --max-time 5 https://10.240.0.1:5443/v2/ >/dev/null 2>&1 && fail "the registry answered without a client certificate"
+for port in 5443 5445; do
+	ls "/etc/docker/certs.d/10.240.0.1:$port/client.cert" >/dev/null || fail "no registry trust on the builder for port $port"
+	if curl -sk --max-time 5 "https://10.240.0.1:$port/v2/" >/dev/null 2>&1; then
+		fail "the registry on port $port answered without a client certificate"
+	fi
+done
+# registry_status SERVER PORT METHOD PATH: what the registry answers a server that shows its own certificate.
+docker exec node2 apk add --no-cache curl >/dev/null || fail "install curl on node2"
+registry_status() {
+	certs=/etc/docker/certs.d/10.240.0.1:5443
+	# --cert takes FILE:PASSWORD, so the colon in the path is escaped.
+	set -- "$1" curl -s -o /dev/null -w '%{http_code}' --max-time 5 --cacert "$certs/ca.crt" --cert '/etc/docker/certs.d/10.240.0.1\:5443/client.cert' \
+		--key "$certs/client.key" -X "$3" "https://10.240.0.1:$2$4"
+	if [ "$1" = node2 ]; then docker exec "$@"; else shift && "$@"; fi
+}
+[ "$(registry_status node2 5443 GET /v2/shop-site/tags/list)" = 200 ] || fail "node2 cannot read the builder's registry"
+[ "$(registry_status node2 5443 POST /v2/shop-site/blobs/uploads/)" = 405 ] || fail "node2 may write to the builder's registry"
+[ "$(registry_status node2 5445 GET /v2/)" = 000 ] || fail "node2 reaches the side of the registry that writes"
+[ "$(registry_status here 5445 POST /v2/shop-site/blobs/uploads/)" = 202 ] || fail "the builder cannot write to its own registry"
 
 echo "--- a repository without a Dockerfile builds with Railpack"
 api PUT /api/v1/projects/shop/services/hello "{\"git\":{\"repository\":\"https://github.com/Disdemon/Slipway\",\"branch\":\"$branch\",\"context\":\"internal/build/testdata/zero\"}}" >/dev/null ||

@@ -116,6 +116,7 @@ later record supersedes an earlier one instead.
 | [108](0108-outside-secret-stores.md) | Outside secret stores, Infisical first | Accepted |
 | [109](0109-database-failover.md) | A second copy of a Postgres database, with Patroni | Accepted |
 | [110](0110-app-overview.md) | An app opens on how it is doing | Accepted |
+| [111](0111-metadata-and-registry-writes.md) | Apps do not reach the cloud's metadata, and only a builder writes to its registry | Accepted |
 
 ## Template
 
