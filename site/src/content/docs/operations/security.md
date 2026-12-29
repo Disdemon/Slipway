@@ -59,6 +59,21 @@ Servers join a WireGuard mesh, so services reach each other by name, such as `db
 - Slipway's firewall rules allow traffic between an environment's networks on different servers.
 - They drop all other traffic into or out of the tunnel, and between one environment's network and another's on the same server.
 - Containers reach only the agent's DNS port on the server's mesh address.
+- A builder's registry lets your other servers fetch images. Only the builder itself can add, replace or delete one.
+
+### The cloud's metadata address
+
+Most clouds answer a server's questions about itself at `169.254.169.254`. On some, such as Amazon's, the answer can include keys to your cloud account. Slipway refuses apps and builds a connection to that address, so an app that is broken into cannot fetch them.
+
+If an app of yours needs it, because it signs in to the cloud as the server, allow it for that server. Every app and build there can then use it. On the server, as root:
+
+```sh
+mkdir -p /etc/slipway
+echo SLIP_AGENT_CLOUD_METADATA=on >>/etc/slipway/slip-agent.env
+systemctl restart slip-agent
+```
+
+A server you keep off the mesh has no such protection, and neither have containers on it that Slipway did not start.
 
 A database has no public port unless an Admin opens one, optionally with an IP allowlist. See [Databases](/guides/databases/).
 
@@ -72,7 +87,7 @@ To report a vulnerability, see the [security policy](https://github.com/Disdemon
 
 - **80 and 443** (TCP; 443 also UDP) on every server. The edge proxy owns them, so services cannot publish those ports.
 - **UDP 51820** between servers, for the mesh. The installer opens it in ufw. Open it in your cloud firewall too.
-- **7443** to the control plane, where servers' agents connect.
+- **TCP 7443** on the control plane's server, where your other servers connect. The installer opens it in ufw. Open it in your cloud firewall too.
 - **20000 to 29999** only for a database you open to the internet. Slipway picks the port.
 
 ## Learn more
@@ -83,5 +98,6 @@ To report a vulnerability, see the [security policy](https://github.com/Disdemon
 - [ADR-028: Audit log](/adr/0028-audit-log/)
 - [ADR-051: Stored logs](/adr/0051-stored-logs/)
 - [ADR-016: Mesh](/adr/0016-mesh/)
+- [ADR-111: Cloud metadata and registry writes](/adr/0111-metadata-and-registry-writes/)
 - [ADR-036: Public database access](/adr/0036-public-databases/)
 - [ADR-045: Single sign-on and passkeys](/adr/0045-sso-and-passkeys/)

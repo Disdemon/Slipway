@@ -2,7 +2,9 @@
 // Docker reach the builders' registries. A builder pushes each image it
 // builds to its own registry, on its mesh address; other nodes pull from it
 // over the mesh. Both sides prove who they are with certificates from the
-// cluster CA. See docs/adr/0017-registry.md.
+// cluster CA. Two containers serve the same images: one that only reads, for
+// the other nodes, and one that writes, for the builder alone. See
+// docs/adr/0017-registry.md and docs/adr/0111-metadata-and-registry-writes.md.
 package registry
 
 import (
@@ -35,10 +37,14 @@ const (
 	// Image is the registry Slipway runs, pinned.
 	Image = "registry:3.1.5"
 	// ContainerName and Volume hold a builder's registry and its images.
-	ContainerName = "slipway-registry"
-	Volume        = "slipway-registry"
+	// PushContainerName is the side the builder writes to.
+	ContainerName     = "slipway-registry"
+	PushContainerName = "slipway-registry-push"
+	Volume            = "slipway-registry"
 	// LabelRegistry marks the registry container, with the node ID.
 	LabelRegistry = "slipway.registry"
+	// labelSide tells the two containers apart.
+	labelSide     = "slipway.registry-side"
 	labelManaged  = "slipway.managed"
 	labelSpecHash = "slipway.spec-hash"
 	// Keep is how many images per service a registry keeps, newest builds
@@ -86,12 +92,12 @@ type Registry struct {
 	Now func() time.Time
 
 	mu      sync.Mutex
-	address string // host:port while the registry serves
+	address string // host:port to push to while the registry serves
 	lastGC  time.Time
 }
 
-// Address is the host:port of this node's registry while it serves, or "".
-// Builds push there.
+// Address is the host:port this node's builds push to while its registry
+// serves, or "".
 func (r *Registry) Address() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -113,7 +119,7 @@ func (r *Registry) Reconcile(ctx context.Context) error {
 	ready := m != nil && (r.MeshReady == nil || r.MeshReady())
 	own := ""
 	if ready && ds.GetBuilder() != nil {
-		own = mesh.RegistryAddress(m.GetNodeAddress())
+		own = mesh.RegistryPushAddress(m.GetNodeAddress())
 	}
 	var errs []error
 	if err := r.trust(sources(ds, own, ready)); err != nil {
@@ -126,7 +132,7 @@ func (r *Registry) Reconcile(ctx context.Context) error {
 		}
 		return errors.Join(errs...)
 	}
-	if err := r.serve(ctx, own); err != nil {
+	if err := r.serve(ctx, m.GetNodeAddress()); err != nil {
 		r.setAddress("")
 		errs = append(errs, fmt.Errorf("registry: %w", err))
 		return errors.Join(errs...)
@@ -149,7 +155,7 @@ func (r *Registry) setAddress(a string) {
 }
 
 // sources are the registries this node's Docker talks to: the ones its
-// workloads' images come from, and its own.
+// workloads' images come from, and both sides of its own.
 func sources(ds *agentv1.DesiredState, own string, ready bool) []string {
 	if !ready {
 		return nil
@@ -163,6 +169,10 @@ func sources(ds *agentv1.DesiredState, own string, ready bool) []string {
 		}
 	}
 	add(own)
+	if ds.GetBuilder() != nil {
+		// Scans read this node's own images as the other nodes do.
+		add(mesh.RegistryAddress(ds.GetMesh().GetNodeAddress()))
+	}
 	for _, w := range ds.GetWorkloads() {
 		add(w.GetImageSource())
 	}
@@ -227,10 +237,24 @@ func writeIfChanged(path string, data []byte, mode os.FileMode) error {
 	return fileutil.WriteAtomic(path, data, mode)
 }
 
-// serve makes sure the registry runs at address with a current certificate,
-// and answers.
-func (r *Registry) serve(ctx context.Context, address string) error {
-	host, _, _ := net.SplitHostPort(address)
+// side is one of the registry's two containers.
+type side struct {
+	name, container, address, config string
+	readOnly                         bool
+}
+
+// sides are the registry's containers at a mesh address. The writable one is
+// first: it makes the volume that the other only reads.
+func sides(host string) []side {
+	return []side{
+		{name: "push", container: PushContainerName, address: mesh.RegistryPushAddress(host), config: "push.yml"},
+		{name: "pull", container: ContainerName, address: mesh.RegistryAddress(host), config: "config.yml", readOnly: true},
+	}
+}
+
+// serve makes sure both sides of the registry run at host with a current
+// certificate, and answer.
+func (r *Registry) serve(ctx context.Context, host string) error {
 	certPEM, err := r.ensureCert(ctx, host)
 	if err != nil {
 		return err
@@ -246,28 +270,32 @@ func (r *Registry) serve(ctx context.Context, address string) error {
 	if err := writeIfChanged(filepath.Join(tlsDir, "ca.pem"), caPEM, 0o644); err != nil {
 		return err
 	}
-	if err := writeIfChanged(filepath.Join(r.Dir, "config.yml"), []byte(config(address)), 0o644); err != nil {
-		return err
+	want := sides(host)
+	hashes := map[string]string{} // by side
+	for _, s := range want {
+		if err := writeIfChanged(filepath.Join(r.Dir, s.config), []byte(config(s)), 0o644); err != nil {
+			return err
+		}
+		sum := sha256.Sum256([]byte(Image + "\n" + config(s) + "\n" + string(certPEM) + string(caPEM)))
+		hashes[s.name] = hex.EncodeToString(sum[:8])
 	}
-	sum := sha256.Sum256([]byte(Image + "\n" + config(address) + "\n" + string(certPEM) + string(caPEM)))
-	hash := hex.EncodeToString(sum[:8])
 
 	containers, err := r.Docker.ListContainers(ctx, map[string]string{labelManaged: "true", LabelRegistry: r.NodeID})
 	if err != nil {
 		return fmt.Errorf("list containers: %w", err)
 	}
-	var keep *docker.Container
+	keep := map[string]docker.Container{} // by side
 	var old []docker.Container
 	for _, c := range containers {
-		if c.Labels[labelSpecHash] == hash && keep == nil {
-			c := c
-			keep = &c
+		name := c.Labels[labelSide]
+		if _, dup := keep[name]; !dup && hashes[name] != "" && c.Labels[labelSpecHash] == hashes[name] {
+			keep[name] = c
 		} else {
 			old = append(old, c)
 		}
 	}
 	// Before the old one goes: other nodes pull from it meanwhile.
-	if keep == nil {
+	if len(keep) < len(want) {
 		if ok, err := r.Docker.ImageExists(ctx, Image); err != nil {
 			return err
 		} else if !ok {
@@ -283,32 +311,41 @@ func (r *Registry) serve(ctx context.Context, address string) error {
 			return fmt.Errorf("remove old registry: %w", err)
 		}
 	}
-	switch {
-	case keep != nil && keep.Running():
-	case keep != nil:
-		if err := r.Docker.StartContainer(ctx, keep.ID); err != nil {
-			return err
+	for _, s := range want {
+		c, ok := keep[s.name]
+		switch {
+		case ok && c.Running():
+		case ok:
+			if err := r.Docker.StartContainer(ctx, c.ID); err != nil {
+				return err
+			}
+		default:
+			id, err := r.Docker.CreateContainer(ctx, s.container, r.containerConfig(s, hashes[s.name]))
+			if err != nil {
+				return err
+			}
+			if err := r.Docker.StartContainer(ctx, id); err != nil {
+				_ = r.Docker.RemoveContainer(ctx, id)
+				return err
+			}
+			r.Log.Info("registry started", "side", s.name, "address", s.address, "image", Image)
 		}
-	default:
-		id, err := r.Docker.CreateContainer(ctx, ContainerName, r.containerConfig(hash))
-		if err != nil {
-			return err
-		}
-		if err := r.Docker.StartContainer(ctx, id); err != nil {
-			_ = r.Docker.RemoveContainer(ctx, id)
-			return err
-		}
-		r.Log.Info("registry started", "address", address, "image", Image)
 	}
-	return r.waitReady(ctx, address)
+	for _, s := range want {
+		if err := r.waitReady(ctx, s.address); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-func (r *Registry) containerConfig(hash string) docker.ContainerConfig {
+func (r *Registry) containerConfig(s side, hash string) docker.ContainerConfig {
 	return docker.ContainerConfig{
 		Image: Image,
 		Labels: map[string]string{
 			labelManaged:  "true",
 			LabelRegistry: r.NodeID,
+			labelSide:     s.name,
 			labelSpecHash: hash,
 		},
 		HostConfig: docker.HostConfig{
@@ -317,29 +354,39 @@ func (r *Registry) containerConfig(hash string) docker.ContainerConfig {
 			RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"},
 			Memory:        512 << 20,
 			Mounts: []docker.Mount{
-				{Type: "volume", Source: Volume, Target: "/var/lib/registry",
+				{Type: "volume", Source: Volume, Target: "/var/lib/registry", ReadOnly: s.readOnly,
 					VolumeOptions: &docker.VolumeOptions{Labels: map[string]string{labelManaged: "true", LabelRegistry: r.NodeID}}},
-				{Type: "bind", Source: filepath.Join(r.Dir, "config.yml"), Target: "/etc/distribution/config.yml", ReadOnly: true},
+				{Type: "bind", Source: filepath.Join(r.Dir, s.config), Target: "/etc/distribution/config.yml", ReadOnly: true},
 				{Type: "bind", Source: filepath.Join(r.Dir, "tls"), Target: "/certs", ReadOnly: true},
 			},
 		},
 	}
 }
 
-// config is the registry's configuration. It takes only clients with a
-// certificate from the cluster CA, and allows deleting images for
-// retention.
-func config(address string) string {
+// config is the configuration of one side of the registry. Both take only
+// clients with a certificate from the cluster CA. The side that writes also
+// deletes images, for retention; the other refuses every change, and leaves
+// clearing up unfinished uploads to it.
+func config(s side) string {
+	access := `  delete:
+    enabled: true
+`
+	if s.readOnly {
+		access = `  maintenance:
+    uploadpurging:
+      enabled: false
+    readonly:
+      enabled: true
+`
+	}
 	return `version: 0.1
 log:
   level: warn
 storage:
   filesystem:
     rootdirectory: /var/lib/registry
-  delete:
-    enabled: true
-http:
-  addr: ` + address + `
+` + access + `http:
+  addr: ` + s.address + `
   tls:
     certificate: /certs/cert.pem
     key: /certs/key.pem

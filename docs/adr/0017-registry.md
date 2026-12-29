@@ -1,6 +1,7 @@
 # ADR-017: Built-in image registry
 
-**Status:** Accepted
+**Status:** Accepted. [ADR-111](0111-metadata-and-registry-writes.md) splits the
+registry in two: the port described here only reads, and the builder writes to another.
 
 ## Context
 

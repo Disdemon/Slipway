@@ -23,8 +23,19 @@ const RegistryPort = 5443
 // docs/adr/0060-moving-a-service.md.
 const MovePort = 5444
 
-// RegistryAddress is the host:port of the registry on the node with this
-// mesh address.
+// RegistryPushPort is the TCP port of the same registry's writable side, for
+// the builder itself: the mesh firewall opens it to no other server. See
+// docs/adr/0111-metadata-and-registry-writes.md.
+const RegistryPushPort = 5445
+
+// RegistryPushAddress is where the builder with this mesh address pushes the
+// images it builds.
+func RegistryPushAddress(nodeAddress string) string {
+	return nodeAddress + ":" + strconv.Itoa(RegistryPushPort)
+}
+
+// RegistryAddress is the host:port that nodes pull from on the builder with
+// this mesh address.
 func RegistryAddress(nodeAddress string) string {
 	return nodeAddress + ":" + strconv.Itoa(RegistryPort)
 }

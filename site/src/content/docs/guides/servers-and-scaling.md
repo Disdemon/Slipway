@@ -55,7 +55,7 @@ slip nodes builder --cpus 2 --memory 4g <node-id>
 slip nodes builder --off <node-id>
 ```
 
-Each builder runs a private registry on the mesh and keeps the images it builds. Only the cluster's servers can push or pull. A service built from git then runs on any server, and rollbacks need no rebuild. Each registry keeps the 10 newest builds of each service, and any older image a service still uses. Registry images use the builder's disk.
+Each builder runs a private registry on the mesh and keeps the images it builds. Only your own servers can pull from it, and only the builder itself can change what is in it. A service built from git then runs on any server, and rollbacks need no rebuild. Each registry keeps the 10 newest builds of each service, and any older image a service still uses. Registry images use the builder's disk.
 
 ## Image cleanup
 

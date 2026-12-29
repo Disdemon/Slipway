@@ -162,7 +162,7 @@ func TestResolvConf(t *testing.T) {
 func TestRules(t *testing.T) {
 	m := &agentv1.Mesh{Cidr: "10.240.0.0/12", NodeCidr: "10.240.0.0/20", NodeAddress: "10.240.0.1", ListenPort: 51820,
 		Networks: []*agentv1.MeshNetwork{{Bridge: "slw1", Subnet: "10.240.0.64/26", PeerSubnets: []string{"10.240.16.64/26"}}}}
-	rules := Rules(m)
+	rules := Rules(m, false)
 	for _, want := range []string{
 		"-A SLIPWAY-FWD -i slw-mesh -s 10.240.16.64/26 -d 10.240.0.64/26 -j ACCEPT\n",
 		"-A SLIPWAY-FWD -i slw1 -o slw-mesh -s 10.240.0.64/26 -d 10.240.16.64/26 -j ACCEPT\n",
@@ -183,15 +183,38 @@ func TestRules(t *testing.T) {
 	if drop := strings.Index(rules, "-A SLIPWAY-IN -i slw-mesh -j DROP\n"); replies < 0 || replies > drop {
 		t.Errorf("replies over the mesh are not accepted before the drop:\n%s", rules)
 	}
+	// Other servers pull from the registry, and do not write to it.
+	if strings.Contains(rules, "5445") {
+		t.Errorf("the registry's writable side is open to other servers:\n%s", rules)
+	}
 	if n := strings.Count(rules, "\nCOMMIT\n"); n != 3 {
 		t.Fatalf("%d tables:\n%s", n, rules)
+	}
+}
+
+func TestRulesCloudMetadata(t *testing.T) {
+	m := &agentv1.Mesh{Cidr: "10.240.0.0/12", NodeCidr: "10.240.0.0/20", NodeAddress: "10.240.0.1", ListenPort: 51820}
+	rules := Rules(m, false)
+	first := strings.Index(rules, "-A SLIPWAY-FWD -d 10.240.0.0/20 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n")
+	for _, want := range []string{
+		"-A SLIPWAY-FWD -s 10.240.0.0/20 -d 169.254.0.0/16 -p tcp ! --dport 53 -j REJECT --reject-with tcp-reset\n",
+		"-A SLIPWAY-FWD -i docker0 -d 169.254.0.0/16 -p tcp ! --dport 53 -j REJECT --reject-with tcp-reset\n",
+		"-A SLIPWAY-FWD -s 10.240.0.0/20 -d 100.100.100.200/32 -p tcp ! --dport 53 -j REJECT --reject-with tcp-reset\n",
+		"-A SLIPWAY-FWD -i docker0 -d 168.63.129.16/32 -p tcp ! --dport 53 -j REJECT --reject-with tcp-reset\n",
+	} {
+		if i := strings.Index(rules, want); i < 0 || i > first {
+			t.Errorf("%q is not before the rules that accept:\n%s", want, rules)
+		}
+	}
+	if rules := Rules(m, true); strings.Contains(rules, "169.254") || strings.Contains(rules, "REJECT") {
+		t.Errorf("metadata is allowed, and still refused:\n%s", rules)
 	}
 }
 
 func TestRulesPublicPorts(t *testing.T) {
 	m := &agentv1.Mesh{Cidr: "10.240.0.0/12", NodeCidr: "10.240.0.0/20", NodeAddress: "10.240.0.1", ListenPort: 51820,
 		PublicPorts: []*agentv1.PublicPort{{Port: 20001, Allow: []string{"203.0.113.7/32", "198.51.100.0/24"}}}}
-	rules := Rules(m)
+	rules := Rules(m, false)
 	match := "-d 10.240.0.0/20 -p tcp -m conntrack --ctstate DNAT --ctorigdstport 20001"
 	allow := strings.Index(rules, "-A SLIPWAY-FWD -s 203.0.113.7/32 "+match+" -j RETURN\n")
 	allow2 := strings.Index(rules, "-A SLIPWAY-FWD -s 198.51.100.0/24 "+match+" -j RETURN\n")

@@ -138,6 +138,7 @@ func TestCertificateIsIssuedOnceAndRenewed(t *testing.T) {
 
 type fakeDocker struct {
 	containers []docker.Container
+	created    map[string]docker.ContainerConfig // by name
 	removed    []string
 	pullErr    error // makes the image one that must be pulled, and cannot be
 }
@@ -149,8 +150,12 @@ func (f *fakeDocker) ImageExists(context.Context, string) (bool, error) {
 	return f.pullErr == nil, nil
 }
 func (f *fakeDocker) PullImage(context.Context, string) error { return f.pullErr }
-func (f *fakeDocker) CreateContainer(context.Context, string, docker.ContainerConfig) (string, error) {
-	return "c1", nil
+func (f *fakeDocker) CreateContainer(_ context.Context, name string, cfg docker.ContainerConfig) (string, error) {
+	if f.created == nil {
+		f.created = map[string]docker.ContainerConfig{}
+	}
+	f.created[name] = cfg
+	return name, nil
 }
 func (f *fakeDocker) StartContainer(context.Context, string) error { return nil }
 func (f *fakeDocker) RemoveContainer(_ context.Context, id string) error {
@@ -187,6 +192,50 @@ func TestRegistryStaysWhileItsUpdateCannotBeHad(t *testing.T) {
 	}
 }
 
+// A builder that had one container for both gets two: the one other nodes
+// reach only reads. What fits already is left alone.
+func TestRegistryHasAReadOnlySideForOtherNodes(t *testing.T) {
+	ca := newCA(t)
+	d := &fakeDocker{containers: []docker.Container{{ID: "both-in-one", State: "running", Labels: map[string]string{labelSpecHash: "x"}}}}
+	r := &Registry{
+		Docker: d, NodeID: "node-1", Dir: t.TempDir(), TLSFiles: ca.files(t), Log: slog.New(slog.DiscardHandler),
+		Issue: func(_ context.Context, csr []byte) ([]byte, error) {
+			c, err := ca.ca.SignRegistryCSR(csr, "node-1", net.ParseIP("10.240.0.1"), time.Now())
+			if err != nil {
+				return nil, err
+			}
+			return c.Raw, nil
+		},
+	}
+	// Nothing answers in a test: the containers are made before that shows.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := r.serve(ctx, "10.240.0.1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if !slices.Equal(d.removed, []string{"both-in-one"}) || len(d.created) != 2 {
+		t.Fatalf("removed %v, created %v", d.removed, d.created)
+	}
+	pull, push := d.created[ContainerName], d.created[PushContainerName]
+	if !pull.HostConfig.Mounts[0].ReadOnly || push.HostConfig.Mounts[0].ReadOnly {
+		t.Fatalf("pull %+v, push %+v", pull.HostConfig.Mounts[0], push.HostConfig.Mounts[0])
+	}
+	for file, want := range map[string]string{"config.yml": "addr: 10.240.0.1:5443", "push.yml": "addr: 10.240.0.1:5445"} {
+		if raw, err := os.ReadFile(filepath.Join(r.Dir, file)); err != nil || !strings.Contains(string(raw), want) {
+			t.Fatalf("%s lacks %q: %s %v", file, want, raw, err)
+		}
+	}
+
+	d.containers = []docker.Container{{ID: "pull", State: "running", Labels: pull.Labels}, {ID: "push", State: "running", Labels: push.Labels}}
+	d.created, d.removed = nil, nil
+	if err := r.serve(ctx, "10.240.0.1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if len(d.removed) != 0 || len(d.created) != 0 {
+		t.Fatalf("a second pass removed %v and created %v", d.removed, d.created)
+	}
+}
+
 func TestNotABuilderRunsNoRegistry(t *testing.T) {
 	ca := newCA(t)
 	d := &fakeDocker{containers: []docker.Container{{ID: "old-registry-container"}}}
@@ -210,14 +259,23 @@ func TestNotABuilderRunsNoRegistry(t *testing.T) {
 }
 
 func TestConfigRequiresClientCertificates(t *testing.T) {
-	c := config("10.240.0.1:5443")
-	for _, want := range []string{"addr: 10.240.0.1:5443", "clientcas:\n      - /certs/ca.pem", "delete:\n    enabled: true"} {
-		if !strings.Contains(c, want) {
-			t.Errorf("config lacks %q:\n%s", want, c)
+	for _, s := range sides("10.240.0.1") {
+		c := config(s)
+		wants := []string{"addr: 10.240.0.1:", "clientcas:\n      - /certs/ca.pem", "delete:\n    enabled: true"}
+		if s.readOnly {
+			wants[2] = "readonly:\n      enabled: true"
+		}
+		for _, want := range wants {
+			if !strings.Contains(c, want) {
+				t.Errorf("%s config lacks %q:\n%s", s.name, want, c)
+			}
+		}
+		if s.readOnly == strings.Contains(c, "delete:") {
+			t.Errorf("%s config: read-only %v:\n%s", s.name, s.readOnly, c)
 		}
 	}
 	r := &Registry{NodeID: "node-1", Dir: "/var/lib/slip-agent/registry"}
-	cfg := r.containerConfig("abc")
+	cfg := r.containerConfig(sides("10.240.0.1")[1], "abc")
 	if cfg.HostConfig.NetworkMode != "host" || cfg.Image != Image || len(cfg.HostConfig.Mounts) != 3 || cfg.Labels[LabelRegistry] != "node-1" {
 		t.Fatalf("container %+v", cfg)
 	}

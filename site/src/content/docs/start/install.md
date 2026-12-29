@@ -6,7 +6,8 @@ sidebar: { order: 2 }
 ## What you need
 
 - A server running **Ubuntu 22.04 or 24.04, or Debian 12**, amd64 or arm64, with a public address. Nothing else needs to be installed.
-- Ports **80 and 443** open to the internet, and **UDP 51820** open between your servers if you add more.
+- Ports **80 and 443** open to the internet, so that people can reach your apps.
+- If you add more servers: **TCP 7443** open on this first server, where the others connect to it, and **UDP 51820** open between all of them. The installer opens these in `ufw`; open them in your cloud's own firewall too.
 - Optionally, a DNS name pointing at the server, such as `slip.example.com`.
 
 ## Install
@@ -65,7 +66,7 @@ On the **Servers** page, under **Add a server you have**, choose **Get the comma
 slip token create                                   # prints a join command
 ```
 
-Run the printed command on the new server, as root. It installs Docker and `slip-agent` and joins the server; it shows on the Servers page and in `slip nodes`. Slipway can also make servers for you at Hetzner or DigitalOcean: see [Servers and scaling](/guides/servers-and-scaling/).
+Run the printed command on the new server, as root. It installs Docker and `slip-agent` and joins the server; it shows on the Servers page and in `slip nodes`. If it cannot connect, check that the first server's port 7443 is open in your cloud's firewall. Slipway can also make servers for you at Hetzner or DigitalOcean: see [Servers and scaling](/guides/servers-and-scaling/).
 
 ## Upgrade
 

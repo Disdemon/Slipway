@@ -153,6 +153,8 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		"this server's addresses, separated by commas, that the edge proxy takes ports 80 and 443 on; empty means all of them (env SLIP_AGENT_EDGE_ADDRESS)")
 	meshOn := fs.Bool("mesh", envOr("SLIP_AGENT_MESH", "on") != "off",
 		"join the WireGuard mesh between servers, on Linux (env SLIP_AGENT_MESH=off turns it off); see docs/adr/0016-mesh.md")
+	cloudMetadata := fs.Bool("cloud-metadata", os.Getenv("SLIP_AGENT_CLOUD_METADATA") == "on",
+		"let containers reach the cloud's metadata address, for apps that sign in to the cloud as this server (env SLIP_AGENT_CLOUD_METADATA=on); see docs/adr/0111-metadata-and-registry-writes.md")
 	dockerCertsDir := fs.String("docker-certs-dir", "/etc/docker/certs.d",
 		"Docker's certs.d, where the agent puts what Docker needs to reach the builders' registries")
 	meshEndpoint := fs.String("mesh-endpoint", os.Getenv("SLIP_AGENT_MESH_ENDPOINT"),
@@ -207,6 +209,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Docker:   dockerClient,
 		Firewall: engine.Firewall,
 		DNS:      meshDNS,
+		Metadata: *cloudMetadata,
 		Log:      logger,
 		Labels:   map[string]string{reconcile.LabelManaged: "true", reconcile.LabelNode: a.NodeID(), reconcile.LabelMesh: "true"},
 	}

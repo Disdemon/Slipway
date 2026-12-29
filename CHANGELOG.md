@@ -3,6 +3,18 @@
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one.
 
+## Unreleased
+
+- **Apps can no longer ask the cloud about the server they run on.** On some clouds, such
+  as Amazon's, a server can fetch keys to your cloud account from a special address
+  (`169.254.169.254`), and so could an app that was broken into. Apps and builds are now
+  refused there. If an app of yours signs in to the cloud that way, turn it back on for
+  that server before you upgrade it: see
+  [Security](https://disdemon.github.io/Slipway/operations/security/).
+- **Only a builder can write to its own image registry.** Other servers can still fetch
+  the images they need, but one that was broken into can no longer replace an image that
+  the others run.
+
 ## v0.4.0
 
 This release is about trusting Slipway with your apps: moving them in from the

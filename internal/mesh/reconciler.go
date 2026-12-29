@@ -34,6 +34,8 @@ type Reconciler struct {
 	// Firewall is Docker's firewall backend; the mesh needs iptables.
 	Firewall string
 	DNS      *DNS
+	// Metadata lets containers reach the cloud's metadata address.
+	Metadata bool
 	Log      *slog.Logger
 	// Labels mark the networks the workload reconciler makes for the mesh.
 	Labels map[string]string

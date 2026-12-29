@@ -98,7 +98,7 @@ func (r *Registry) collect(ctx context.Context, address string, keepImages []str
 	if deleted == 0 {
 		return nil
 	}
-	containers, err := r.Docker.ListContainers(ctx, map[string]string{labelManaged: "true", LabelRegistry: r.NodeID})
+	containers, err := r.Docker.ListContainers(ctx, map[string]string{labelManaged: "true", LabelRegistry: r.NodeID, labelSide: "push"})
 	if err != nil || len(containers) == 0 {
 		return err
 	}
