@@ -76,7 +76,7 @@ sent text is kept and shown.
 
 `internal/ai.Provider` has `Check` (verify a key without spending tokens: it
 reads the model's metadata) and `Complete`. The Anthropic provider uses the
-official Go SDK with `claude-opus-5-5` by default, high effort and
+official Go SDK with `claude-opus-5-6` by default, high effort and
 server-side fallbacks. Settings also offers Sonnet 5.5 and Haiku
 5.5 for lower cost. A refusal, a cut-off answer and API errors become plain
 messages ("Anthropic refused the API key", "does not know this model"). The

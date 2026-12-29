@@ -1,7 +1,7 @@
 # Metabase, keeping its own settings in Postgres.
 
 [services.metabase]
-image = "metabase/metabase:v0.66.1.2"
+image = "metabase/metabase:v0.66.3.4"
 domains = ["{{domain}}:3000"]
 health = { path = "/api/health", timeout = "600s" }
 

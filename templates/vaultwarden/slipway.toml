@@ -1,7 +1,7 @@
 # Vaultwarden keeps its data, SQLite included, in its own volume.
 
 [services.vaultwarden]
-image = "vaultwarden/server:1.37.5"
+image = "vaultwarden/server:1.38.0"
 domains = ["{{domain}}:80"]
 secrets = ["ADMIN_TOKEN"]
 volumes = ["vaultwarden-data:/data"]

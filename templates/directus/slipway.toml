@@ -1,7 +1,7 @@
 # Directus, with Postgres.
 
 [services.directus]
-image = "directus/directus:12.7.0"
+image = "directus/directus:12.8.0"
 domains = ["{{domain}}:8055"]
 secrets = ["SECRET", "ADMIN_PASSWORD"]
 volumes = ["directus-uploads:/directus/uploads", "directus-extensions:/directus/extensions"]

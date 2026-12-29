@@ -80,30 +80,32 @@ func fakeAnthropic(t *testing.T, handle func(w http.ResponseWriter, body map[str
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/models/claude-opus-5-5":
-			io.WriteString(w, `{"type":"model","id":"claude-opus-5-5","display_name":"Claude Opus 5.5","created_at":"2026-11-01T00:00:00Z"}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/models/claude-opus-5-6":
+			io.WriteString(w, `{"type":"model","id":"claude-opus-5-6","display_name":"Claude Opus 5.6","created_at":"2026-12-01T00:00:00Z"}`)
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/models/"):
 			w.WriteHeader(http.StatusNotFound)
 			io.WriteString(w, `{"type":"error","error":{"type":"not_found_error","message":"model not found"}}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/messages":
-			if !strings.Contains(r.Header.Get("Anthropic-Beta"), "server-side-fallback-2026-07-01") {
-				t.Errorf("beta header = %q", r.Header.Get("Anthropic-Beta"))
-			}
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
+			// A plan goes without the fallback, which may not keep to its schema.
+			config, _ := body["output_config"].(map[string]any)
+			if plan := config["format"] != nil; plan == strings.Contains(r.Header.Get("Anthropic-Beta"), "server-side-fallback-2026-07-01") {
+				t.Errorf("beta header = %q", r.Header.Get("Anthropic-Beta"))
+			}
 			handle(w, body)
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL)
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return &Anthropic{APIKey: "sk-test", Model: "claude-opus-5-5", BaseURL: srv.URL, HTTP: srv.Client()}
+	return &Anthropic{APIKey: "sk-test", Model: "claude-opus-5-6", BaseURL: srv.URL, HTTP: srv.Client()}
 }
 
 func TestAnthropic(t *testing.T) {
 	ctx := context.Background()
 	a := fakeAnthropic(t, func(w http.ResponseWriter, body map[string]any) {
-		if body["model"] != "claude-opus-5-5" || body["fallbacks"] != "default" {
+		if body["model"] != "claude-opus-5-6" || body["fallbacks"] != "default" {
 			t.Errorf("body = %v", body)
 		}
 		if oc, _ := body["output_config"].(map[string]any); oc["effort"] != "high" {
@@ -116,7 +118,7 @@ func TestAnthropic(t *testing.T) {
 		if len(sys) != 1 || !strings.Contains(sys[0].(map[string]any)["text"].(string), "You diagnose") {
 			t.Errorf("system = %v", body["system"])
 		}
-		io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5",
+		io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-6",
 			"content":[{"type":"thinking","thinking":"","signature":"sig"},{"type":"text","text":"**Summary**: the port is wrong."}],
 			"stop_reason":"end_turn","usage":{"input_tokens":1200,"output_tokens":300}}`)
 	})
@@ -127,7 +129,7 @@ func TestAnthropic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Text != "**Summary**: the port is wrong." || rep.Model != "claude-opus-5-5" || rep.InputTokens != 1200 || rep.OutputTokens != 300 {
+	if rep.Text != "**Summary**: the port is wrong." || rep.Model != "claude-opus-5-6" || rep.InputTokens != 1200 || rep.OutputTokens != 300 {
 		t.Fatalf("reply = %+v", rep)
 	}
 
@@ -146,16 +148,48 @@ func TestAnthropic(t *testing.T) {
 
 func TestAnthropicRefusalAndCutOff(t *testing.T) {
 	ctx := context.Background()
-	reply := `{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":"refusal",
+	reply := `{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":"refusal",
 		"stop_details":{"type":"refusal","category":null,"explanation":""},"usage":{"input_tokens":10,"output_tokens":0}}`
 	a := fakeAnthropic(t, func(w http.ResponseWriter, _ map[string]any) { io.WriteString(w, reply) })
 	if _, err := a.Complete(ctx, Request{Prompt: "x"}); !errors.Is(err, ErrRefused) {
 		t.Fatalf("refusal: %v", err)
 	}
-	reply = `{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"**Summary**: partial"}],
+	reply = `{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"**Summary**: partial"}],
 		"stop_reason":"max_tokens","usage":{"input_tokens":10,"output_tokens":16000}}`
 	rep, err := a.Complete(ctx, Request{Prompt: "x"})
 	if err != nil || !strings.Contains(rep.Text, "cut off") {
 		t.Fatalf("cut off: %+v %v", rep, err)
+	}
+}
+
+func TestAnthropicPlanFormatAndRetention(t *testing.T) {
+	ctx := context.Background()
+	schema := Request{Prompt: "x", Schema: PlanSchema()}
+	calls, good := 0, 2
+	a := fakeAnthropic(t, func(w http.ResponseWriter, _ map[string]any) {
+		calls++
+		if calls < good {
+			io.WriteString(w, `{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"{\"summary\""}],
+				"stop_reason":"schema_enforcement_failed","usage":{"input_tokens":10,"output_tokens":5}}`)
+			return
+		}
+		io.WriteString(w, `{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"{\"sum"},{"type":"text","text":"{\"summary\":\"ok\",\"steps\":[]}"}],
+			"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":5}}`)
+	})
+	rep, err := a.Complete(ctx, schema)
+	if err != nil || calls != 2 || rep.Text != `{"summary":"ok","steps":[]}` || rep.InputTokens != 20 {
+		t.Fatalf("asked again: %+v %v after %d calls", rep, err, calls)
+	}
+	calls, good = 0, 99
+	if _, err := a.Complete(ctx, schema); err == nil || calls != 2 || !strings.Contains(err.Error(), "did not follow its format") {
+		t.Fatalf("never right: %v after %d calls", err, calls)
+	}
+
+	a = fakeAnthropic(t, func(w http.ResponseWriter, _ map[string]any) {
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"This model requires 30-day data retention."}}`)
+	})
+	if _, err := a.Complete(ctx, Request{Prompt: "x"}); err == nil || !strings.Contains(err.Error(), "choose Claude Opus 5.5") {
+		t.Fatalf("no retention: %v", err)
 	}
 }

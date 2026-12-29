@@ -72,7 +72,7 @@ func TestDiagnosisRoutes(t *testing.T) {
 	}
 	rec := serve(t, f, http.MethodPut, "/api/v1/ai", `{"api_key":"sk-ant-TOPSECRET"}`)
 	if rec.Code != http.StatusOK || f.aiSettings.APIKey != "sk-ant-TOPSECRET" || strings.Contains(rec.Body.String(), "TOPSECRET") ||
-		!strings.Contains(rec.Body.String(), `"api_key_set":true`) || !strings.Contains(rec.Body.String(), `"model":"claude-opus-5-5"`) {
+		!strings.Contains(rec.Body.String(), `"api_key_set":true`) || !strings.Contains(rec.Body.String(), `"model":"claude-opus-5-6"`) {
 		t.Fatalf("set: %d %s", rec.Code, rec.Body)
 	}
 	if rec := serve(t, f, http.MethodPut, "/api/v1/ai", `{"api_key":"x","extra":1}`); rec.Code != http.StatusBadRequest {
