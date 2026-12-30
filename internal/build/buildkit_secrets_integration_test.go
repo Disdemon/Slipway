@@ -81,6 +81,7 @@ func TestBuildSecretsAgainstRealDocker(t *testing.T) {
 	never := make(chan struct{})
 	r := &Runner{
 		Docker: client, NodeID: nodeID, Name: name, Volume: name,
+		ConfigDir: t.TempDir(), hubMirror: "mirror.gcr.io",
 		Current: func() *agentv1.DesiredState { return desired },
 		Changed: func() <-chan struct{} { return never },
 		// Stands in for slipd: the keys change with the values, as its do.

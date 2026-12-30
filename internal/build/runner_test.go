@@ -785,4 +785,11 @@ func TestDaemonConfigCapsTheBuildCache(t *testing.T) {
 	if cfg.Labels[labelSpecHash] == plain.Labels[labelSpecHash] {
 		t.Error("the spec hash does not change with the configuration")
 	}
+	if strings.Contains(string(raw), "mirrors") {
+		t.Errorf("a server's BuildKit asks a mirror: %s", raw)
+	}
+	r.hubMirror = "mirror.example.com"
+	if got := r.daemonTOML(); !strings.HasPrefix(got, daemonTOML) || !strings.HasSuffix(got, "\n[registry.\"docker.io\"]\n  mirrors = [\"mirror.example.com\"]\n") {
+		t.Errorf("with a mirror, buildkitd.toml = %s", got)
+	}
 }
