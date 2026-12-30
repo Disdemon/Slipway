@@ -105,7 +105,7 @@ function Filters({ tab, f, set, projects, services }: { tab: EverythingTab; f: F
 }
 
 const Choice = ({ label, ...p }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; label: string }[] }) => (
-  <div role="group" aria-label={label} className={`w-[calc(50%-0.25rem)] sm:w-auto [&_select]:h-9 [&_select]:py-0 ${p.value ? '[&_select]:border-accent/60' : ''}`}><Select {...p} /></div>
+  <div role="group" aria-label={label} className={`w-[calc(50%-0.25rem)] sm:w-auto [&_select]:h-9 [&_select]:py-0 ${p.value ? '[&_select]:border-accent/60' : ''}`}><Select label={label} {...p} /></div>
 )
 
 // Saved are the filters someone kept.
@@ -436,7 +436,7 @@ function ByApp({ f, services }: { f: Filter; services: Service[] }) {
             <span className="block min-w-0">{small(tone, text)}{tone === 'bad' && bad?.message && <span className="block truncate text-xs text-zinc-500" title={bad.message}>{bad.message}</span>}</span>,
             ok && <Time iso={ok.created_at} />,
             ok?.size ? bytes(ok.size) : '',
-            schedules.find((x) => x.id === plain(s) && x.id)?.label ?? (deploy ? <Link to={servicePath(s.project, s.environment, s.name, tab)} className="text-accent-strong hover:underline">Turn on</Link> : 'Off'),
+            schedules.find((x) => x.id === plain(s) && x.id)?.label ?? (deploy ? <Link to={servicePath(s.project, s.environment, s.name, tab)} className="text-accent-strong underline underline-offset-2">Turn on</Link> : 'Off'),
             drill && small(drill.status === 'succeeded' ? 'ok' : drill.status === 'failed' ? 'bad' : 'busy', drill.finished_at ? <>{drill.status === 'failed' ? 'Failed ' : ''}<Time iso={drill.finished_at} /></> : 'Running'),
           ],
         }

@@ -136,12 +136,12 @@ export function NewPreview({ project: p, services, app, onClose, onMade, onTurne
               {failed ? <p className="text-xs text-zinc-500">Slipway could not list the branches, so type its name. {failed}</p>
                 : !branches ? <Loading className="h-52 pt-2" rows={4} />
                   : (
-                    <ul role="listbox" aria-label="Branches" className="h-52 overflow-y-auto rounded-lg border border-line bg-canvas p-1">
+                    <ul aria-label="Branches" className="h-52 overflow-y-auto rounded-lg border border-line bg-canvas p-1">
                       {shown.slice(0, 200).map((b) => {
                         const at = has(b)
                         return (
-                          <li key={b} role="option" aria-selected={b === branch}>
-                            <button type="button" onClick={() => { setBranch(b); setError('') }}
+                          <li key={b}>
+                            <button type="button" aria-pressed={b === branch} onClick={() => { setBranch(b); setError('') }}
                               className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm ${b === branch ? 'bg-accent/10 text-zinc-100' : 'text-zinc-300 hover:bg-raised'}`}>
                               <Icon name={b === branch ? 'check' : 'git'} className={`size-3.5 shrink-0 ${b === branch ? 'text-accent-strong' : 'text-zinc-500'}`} />
                               <span className="min-w-0 truncate font-mono text-xs" title={b}>{b}</span>

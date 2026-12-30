@@ -101,7 +101,7 @@ export function HolesTab({ s, deploy: canDeploy, onChanged }: { s: Service; depl
       {!!number && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-zinc-400">
           <span>The image of deploy #{number}</span>
-          <Link to={securityPath(s)} keepScroll className="text-accent-strong hover:underline">Show the version that runs</Link>
+          <Link to={securityPath(s)} keepScroll className="text-accent-strong underline underline-offset-2">Show the version that runs</Link>
         </div>
       )}
       {stopped && (

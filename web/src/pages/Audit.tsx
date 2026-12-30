@@ -141,11 +141,11 @@ export function AuditLog({ project }: { project?: string }) {
             <tbody className="divide-y divide-line">
               {entries.map((e) => (
                 <Fragment key={e.seq}>
-                  <tr className="cursor-pointer hover:bg-hover/50" onClick={() => setOpen(open === e.seq ? null : e.seq)}
-                    aria-expanded={open === e.seq}>
+                  <tr className="cursor-pointer hover:bg-hover/50" onClick={() => setOpen(open === e.seq ? null : e.seq)}>
                     <td className="whitespace-nowrap px-5 py-2 text-zinc-400"><Time iso={e.at} /></td>
                     <td className="max-w-[14rem] px-2 py-2"><Who e={e} /></td>
-                    <td className="px-2 py-2 font-mono text-xs text-zinc-200">{e.action}</td>
+                    {/* The row takes the click of its button. */}
+                    <td className="px-2 py-2 font-mono text-xs text-zinc-200"><button type="button" aria-expanded={open === e.seq} title={open === e.seq ? 'Hide the details' : 'Show the details'} className="rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{e.action}</button></td>
                     <td className="max-w-[14rem] px-2 py-2 text-zinc-300"><What e={e} linked={!project} /></td>
                     <td className="px-2 py-2">{e.status ? <Pill tone={statusTone(e.status)}>{e.status}</Pill> : <span className="text-zinc-500">—</span>}</td>
                     <td className="whitespace-nowrap px-5 py-2 font-mono text-xs text-zinc-500">{e.address || '—'}</td>

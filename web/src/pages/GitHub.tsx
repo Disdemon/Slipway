@@ -71,7 +71,7 @@ export function GitHubCard() {
             <>
               Slipway forgets the app: pushes and pull requests stop arriving through it, and private repositories it
               reached can no longer be built. The app stays on GitHub; delete it there at{' '}
-              <a href={info.app.html_url} target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">{info.app.html_url}</a>.
+              <a href={info.app.html_url} target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">{info.app.html_url}</a>.
             </>
           }
           confirm="Disconnect"

@@ -202,7 +202,7 @@ export function DiagnosisTab({ s, start, onStarted }: {
           <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="sparkle" className="size-4 text-accent-strong" /> Diagnose with AI</div>
           <p className="mt-2 text-zinc-400">
             Claude reads this service's deploys, config changes, build log and recent output, explains what went wrong, and proposes a fix you can approve.
-            Add your Anthropic API key in <Link to="/settings#ai" className="text-accent-strong hover:underline">Settings</Link> first.
+            Add your Anthropic API key in <Link to="/settings#ai" className="text-accent-strong underline underline-offset-2">Settings</Link> first.
           </p>
         </div>
       </div>
@@ -425,7 +425,7 @@ function AIForm({ current, onDone, onCancel }: { current?: string; onDone: () =>
             {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
         </Field>
-        <Field label="Anthropic API key" hint={current ? 'Leave empty to keep the current key.' : <>From <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">console.anthropic.com</a>.</>}>
+        <Field label="Anthropic API key" hint={current ? 'Leave empty to keep the current key.' : <>From <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">console.anthropic.com</a>.</>}>
           <Input type="password" mono value={key} onChange={(e) => setKey(e.target.value)} placeholder={current ? '••••••••' : 'sk-ant-…'} autoComplete="off" required={!current} />
         </Field>
       </div>

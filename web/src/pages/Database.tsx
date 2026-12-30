@@ -41,9 +41,9 @@ export const connectVars = (e?: Engine) => (e === 'garage' ? ['AWS_ENDPOINT_URL_
 // whatOf names an engine in a sentence.
 export const whatOf = (e: Engine) => (e === 'garage' ? 'file storage' : `${engines.find((x) => x.id === e)?.label ?? e} database`)
 
-export function Select<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
+export function Select<T extends string>({ value, onChange, options, label }: { label?: string; value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value as T)}
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}
       className="h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm text-zinc-100 outline-none focus:border-accent">
       {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
     </select>

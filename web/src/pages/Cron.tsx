@@ -173,7 +173,7 @@ function JobRow({ job: j, open, deploy, busy, onSelect, onRun, onEdit, onToggle,
   const next = j.next_runs[0]
   return (
     <li className={`border-b border-line last:border-b-0 ${open ? 'bg-hover/40' : ''}`}>
-      <button type="button" onClick={onSelect} aria-expanded={open} aria-label={`${j.name}, show runs`}
+      <button type="button" onClick={onSelect} aria-expanded={open} title="Show its runs"
         className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-hover/60">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -194,7 +194,7 @@ function JobRow({ job: j, open, deploy, busy, onSelect, onRun, onEdit, onToggle,
       </button>
       {deploy && (
         <div className="flex flex-wrap items-center gap-1 px-4 pb-2.5">
-          <Button size="sm" variant="ghost" busy={busy === `run:${j.name}`} onClick={onRun} aria-label={`Run ${j.name} now`}>Run now</Button>
+          <Button size="sm" variant="ghost" busy={busy === `run:${j.name}`} onClick={onRun} aria-label={`Run now: ${j.name}`}>Run now</Button>
           <Button size="sm" variant="ghost" onClick={onEdit} aria-label={`Edit ${j.name}`}>Edit</Button>
           <Button size="sm" variant="ghost" busy={busy === `toggle:${j.name}`} onClick={onToggle} aria-label={`${j.enabled ? 'Disable' : 'Enable'} ${j.name}`}>
             {j.enabled ? 'Disable' : 'Enable'}

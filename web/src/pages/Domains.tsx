@@ -177,7 +177,7 @@ function ReachedAt({ s }: { s: Service }) {
         {s.path_of.map((p) => (
           <li key={p.host + p.path} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-xs">
             <a href={`https://${p.host}${p.path}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1.5 break-all font-mono text-zinc-200 hover:text-accent-strong">{p.host}{p.path}<Icon name="external" className="size-3 text-zinc-500" /></a>
-            <span className="text-zinc-500">set in <Link to={servicePath(s.project, s.environment, p.service, 'domains')} className="text-accent-strong hover:underline">{p.service}’s domains</Link></span>
+            <span className="text-zinc-500">set in <Link to={servicePath(s.project, s.environment, p.service, 'domains')} className="text-accent-strong underline underline-offset-2">{p.service}’s domains</Link></span>
           </li>
         ))}
       </ul>
@@ -222,7 +222,7 @@ function DomainActions({ s, host, port, onChanged }: { s: Service; host: string;
   if (!open) {
     return (
       <span className="ml-auto flex gap-1">
-        <Button size="sm" variant="ghost" aria-label={`Change the port of ${host}`} onClick={() => setOpen('port')}>Change port</Button>
+        <Button size="sm" variant="ghost" aria-label={`Change port of ${host}`} onClick={() => setOpen('port')}>Change port</Button>
         <Button size="sm" variant="ghost" aria-label={`Remove ${host}`} onClick={() => setOpen('remove')}>Remove</Button>
       </span>
     )

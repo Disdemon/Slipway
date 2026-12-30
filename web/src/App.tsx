@@ -12,6 +12,7 @@ import { TwoFactorBanner } from './TwoFactorBanner'
 import { BrandMark, keepBrand, useName } from './brand'
 import { loadPrefs, usePrefs } from './prefs'
 import { SidebarProjects } from './SidebarProjects'
+import { TabTitle } from './TabTitle'
 import { setTheme, type ThemeChoice } from './theme'
 import { ErrorNote, Icon, Loading, Menu, MenuItem, StatusDot, Toaster, MenuChoice, type IconName } from './ui'
 
@@ -145,12 +146,14 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
     default:
       page = (
         <div className="p-10 text-zinc-400">
-          There is no such page. <Link to="/" className="text-zinc-100 underline">See your projects</Link>.
+          <h1 className="mb-1 text-lg font-semibold text-zinc-100">There is no such page</h1>
+          The address may be old, or have a mistake in it. <Link to="/" className="text-zinc-100 underline">See your projects</Link>.
         </div>
       )
   }
   return (
     <div className="flex h-screen overflow-hidden bg-canvas text-zinc-100">
+      <TabTitle route={route} unread={inbox.unread} />
       <Sidebar user={user} onSignOut={onSignOut} open={menu} inbox={<InboxButton unread={inbox.unread} open={inboxOpen} className="ml-auto max-md:hidden" />} />
       {inboxOpen && <InboxPanel box={inbox} onClose={() => setInboxOpen(false)} />}
       {menu && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setMenu(false)} />}
@@ -224,8 +227,9 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
 
       <div className="border-t border-line p-3">
         <Menu up className="w-[var(--anchor-width)]" button={(open) => (
-          <button type="button" aria-expanded={open} aria-label="Account" className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-raised ${open ? 'bg-raised' : ''}`}>
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-200 ring-1 ring-line-strong">{user.email[0]}</span>
+          <button type="button" aria-expanded={open} className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-raised ${open ? 'bg-raised' : ''}`}>
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-200 ring-1 ring-line-strong" aria-hidden>{user.email[0]}</span>
+            <span className="sr-only">Account</span>
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{user.email}</span>
             {!connected && <span title="Reconnecting to slipd…"><StatusDot tone="warn" /></span>}
             <Icon name="dots" className="text-zinc-500" />

@@ -14,6 +14,14 @@ workflow fails for a tag without one.
 - **Only a builder can write to its own image registry.** Other servers can still fetch
   the images they need, but one that was broken into can no longer replace an image that
   the others run.
+- **Each browser tab says what is open in it**, such as `web · storefront`, or
+  `worker: Keeps crashing · storefront` when an app needs you, with the number of unread
+  messages in front.
+- **The dashboard works better with a keyboard or a screen reader.** The menu of each app
+  on the project's map and each line of the audit log can be reached without a mouse,
+  every page has a heading, links in a sentence are underlined, and the green and amber
+  of the light theme are easier to read. Every change to the dashboard is now checked
+  for this, and in the browser engines behind Chrome, Firefox and Safari.
 
 ## v0.4.0
 
