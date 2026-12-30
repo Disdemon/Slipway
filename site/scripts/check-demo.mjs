@@ -81,7 +81,7 @@ async function walk(size, where, list) {
     const moved = await page.waitForFunction((old) => document.querySelector('main')?.innerText !== old, before, { timeout: 8000 }).catch(() => false)
     await settled(page)
     const wrong = await page.evaluate(() => [
-      ...[...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim()).filter((t) => t && /demo|slipd|undefined|NaN|cannot|there is no/i.test(t)),
+      ...[...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim()).filter((t) => t && /demo|slipd|undefined|NaN|cannot|there is no/i.test(t) && t !== 'This browser cannot use passkeys.'),
       ...(/There is no such page|\bundefined\b|\bNaN\b|Invalid Date/.exec(document.body.innerText) ?? []),
       ...(document.documentElement.scrollWidth > innerWidth + 1 ? ['wider than the window'] : []),
       ...(document.querySelector('main')?.innerText.trim() ? [] : ['empty']),
@@ -229,6 +229,8 @@ close()
 const unique = [...new Set(problems)]
 if (unique.length) {
   console.error(`The demo has ${unique.length} problem${unique.length === 1 ? '' : 's'}:\n${unique.map((p) => `  ${p}`).join('\n')}`)
+  // On GitHub it is then also on the pull request, not only in the log.
+  if (process.env.GITHUB_ACTIONS) console.log(`::error title=The demo in ${o.browser}::${unique.slice(0, 40).join('\n').replace(/%/g, '%25').replace(/\n/g, '%0A')}`)
   process.exit(1)
 }
 console.log(`The demo works: ${screens.length} screens on a computer and a phone${o.only ? '' : `, and ${Object.keys(tries).length} things to try`}.`)
