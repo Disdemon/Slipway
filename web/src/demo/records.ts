@@ -199,6 +199,7 @@ const rules: Rule[] = [
   rule('cert_expiring', 'Certificate expiring', (n) => `A site's TLS certificate expires within ${n} day${n === 1 ? '' : 's'}, or has expired.`, { unit: 'days', threshold: 14 }),
   rule('drill_failed', 'Restore drill failed', () => "A database's newest restore drill failed, until one passes."),
   rule('pitr_behind', 'Point-in-time recovery behind', (_, s) => `A database's write-ahead log has waited ${period(s)} to reach the bucket, or its newest base backup failed.`, { for_seconds: 900 }),
+  rule('update_available', 'New version of Slipway', () => 'A newer Slipway is out. One message for each version, which says whether it fixes a security problem. Not sent to PagerDuty.', { scope: 'server' }),
 ]
 const patches = new Map<string, AlertRulePatch>([['storefront/cpu_high', { threshold: 85 }], ['blog/cron_skipped', { enabled: false }]])
 export const patchRule = (id: string, p: AlertRulePatch | null, project = '') => { if (p) patches.set(`${project}/${id}`, { ...patches.get(`${project}/${id}`), ...p }); else patches.delete(`${project}/${id}`) }

@@ -6915,6 +6915,10 @@ export interface components {
         Release: {
             /** Format: date-time */
             published?: string;
+            /** @description Says that it, or a release between it and the running one, fixes a security problem. */
+            security?: boolean;
+            /** @description How its notes begin, as plain text. */
+            summary?: string;
             url?: string;
             version: string;
         };

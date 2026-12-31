@@ -89,6 +89,7 @@ export function UpgradeCard() {
               {d.available && d.latest ? (
                 <>
                   <Pill tone="accent">{d.latest.version} is available</Pill>
+                  {d.latest.security && <Pill tone="warn">Fixes a security problem</Pill>}
                   {d.latest.url && <a href={d.latest.url} target="_blank" rel="noreferrer" className="text-xs text-zinc-400 underline hover:text-zinc-100">What's new</a>}
                   <Button variant="primary" className="ml-auto" disabled={active || !!d.blocked} onClick={() => setConfirm('slipd')}>
                     Upgrade to {d.latest.version}
@@ -98,6 +99,7 @@ export function UpgradeCard() {
                 <span className="text-xs text-zinc-500">the latest release{d.checked_at && <> · checked <Time iso={d.checked_at} /></>}</span>
               ) : null}
             </div>
+            {d.available && d.latest?.summary && <p className="max-w-prose text-zinc-400">{d.latest.summary}</p>}
             {d.check_error && <p className="text-xs text-zinc-500">Could not look for a new release: {d.check_error}</p>}
             {d.blocked && d.available && <p className="text-xs text-zinc-500">This slipd cannot upgrade itself: {d.blocked}.</p>}
             {behind.length > 0 && !active && (

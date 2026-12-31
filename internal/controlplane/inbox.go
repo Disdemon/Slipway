@@ -107,8 +107,12 @@ func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) 
 		if up.Available {
 			// Slipway hears of a release some time after it came out, so the
 			// time everything was read says nothing about it.
+			msg := fmt.Sprintf("Slipway %s is out. This is %s.", up.Latest.Version, up.Version)
+			if up.Latest.Security {
+				msg += " It fixes a security problem."
+			}
 			add(InboxItem{ID: "update:" + up.Latest.Version, Kind: InboxUpdate, Subject: up.Latest.Version,
-				Message: fmt.Sprintf("Slipway %s is out. This is %s.", up.Latest.Version, up.Version), Open: true, At: up.Latest.Published}, false)
+				Message: msg, Open: true, At: up.Latest.Published}, false)
 		}
 	}
 	slices.SortStableFunc(items, func(a, b InboxItem) int { return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.ID, b.ID)) })

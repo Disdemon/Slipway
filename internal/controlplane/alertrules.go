@@ -33,6 +33,9 @@ const (
 	RuleImageHoles   = "image_holes"
 	RuleSecretsStale = "secrets_stale"
 	RuleNoSecondCopy = "no_second_copy"
+	// RuleUpdate is news rather than trouble: it is sent once for each new
+	// release, never stored and never resolved. See tellOfRelease.
+	RuleUpdate = "update_available"
 )
 
 // What a rule is about. A project can tune the rules about its services,
@@ -218,6 +221,8 @@ var AlertRules = defaultRules([]AlertRule{
 		describe: func(_ int, d time.Duration) string {
 			return "A database's write-ahead log has waited " + periodText(d) + " to reach the bucket, or its newest base backup failed."
 		}},
+	{ID: RuleUpdate, Name: "New version of Slipway", Scope: ScopeServer,
+		describe: text("A newer Slipway is out. One message for each version, which says whether it fixes a security problem. Not sent to PagerDuty.")},
 })
 
 // defaultRules fills in each rule's built-in values.
