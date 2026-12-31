@@ -170,6 +170,7 @@ export function differences(was: Side, is: Side, touched: string[] = [], code = 
     memory_bytes: ['Memory limit', amount(s.memory_bytes)], cpu_millis: ['CPU limit', cores(s.cpu_millis)], memory_reserved_bytes: ['Reserved memory', amount(s.memory_reserved_bytes)], cpu_reserved_millis: ['Reserved CPU', cores(s.cpu_reserved_millis)],
     volumes: ['Folders kept', s.volumes?.map((v) => v.path).join(', ')], ports: ['Server ports', s.ports?.map((p) => `${p.host_port}:${p.container_port}`).join(', ')], user: ['User it runs as', s.user], wait_for: ['Waits for', s.wait_for?.join(', ')],
     once: ['Runs once', s.once ? 'yes' : ''], stop_first: ['Stops the old version first', s.stop_first ? 'yes' : ''],
+    trace: ['Follows requests', s.trace ? `${(s.trace.every ?? 1) > 1 ? `one request in ${s.trace.every}` : 'every request'} is followed` : ''],
     site: ['Website without a container', s.site ? `files from ${s.site.folder || s.site.found?.folder}, unknown addresses show ${s.site.fallback === 'not_found' ? '404.html' : 'index.html'}` : ''],
   }) as Record<string, [string, string | undefined]>
   const a = of(was.spec), b = of(is.spec)
@@ -207,7 +208,8 @@ function said(list: HeldChange[]): string[] {
   }
   for (const c of list) {
     if (c.kind === 'file') out.push(`${{ add: 'added', change: 'changed', remove: 'removed' }[c.action]} file ${c.name}`)
-    if (c.id === 'setting:site') out.push(c.to ? (c.from ? `website: ${c.to}` : 'served without a container') : 'runs in a container again')
+    if (c.id === 'setting:trace') out.push(c.to || 'requests are no longer followed')
+    else if (c.id === 'setting:site') out.push(c.to ? (c.from ? `website: ${c.to}` : 'served without a container') : 'runs in a container again')
     else if (c.kind === 'setting') out.push(`${c.name.toLowerCase()} ${c.from ?? 'none'} → ${c.to ?? 'none'}`)
   }
   return out

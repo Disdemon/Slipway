@@ -96,6 +96,10 @@ type SettingsRequest struct {
 	Site         *workload.Site `json:"site,omitempty"`
 	RunContainer bool           `json:"run_container,omitempty"`
 	WaitFor      *[]string      `json:"wait_for,omitempty"`
+	// Trace has what the app does for each request recorded, for GET
+	// .../traces. NoTrace undoes that.
+	Trace   *workload.Trace `json:"trace,omitempty"`
+	NoTrace bool            `json:"no_trace,omitempty"`
 	// StopFirst has the old version stop before the new one starts, so that
 	// two never run at once. It counts from the next deploy on.
 	StopFirst *bool `json:"stop_first,omitempty"`
@@ -108,7 +112,7 @@ func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := state.SettingsChange{Health: req.Health, MemoryBytes: req.MemoryBytes, CPUMillis: req.CPUMillis,
 		MemoryReserved: req.MemoryReserved, CPUReserved: req.CPUReserved, Volumes: req.Volumes, Ports: req.Ports,
-		Container: req.Container, Once: req.Once, KeepRunning: req.KeepRunning, Site: req.Site, RunContainer: req.RunContainer, WaitFor: req.WaitFor, StopFirst: req.StopFirst}
+		Container: req.Container, Once: req.Once, KeepRunning: req.KeepRunning, Site: req.Site, RunContainer: req.RunContainer, Trace: req.Trace, NoTrace: req.NoTrace, WaitFor: req.WaitFor, StopFirst: req.StopFirst}
 	if req.Command != nil {
 		argv := cron.Argv(*req.Command)
 		ch.Command = &argv

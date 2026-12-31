@@ -85,7 +85,8 @@ function read(raw: string, http: boolean): Said {
   const status = Number(at(['status'])?.[1])
   return {
     title: used.map((f) => f[1]).join(' '),
-    rest: all.filter((f) => !used.includes(f) && !known.has(f[0].toLowerCase())),
+    // The number of a request that was followed is for a link, not to read.
+    rest: all.filter((f) => !used.includes(f) && !known.has(f[0].toLowerCase()) && !(http && f[0] === 'trace')),
     all,
     level: http ? (status >= 500 ? 'error' : status >= 400 ? 'warn' : '') : levelOf(line),
   }

@@ -3836,6 +3836,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the recorded requests of an environment
+         * @description Of the services that have trace set. Newest first, or with sort=slowest the slowest.
+         */
+        get: operations["listRecordedRequestsOfEnvironment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/traces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show one request's way through the apps
+         * @description Everything its apps did for it, where its time went and what stands out. Give at, the time it was, to find it faster.
+         */
+        get: operations["showOneRequestWayThroughApps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/traffic": {
         parameters: {
             query?: never;
@@ -5142,6 +5182,29 @@ export interface components {
             /** @description The trigger of the backup under way. */
             running?: string;
             storage_configured: boolean;
+        };
+        /** @description Everything recorded of one request. */
+        ControlplaneTrace: {
+            /** @description True when it had more steps than are kept or shown. */
+            cut?: boolean;
+            duration_ms: number;
+            failed?: boolean;
+            finding?: components["schemas"]["TraceFinding"] | null;
+            id: string;
+            /** @description Its method and path */
+            name: string;
+            /** @description True for what an app did of its own accord, without a visitor. */
+            own?: boolean;
+            repeats?: components["schemas"]["TraceRepeat"][];
+            /** @description The one that was asked first */
+            service: string;
+            shares: components["schemas"]["TraceShare"][];
+            /** Format: date-time */
+            start: string;
+            status?: number;
+            /** @description By when they began */
+            steps: components["schemas"]["TraceStep"][];
+            unavailable?: components["schemas"]["DrainTest"][];
         };
         /** @description One change of a comparison. */
         CopyPick: {
@@ -7216,6 +7279,8 @@ export interface components {
             site?: components["schemas"]["Site"] | null;
             /** @description Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so. */
             stop_first?: boolean;
+            /** @description Has what the workload does for each request recorded. */
+            trace?: components["schemas"]["Trace"] | null;
             user?: string;
             volumes?: components["schemas"]["Volume"][];
             wait_for?: string[];
@@ -7792,6 +7857,7 @@ export interface components {
             memory_bytes?: number | null;
             /** @description What the server keeps for it when it is short of either. */
             memory_reserved_bytes?: number | null;
+            no_trace?: boolean;
             /** @description Has the service run once per deploy and stop; `keep_running` undoes that. `wait_for` names the services whose deploys must have ended well before a new version of it starts. */
             once?: components["schemas"]["Once"] | null;
             ports?: components["schemas"]["Port"][] | null;
@@ -7800,6 +7866,8 @@ export interface components {
             site?: components["schemas"]["Site"] | null;
             /** @description Has the old version stop before the new one starts, so that two never run at once. It counts from the next deploy on. */
             stop_first?: boolean | null;
+            /** @description Has what the app does for each request recorded, for GET .../traces. `no_trace` undoes that. */
+            trace?: components["schemas"]["Trace"] | null;
             user?: string | null;
             volumes?: components["schemas"]["Volume"][] | null;
             wait_for?: string[] | null;
@@ -7903,6 +7971,8 @@ export interface components {
             site?: components["schemas"]["Site"] | null;
             /** @description Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so. */
             stop_first?: boolean;
+            /** @description Has what the workload does for each request recorded. */
+            trace?: components["schemas"]["Trace"] | null;
             user?: string;
             volumes?: components["schemas"]["Volume"][];
             wait_for?: string[];
@@ -8256,6 +8326,102 @@ export interface components {
             /** @enum {string} */
             tier: "reversible";
             title: string;
+        };
+        /** @description Has what a workload does for each request recorded. */
+        Trace: {
+            /** @description Records one request in so many; 0 is every one. */
+            every?: number;
+            /** @description What the app is written in, one of TraceLanguages; TraceOwn for an app that records its requests itself. Empty has the server look at the image. */
+            language?: string;
+        };
+        /** @description Says in a sentence what stands out, and which step shows it. */
+        TraceFinding: {
+            step?: string;
+            text: string;
+        };
+        /** @description What a search of an environment's requests found. */
+        TraceList: {
+            /**
+             * Format: date-time
+             * @description Set when there may be older ones: searching with until set to it goes on from there.
+             */
+            more_before?: string | null;
+            /** @description Has the services whose requests are followed. */
+            recorders: components["schemas"]["TraceRecorder"][];
+            requests: components["schemas"]["TraceSummary"][];
+            /** @description Names the servers that could not be searched, and why. */
+            unavailable?: components["schemas"]["DrainTest"][];
+        };
+        /** @description How the following of a service's requests goes. */
+        TraceRecorder: {
+            /** @description Steps over what an app may send */
+            dropped?: number;
+            /** @description Names what records it: node, python, java, dotnet, several of them with commas, or own for an app that does so itself. */
+            language?: string;
+            /**
+             * Format: date-time
+             * @description When it last sent something
+             */
+            last_at?: string | null;
+            problem?: string;
+            service: string;
+        };
+        /** @description A step done again and again for one request. */
+        TraceRepeat: {
+            /** @description Of all of them together */
+            duration_ms: number;
+            /** @description The step's ID */
+            first: string;
+            label: string;
+            service: string;
+            target?: string;
+            times: number;
+            type: string;
+        };
+        /** @description How much of a request's time went to one thing. A request's shares add up to its duration: while several things went on at once, each has a part. */
+        TraceShare: {
+            duration_ms: number;
+            name: string;
+            percent: number;
+            steps: number;
+            type: string;
+        };
+        /** @description One thing that was done for a request. */
+        TraceStep: {
+            attributes?: {
+                [key: string]: string;
+            };
+            duration_ms: number;
+            failed?: boolean;
+            id: string;
+            /** @description Says what it is: the query, or the method and address asked. */
+            label: string;
+            message?: string;
+            /** @description Marks the steps of the app's framework, which say little. */
+            minor?: boolean;
+            parent?: string;
+            server: string;
+            service: string;
+            /** @description Since the request began */
+            start_ms: number;
+            /** @description The database, service or host it waited for. */
+            target?: string;
+            type: string;
+        };
+        /** @description A request in a list. */
+        TraceSummary: {
+            duration_ms: number;
+            failed?: boolean;
+            id: string;
+            /** @description Its method and path */
+            name: string;
+            /** @description True for what an app did of its own accord, without a visitor. */
+            own?: boolean;
+            /** @description The one that was asked first */
+            service: string;
+            /** Format: date-time */
+            start: string;
+            status?: number;
         };
         /** @description A service's requests over a range. `points` has every step, those without requests too. */
         Traffic: {
@@ -18678,6 +18844,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimelinePage"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listRecordedRequestsOfEnvironment: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description true for only the requests that failed. */
+                failed?: string;
+                /** @description The most to return. */
+                limit?: number;
+                /** @description Only requests that took at least this many milliseconds. */
+                min_ms?: number;
+                /** @description What to search for. */
+                q?: string;
+                /** @description Only of this service. */
+                service?: string[];
+                /** @description Only from this time on, such as 2026-12-11T10:00:00Z. */
+                since?: string;
+                /** @description newest or slowest first. Default: newest. */
+                sort?: string;
+                /** @description Only up to this time, such as 2026-12-11T12:00:00Z. */
+                until?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceList"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showOneRequestWayThroughApps: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description When the request was, such as 2026-12-11T10:00:00Z, within an hour. */
+                at?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description Its ID, as in the list. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlplaneTrace"];
                 };
             };
             /** @description What is wrong. */

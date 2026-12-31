@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Disdemon/Slipway/internal/traceview"
 )
 
 // Options configure a server.
@@ -108,6 +111,20 @@ type logsIn struct {
 	Lines  int    `json:"lines,omitempty" jsonschema:"lines from the end, up to 1000 (default 200)"`
 	Grep   string `json:"grep,omitempty" jsonschema:"only lines containing this text, ignoring case"`
 	Failed bool   `json:"failed,omitempty" jsonschema:"the output of the last failed deploy's container instead"`
+}
+
+type tracesIn struct {
+	scopeIn
+	Services []string `json:"services,omitempty" jsonschema:"only requests that went through one of these services"`
+	Since    string   `json:"since,omitempty" jsonschema:"how far back: 15m, 1h, 6h, 24h or 72h (default 1h)"`
+	Order    string   `json:"order,omitempty" jsonschema:"slowest (default) or newest"`
+	Failed   bool     `json:"failed,omitempty" jsonschema:"only those that failed"`
+	Text     string   `json:"text,omitempty" jsonschema:"only those whose method and path contain this"`
+}
+
+type traceIn struct {
+	scopeIn
+	ID string `json:"id" jsonschema:"the request's id, from list_traces"`
 }
 
 type metricsIn struct {
@@ -367,6 +384,45 @@ func (t *tools) addReadTools(s *mcp.Server) {
 				return nil, nil, err
 			}
 			return rawResult(raw)
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "list_traces", Description: "Single requests that were followed through the apps of an environment, slowest first: id, method and path, how long each took and how it was answered. recorders names the services whose requests are followed; it is off for a service unless somebody turned it on in the dashboard's Traces tab. Read one with get_trace.", Annotations: readOnly("List followed requests")},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in tracesIn) (*mcp.CallToolResult, any, error) {
+			q := url.Values{"limit": {"30"}, "service": in.Services, "sort": {cmp.Or(in.Order, "slowest")}}
+			if in.Environment != "" {
+				q.Set("environment", in.Environment)
+			}
+			if in.Failed {
+				q.Set("failed", "true")
+			}
+			if in.Text != "" {
+				q.Set("q", in.Text)
+			}
+			d, err := time.ParseDuration(cmp.Or(in.Since, "1h"))
+			if err != nil || d <= 0 {
+				return nil, nil, errors.New("since is how far back, such as 1h or 24h")
+			}
+			q.Set("since", time.Now().Add(-d).UTC().Format(time.RFC3339))
+			var res json.RawMessage
+			if err := t.api.do(ctx, http.MethodGet, projectPath(in.Project)+"/traces?"+q.Encode(), nil, &res); err != nil {
+				return nil, nil, err
+			}
+			return rawResult(res)
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "get_trace", Description: "What one request did: what stands out, where its time went, and each step in order (its apps' own work, database queries without their values, calls to other apps and addresses) with when it began and how long it took. Use it to say why a request was slow or where it failed.", Annotations: readOnly("Read a followed request")},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in traceIn) (*mcp.CallToolResult, any, error) {
+			q := url.Values{}
+			if in.Environment != "" {
+				q.Set("environment", in.Environment)
+			}
+			var res traceview.Trace
+			if err := t.api.do(ctx, http.MethodGet, projectPath(in.Project)+"/traces/"+url.PathEscape(in.ID)+"?"+q.Encode(), nil, &res); err != nil {
+				return nil, nil, err
+			}
+			var b strings.Builder
+			traceview.Write(&b, res, false, 120)
+			return textResult(b.String())
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "get_connections", Description: "What the services of an environment sent each other over a range, busiest first: from calls to, with the bytes sent and received and how many connections were started. Use it to find what a service depends on.", Annotations: readOnly("Get traffic between services")},

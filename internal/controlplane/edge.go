@@ -31,6 +31,7 @@ func route(svc state.Service, workload string, d state.Domain) *agentv1.Route {
 		}
 	}
 	r.Maintenance = maintenance(svc)
+	r.TraceEvery = uint32(svc.Spec.Trace.OneIn())
 	return r
 }
 

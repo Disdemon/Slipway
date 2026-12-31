@@ -2079,6 +2079,88 @@
     ],
     "type": "object"
    },
+   "ControlplaneTrace": {
+    "description": "Everything recorded of one request.",
+    "properties": {
+     "cut": {
+      "description": "True when it had more steps than are kept or shown.",
+      "type": "boolean"
+     },
+     "duration_ms": {
+      "type": "number"
+     },
+     "failed": {
+      "type": "boolean"
+     },
+     "finding": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TraceFinding"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "description": "Its method and path",
+      "type": "string"
+     },
+     "own": {
+      "description": "True for what an app did of its own accord, without a visitor.",
+      "type": "boolean"
+     },
+     "repeats": {
+      "items": {
+       "$ref": "#/components/schemas/TraceRepeat"
+      },
+      "type": "array"
+     },
+     "service": {
+      "description": "The one that was asked first",
+      "type": "string"
+     },
+     "shares": {
+      "items": {
+       "$ref": "#/components/schemas/TraceShare"
+      },
+      "type": "array"
+     },
+     "start": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "status": {
+      "type": "integer"
+     },
+     "steps": {
+      "description": "By when they began",
+      "items": {
+       "$ref": "#/components/schemas/TraceStep"
+      },
+      "type": "array"
+     },
+     "unavailable": {
+      "items": {
+       "$ref": "#/components/schemas/DrainTest"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "duration_ms",
+     "id",
+     "name",
+     "service",
+     "shares",
+     "start",
+     "steps"
+    ],
+    "type": "object"
+   },
    "CopyPick": {
     "description": "One change of a comparison.",
     "properties": {
@@ -8337,6 +8419,17 @@
       "description": "Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so.",
       "type": "boolean"
      },
+     "trace": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Trace"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Has what the workload does for each request recorded."
+     },
      "user": {
       "type": "string"
      },
@@ -10124,6 +10217,9 @@
        "null"
       ]
      },
+     "no_trace": {
+      "type": "boolean"
+     },
      "once": {
       "anyOf": [
        {
@@ -10164,6 +10260,17 @@
        "boolean",
        "null"
       ]
+     },
+     "trace": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Trace"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Has what the app does for each request recorded, for GET .../traces. `no_trace` undoes that."
      },
      "user": {
       "type": [
@@ -10514,6 +10621,17 @@
      "stop_first": {
       "description": "Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so.",
       "type": "boolean"
+     },
+     "trace": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Trace"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Has what the workload does for each request recorded."
      },
      "user": {
       "type": "string"
@@ -11607,6 +11725,271 @@
      "name",
      "tier",
      "title"
+    ],
+    "type": "object"
+   },
+   "Trace": {
+    "description": "Has what a workload does for each request recorded.",
+    "properties": {
+     "every": {
+      "description": "Records one request in so many; 0 is every one.",
+      "type": "integer"
+     },
+     "language": {
+      "description": "What the app is written in, one of TraceLanguages; TraceOwn for an app that records its requests itself. Empty has the server look at the image.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TraceFinding": {
+    "description": "Says in a sentence what stands out, and which step shows it.",
+    "properties": {
+     "step": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   },
+   "TraceList": {
+    "description": "What a search of an environment's requests found.",
+    "properties": {
+     "more_before": {
+      "description": "Set when there may be older ones: searching with until set to it goes on from there.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "recorders": {
+      "description": "Has the services whose requests are followed.",
+      "items": {
+       "$ref": "#/components/schemas/TraceRecorder"
+      },
+      "type": "array"
+     },
+     "requests": {
+      "items": {
+       "$ref": "#/components/schemas/TraceSummary"
+      },
+      "type": "array"
+     },
+     "unavailable": {
+      "description": "Names the servers that could not be searched, and why.",
+      "items": {
+       "$ref": "#/components/schemas/DrainTest"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "recorders",
+     "requests"
+    ],
+    "type": "object"
+   },
+   "TraceRecorder": {
+    "description": "How the following of a service's requests goes.",
+    "properties": {
+     "dropped": {
+      "description": "Steps over what an app may send",
+      "type": "integer"
+     },
+     "language": {
+      "description": "Names what records it: node, python, java, dotnet, several of them with commas, or own for an app that does so itself.",
+      "type": "string"
+     },
+     "last_at": {
+      "description": "When it last sent something",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "problem": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "service"
+    ],
+    "type": "object"
+   },
+   "TraceRepeat": {
+    "description": "A step done again and again for one request.",
+    "properties": {
+     "duration_ms": {
+      "description": "Of all of them together",
+      "type": "number"
+     },
+     "first": {
+      "description": "The step's ID",
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     },
+     "target": {
+      "type": "string"
+     },
+     "times": {
+      "type": "integer"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "duration_ms",
+     "first",
+     "label",
+     "service",
+     "times",
+     "type"
+    ],
+    "type": "object"
+   },
+   "TraceShare": {
+    "description": "How much of a request's time went to one thing. A request's shares add up to its duration: while several things went on at once, each has a part.",
+    "properties": {
+     "duration_ms": {
+      "type": "number"
+     },
+     "name": {
+      "type": "string"
+     },
+     "percent": {
+      "type": "number"
+     },
+     "steps": {
+      "type": "integer"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "duration_ms",
+     "name",
+     "percent",
+     "steps",
+     "type"
+    ],
+    "type": "object"
+   },
+   "TraceStep": {
+    "description": "One thing that was done for a request.",
+    "properties": {
+     "attributes": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "duration_ms": {
+      "type": "number"
+     },
+     "failed": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "description": "Says what it is: the query, or the method and address asked.",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "minor": {
+      "description": "Marks the steps of the app's framework, which say little.",
+      "type": "boolean"
+     },
+     "parent": {
+      "type": "string"
+     },
+     "server": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     },
+     "start_ms": {
+      "description": "Since the request began",
+      "type": "number"
+     },
+     "target": {
+      "description": "The database, service or host it waited for.",
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "duration_ms",
+     "id",
+     "label",
+     "server",
+     "service",
+     "start_ms",
+     "type"
+    ],
+    "type": "object"
+   },
+   "TraceSummary": {
+    "description": "A request in a list.",
+    "properties": {
+     "duration_ms": {
+      "type": "number"
+     },
+     "failed": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "description": "Its method and path",
+      "type": "string"
+     },
+     "own": {
+      "description": "True for what an app did of its own accord, without a visitor.",
+      "type": "boolean"
+     },
+     "service": {
+      "description": "The one that was asked first",
+      "type": "string"
+     },
+     "start": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "status": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "duration_ms",
+     "id",
+     "name",
+     "service",
+     "start"
     ],
     "type": "object"
    },
@@ -28249,6 +28632,194 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/traces": {
+   "get": {
+    "description": "Of the services that have trace set. Newest first, or with sort=slowest the slowest.",
+    "operationId": "listRecordedRequestsOfEnvironment",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "true for only the requests that failed.",
+      "in": "query",
+      "name": "failed",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The most to return.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Only requests that took at least this many milliseconds.",
+      "in": "query",
+      "name": "min_ms",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "What to search for.",
+      "in": "query",
+      "name": "q",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only of this service.",
+      "in": "query",
+      "name": "service",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     {
+      "description": "Only from this time on, such as 2026-12-11T10:00:00Z.",
+      "in": "query",
+      "name": "since",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "newest or slowest first. Default: newest.",
+      "in": "query",
+      "name": "sort",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only up to this time, such as 2026-12-11T12:00:00Z.",
+      "in": "query",
+      "name": "until",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TraceList"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the recorded requests of an environment",
+    "tags": [
+     "Logs, metrics and alerts"
+    ],
+    "x-role": "Viewer"
+   }
+  },
+  "/api/v1/projects/{project}/traces/{id}": {
+   "get": {
+    "description": "Everything its apps did for it, where its time went and what stands out. Give at, the time it was, to find it faster.",
+    "operationId": "showOneRequestWayThroughApps",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Its ID, as in the list.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "When the request was, such as 2026-12-11T10:00:00Z, within an hour.",
+      "in": "query",
+      "name": "at",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ControlplaneTrace"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show one request's way through the apps",
+    "tags": [
+     "Logs, metrics and alerts"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/projects/{project}/traffic": {
    "get": {
     "operationId": "showEnvironmentTraffic",
@@ -30541,6 +31112,8 @@
     "readServiceNewestLogLines",
     "searchServiceStoredLogs",
     "countServiceStoredLogLinesOverTime",
+    "listRecordedRequestsOfEnvironment",
+    "showOneRequestWayThroughApps",
     "readEnvironmentNewestLogLines",
     "searchEnvironmentStoredLogs",
     "countEnvironmentStoredLogLinesOverTime",

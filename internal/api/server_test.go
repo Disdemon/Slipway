@@ -69,6 +69,7 @@ type fakeControlPlane struct {
 	ciWait      *bool
 	ciTimeout   time.Duration
 	ciMinWait   time.Duration
+	traces      controlplane.TraceQuery
 	logSearch   controlplane.LogSearchQuery
 	logSettings state.LogSettings
 	drainAdded  controlplane.DrainRequest

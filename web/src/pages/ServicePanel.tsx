@@ -19,7 +19,7 @@ import { WakeButton } from './Sleep'
 import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
 import { PanelFrame } from './PanelFrame'
-import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, replaceText, StopFirstEditor, siteText, StorageEditor, variablesOf, WaitForEditor, WebsiteEditor } from './ServiceEditors'
+import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, replaceText, StopFirstEditor, siteText, StorageEditor, TraceEditor, traceText, variablesOf, WaitForEditor, WebsiteEditor } from './ServiceEditors'
 import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
@@ -33,6 +33,7 @@ import { Link, navigate, projectPath, servicePath, type PanelTab } from '../rout
 import { HolesTab, holesText } from './Holes'
 import { Button, Code, Confirm, CopyButton, Empty, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing, Switch } from '../ui'
 import { Editor } from '../Editor'
+import { canFollow } from '../traces'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
 
@@ -1101,7 +1102,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
     ['source', 'Source'], ...(!s.database && !once && (canEdit || site) ? [['website', 'Website'] as [string, string]] : []),
     ['networking', 'Networking'], ...(site ? [] : [['storage', s.database ? 'Storage' : 'Storage and files'] as [string, string]]), ['server', 'Server'],
     ...(canEdit || !!s.status?.container_id || !s.database ? [['deploying', 'Deploying'] as [string, string]] : []),
-    ['scaling', site ? 'Replicas' : 'Resources'], ...(onDelete ? [['danger', 'Danger zone'] as [string, string]] : []),
+    ...(canFollow(s) ? [['requests', 'Requests'] as [string, string]] : []), ['scaling', site ? 'Replicas' : 'Resources'], ...(onDelete ? [['danger', 'Danger zone'] as [string, string]] : []),
   ]
   return (
     <div className="gap-8 p-4 pt-0 sm:p-6 sm:pt-0 @2xl:flex @2xl:pt-6">
@@ -1222,6 +1223,12 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
         </Section>
       )}
       </Group>
+      {canFollow(s) && (
+        <Group id="requests" icon="search" title="Requests" about="See what a slow or failed request did in this app, and in those it asks."><Section>
+          {canEdit ? <TraceEditor key={JSON.stringify(s.spec.trace)} s={s} onSaved={onSaved} />
+            : <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">{row('Followed', traceText(s))}</dl>}
+        </Section></Group>
+      )}
       <Group id="scaling" icon="chart" title={site ? 'Replicas' : 'Resources'} about={site ? 'How many copies of its files your servers keep.' : 'How much it may use, and how many copies run.'}>
       {canScale && !site && (
         <div id="memory-and-cpu" className="scroll-mt-14 @2xl:scroll-mt-6"><Section title="Memory and CPU">

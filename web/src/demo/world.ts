@@ -182,13 +182,13 @@ function shop() {
   make({
     project, name: 'web', code: 'storefront', port: 3000, domains: [{ host: 'shop.example.com', port: 3000, rules: { headers: [{ action: 'set', name: 'X-Frame-Options', value: 'DENY' }] } }, { host: 'www.example.com', port: 3000, rules: { redirects: [{ to: 'https://shop.example.com', status: 301 }] } }],
     vars: { NODE_ENV: 'production', API_URL: 'http://${{api.SLIPWAY_PRIVATE_HOST}}:4000', PUBLIC_NAME: '${{shared.SHOP_NAME}}' }, secrets: ['SESSION_SECRET'],
-    spec: { memory_bytes: 512 * MiB, cpu_millis: 1000 }, load: { cpu: 34, memory: 236 * MiB, requests: 460, ms: 46 }, history: { count: 57, every: 31, last: 3.2, titles: storefrontWork },
+    spec: { memory_bytes: 512 * MiB, cpu_millis: 1000, trace: { every: 16 } }, load: { cpu: 34, memory: 236 * MiB, requests: 460, ms: 46 }, history: { count: 57, every: 31, last: 3.2, titles: storefrontWork },
     more: { replicas: 3, autoscale: { min: 2, max: 6, cpu_percent: 70 }, autoscale_status: { replicas: 3, wanted: 3, cpu_percent: 41, measured_at: ago(40_000) }, build_vars: { PUBLIC_NAME: 'build' } },
   })
   make({
     project, name: 'api', code: 'shop-api', port: 4000, domains: [{ host: 'api.example.com', port: 4000 }],
     vars: { LOG_LEVEL: 'info', DATABASE_URL: shopDB, REDIS_URL: cache, ...files }, secrets: ['JWT_SECRET', 'PAYMENT_KEY'],
-    spec: { memory_bytes: 768 * MiB, pre_deploy: { command: 'npm run migrate' } }, load: { cpu: 27, memory: 318 * MiB, requests: 720, ms: 21 }, history: { count: 41, every: 44, last: 26, titles: apiWork },
+    spec: { memory_bytes: 768 * MiB, pre_deploy: { command: 'npm run migrate' }, trace: { every: 16 } }, load: { cpu: 27, memory: 318 * MiB, requests: 720, ms: 21 }, history: { count: 41, every: 44, last: 26, titles: apiWork },
     more: { replicas: 2 },
   })
   const worker = make({

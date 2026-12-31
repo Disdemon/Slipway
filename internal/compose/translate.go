@@ -72,6 +72,9 @@ type Plan struct {
 	// RunContainer is set by a file that says the service is no website
 	// without a container; one that says nothing of it keeps what it has.
 	RunContainer bool
+	// NoTrace is set by a file that says requests are not followed; one that
+	// says nothing of it keeps what the service has.
+	NoTrace bool
 	// StartFirst is set by a file that says new versions start beside the
 	// old one; one that says nothing of it keeps what the service has.
 	StartFirst bool

@@ -27,7 +27,7 @@ const tabs = {
 const screens = [
   '/', '/move-in', '/marketplace', '/marketplace/n8n', '/everything', '/everything/domains', '/everything/deployments', '/everything/deployments?status=failed', '/everything/backups', '/everything/backups?show=history', '/servers', '/servers/fra-1', '/servers/fra-2', '/servers/nbg-1', '/projects/statistics/production/services/umami-db/database', '/uptime', '/alerts', '/approvals', '/connect', '/settings/audit',
   ...['account', 'appearance', 'devices', 'tools', 'tokens', 'team', 'git', 'registries', 'servers', 'scanning', 'templates', 'backups', 'notifications', 'logs', 'ai', 'updates'].map((s) => `/settings#${s}`),
-  ...['', '/logs', '/logs?show=history&range=24h&level=error', '/metrics', '/activity', '/settings'].map((t) => shop + t), '/projects/storefront/staging', '/projects/storefront/pr-42', '/projects/blog', '/projects/statistics',
+  ...['', '/logs', '/logs?show=history&range=24h&level=error', '/traces', '/traces?sort=slowest&failed=true&range=24h', '/metrics', '/activity', '/settings'].map((t) => shop + t), '/projects/storefront/staging', '/projects/storefront/staging/traces', '/projects/storefront/pr-42', '/projects/blog', '/projects/statistics',
   ...Object.entries(tabs).flatMap(([s, list]) => list.map((t) => `${shop}/services/${s}${t && `/${t}`}`)),
   '/projects/storefront/staging/services/web', '/projects/blog/production/services/ghost', '/projects/blog/production/services/ghost/backups', '/projects/blog/production/services/ghost-db', '/projects/blog/production/services/ghost-db/data', '/projects/statistics/production/services/umami-db', '/projects/statistics/production/services/umami/settings',
 ].filter((s) => !o.only || s.includes(o.only))
@@ -138,6 +138,22 @@ const tries = {
     await page.getByRole('dialog').getByRole('button', { name: 'Close it' }).click()
     await page.getByText('Pull request closed', { exact: true }).waitFor({ timeout: 20_000 })
     await look(page, 'try-code-closed')
+  },
+  async 'see what a slow request waited for'(page) {
+    await page.getByRole('button', { name: 'Things to try' }).click()
+    await page.getByRole('button', { name: /^See what a slow request/ }).click()
+    await page.getByRole('heading', { name: 'Where the time went' }).waitFor()
+    await look(page, 'try-trace')
+    await page.getByRole('button', { name: 'Show it' }).click()
+    await page.getByRole('button', { name: /^Show all \d/ }).click()
+    await page.getByLabel(/^Show every step/).check()
+    await look(page, 'try-trace-steps')
+    await go(page, '/projects/blog/production/traces')
+    await page.getByRole('button', { name: 'Follow their requests' }).click()
+    await page.getByRole('button', { name: /^Review/ }).first().click()
+    await page.getByRole('button', { name: /^Deploy 1/ }).click()
+    await page.getByRole('heading', { name: /^How long/ }).waitFor({ timeout: 30_000 })
+    await look(page, 'try-trace-on')
   },
   async 'move a database to a newer version'(page) {
     await go(page, `${shop}/services/shop-db/database`)
@@ -325,7 +341,9 @@ await Promise.all([
   ...[0, 1, 2].map((n) => walk(wide, 'computer', third(n))),
   ...[0, 1, 2].map((n) => walk(phone, 'phone', third(n))),
 ])
-if (!o.only) await Promise.all(Object.entries(tries).map(([n, f]) => attempt(n, f)))
+// A few at a time: with all at once, a click can take longer than it may.
+const todo = o.only ? [] : Object.entries(tries)
+await Promise.all([1, 2, 3, 4].map(async () => { for (let t; (t = todo.shift());) await attempt(...t) }))
 await browser.close()
 close()
 

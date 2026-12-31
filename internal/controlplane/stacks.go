@@ -445,6 +445,9 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 		if spec.Site == nil && !p.RunContainer {
 			spec.Site = ex.Spec.Site
 		}
+		if spec.Trace == nil && !p.NoTrace {
+			spec.Trace = ex.Spec.Trace
+		}
 		if !spec.StopFirst && !p.StartFirst {
 			spec.StopFirst = ex.Spec.StopFirst
 		}

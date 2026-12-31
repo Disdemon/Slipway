@@ -20,6 +20,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/tracing"
 	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
@@ -632,5 +633,40 @@ func TestLinesAreCountedOverTimeByHowBadTheyAre(t *testing.T) {
 	req.StepNanos = int64(time.Second / 2)
 	if _, err := s.Counts(t.Context(), req); err == nil {
 		t.Error("more steps than there may be were counted")
+	}
+}
+
+// A request that is followed is told on and stored with its number; one that
+// is not says nothing of it. Where request logs are off, only the first is
+// done.
+func TestFollowedRequestsAreToldOn(t *testing.T) {
+	const trace = "0af7651916cd43dd8448eb211c80319c"
+	for _, off := range []bool{false, true} {
+		dir := t.TempDir()
+		s := newShipper(t, newRuntime(), dir)
+		s.access.path = filepath.Join(dir, "access.log")
+		s.Hosts = func() map[string]string { return map[string]string{"shop.example.com": "web"} }
+		var told []tracing.Request
+		s.Trace = func(r tracing.Request) { told = append(told, r) }
+		s.httpOff = off
+		now := time.Now()
+		for i, flag := range []string{"01", "00"} {
+			line := accessJSON(now.Add(time.Duration(i)*time.Millisecond), "shop.example.com", "/cart?token=secret", 200)
+			appendFile(t, s.access.path, `{"trace":"00-`+trace+`-b7ad6b7169203331-`+flag+`",`+line[1:])
+		}
+		s.access.read(s.takeAccess)
+		if len(told) != 1 || told[0].Workload != "web" || told[0].Path != "/cart" || told[0].Status != 200 || !told[0].End.Equal(now.Truncate(time.Microsecond)) && told[0].End.Sub(now).Abs() > time.Millisecond {
+			t.Errorf("off %v: told %+v", off, told)
+		}
+		got := stored(t, s)
+		if off {
+			if len(got) != 0 {
+				t.Errorf("stored although off: %q", got)
+			}
+			continue
+		}
+		if len(got) != 2 || !strings.Contains(got[0], `"trace":"`+trace+`"`) || strings.Contains(got[1], "trace") {
+			t.Errorf("stored %q", got)
+		}
 	}
 }

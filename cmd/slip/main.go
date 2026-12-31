@@ -99,6 +99,9 @@ Commands:
   logs [--project P] [-f] <name>       Show a service's output and follow it
   logs [--since 2h] [--grep T] [--field k=v] [--http|--all] <name>
                                        Search its stored logs and HTTP requests
+  traces [--slowest] [--failed] [--since 1h] [<id>]
+                                       Follow requests through the apps, and see what
+                                       one waited for (slip traces help)
   log-settings [--retention-days N] [--max-mb N] [--http-logs on|off]
                                        How long servers keep logs, and what they hold
   drains [add|test|rm]                 Send logs to other tools (slip drains add --help)
@@ -284,6 +287,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = registryCommand(c, args[1:], stdout, stderr)
 	case args[0] == "logs":
 		err = logsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "traces":
+		err = tracesCommand(c, args[1:], stdout, stderr)
 	case args[0] == "log-settings":
 		err = logSettingsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "drains":

@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/Disdemon/Slipway/internal/tracing"
 )
 
 // Kinds of checks.
@@ -131,6 +133,9 @@ func (c *Checker) http(ctx context.Context, ch Check, res *Result) error {
 		},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err == nil {
+		tracing.Unrecorded(req)
+	}
 	if err != nil {
 		return err
 	}

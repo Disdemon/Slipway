@@ -19,6 +19,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/fileutil"
 	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/tracing"
 	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
@@ -70,6 +71,10 @@ type Shipper struct {
 	// Maintained, if set, reports whether a domain shows its maintenance
 	// page, whose answers are not the service's and are not counted.
 	Maintained func(host string) bool
+	// Trace, if set, is told of each request that is recorded, and Traced
+	// reports whether any are, which are then read with request logs off too.
+	Trace  func(tracing.Request)
+	Traced func() bool
 	// Dir holds the shipper's own state.
 	Dir string
 	// OnStatus, if set, is called with what the node should report.
@@ -95,6 +100,7 @@ type Shipper struct {
 	dirty          bool
 	started        time.Time
 	access         accessTail
+	httpOff        bool // request logs are off; only used by Run
 }
 
 type follower struct {
@@ -165,7 +171,8 @@ func (s *Shipper) Run(ctx context.Context) {
 		if err := s.scan(ctx); err != nil && ctx.Err() == nil {
 			s.Log.Debug("logs: look for containers", "err", err)
 		}
-		if !settings.GetHttpOff() {
+		s.httpOff = settings.GetHttpOff()
+		if !s.httpOff || s.Traced != nil && s.Traced() {
 			s.access.read(s.takeAccess)
 		} else {
 			s.access.discard()
@@ -197,6 +204,14 @@ func (s *Shipper) learn(l *agentv1.LogSettings) {
 	for _, src := range l.GetSources() {
 		s.owners[src.GetWorkload()] = src.GetServiceId()
 	}
+}
+
+// Owner returns the service of a workload, or "" if that is not known yet.
+func (s *Shipper) Owner(workload string) string {
+	s.init()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.owners[workload]
 }
 
 // ownerOf returns the service a container's lines are of, or "" if that is

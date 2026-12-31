@@ -390,9 +390,16 @@ type Workloads struct {
 	// Sites, if set, keeps the files of websites without a container, in
 	// SitesDir of the proxy's directory.
 	Sites *sites.Store
+	// TraceDir, if set, is a folder on the host for OpenTelemetry's packages,
+	// by a full path, and TraceTo the host name of the edge proxy, which
+	// takes what they send; DefaultProxyName when empty.
+	TraceDir string
+	TraceTo  string
 	// Wake, if set, runs another pass soon, such as when a pre-deploy
 	// command ends.
 	Wake func()
+
+	kits sync.Mutex // held while a package in TraceDir is made
 
 	mu sync.Mutex
 	// settled is the document of the last pass that finished.

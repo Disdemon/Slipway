@@ -318,6 +318,10 @@ func copySpec(src workload.Spec) workload.Spec {
 		site := *src.Site
 		spec.Site = &site
 	}
+	if src.Trace != nil {
+		trace := *src.Trace
+		spec.Trace = &trace
+	}
 	if src.Health != nil {
 		h := *src.Health
 		spec.Health = &h

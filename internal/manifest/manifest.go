@@ -141,6 +141,13 @@ type Service struct {
 	Site         *bool  `toml:"site"`
 	SiteFolder   string `toml:"site_folder"`
 	SiteFallback string `toml:"site_fallback"`
+	// Trace has what the app does for each request recorded, for the Traces
+	// page. TraceLanguage is node, python, java or dotnet, or own for an app
+	// that sends its traces itself; left out, the server looks at the image.
+	// TraceEvery records one request in so many: 1, 4, 16, 64 or 256.
+	Trace         *bool  `toml:"trace"`
+	TraceLanguage string `toml:"trace_language"`
+	TraceEvery    int    `toml:"trace_every"`
 	// WaitFor names the services whose deploys must have ended well before
 	// a new version of this one starts. Left out, it keeps what it has.
 	WaitFor []string `toml:"wait_for"`
@@ -414,6 +421,9 @@ func Load(content []byte) (*File, error) {
 		}
 		if _, err := preDeploy(s); err != nil {
 			bad(label, "%v", err)
+		}
+		if (s.Trace == nil || !*s.Trace) && (s.TraceLanguage != "" || s.TraceEvery != 0) {
+			bad(label, "trace_language and trace_every go with trace = true")
 		}
 		if err := siteOf(s); err != nil {
 			bad(label, "%v", err)

@@ -93,6 +93,9 @@ Commands:
   logs [--project P] [-f] <name>       Show a service's output and follow it
   logs [--since 2h] [--grep T] [--field k=v] [--http|--all] <name>
                                        Search its stored logs and HTTP requests
+  traces [--slowest] [--failed] [--since 1h] [<id>]
+                                       Follow requests through the apps, and see what
+                                       one waited for (slip traces help)
   log-settings [--retention-days N] [--max-mb N] [--http-logs on|off]
                                        How long servers keep logs, and what they hold
   drains [add|test|rm]                 Send logs to other tools (slip drains add --help)
@@ -296,6 +299,12 @@ Flags:
     	with --site, the folder of the app that holds the website, such as dist (default the one the build found)
   -stop-first
     	stop the old version before the new one starts, for a program that must never run twice; it is down in between
+  -trace
+    	record what the app does for each request, for slip traces
+  -trace-every int
+    	with --trace, record one request in 1, 4, 16, 64 or 256 (default 1)
+  -trace-language string
+    	with --trace, what the app is written in: node, python, java, dotnet, or own if it sends its traces itself (default what its image shows)
   -user string
     	who the container runs as, USER[:GROUP], instead of the image's user
   -v value
@@ -689,6 +698,30 @@ usage: slip logs [--project P] [--environment E] [--lines N] [-f] [--failed] <na
     	stored lines from this time on: a time, or how long ago such as 2h or 3d
   -until string
     	stored lines before this time
+```
+
+## slip traces
+
+```text
+usage: slip traces [--project P] [--environment E] [--service S]... [flags]
+       slip traces [--project P] [--environment E] [--all] <id>
+       slip traces on|off [--project P] [--environment E] [--every N] [--language L] <name>...
+  The requests that were followed through an environment's apps, and what one of
+  them waited for. on and off choose the apps whose requests are followed; each
+  is deployed again with it.
+  --service S    only those that went through this app (repeatable)
+  --since 1h     how far back, or a time (default 1h; they are kept for 3 days)
+  --until T      up to when
+  --slowest      the slowest first, instead of the newest
+  --failed       only those that failed
+  --over 500ms   only those that took at least this long
+  --grep TEXT    only those whose method and address contain this
+  --limit N      how many, up to 200 (default 30)
+  --all          with an id: the steps of the app's framework too
+  --every N      with on: follow one request in 1, 4, 16, 64 or 256 (default 1)
+  --language L   with on: node, python, java or dotnet, or own for an app that
+                 records its requests itself (default what its image shows)
+  --detach       with on and off: do not wait for the deploys
 ```
 
 ## slip log-settings

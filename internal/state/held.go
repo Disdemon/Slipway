@@ -376,6 +376,7 @@ func heldChanges(live, want Service, h *held) []HeldChange {
 		{"user", "User it runs as", o.User, n.User},
 		{"container", "Container settings", strings.Join(o.Container.Lines(), ", "), strings.Join(n.Container.Lines(), ", ")},
 		{"site", "Website without a container", siteLabel(o), siteLabel(n)},
+		{"trace", "Follows requests", traceLabel(o), traceLabel(n)},
 		{"once", "Runs once", onceLabel(o), onceLabel(n)},
 		{"wait_for", "Waits for", strings.Join(o.Normalized().WaitFor, ", "), strings.Join(n.Normalized().WaitFor, ", ")},
 		{"stop_first", "Stops the old version first", onLabel(o.StopFirst), onLabel(n.StopFirst)},

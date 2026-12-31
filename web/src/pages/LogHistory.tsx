@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { LogSearch, LogSearchQuery } from '../api'
-import { address, here } from '../router'
+import { address, here, navigate } from '../router'
 import { addressOf, between, localTime, logRanges, queryOf, searchLogs, usualAsk, type Ask, type LogPlace } from '../logs'
 import { plural } from '../cluster'
+import { tracePath } from '../traces'
 import { Button, CopyButton, ErrorNote, Icon } from '../ui'
 import { LogBars, useLogCounts } from './LogBars'
 import { LogTable, useStick, type TableLine } from './LogLines'
@@ -84,6 +85,7 @@ export function LogHistory({ place, services = nobody, name, tabs, onService, st
   const http = ask.source === 'http'
   const servers = new Set(lines.map((l) => l.server)).size
   const relative = asked && !['custom', 'all'].includes(asked.ask.range)
+  const trace = (id: string, at?: string) => navigate(tracePath(place.project, place.environment, { id, start: at }))
   const filter = (f: string) => go({ filters: [ask.filters.trim(), f].filter(Boolean).join(' ') })
   const keep = `${place.project}/${place.environment}${place.service ? `/${place.service}` : ''}${http ? '#http' : ''}`
   return (
@@ -151,7 +153,7 @@ export function LogHistory({ place, services = nobody, name, tabs, onService, st
               {result.more_before ? 'No matches yet. Load older lines to keep looking.' : http ? 'No stored requests match.' : 'No stored lines match.'}
             </div>
           ) : (
-            <LogTable stick={stick} label={`Stored logs of ${name}`} keep={keep} lines={lines} mark={asked?.ask.text.trim() || undefined} apps={apps} server={servers > 1 && !onService} onService={onService} onFilter={filter}
+            <LogTable stick={stick} label={`Stored logs of ${name}`} keep={keep} lines={lines} mark={asked?.ask.text.trim() || undefined} apps={apps} server={servers > 1 && !onService} onService={onService} onFilter={filter} onTrace={trace}
               onAround={(l) => { const at = Date.parse(l.time!); go({ range: 'custom', from: localTime(at - 30_000), to: localTime(at + 31_000), text: '', filters: '', level: '', source: 'all' }) }} />
           )}
         </>

@@ -68,6 +68,8 @@ type Spec struct {
 	// Site is set for a website made of files only, which the edge proxy
 	// serves without a container.
 	Site *Site `json:"site,omitempty"`
+	// Trace has what the workload does for each request recorded.
+	Trace *Trace `json:"trace,omitempty"`
 }
 
 // StopsFirst reports whether a new version starts only once the old one has
@@ -370,6 +372,9 @@ func (s Spec) Validate() error {
 		}
 	}
 	if o := s.Once; o != nil {
+		if s.Trace != nil {
+			add("a service that runs once answers no requests to follow")
+		}
 		if o.Retries < 0 || o.Retries > MaxOnceRetries {
 			add("a service that runs once is tried again at most %d times", MaxOnceRetries)
 		}
@@ -384,6 +389,7 @@ func (s Spec) Validate() error {
 		}
 	}
 	s.validateSite(add)
+	s.Trace.validate(add)
 	if len(s.WaitFor) > maxWaitFor {
 		add("it waits for more than %d services", maxWaitFor)
 	}
@@ -484,6 +490,7 @@ func (s Spec) Normalized() Spec {
 		out.Once = &o
 	}
 	out.Site = s.Site.Resolved()
+	out.Trace = s.Trace.normalized()
 	out.WaitFor = slices.Clone(s.WaitFor)
 	slices.Sort(out.WaitFor)
 	if len(out.WaitFor) == 0 {
@@ -599,6 +606,7 @@ func (s Spec) Proto() *agentv1.Workload {
 
 		StopFirst: s.StopFirst,
 		Site:      s.Site.toProto(),
+		Trace:     s.Trace.toProto(),
 	}
 	if len(s.Env) > 0 {
 		w.Env = make(map[string]string, len(s.Env))
@@ -653,6 +661,7 @@ func FromProto(w *agentv1.Workload) Spec {
 
 		StopFirst: w.GetStopFirst(),
 		Site:      siteFromProto(w.GetSite()),
+		Trace:     traceFromProto(w.GetTrace()),
 	}
 	if len(w.GetEnv()) > 0 {
 		s.Env = make(map[string]string, len(w.GetEnv()))

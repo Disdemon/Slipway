@@ -32,6 +32,8 @@ type Acts = {
   onFilter?: (filter: string) => void
   onAround?: (l: TableLine) => void
   onService?: (name: string) => void
+  // onTrace opens what was done for a request that was followed.
+  onTrace?: (id: string, at?: string) => void
 }
 
 // Columns are there where they have room beside the line itself, and in the
@@ -61,6 +63,7 @@ const Row = memo(function Row({ l, columns, mark, app, server, folds, open, onTo
   const value = (name: string) => said.rest.find((f) => f[0] === name)?.[1] ?? ''
   const more = said.rest.filter(([name]) => !columns.some((c) => c.name === name))
   const from = !!l.service || !!server
+  const trace = l.stream === 'http' ? said.all.find((f) => f[0] === 'trace')?.[1] : undefined
   const can = said.all.length > 0
   const { cell, inline } = fitOf(columns, !!l.service)
   // A click anywhere unfolds it, unless it marked some text to copy.
@@ -115,6 +118,7 @@ const Row = memo(function Row({ l, columns, mark, app, server, folds, open, onTo
             ))}
           </dl>
           <div className="mt-1.5 flex gap-1.5 font-sans">
+            {trace && acts.onTrace && <button type="button" onClick={() => acts.onTrace!(trace, l.time)} className="flex items-center gap-1.5 rounded-md border border-line bg-raised px-2 py-1 text-xs font-medium text-zinc-100 hover:border-line-strong"><Icon name="search" className="size-3.5" />See what was done for it</button>}
             <CopyButton text={l.line} label="Copy line" />
             {acts.onAround && l.time && <button type="button" onClick={() => acts.onAround!(l)} className="rounded-md px-2 py-1 text-xs text-zinc-400 hover:bg-hover hover:text-zinc-100">What else was printed then</button>}
           </div>
@@ -156,9 +160,10 @@ export function LogTable({ stick, label, keep, lines, keys, mark, apps, server, 
   const acts = useMemo<Acts>(() => ({
     onFilter: on.onFilter && ((f) => latest.current.onFilter?.(f)),
     onAround: on.onAround && ((l) => latest.current.onAround?.(l)),
+    onTrace: on.onTrace && ((id, at) => latest.current.onTrace?.(id, at)),
     onService: (n) => latest.current.onService?.(n),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [!on.onFilter, !on.onAround])
+  }), [!on.onFilter, !on.onAround, !on.onTrace])
   const choose = (names?: string[]) => {
     const all = { ...chosen }
     if (names) all[keep] = names

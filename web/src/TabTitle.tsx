@@ -8,7 +8,7 @@ const pages: Partial<Record<Route['page'], string>> = {
   alerts: 'Alerts', uptime: 'Uptime', approvals: 'Approvals', settings: 'Settings', audit: 'Audit log', notfound: 'No such page',
 }
 const tabs: Partial<Record<PanelTab | ProjectTab, string>> = {
-  deployments: 'Deployments', logs: 'Logs', shell: 'Shell', files: 'Files', cron: 'Cron jobs', metrics: 'Metrics', diagnosis: 'Diagnosis', variables: 'Variables',
+  deployments: 'Deployments', logs: 'Logs', traces: 'Traces', shell: 'Shell', files: 'Files', cron: 'Cron jobs', metrics: 'Metrics', diagnosis: 'Diagnosis', variables: 'Variables',
   domains: 'Domains', data: 'Data', database: 'Database', backups: 'Backups', security: 'Security', settings: 'Settings', activity: 'Activity',
 }
 

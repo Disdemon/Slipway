@@ -300,7 +300,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       { id: 'p:move-in', group: 'Go to', label: 'Move in', hint: 'from Railway, Dokploy or Coolify', keywords: 'import migrate switch transfer dokploy coolify railway', go: () => navigate('/move-in') },
       { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', go: () => navigate('/servers') },
       { id: 'p:uptime', group: 'Go to', label: 'Uptime', hint: 'checks, status pages', go: () => navigate('/uptime') },
-      ...(route.page === 'project' ? ([['logs', 'Logs', 'output errors'], ['metrics', 'Metrics', 'cpu memory network'], ['activity', 'Activity', 'changes deploys'], ['settings', 'Project settings', '']] as const).map(([id, name, keywords]) => (
+      ...(route.page === 'project' ? ([['logs', 'Logs', 'output errors'], ['traces', 'Traces', 'slow requests tracing follow steps opentelemetry'], ['metrics', 'Metrics', 'cpu memory network'], ['activity', 'Activity', 'changes deploys'], ['settings', 'Project settings', '']] as const).map(([id, name, keywords]) => (
         { id: `pp:${route.project}/${route.env}/${id}`, group: 'Go to', label: name, hint: `all of ${route.project}/${route.env}`, keywords, go: () => navigate(projectPath(route.project, route.env, '/' + id)) }
       )) : []),
       { id: 'p:inbox', group: 'Go to', label: 'Inbox', hint: 'what happened', keywords: 'notifications unread news', go: openInbox },

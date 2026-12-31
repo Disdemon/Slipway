@@ -147,7 +147,7 @@ When an alert about a service fires and an AI provider is set, Slipway starts a 
 
 ## MCP server
 
-Agents such as Claude Code, Cursor or the Claude app can work through Slipway's MCP server. It offers tools to list services, projects and servers, read logs, metrics, traffic between apps, the health of a database, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
+Agents such as Claude Code, Cursor or the Claude app can work through Slipway's MCP server. It offers tools to list services, projects and servers, read logs, metrics, [followed requests](/guides/following-requests/), traffic between apps, the health of a database, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
 
 No tool deletes anything, restores a backup, or reads secret values.
 

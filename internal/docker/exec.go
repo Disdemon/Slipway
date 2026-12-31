@@ -279,7 +279,7 @@ func (c *Client) writeFile(ctx context.Context, containerID string, f File) erro
 	dir := path.Dir(f.Path)
 	var missing []string
 	for dir != "/" {
-		ok, err := c.pathExists(ctx, containerID, dir)
+		ok, err := c.PathExists(ctx, containerID, dir)
 		if err != nil {
 			return err
 		}
@@ -310,8 +310,8 @@ func (c *Client) writeFile(ctx context.Context, containerID string, f File) erro
 	return c.putArchive(ctx, containerID, url.Values{"path": {dir}, "noOverwriteDirNonDir": {"true"}}, io.NopCloser(&buf))
 }
 
-// pathExists reports whether a path exists in a container's file system.
-func (c *Client) pathExists(ctx context.Context, containerID, p string) (bool, error) {
+// PathExists reports whether a path exists in a container's file system.
+func (c *Client) PathExists(ctx context.Context, containerID, p string) (bool, error) {
 	u := c.base + "/containers/" + url.PathEscape(containerID) + "/archive?" + url.Values{"path": {p}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, u, nil)
 	if err != nil {

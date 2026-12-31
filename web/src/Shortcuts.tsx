@@ -11,7 +11,7 @@ const go: Record<string, [to: string, label: string]> = {
   h: ['/', 'Home'], e: ['/everything', 'Everything: apps, domains, deployments, backups'], k: ['/marketplace', 'Marketplace'], s: ['/servers', 'Servers'], u: ['/uptime', 'Uptime'], a: ['/alerts', 'Alerts'], ',': ['/settings', 'Settings'],
 }
 const inProject: Record<string, [suffix: string, label: string]> = {
-  m: ['', 'Architecture'], l: ['/logs', 'Logs'], c: ['/metrics', 'Metrics'], t: ['/activity', 'Activity'],
+  m: ['', 'Architecture'], l: ['/logs', 'Logs'], r: ['/traces', 'Traces'], c: ['/metrics', 'Metrics'], t: ['/activity', 'Activity'],
 }
 
 export function Shortcuts() {

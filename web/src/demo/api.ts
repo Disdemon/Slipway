@@ -11,6 +11,7 @@ import { audit, auto, backups, channels, check, checks, crons, days, drains, hos
 import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
 import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline, writeFix } from './sim'
+import { trace, traces } from './traces'
 import { DAY, GiB, HOUR, MIN, MiB, ago, clone, dice, hex, iso, now } from './time'
 import { PROD, YOU, actors, builds, copies, databaseSpec, deploys, engineSpecs, key, keyOf, loads, nodes, projects, services, type Load } from './world'
 
@@ -452,10 +453,11 @@ export const demo: Demo = {
   }),
   setImage: (p, e, n, image) => hold(find(p, e, n), (w) => { w.spec.image = image }),
   changeSettings: (p, e, n, c) => hold(find(p, e, n), (w) => {
-    const { command, entrypoint, keep_running: _, run_container, site, ...rest } = c
+    const { command, entrypoint, keep_running: _, run_container, no_trace, site, ...rest } = c
     Object.assign(w.spec, rest)
     if (site) w.spec.site = { ...site, found: find(p, e, n).build.site }
     if (run_container) delete w.spec.site
+    if (no_trace) delete w.spec.trace
     if (command !== undefined) w.spec.command = command.trim() ? command.trim().split(/\s+/) : undefined
     if (entrypoint !== undefined) w.spec.entrypoint = entrypoint.trim() ? entrypoint.trim().split(/\s+/) : undefined
   }),
@@ -782,6 +784,8 @@ export const demo: Demo = {
     }).sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
     return { lines: lines.slice(-(q.lines ?? 100)), after }
   },
+  traces: (p, e, q) => traces(inEnv(p, e), q),
+  trace: (p, e, id) => trace(inEnv(p, e), id),
   serviceMetrics: (p, e, n, r) => serviceMetrics(find(p, e, n), r),
   envMetrics: (p, e, r) => envMetrics(inEnv(p, e), r),
   serviceTraffic: (p, e, n, r) => serviceTraffic(find(p, e, n), r),

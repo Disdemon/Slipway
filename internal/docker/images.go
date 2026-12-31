@@ -131,6 +131,17 @@ func (c *Client) ImageWorkdir(ctx context.Context, ref string) (string, error) {
 	return out.Config.WorkingDir, err
 }
 
+// ImageEnv returns the variables a local image sets, as NAME=value.
+func (c *Client) ImageEnv(ctx context.Context, ref string) ([]string, error) {
+	var out struct {
+		Config struct {
+			Env []string `json:"Env"`
+		} `json:"Config"`
+	}
+	err := c.do(ctx, http.MethodGet, "/images/"+escapeRef(ref)+"/json", nil, nil, &out)
+	return out.Config.Env, err
+}
+
 // ImageID returns Docker's ID of a local image, and its size in bytes.
 func (c *Client) ImageID(ctx context.Context, ref string) (id string, size int64, err error) {
 	var out struct {

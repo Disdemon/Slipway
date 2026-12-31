@@ -127,6 +127,7 @@ later record supersedes an earlier one instead.
 | [119](0119-database-care.md) | Looking after a database | Accepted |
 | [120](0120-beside-another-platform.md) | Beside another platform | Accepted |
 | [121](0121-sites-without-a-container.md) | Websites of files only need no container | Accepted |
+| [122](0122-following-a-request.md) | Following one request through all apps | Accepted |
 
 ## Template
 
