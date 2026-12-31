@@ -210,6 +210,7 @@ func run(cfg config, logger *slog.Logger) error {
 		},
 		CloudflareAPI: os.Getenv("SLIPD_CLOUDFLARE_API_URL"),
 		Upgrades:      upgradeConfig(cfg, true),
+		VerifyTested:  testedVerifier(filepath.Join(cfg.dataDir, "sigstore")),
 		Backups:       backupConfig(cfg),
 		Logger:        logger,
 	}, store)

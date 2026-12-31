@@ -32,19 +32,24 @@ func main() {
 	verifiedDir := flag.String("verified", "templates", "the verified templates, which get logos")
 	report := flag.String("report", "catalogue/import-report-dokploy.md", "where to write what was left out and why")
 	digests := flag.String("digests", "catalogue/digests.json", "the versions that images without one were pinned to; those not in it are looked up")
+	versions := flag.String("versions", "catalogue/versions.json", "the images that update-images replaced by newer ones since")
 	flag.Parse()
 	if *from == "" {
 		fmt.Fprintln(os.Stderr, "usage: import-dokploy -from templates/blueprints [-out catalogue/templates]")
 		os.Exit(2)
 	}
-	if err := run(*from, *out, *verifiedDir, *report, *digests); err != nil {
+	if err := run(*from, *out, *verifiedDir, *report, *digests, *versions); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(from, out, verifiedDir, report, digestFile string) error {
+func run(from, out, verifiedDir, report, digestFile, versionFile string) error {
 	folders, err := os.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	newer, err := convert.ReadVersions(versionFile)
 	if err != nil {
 		return err
 	}
@@ -126,6 +131,7 @@ func run(from, out, verifiedDir, report, digestFile string) error {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
+		got.Files["slipway.toml"] = newer.Lay(got.Name, got.Files["slipway.toml"])
 		for f, content := range got.Files {
 			if err := os.WriteFile(filepath.Join(dir, f), []byte(content), 0o644); err != nil {
 				return err

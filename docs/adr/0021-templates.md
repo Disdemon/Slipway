@@ -1,6 +1,6 @@
 # ADR-021: Maintained templates
 
-**Status:** Accepted
+**Status:** Accepted, extended by [ADR-123](0123-templates-between-releases.md)
 
 ## Context
 

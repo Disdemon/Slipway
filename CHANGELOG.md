@@ -6,6 +6,13 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## Unreleased
 
+- **New versions of apps arrive by themselves in the Marketplace.** The apps Slipway tests
+  used to change only with a new Slipway. Now a server fetches each new version once it has
+  passed its test, and checks that the test signed it. Without a network you have the ones that came
+  with your Slipway, as before. Community apps are looked at every week, and those that start
+  with a newer version move to it. Apps you run are offered the update and never change by
+  themselves. Admins can turn it off in **Settings → Templates**. See
+  [Where new versions come from](https://disdemon.github.io/Slipway/guides/templates/#where-new-versions-come-from).
 - **See what a slow request waited for.** Slipway can follow a request through all your apps
   and show every query and every call with how long it took. A sentence at the top says what
   stands out, such as the same query 24 times or the call where a failure began. Turn it on

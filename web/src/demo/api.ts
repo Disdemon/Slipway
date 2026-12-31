@@ -902,7 +902,7 @@ export const demo: Demo = {
   },
   applyStack: (project, env, name) => Object.assign(stackOf(project, env, name), { applied_at: now() }),
   deleteStack: (project, env, name) => { const st = stackOf(project, env, name); for (const s of services.filter((s) => s.project === project && s.environment === (env || PROD) && st.services.includes(s.name))) remove(s); stacks.splice(stacks.indexOf(st), 1) },
-  catalogues: async () => [{ id: 'community', title: 'Community', url: 'https://raw.githubusercontent.com/Disdemon/Slipway/main/catalogue/index.json', token_set: false, enabled: true, builtin: true, fetched_at: ago(22 * MIN), checked_at: ago(22 * MIN), created_at: ago(212 * DAY), templates: (await file<Template[]>('list.json')).filter((t) => t.tier === 'community').length }],
+  catalogues: async () => [{ id: 'slipway-tested', title: 'Apps Slipway tests', url: 'https://raw.githubusercontent.com/Disdemon/Slipway/tested-templates/tested.json', token_set: false, enabled: true, builtin: true, fetched_at: ago(22 * MIN), checked_at: ago(22 * MIN), created_at: ago(212 * DAY), templates: 20 }, { id: 'slipway', title: 'Slipway community templates', url: 'https://raw.githubusercontent.com/Disdemon/Slipway/main/catalogue/index.json', token_set: false, enabled: true, builtin: true, fetched_at: ago(22 * MIN), checked_at: ago(22 * MIN), created_at: ago(212 * DAY), templates: (await file<Template[]>('list.json')).filter((t) => t.tier === 'community').length }],
 
   /* Slipway itself */
   upgrade: () => ({ version: 'v0.4.1', latest: { version: 'v0.4.1' }, available: false, checked_at: ago(2 * HOUR), servers: nodes.map((n) => ({ node_id: n.id, hostname: n.hostname, version: n.agent_version, connected: true })) }),

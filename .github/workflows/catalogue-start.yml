@@ -1,0 +1,61 @@
+# Starts community apps in batches, each batch on a fresh server, for the
+# workflows Catalogue and Catalogue updates. Each batch leaves its results as
+# an artifact. See docs/adr/0081-catalogue-checks.md.
+name: Start community apps
+
+on:
+  workflow_call:
+    inputs:
+      batches:
+        description: Lists of apps, as JSON; each list is separated by spaces
+        type: string
+        required: true
+      index:
+        description: The index.json to take them from, as COMMIT/PATH
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        batch: ${{ fromJSON(inputs.batches) }}
+    name: start batch ${{ strategy.job-index }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the binaries
+        run: |
+          mkdir -p dist
+          for c in slipd slip-agent slip; do
+            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+          done
+      - name: Make room for images
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
+      - name: Start the apps
+        env:
+          INDEX: ${{ inputs.index }}
+          BATCH: ${{ matrix.batch }}
+        # shellcheck disable=SC2086
+        run: sudo deploy/check-community.sh dist "https://raw.githubusercontent.com/${{ github.repository }}/$INDEX" results.jsonl $BATCH
+      - if: always()
+        run: |
+          [ -s results.jsonl ] || exit 0
+          jq -r '"| \(.name) | \(if .ok then "started" else "**" + (.why | gsub("[|\n]"; " ")) + "**" end) |"' results.jsonl | { printf '| App | |\n| --- | --- |\n'; cat; } >>"$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ strategy.job-index }}
+          path: results.jsonl
+          if-no-files-found: ignore

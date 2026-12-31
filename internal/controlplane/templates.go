@@ -37,7 +37,7 @@ type TemplateDeploy struct {
 // community ones from
 // the enabled catalogues.
 func (cp *ControlPlane) Templates(ctx context.Context) ([]templates.Template, error) {
-	all, err := templates.All()
+	all, err := cp.testedTemplates(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -56,11 +56,16 @@ func (cp *ControlPlane) Templates(ctx context.Context) ([]templates.Template, er
 // from that community catalogue.
 func (cp *ControlPlane) Template(ctx context.Context, name, catalogue string) (templates.Template, error) {
 	if catalogue == "" {
-		t, err := templates.Get(name)
-		if errors.Is(err, templates.ErrNotFound) {
-			return t, ErrNotFound
+		tested, err := cp.testedTemplates(ctx)
+		if err != nil {
+			return templates.Template{}, err
 		}
-		return t, err
+		for _, t := range tested {
+			if t.Name == name {
+				return t, nil
+			}
+		}
+		return templates.Template{}, ErrNotFound
 	}
 	if catalogue == templates.OwnCatalogue {
 		saved, err := cp.store.OwnTemplate(ctx, name)

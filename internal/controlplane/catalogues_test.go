@@ -104,7 +104,7 @@ func TestTemplateCatalogues(t *testing.T) {
 
 	// Slipway's own catalogue is there from the start, not yet fetched.
 	list, err := cp.TemplateCatalogues(ctx)
-	if err != nil || len(list) != 1 || list[0].ID != state.DefaultCatalogue || !list[0].Builtin || !list[0].Enabled || list[0].Templates != 0 {
+	if err != nil || len(list) != 2 || list[1].ID != state.DefaultCatalogue || !list[0].Tested() || !list[1].Builtin || !list[1].Enabled || list[1].Templates != 0 {
 		t.Fatalf("catalogues %+v, %v", list, err)
 	}
 	if err := cp.DeleteTemplateCatalogue(ctx, state.DefaultCatalogue); !errors.Is(err, ErrInvalidArgument) {
@@ -115,8 +115,10 @@ func TestTemplateCatalogues(t *testing.T) {
 		t.Fatalf("retarget Slipway's: %v", err)
 	}
 	off := false
-	if _, err := cp.UpdateTemplateCatalogue(ctx, state.DefaultCatalogue, state.CatalogueUpdate{Enabled: &off}); err != nil {
-		t.Fatal(err)
+	for _, id := range []string{state.DefaultCatalogue, state.TestedCatalogue} {
+		if _, err := cp.UpdateTemplateCatalogue(ctx, id, state.CatalogueUpdate{Enabled: &off}); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	for _, bad := range []state.TemplateCatalogue{
@@ -252,7 +254,7 @@ func TestTemplateCatalogues(t *testing.T) {
 	if err := cp.DeleteTemplateCatalogue(ctx, "acme"); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := cp.TemplateCatalogues(ctx); len(list) != 1 {
+	if list, _ := cp.TemplateCatalogues(ctx); len(list) != 2 {
 		t.Fatalf("after delete: %+v", list)
 	}
 }

@@ -23,9 +23,4 @@ printf '%s\n' "$old" | jq -S --slurpfile new "$new" --slurpfile have "$have" '
 	| .apps |= with_entries(select(.key as $k | $have[0] | index($k)))' >"$checks"
 jq -r '"\([.apps[] | select(.ok)] | length) of \(.apps | length) apps start"' "$checks"
 [ "${2:-}" != --dry-run ] || { cat "$checks"; exit 0; }
-# A commit without a parent, made next to the checkout's own files.
-file="$(git hash-object -w "$checks")"
-tree="$(printf '100644 blob %s\tchecks.json\n' "$file" | git mktree)"
-commit="$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-	commit-tree -m "Which community apps start" "$tree")"
-git push -qf origin "$commit:refs/heads/$branch"
+deploy/push-file.sh "$branch" checks.json "$checks" "Which community apps start" >/dev/null

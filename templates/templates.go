@@ -73,10 +73,16 @@ type Template struct {
 	// Saved says where one's own template came from.
 	Saved *Saved `json:"saved,omitempty" toml:"-"`
 
-	// Digest is the hash of a community template's files, and Tried what
-	// starting exactly those files gave, when somebody did.
+	// Digest is the hash of the template's files, and Tried what starting
+	// exactly those files gave, when somebody tried a community one.
 	Digest string       `json:"digest,omitempty" toml:"-"`
 	Tried  *TrialResult `json:"tried,omitempty" toml:"-"`
+
+	// Needs is the first version of Slipway that can run it as it is, such as
+	// v0.6.0, where an older one would get it wrong without noticing.
+	Needs string `json:"-" toml:"needs"`
+	// Replaces are the digests a tested template had before.
+	Replaces []string `json:"-" toml:"-"`
 
 	// Services, Databases and Images are read from its slipway.toml.
 	Services  []string `json:"services" toml:"-"`
@@ -221,6 +227,7 @@ var (
 	placeholderRe = regexp.MustCompile(`\{\{\s*([a-z][a-z0-9_]*)\s*\}\}`)
 	emptyRe       = regexp.MustCompile(`\{\{\s*\}\}`)
 	emailRe       = regexp.MustCompile(`^[^@\s"\\]+@[^@\s"\\]+\.[^@\s"\\]+$`)
+	needsRe       = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 	tagRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,23}$`)
 )
 
@@ -245,6 +252,7 @@ func loadOne(fsys fs.FS, name string, own bool) (Template, error) {
 		return Template{}, err
 	}
 	t.Name, t.File = name, string(file)
+	t.Digest = filesDigest(map[string]string{"template.toml": string(meta), manifest.FileName: t.File})
 	if !own || strings.Contains(t.File, "{{"+DomainInput.Key+"}}") {
 		t.Inputs = append([]Input{DomainInput}, t.Inputs...)
 	}
@@ -472,6 +480,8 @@ func (t Template) validate(own bool) error {
 		return errors.New("template.toml needs a website, https://")
 	case !strings.HasPrefix(t.Check.Path, "/") && !(own && t.Check.Path == ""):
 		return errors.New("template.toml needs [check] with a path to test it at")
+	case t.Needs != "" && !needsRe.MatchString(t.Needs):
+		return errors.New("template.toml: needs is a version of Slipway, such as v0.6.0")
 	case len(t.Title) > 60 || len(t.Description) > 400 || len(t.Category) > 30 || len(t.Source) > 200 || len(t.Tags) > 12:
 		return errors.New("template.toml: title, description, category, source or tags are too long")
 	}

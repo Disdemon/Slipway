@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/imageauth"
 )
@@ -25,6 +26,42 @@ func TestSplitImage(t *testing.T) {
 		host, repo, tag := splitImage(in)
 		if got := host + " " + repo + " " + tag; got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestTags(t *testing.T) {
+	tagWait = time.Millisecond
+	t.Cleanup(func() { tagWait = 10 * time.Second })
+	busy := 2
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path + "?" + r.URL.Query().Get("last") {
+		case "/v2/acme/web/tags/list?":
+			w.Header().Set("Link", `</v2/acme/web/tags/list?last=1.1&n=2>; rel="next"`)
+			fmt.Fprint(w, `{"tags": ["1.0", "1.1"]}`)
+		case "/v2/acme/web/tags/list?1.1":
+			if busy > 0 {
+				busy--
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			fmt.Fprint(w, `{"tags": ["1.2"]}`)
+		case "/v2/acme/away/tags/list?":
+			w.Header().Set("Link", `<https://example.com/v2/acme/away/tags/list?last=1>; rel="next"`)
+			fmt.Fprint(w, `{"tags": ["1"]}`)
+		default:
+			w.WriteHeader(http.StatusTooManyRequests)
+		}
+	}))
+	defer srv.Close()
+	d := NewDigests(srv.Client())
+	host := strings.TrimPrefix(srv.URL, "https://")
+	if got, err := d.Tags(context.Background(), host+"/acme/web:1.0"); err != nil || strings.Join(got, " ") != "1.0 1.1 1.2" {
+		t.Errorf("%v %v", got, err)
+	}
+	for _, repo := range []string{"acme/away", "acme/busy"} {
+		if got, err := d.Tags(context.Background(), host+"/"+repo); err == nil {
+			t.Errorf("%s: %v", repo, got)
 		}
 	}
 }

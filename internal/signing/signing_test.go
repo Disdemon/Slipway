@@ -82,6 +82,38 @@ func TestVerify(t *testing.T) {
 	}
 }
 
+// The templates published between releases are signed by their own workflow, on
+// the main branch only: a pull request runs it too.
+func TestVerifyTemplatesWorkflow(t *testing.T) {
+	const repo = "Disdemon/Slipway"
+	v, vs := virtual(t, repo)
+	v.Workflow, v.Ref = TemplatesWorkflow, "refs/heads/main"
+	data := []byte("index")
+	for id, ok := range map[string]bool{
+		identity(repo, TemplatesWorkflow, "refs/heads/main"):              true,
+		identity(repo, TemplatesWorkflow, "refs/heads/other"):             false,
+		identity(repo, TemplatesWorkflow, "refs/pull/7/merge"):            false,
+		identity(repo, Workflow, "refs/heads/main"):                       false,
+		identity("someone/Slipway", TemplatesWorkflow, "refs/heads/main"): false,
+	} {
+		entity, err := vs.Sign(id, Issuer, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.verifyEntity(context.Background(), entity, artifact(data), ""); (err == nil) != ok {
+			t.Errorf("%s: %v", id, err)
+		}
+		if _, err := v.verifyEntity(context.Background(), entity, artifact([]byte("other")), ""); err == nil {
+			t.Errorf("%s: changed data is taken", id)
+		}
+	}
+	v.Ref = ""
+	entity, _ := vs.Sign(identity(repo, TemplatesWorkflow, "refs/heads/main"), Issuer, data)
+	if _, err := v.verifyEntity(context.Background(), entity, artifact(data), ""); err == nil {
+		t.Error("a workflow without a ref is taken")
+	}
+}
+
 // A signature made with another certificate authority is not Sigstore's.
 func TestVerifyUntrustedAuthority(t *testing.T) {
 	const repo = "Disdemon/Slipway"

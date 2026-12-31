@@ -8202,7 +8202,7 @@ export interface components {
             check: components["schemas"]["Check"];
             databases: string[];
             description: string;
-            /** @description The hash of a community template's files, and `tried` what starting exactly those files gave, when somebody did. */
+            /** @description The hash of the template's files, and `tried` what starting exactly those files gave, when somebody tried a community one. */
             digest?: string;
             /** @description Its slipway.toml as written, with {{input}} placeholders. */
             file: string;
