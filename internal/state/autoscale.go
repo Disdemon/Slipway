@@ -120,6 +120,9 @@ func (s *PostgresStore) SetAutoscale(ctx context.Context, project, env, name str
 			if err := replicable(cur); err != nil {
 				return kindError(ErrInvalid, err)
 			}
+			if cur.Spec.Site != nil {
+				return kindError(ErrInvalid, fmt.Errorf("%s is a website without a container, which uses nothing to scale by", cur.Label()))
+			}
 		}
 		if cur.Autoscale == nil && a == nil || cur.Autoscale != nil && a != nil && *cur.Autoscale == *a {
 			svc = cur

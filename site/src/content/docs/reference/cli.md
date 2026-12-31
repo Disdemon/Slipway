@@ -288,6 +288,12 @@ Flags:
     	CPU its server keeps for it when others want it too, in cores, such as 0.5
   -reserve-memory string
     	memory its server keeps for it when others want it too, such as 256m
+  -site
+    	serve it as a website of files only, without a container
+  -site-fallback string
+    	with --site, what an address without a file gets: index for index.html, not_found for 404.html (default what the build found)
+  -site-folder string
+    	with --site, the folder of the app that holds the website, such as dist (default the one the build found)
   -stop-first
     	stop the old version before the new one starts, for a program that must never run twice; it is down in between
   -user string

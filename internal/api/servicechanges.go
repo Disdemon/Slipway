@@ -90,7 +90,12 @@ type SettingsRequest struct {
 	// before a new version of it starts.
 	Once        *workload.Once `json:"once,omitempty"`
 	KeepRunning bool           `json:"keep_running,omitempty"`
-	WaitFor     *[]string      `json:"wait_for,omitempty"`
+	// Site has the edge proxy serve the service as a website of files only,
+	// without a container; its folder and fallback may be left out for what
+	// the build found. RunContainer undoes that.
+	Site         *workload.Site `json:"site,omitempty"`
+	RunContainer bool           `json:"run_container,omitempty"`
+	WaitFor      *[]string      `json:"wait_for,omitempty"`
 	// StopFirst has the old version stop before the new one starts, so that
 	// two never run at once. It counts from the next deploy on.
 	StopFirst *bool `json:"stop_first,omitempty"`
@@ -103,7 +108,7 @@ func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := state.SettingsChange{Health: req.Health, MemoryBytes: req.MemoryBytes, CPUMillis: req.CPUMillis,
 		MemoryReserved: req.MemoryReserved, CPUReserved: req.CPUReserved, Volumes: req.Volumes, Ports: req.Ports,
-		Container: req.Container, Once: req.Once, KeepRunning: req.KeepRunning, WaitFor: req.WaitFor, StopFirst: req.StopFirst}
+		Container: req.Container, Once: req.Once, KeepRunning: req.KeepRunning, Site: req.Site, RunContainer: req.RunContainer, WaitFor: req.WaitFor, StopFirst: req.StopFirst}
 	if req.Command != nil {
 		argv := cron.Argv(*req.Command)
 		ch.Command = &argv

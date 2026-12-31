@@ -207,6 +207,9 @@ type BuildSummary struct {
 	Message string      `json:"message,omitempty"`
 	// CIURL links to the check that holds or failed the build.
 	CIURL string `json:"ci_url,omitempty"`
+	// Site is the website of files only that the build came to, if it did:
+	// the edge proxy can serve it without a container.
+	Site *workload.FoundSite `json:"site,omitempty"`
 	// Progress is set in a service's view while the build runs.
 	Progress *BuildProgress `json:"progress,omitempty"`
 }
@@ -261,6 +264,8 @@ type BuildUpdate struct {
 	LogSize int64
 	// Variables is true when the builder gave the build its variables.
 	Variables bool
+	// Site is the website the build came to, if it did.
+	Site *workload.FoundSite
 }
 
 // BuildOutcome is what recording a build update did.
@@ -305,14 +310,14 @@ func ValidDigest(d string) bool { return digestRe.MatchString(d) }
 func ValidCommit(c string) bool { return commitRe.MatchString(c) }
 
 const buildCols = `b.number, b.status, b.commit, b.message, b.source, b.trigger, b.title, b.image,
-	coalesce(b.deploy, 0), b.log_size, b.created_at, b.started_at, b.finished_at, coalesce(b.github_deployment, 0), b.ci_url`
+	coalesce(b.deploy, 0), b.log_size, b.created_at, b.started_at, b.finished_at, coalesce(b.github_deployment, 0), b.ci_url, b.site`
 
 func scanBuild(row pgx.Row, withLog bool) (Build, error) {
 	var b Build
 	var status string
-	var source []byte
+	var source, site []byte
 	dest := []any{&b.Number, &status, &b.Commit, &b.Message, &source, &b.Trigger, &b.Title, &b.Image,
-		&b.Deploy, &b.LogSize, &b.CreatedAt, &b.StartedAt, &b.FinishedAt, &b.GitHubDeployment, &b.CIURL}
+		&b.Deploy, &b.LogSize, &b.CreatedAt, &b.StartedAt, &b.FinishedAt, &b.GitHubDeployment, &b.CIURL, &site}
 	if withLog {
 		dest = append(dest, &b.Log)
 	}
@@ -320,6 +325,11 @@ func scanBuild(row pgx.Row, withLog bool) (Build, error) {
 		return b, err
 	}
 	b.Status = BuildStatus(status)
+	if site != nil {
+		if err := json.Unmarshal(site, &b.Site); err != nil {
+			return b, err
+		}
+	}
 	return b, json.Unmarshal(source, &b.Source)
 }
 
@@ -676,11 +686,17 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 			upd.Status, upd.Message = BuildFailed, oldBuilderMessage
 		}
 		out.Settled = true
+		var site []byte
+		if upd.Status == BuildSucceeded && upd.Site != nil {
+			if site, err = json.Marshal(upd.Site); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx,
 			`UPDATE builds SET status = $3, message = $4, log = $5, log_size = $6,
-			   started_at = coalesce(started_at, $7), finished_at = $7
+			   started_at = coalesce(started_at, $7), finished_at = $7, site = $8
 			 WHERE service_id = $1 AND number = $2`,
-			svc.ID, number, string(upd.Status), upd.Message, upd.Log, upd.LogSize, now); err != nil {
+			svc.ID, number, string(upd.Status), upd.Message, upd.Log, upd.LogSize, now, site); err != nil {
 			return err
 		}
 		build, err := scanBuild(tx.QueryRow(ctx, "SELECT "+buildCols+" FROM builds b WHERE b.service_id = $1 AND b.number = $2", svc.ID, number), false)

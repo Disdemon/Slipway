@@ -86,7 +86,7 @@ export function Line({ label, children, action }: { label: ReactNode; children: 
 
 function Tiles({ h, engine }: { h?: DatabaseHealth; engine: Engine }) {
   const grid = 'grid grid-cols-2 gap-3 @2xl:grid-cols-4'
-  if (!h) return <div className={grid} aria-label="Loading">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
+  if (!h) return <div role="status" className={grid} aria-label="Loading">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
   const redis = engine === 'redis'
   const used = h.max_connections ? (h.connections ?? 0) / h.max_connections : 0
   const none = <span className="text-zinc-500">–</span>

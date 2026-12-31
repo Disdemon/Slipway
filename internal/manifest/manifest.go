@@ -133,6 +133,14 @@ type Service struct {
 	RunOnce        *bool  `toml:"run_once"`
 	RunOnceTimeout string `toml:"run_once_timeout"`
 	RunOnceRetries int    `toml:"run_once_retries"`
+	// Site has the edge proxy serve the service as a website of files only,
+	// without a container. SiteFolder is the folder of the app that holds it,
+	// and SiteFallback what an address without a file gets: index for
+	// index.html, not_found for 404.html; both may be left out for what the
+	// build found. Left out, the service keeps what it has.
+	Site         *bool  `toml:"site"`
+	SiteFolder   string `toml:"site_folder"`
+	SiteFallback string `toml:"site_fallback"`
 	// WaitFor names the services whose deploys must have ended well before
 	// a new version of this one starts. Left out, it keeps what it has.
 	WaitFor []string `toml:"wait_for"`
@@ -407,6 +415,9 @@ func Load(content []byte) (*File, error) {
 		if _, err := preDeploy(s); err != nil {
 			bad(label, "%v", err)
 		}
+		if err := siteOf(s); err != nil {
+			bad(label, "%v", err)
+		}
 		if once, err := runOnce(s); err != nil {
 			bad(label, "%v", err)
 		} else if once != nil && (len(s.Domains) > 0 || len(s.Ports) > 0 || s.Replicas > 1 || s.PreDeploy != "") {
@@ -663,6 +674,17 @@ func sleepAfter(s string) (*int, error) {
 		return nil, fmt.Errorf("sleep_after: %w", err)
 	}
 	return &minutes, nil
+}
+
+// siteOf checks what the file says about a website without a container.
+func siteOf(s Service) error {
+	switch {
+	case (s.Site == nil || !*s.Site) && (s.SiteFolder != "" || s.SiteFallback != ""):
+		return errors.New("site_folder and site_fallback go with site = true")
+	case s.SiteFallback != "" && s.SiteFallback != workload.SiteIndex && s.SiteFallback != workload.SiteNotFound:
+		return fmt.Errorf("site_fallback %q must be %s or %s", s.SiteFallback, workload.SiteIndex, workload.SiteNotFound)
+	}
+	return nil
 }
 
 func runOnce(s Service) (*workload.Once, error) {

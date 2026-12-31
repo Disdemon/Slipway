@@ -93,6 +93,9 @@ Flags:
 	onceTimeout := fs.Duration("once-timeout", 0, "with --once, how long it may take, up to 24h (default 1h)")
 	var waitFor stringList
 	fs.Var(&waitFor, "wait-for", "start a new version only once the latest deploy of this service of the environment ended well (repeatable)")
+	site := fs.Bool("site", false, "serve it as a website of files only, without a container")
+	siteFolder := fs.String("site-folder", "", "with --site, the folder of the app that holds the website, such as dist (default the one the build found)")
+	siteFallback := fs.String("site-fallback", "", "with --site, what an address without a file gets: index for index.html, not_found for 404.html (default what the build found)")
 	stopFirst := fs.Bool("stop-first", false, "stop the old version before the new one starts, for a program that must never run twice; it is down in between")
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
 	if err := fs.Parse(args); err != nil {
@@ -100,6 +103,9 @@ Flags:
 	}
 	if !*once && (*onceRetries != 0 || *onceTimeout != 0) {
 		return errors.New("--once-retries and --once-timeout go with --once")
+	}
+	if !*site && (*siteFolder != "" || *siteFallback != "") {
+		return errors.New("--site-folder and --site-fallback go with --site")
 	}
 	if *name == "" || (*image == "") == (*gitRepo == "") {
 		fs.Usage()
@@ -117,6 +123,9 @@ Flags:
 		Entrypoint: cron.Argv(*entrypoint), User: *user, WaitFor: waitFor, StopFirst: *stopFirst}
 	if *workDir != "" || *hostname != "" {
 		spec.Container = &workload.Container{WorkDir: *workDir, Hostname: *hostname}
+	}
+	if *site {
+		spec.Site = &workload.Site{Folder: *siteFolder, Fallback: *siteFallback}
 	}
 	if *once {
 		spec.Once = &workload.Once{Retries: *onceRetries, TimeoutSeconds: int(onceTimeout.Seconds())}

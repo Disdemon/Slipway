@@ -314,6 +314,10 @@ func copySpec(src workload.Spec) workload.Spec {
 		o := *src.Once
 		spec.Once = &o
 	}
+	if src.Site != nil {
+		site := *src.Site
+		spec.Site = &site
+	}
 	if src.Health != nil {
 		h := *src.Health
 		spec.Health = &h

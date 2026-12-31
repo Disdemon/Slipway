@@ -34,7 +34,7 @@ export function startDeploy(s: Service, o: Start = {}): Deploy {
   if (list[0]?.status === 'pending') Object.assign(list[0], { status: 'superseded', finished_at: now() })
   const d: Deploy = { number: (list[0]?.number ?? 0) + 1, status: 'pending', spec: o.spec ?? s.spec, created_at: now(), changes: o.changes ?? [], message: o.message, rollback_of: o.rollback_of, automatic: o.automatic }
   // Only a new image is held for its scan.
-  const held = scanSettings.enabled && !!scanSettings.stop_at && !s.database && !list.some((x) => x.status === 'succeeded' && x.spec.image === d.spec.image)
+  const held = scanSettings.enabled && !!scanSettings.stop_at && !s.database && !d.spec.site && !list.some((x) => x.status === 'succeeded' && x.spec.image === d.spec.image)
   if (held) d.scan = 'waiting'
   list.unshift(d)
   deploys.set(key(s), list)
@@ -64,6 +64,7 @@ export function startDeploy(s: Service, o: Start = {}): Deploy {
     s.deploy = deployOf(d)
     s.status = { state: 'running', current: true, container_id: hex(12, s.id, d.number) }
     if (d.spec.once) s.status.state = 'stopped'
+    if (d.spec.site) delete s.status.container_id
     s.replica_status = s.replicas > 1 ? copies(s, s.replicas) : undefined
     settle(s)
     o.done?.(d)
@@ -121,7 +122,7 @@ export function startBuild(s: Service, o: { title?: string; trigger?: string; ch
   const commit = o.trigger === 'push' || next || !list[0] ? hex(40, s.id, n, Date.now()) : list[0].commit!
   const b: Build = {
     number: n, status: 'running', commit, title: o.title ?? next ?? list[0]?.title ?? 'First commit', trigger: o.trigger ?? 'manual', source: { ...s.git!, branch: s.git?.branch || 'main' }, image: imageOf(s, commit),
-    log_size: 0, created_at: now(), started_at: now(), progress: { started_at: now(), doing: 'Fetching the code' },
+    log_size: 0, created_at: now(), started_at: now(), progress: { started_at: now(), doing: 'Fetching the code' }, site: list[0]?.site,
   }
   b.log = firstLines(b)
   list.unshift(b)
@@ -169,6 +170,7 @@ export function differences(was: Side, is: Side, touched: string[] = [], code = 
     memory_bytes: ['Memory limit', amount(s.memory_bytes)], cpu_millis: ['CPU limit', cores(s.cpu_millis)], memory_reserved_bytes: ['Reserved memory', amount(s.memory_reserved_bytes)], cpu_reserved_millis: ['Reserved CPU', cores(s.cpu_reserved_millis)],
     volumes: ['Folders kept', s.volumes?.map((v) => v.path).join(', ')], ports: ['Server ports', s.ports?.map((p) => `${p.host_port}:${p.container_port}`).join(', ')], user: ['User it runs as', s.user], wait_for: ['Waits for', s.wait_for?.join(', ')],
     once: ['Runs once', s.once ? 'yes' : ''], stop_first: ['Stops the old version first', s.stop_first ? 'yes' : ''],
+    site: ['Website without a container', s.site ? `files from ${s.site.folder || s.site.found?.folder}, unknown addresses show ${s.site.fallback === 'not_found' ? '404.html' : 'index.html'}` : ''],
   }) as Record<string, [string, string | undefined]>
   const a = of(was.spec), b = of(is.spec)
   for (const id of Object.keys(a)) if ((a[id][1] ?? '') !== (b[id][1] ?? '')) out.push({ id: `setting:${id}`, kind: 'setting', name: a[id][0], action: act(!!a[id][1], !!b[id][1]), from: a[id][1] || undefined, to: b[id][1] || undefined })
@@ -205,7 +207,8 @@ function said(list: HeldChange[]): string[] {
   }
   for (const c of list) {
     if (c.kind === 'file') out.push(`${{ add: 'added', change: 'changed', remove: 'removed' }[c.action]} file ${c.name}`)
-    if (c.kind === 'setting') out.push(`${c.name.toLowerCase()} ${c.from ?? 'none'} → ${c.to ?? 'none'}`)
+    if (c.id === 'setting:site') out.push(c.to ? (c.from ? `website: ${c.to}` : 'served without a container') : 'runs in a container again')
+    else if (c.kind === 'setting') out.push(`${c.name.toLowerCase()} ${c.from ?? 'none'} → ${c.to ?? 'none'}`)
   }
   return out
 }

@@ -233,6 +233,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 	cp.hub.runsTunnel(nodeID, req.GetTunnel())
 	cp.hub.runsCopies(nodeID, req.GetDatabaseCopies())
 	cp.hub.stopsFirst(nodeID, req.GetStopFirst())
+	cp.hub.servesSites(nodeID, req.GetSites())
 	if err := cp.store.SetNodeRestic(ctx, nodeID, req.GetRestic()); err != nil {
 		cp.log.Warn("record how a node backs up volumes", "node_id", nodeID, "err", err)
 	}

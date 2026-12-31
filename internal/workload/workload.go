@@ -65,6 +65,9 @@ type Spec struct {
 	// program of which two must never run at once. StopsFirst says whether
 	// that is so. See docs/adr/0116-stop-first-services.md.
 	StopFirst bool `json:"stop_first,omitempty"`
+	// Site is set for a website made of files only, which the edge proxy
+	// serves without a container.
+	Site *Site `json:"site,omitempty"`
 }
 
 // StopsFirst reports whether a new version starts only once the old one has
@@ -380,6 +383,7 @@ func (s Spec) Validate() error {
 			add("a service that runs once takes no pre-deploy command: it is one itself")
 		}
 	}
+	s.validateSite(add)
 	if len(s.WaitFor) > maxWaitFor {
 		add("it waits for more than %d services", maxWaitFor)
 	}
@@ -479,6 +483,7 @@ func (s Spec) Normalized() Spec {
 		}
 		out.Once = &o
 	}
+	out.Site = s.Site.Resolved()
 	out.WaitFor = slices.Clone(s.WaitFor)
 	slices.Sort(out.WaitFor)
 	if len(out.WaitFor) == 0 {
@@ -593,6 +598,7 @@ func (s Spec) Proto() *agentv1.Workload {
 		CpuReservedMillis:   s.CPUReserved,
 
 		StopFirst: s.StopFirst,
+		Site:      s.Site.toProto(),
 	}
 	if len(s.Env) > 0 {
 		w.Env = make(map[string]string, len(s.Env))
@@ -646,6 +652,7 @@ func FromProto(w *agentv1.Workload) Spec {
 		CPUReserved:    w.GetCpuReservedMillis(),
 
 		StopFirst: w.GetStopFirst(),
+		Site:      siteFromProto(w.GetSite()),
 	}
 	if len(w.GetEnv()) > 0 {
 		s.Env = make(map[string]string, len(w.GetEnv()))

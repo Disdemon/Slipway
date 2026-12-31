@@ -34,6 +34,8 @@ export function usage(s: Service, t: number) {
   const l = loadOf(s)
   const minute = Math.floor(t / MIN)
   const n = s.status?.state === 'asleep' && t > Date.parse(s.status.sleep?.asleep_since ?? '') ? 0 : s.replicas
+  // A website without a container uses nothing since it left its own.
+  if (s.spec.site && t >= Date.parse(s.updated_at)) return { cpu: 0, memory: 0, rx: 0, tx: 0 }
   if (crashing(s, t)) {
     // It is tried again every five minutes, and fills its memory each time.
     const at = [0.72, 0.99, 0, 0, 0][minute % 5]

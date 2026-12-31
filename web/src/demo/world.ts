@@ -1,4 +1,4 @@
-import type { Build, Database, Deploy, DeploySummary, Domain, Engine, Node, Project, Service, Spec, Trouble } from '../api'
+import type { Build, Database, Deploy, DeploySummary, Domain, Engine, FoundSite, Node, Project, Service, Spec, Trouble } from '../api'
 import { DAY, GiB, HOUR, MIN, MiB, ago, dice, hex, iso, now, pick } from './time'
 
 // The demo's made-up company: a shop, its blog and its statistics, on two
@@ -56,6 +56,8 @@ export type Make = {
   // history is how many deploys there were, each some hours after the other,
   // and last how long ago the newest was.
   history?: { count: number; every: number; last: number; titles?: string[] }
+  // site is the website its builds come to, if it is only files.
+  site?: FoundSite
   more?: Partial<Service>
 }
 
@@ -83,7 +85,7 @@ export function make(m: Make): Service {
       d.spec = { ...spec, image: imageOf(m, commit) }
       made.push({
         number: n, status: 'succeeded', commit, title, trigger: n === 1 ? 'manual' : 'push', source: { repository: `https://github.com/acme/${m.code}`, branch: env === 'staging' ? 'develop' : 'main' },
-        image: d.spec.image, deploy: n, log_size: 0, created_at: iso(at - took - 2000), started_at: iso(at - took), finished_at: iso(at),
+        image: d.spec.image, deploy: n, log_size: 0, created_at: iso(at - took - 2000), started_at: iso(at - took), finished_at: iso(at), site: m.site,
       })
     }
     d.changes = n === 1 ? ['created'] : m.code ? [`image ${hex(12, k, n - 1)} → ${commit.slice(0, 12)}`] : []
@@ -106,7 +108,7 @@ export function make(m: Make): Service {
   return s
 }
 
-export const summaryOf = (b: Build) => ({ number: b.number, status: b.status, commit: b.commit, message: b.message, progress: b.progress })
+export const summaryOf = (b: Build) => ({ number: b.number, status: b.status, commit: b.commit, message: b.message, progress: b.progress, site: b.site })
 export const deployOf = (d: Deploy): DeploySummary => ({ number: d.number, status: d.status, message: d.message, rollback_of: d.rollback_of, automatic: d.automatic, scan: d.scan })
 
 // copies are a service's replicas, one on each server in turn.
@@ -209,6 +211,10 @@ function shop() {
   make({
     project, name: 'shop-db', node: 'fra-1', database: { engine: 'postgres', version: '17', backup: 'daily', keep: 7 }, load: { cpu: 18, memory: 410 * MiB, requests: 0, ms: 0 }, spec: { memory_bytes: 1 * GiB }, history: { count: 3, every: 24 * 40, last: 24 * 31 },
     more: { query_stats: true, pitr: { keep: 7 }, drill: { schedule: 'daily' }, last_drill: { number: 212, status: 'succeeded', finished_at: ago(7 * HOUR), backup: 211, verified: ago(7 * HOUR) } },
+  })
+  make({
+    project, name: 'help', node: 'nbg-1', code: 'help-pages', port: 80, domains: [{ host: 'help.example.com' }], site: { framework: 'astro', folder: '/app/dist', assets: '_astro', index: true },
+    spec: { health: {} }, load: { cpu: 1, memory: 34 * MiB, requests: 52, ms: 6 }, history: { count: 12, every: 24 * 6, last: 24 * 4, titles: ['Say how to return an order', 'Add a page about sizes', 'Fix a broken link', 'Update delivery times'] },
   })
   make({ project, name: 'cache', node: 'fra-1', database: { engine: 'redis', version: '7.4' }, load: { cpu: 5, memory: 62 * MiB, requests: 0, ms: 0 }, spec: { memory_bytes: 256 * MiB }, history: { count: 2, every: 24 * 60, last: 24 * 70 } })
   make({ project, name: 'uploads', node: 'fra-2', database: { engine: 'garage', version: '2.6.0', backup: 'daily', keep: 7 }, load: { cpu: 3, memory: 74 * MiB, requests: 38, ms: 9 }, history: { count: 1, every: 24, last: 24 * 12 }, domains: [{ host: 'files.example.com', port: 3900 }] })

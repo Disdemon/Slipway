@@ -869,6 +869,9 @@ message WatchDesiredStateRequest {
   // The agent applies Workload.stop_first. slipd gives no new version that
   // has it to an agent that does not say so, which would run two at once.
   bool stop_first = 19;
+  // The agent serves Workload.site. slipd gives no such workload to an agent
+  // that does not say so, which would run its image instead.
+  bool sites = 20;
 }
 
 message WatchDesiredStateResponse {
@@ -1428,6 +1431,34 @@ message Workload {
   // at once. Without it only a workload with host ports or volumes does so.
   // See docs/adr/0116-stop-first-services.md.
   bool stop_first = 32;
+  // Set for a website made of files only: the image is not run, and the edge
+  // proxy serves a folder of it. See
+  // docs/adr/0121-sites-without-a-container.md.
+  Site site = 33;
+}
+
+// Site is how a website made of files only is served.
+message Site {
+  // The folder in the image, from the root, or from the image's working
+  // directory.
+  string folder = 1;
+  // What an address without a file gets: index for index.html, not_found for
+  // 404.html or a plain message, either for 404.html or else index.html.
+  string fallback = 2;
+  // The folder, below that one, whose files never change under the same name;
+  // empty for none.
+  string assets = 3;
+}
+
+// FoundSite is a website a build found in what it made.
+message FoundSite {
+  // What made it, such as vite; empty for plain files.
+  string framework = 1;
+  // The folder in the image, from the root.
+  string folder = 2;
+  string assets = 3;
+  // index.html answers every address without a file.
+  bool index = 4;
 }
 
 // ContainerSettings are settings of a workload's container that give it no
@@ -1692,6 +1723,9 @@ message BuildStatus {
   // know about them leaves it false, and slipd does not deploy its image of
   // a build that has them.
   bool variables = 7;
+  // The website made of files only that a successful build came to, if it
+  // did: the edge proxy could serve it without a container.
+  FoundSite site = 8;
 }
 
 enum BuildState {

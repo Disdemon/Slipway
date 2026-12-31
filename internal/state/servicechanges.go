@@ -85,6 +85,10 @@ type SettingsChange struct {
 	// Once has it run once per deploy and stop; KeepRunning undoes that.
 	Once        *workload.Once
 	KeepRunning bool
+	// Site has the edge proxy serve it as a website, without a container;
+	// RunContainer undoes that.
+	Site         *workload.Site
+	RunContainer bool
 	// WaitFor names the services whose deploys its own wait for.
 	WaitFor *[]string
 	// StopFirst has the old container stop before the new one starts.
@@ -94,7 +98,7 @@ type SettingsChange struct {
 // ChangeSettings implements Store.
 func (s *PostgresStore) ChangeSettings(ctx context.Context, project, env, name string, ch SettingsChange, now time.Time) (Service, Change, error) {
 	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(cur Service, spec *workload.Spec, _ *serviceSettings) error {
-		if cur.Database != nil && (ch.Command != nil || ch.Entrypoint != nil || ch.User != nil || ch.Container != nil || ch.Health != nil || ch.Volumes != nil || ch.Ports != nil || ch.Once != nil || ch.WaitFor != nil || ch.StopFirst != nil) {
+		if cur.Database != nil && (ch.Command != nil || ch.Entrypoint != nil || ch.User != nil || ch.Container != nil || ch.Health != nil || ch.Volumes != nil || ch.Ports != nil || ch.Once != nil || ch.Site != nil || ch.WaitFor != nil || ch.StopFirst != nil) {
 			return kindError(ErrInvalid, fmt.Errorf("%s is a database: only its memory and CPU limits can be changed", cur.Label()))
 		}
 		if ch.Command != nil {
@@ -115,6 +119,12 @@ func (s *PostgresStore) ChangeSettings(ctx context.Context, project, env, name s
 		}
 		if ch.KeepRunning {
 			spec.Once = nil
+		}
+		if ch.Site != nil {
+			spec.Site = &workload.Site{Folder: strings.TrimSpace(ch.Site.Folder), Fallback: ch.Site.Fallback}
+		}
+		if ch.RunContainer {
+			spec.Site = nil
 		}
 		if ch.WaitFor != nil {
 			spec.WaitFor = slices.Clone(*ch.WaitFor)

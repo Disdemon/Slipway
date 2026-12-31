@@ -103,6 +103,36 @@ With `--builder auto` (the default), Slipway builds the repository's Dockerfile.
 
 Builds get no variables unless you mark them for the build. See [build variables and build secrets](/guides/environments-and-variables/#build-variables-and-build-secrets).
 
+## Websites without a container
+
+A landing page, documentation or a single-page app is only files once it is built. Slipway can serve those itself, so no program of yours runs, uses memory or crashes.
+
+When a build finds that an app is only files, its page suggests it. Choose **Serve without a container**. Or go to Settings → Website, use `slip run --site`, or write `site = true` in `slipway.toml`.
+
+```sh
+slip run --name docs --git https://github.com/you/docs --domain docs.example.com --site
+slip run --name page --image you/page:1 --domain page.example.com --site --site-folder /usr/share/nginx/html
+```
+
+| Settings → Website | `slip run` | `slipway.toml` | What it does |
+| --- | --- | --- | --- |
+| Without a container | `--site` | `site = true` | Serves the app from its files. |
+| Folder of the website | `--site-folder` | `site_folder` | The folder in the built app that has `index.html`. Slipway finds it when it builds your repository without a Dockerfile. Otherwise give the path, such as `dist` or `/usr/share/nginx/html`. |
+| When a page does not exist | `--site-fallback` | `site_fallback` | `index` shows the home page, `index.html`, which is right for single-page apps. `not_found` shows your `404.html`. Left out, it is what the build found, or else `not_found`. |
+
+Deploys, history, rollback, previews, domains and replicas work as for any app. A new version replaces the old one in one step. If the folder has no `index.html`, the deploy fails and the old version stays online. Scripts of the version before stay available, for visitors who still have its page open.
+
+What it cannot do:
+
+- It has no console, no output and no private address. Requests are still in its Logs and Metrics.
+- It cannot have volumes, config files, server ports, a start command, a pre-deploy command or automatic scaling.
+- Rules in the image's own web server, such as redirects in an `nginx.conf`, no longer apply. Set them under the app's [Domains](/guides/domains-and-https/#redirects-passwords-and-headers). Slipway does not suggest this for a repository with its own Caddyfile.
+- Files whose name starts with a dot are not served, except `.well-known`.
+- If a [path of another app's domain](/guides/domains-and-https/#several-apps-on-one-domain) leads to it, both must be on the same server.
+- Servers with an older agent cannot serve it. Upgrade them first: until then its deploys there fail and say so.
+
+To go back, choose **In a container** in the same place, or `site = false` in `slipway.toml`.
+
 ## Health-gated deploys
 
 The new version takes traffic only after it passes its health check. If it fails, the old version keeps serving and the service rolls back to it.
@@ -390,6 +420,7 @@ The token reaches private repositories and marks commits with each build's statu
 
 - [ADR-006: Health-gated deploys and rollback](/adr/0006-health-gated-deploys-and-rollback/)
 - [ADR-058: Recovering running apps, and saying what happened](/adr/0058-recovery/)
+- [ADR-121: Websites of files only need no container](/adr/0121-sites-without-a-container/)
 - [ADR-007: Builds from git](/adr/0007-builds-from-git/)
 - [ADR-018: Zero-config builds](/adr/0018-zero-config-builds/)
 - [ADR-017: Registry](/adr/0017-registry/)

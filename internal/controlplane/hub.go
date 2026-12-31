@@ -44,6 +44,9 @@ type hub struct {
 	// noStopFirst marks those whose agent starts the new container of a
 	// service that asks for the old one to stop first beside it.
 	noStopFirst map[string]bool
+	// noSites marks those whose agent would run the image of a website that
+	// needs no container.
+	noSites map[string]bool
 	// noTunnel marks those whose agent runs no tunnel.
 	noTunnel map[string]bool
 	// noCopies marks those whose agent cannot run a copy of a database.
@@ -76,6 +79,7 @@ func newHub() *hub {
 		noPaths:      map[string]bool{},
 		noContainer:  map[string]bool{},
 		noStopFirst:  map[string]bool{},
+		noSites:      map[string]bool{},
 		noTunnel:     map[string]bool{},
 		noCopies:     map[string]bool{},
 		since:        map[string]time.Time{},
@@ -192,6 +196,22 @@ func (h *hub) lacksCopies(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noCopies[nodeID]
+}
+
+// servesSites records whether a node's agent serves websites without a
+// container.
+func (h *hub) servesSites(nodeID string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.noSites[nodeID] = !ok
+}
+
+// lacksSites reports whether a node is connected with an agent that would run
+// such a website's image.
+func (h *hub) lacksSites(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noSites[nodeID]
 }
 
 // stopsFirst records whether a node's agent stops the old container of a

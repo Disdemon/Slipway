@@ -15,6 +15,7 @@ const tries: { icon: IconName; title: string; text: string; to: string; first?: 
   { icon: 'rocket', title: 'Watch a push go live', text: 'A colleague pushes to the shop’s repository. See it build and take over.', to: at('web'), first: () => { startBuild(find('storefront', 'production', 'web'), { trigger: 'push', actor: INES }); changed() } },
   { icon: 'layers', title: 'Install an app', text: 'Pick one from the marketplace and watch it start.', to: '/marketplace' },
   { icon: 'git', title: 'Change a setting, then deploy it', text: 'Edit a variable. It waits until you review it and deploy.', to: at('web', 'variables') },
+  { icon: 'file', title: 'Serve a website without a container', text: 'The help pages are only files. Take the suggestion, then review and deploy it.', to: at('help') },
   { icon: 'refresh', title: 'Go back to an older version', text: 'Every deploy is kept, with what it changed.', to: at('api') },
   { icon: 'table', title: 'Look inside the database', text: 'Tables, filters and SQL, next to the app that uses them.', to: at('shop-db', 'data') },
   { icon: 'server', title: 'Move away from Dokploy, on the same server', text: 'Slipway runs beside it. Copy apps and data over, then switch one domain at a time. Type anything as the key.', to: '/move-in', first: () => { shareServer(); changed() } },

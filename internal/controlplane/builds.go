@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/pathfilter"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // maxBuildsListed bounds one build history listing.
@@ -486,6 +488,7 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 			Log:       b.GetLogTail(),
 			LogSize:   int64(b.GetLogSize()),
 			Variables: b.GetVariables(),
+			Site:      foundSite(b.GetSite()),
 		}, cp.now())
 		if err != nil {
 			errs = append(errs, fmt.Errorf("record build %s: %w", k, err))
@@ -519,6 +522,18 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 		cp.releaseWaiting(ctx)
 	}
 	return errors.Join(errs...)
+}
+
+// foundSite is the website a node says a build came to, if it can be one.
+func foundSite(p *agentv1.FoundSite) *workload.FoundSite {
+	if p == nil {
+		return nil
+	}
+	f := workload.FoundSite{Framework: clean(p.GetFramework()), Folder: p.GetFolder(), Assets: p.GetAssets(), Index: p.GetIndex()}
+	if !path.IsAbs(f.Folder) || (workload.Spec{Name: "x", Image: "x", Site: &workload.Site{Folder: f.Folder, Assets: f.Assets}}).Validate() != nil {
+		return nil
+	}
+	return &f
 }
 
 func buildKey(b *agentv1.BuildStatus) string {

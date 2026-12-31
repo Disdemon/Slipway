@@ -92,6 +92,16 @@ func describeChange(old Service, found bool, now Service) []string {
 	if a, b := onceLabel(o), onceLabel(n); a != b {
 		add("%s", cmp.Or(b, "keeps running"))
 	}
+	if a, b := siteLabel(o), siteLabel(n); a != b {
+		switch {
+		case b == "":
+			add("runs in a container again")
+		case a == "":
+			add("served without a container")
+		default:
+			add("website: %s", b)
+		}
+	}
 	if a, b := strings.Join(o.Normalized().WaitFor, ", "), strings.Join(n.Normalized().WaitFor, ", "); a != b {
 		if b == "" {
 			add("waits for no other service")

@@ -44,11 +44,13 @@ func TestEnginesInDocker(t *testing.T) {
 		want:  "rex",
 	}, {
 		engine: state.EngineMariaDB,
-		ready:  maria + `'SELECT 1'`,
-		write:  maria + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("rex")'`,
-		wipe:   maria + `'DROP TABLE pets'`,
-		read:   maria + `'SELECT name FROM pets'`,
-		want:   "rex",
+		// Over the network: the server its image sets the data up with, and then
+		// stops, answers on the socket alone.
+		ready: strings.Replace(maria, "mariadb ", "mariadb --protocol=tcp -h127.0.0.1 ", 1) + `'SELECT 1'`,
+		write: maria + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("rex")'`,
+		wipe:  maria + `'DROP TABLE pets'`,
+		read:  maria + `'SELECT name FROM pets'`,
+		want:  "rex",
 	}} {
 		t.Run(c.engine, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)

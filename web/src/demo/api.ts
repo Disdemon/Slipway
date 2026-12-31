@@ -452,8 +452,10 @@ export const demo: Demo = {
   }),
   setImage: (p, e, n, image) => hold(find(p, e, n), (w) => { w.spec.image = image }),
   changeSettings: (p, e, n, c) => hold(find(p, e, n), (w) => {
-    const { command, entrypoint, keep_running: _, ...rest } = c
+    const { command, entrypoint, keep_running: _, run_container, site, ...rest } = c
     Object.assign(w.spec, rest)
+    if (site) w.spec.site = { ...site, found: find(p, e, n).build.site }
+    if (run_container) delete w.spec.site
     if (command !== undefined) w.spec.command = command.trim() ? command.trim().split(/\s+/) : undefined
     if (entrypoint !== undefined) w.spec.entrypoint = entrypoint.trim() ? entrypoint.trim().split(/\s+/) : undefined
   }),

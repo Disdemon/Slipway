@@ -4835,6 +4835,8 @@ export interface components {
             number: number;
             /** @description Set in a service's view while the build runs. */
             progress?: components["schemas"]["BuildProgress"] | null;
+            /** @description The website of files only that the build came to, if it did: the edge proxy can serve it without a container. */
+            site?: components["schemas"]["FoundSite"] | null;
             source: components["schemas"]["GitSource"];
             /** Format: date-time */
             started_at?: string | null;
@@ -4866,6 +4868,8 @@ export interface components {
             number: number;
             /** @description Set in a service's view while the build runs. */
             progress?: components["schemas"]["BuildProgress"] | null;
+            /** @description The website of files only that the build came to, if it did: the edge proxy can serve it without a container. */
+            site?: components["schemas"]["FoundSite"] | null;
             /** @enum {string} */
             status?: "canceled" | "ci_failed" | "failed" | "queued" | "running" | "succeeded" | "waiting";
         };
@@ -5808,6 +5812,15 @@ export interface components {
         FoundRepository: {
             results: components["schemas"]["Repository"][];
             unavailable?: string;
+        };
+        /** @description A website a build found in what it made. */
+        FoundSite: {
+            assets?: string;
+            folder?: string;
+            /** @description What made it, such as vite; empty for plain files. */
+            framework?: string;
+            /** @description Says that index.html answers every address without a file. */
+            index?: boolean;
         };
         /** @description What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of Slipway's, and the rest of the Create box works without it. */
         FoundString: {
@@ -7199,6 +7212,8 @@ export interface components {
             secrets?: {
                 [key: string]: string;
             };
+            /** @description Set for a website made of files only, which the edge proxy serves without a container. */
+            site?: components["schemas"]["Site"] | null;
             /** @description Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so. */
             stop_first?: boolean;
             user?: string;
@@ -7780,6 +7795,9 @@ export interface components {
             /** @description Has the service run once per deploy and stop; `keep_running` undoes that. `wait_for` names the services whose deploys must have ended well before a new version of it starts. */
             once?: components["schemas"]["Once"] | null;
             ports?: components["schemas"]["Port"][] | null;
+            run_container?: boolean;
+            /** @description Has the edge proxy serve the service as a website of files only, without a container; its folder and fallback may be left out for what the build found. `run_container` undoes that. */
+            site?: components["schemas"]["Site"] | null;
             /** @description Has the old version stop before the new one starts, so that two never run at once. It counts from the next deploy on. */
             stop_first?: boolean | null;
             user?: string | null;
@@ -7802,6 +7820,17 @@ export interface components {
             used_by: {
                 [key: string]: string[];
             };
+        };
+        /** @description Says that the workload is a website made of files only: its image is never run, and the edge proxy serves a folder of it. */
+        Site: {
+            /** @description The folder, below the site's, whose files never change under the same name. Empty means the one the build found, if any. */
+            assets?: string;
+            /** @description What visitors get for an address without a file: SiteIndex or SiteNotFound. Empty leaves it to what the build found. */
+            fallback?: string;
+            /** @description The one in the image that holds the site, from the root, or from the image's working directory. Empty means the one the build found. */
+            folder?: string;
+            /** @description What the build of the image said about it. Slipway fills it in. */
+            found?: components["schemas"]["FoundSite"] | null;
         };
         /** @description A server type. */
         Size: {
@@ -7870,6 +7899,8 @@ export interface components {
             ports?: components["schemas"]["Port"][];
             /** @description A command run before a new version rolls out, such as a database migration. Nil means none. */
             pre_deploy?: components["schemas"]["PreDeploy"] | null;
+            /** @description Set for a website made of files only, which the edge proxy serves without a container. */
+            site?: components["schemas"]["Site"] | null;
             /** @description Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so. */
             stop_first?: boolean;
             user?: string;

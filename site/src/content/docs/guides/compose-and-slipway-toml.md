@@ -113,6 +113,8 @@ A service's `domain_rules` send [paths of a domain to other services](/guides/do
 
 `stop_first = true` is for [an app that must never run twice](/guides/deploying/#apps-that-must-never-run-twice), such as a chat bot. Leaving it out keeps what the service has, and `false` turns it off.
 
+`site = true` serves an app that is only files [without a container](/guides/deploying/#websites-without-a-container). `site_folder` and `site_fallback` (`index` or `not_found`) can be left out if the build finds them. As above, leaving `site` out keeps what the service has, and `false` turns it off.
+
 A few images need another program to start, or another user. `entrypoint = ["/app/start.sh"]` replaces the image's entrypoint, with `command` as its arguments, and `user = "1000:1000"` says who the app runs as.
 
 Fewer still need something of their container:

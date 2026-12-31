@@ -19,10 +19,11 @@ import { WakeButton } from './Sleep'
 import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
 import { PanelFrame } from './PanelFrame'
-import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, replaceText, StopFirstEditor, StorageEditor, variablesOf, WaitForEditor } from './ServiceEditors'
+import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, replaceText, StopFirstEditor, siteText, StorageEditor, variablesOf, WaitForEditor, WebsiteEditor } from './ServiceEditors'
 import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
+import { folderOf } from '../website'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
 import { useRenewed, useResource } from '../live'
 import { ServiceTile } from '../logos'
@@ -30,7 +31,7 @@ import { useCan } from '../me'
 import { setPrefs, usePrefs } from '../prefs'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { HolesTab, holesText } from './Holes'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing, Switch } from '../ui'
+import { Button, Code, Confirm, CopyButton, Empty, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing, Switch } from '../ui'
 import { Editor } from '../Editor'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
@@ -105,6 +106,8 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   const health = diagnose(s, node, deploys, builds)
   // The forms show the service as it will be, with the changes that wait.
   const next = deploy ? staged(s) : s
+  // Of a website without a container there is nothing to look into.
+  const site = !!s.spec.site
   const saved = () => { toast(savedText(s)); res.reload() }
   // What opens first needs no name in the address.
   const go = (t: PanelTab) => navigate(servicePath(project, env, name, t === 'deployments' && !hasOverview ? undefined : t), { replace: true, keepScroll: true })
@@ -117,7 +120,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   const canRedeploy = !!s.spec.image && !activeMove(s)
   const redeploy: Action = {
     title: s.spec.once ? `Run ${s.name} again?` : `Redeploy ${s.name}?`,
-    body: s.spec.once
+    body: s.spec.site ? <>Slipway copies its files out of the current version again, as deploy #{s.deploy.number + 1}. It stays online meanwhile.{leftOut(s)}</> : s.spec.once
       ? <>It runs again from the start, as deploy #{s.deploy.number + 1}. If it still runs, that run is stopped first.{leftOut(s)}</>
       : <>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>,
     confirm: s.spec.once ? 'Run again' : 'Redeploy',
@@ -194,7 +197,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
                 )}>
                   {s.git && <MenuItem disabled={!canRedeploy} onClick={() => setAction(redeploy)} about>
                     <Icon name="refresh" className="text-zinc-500" />
-                    <span>Redeploy<span className="block text-xs text-zinc-500">Restarts it with fresh containers, without a new build</span></span>
+                    <span>Redeploy<span className="block text-xs text-zinc-500">{s.spec.site ? 'Copies its files out again, without a new build' : 'Restarts it with fresh containers, without a new build'}</span></span>
                   </MenuItem>}
                   {!s.git && !s.database && !s.spec.image.includes('@') && <MenuItem disabled={!canRedeploy} onClick={() => setAction(newest)} about>
                     <Icon name="download" className="text-zinc-500" />
@@ -242,11 +245,11 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           ...((!s.database || isStorage(s)) && !s.spec.once ? [{ id: 'domains' as const, label: 'Domains' }] : []),
           { id: 'settings', label: 'Settings' },
         ]} more={[
-          ...(deploy && !isStorage(s) ? [{ id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' }] : []),
-          ...(!s.database && deploy ? [{ id: 'files' as const, label: 'Files', icon: 'folder' as const, text: 'Look, change, upload, download' }] : []),
+          ...(deploy && !isStorage(s) && !site ? [{ id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' }] : []),
+          ...(!s.database && deploy && !site ? [{ id: 'files' as const, label: 'Files', icon: 'folder' as const, text: 'Look, change, upload, download' }] : []),
           ...(!s.database ? [{ id: 'cron' as const, label: 'Cron jobs', icon: 'clock' as const, text: 'Commands on a schedule' }] : []),
           ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups', icon: 'disk' as const, text: 'Copies of its files' }] : []),
-          { id: 'security', label: 'Security', icon: 'shield', text: holesText(s.holes) },
+          ...(site ? [] : [{ id: 'security' as const, label: 'Security', icon: 'shield' as const, text: holesText(s.holes) }]),
           { id: 'diagnosis', label: 'Diagnosis', icon: 'sparkle', text: 'Ask the AI what is wrong' },
         ]} />
       </header>
@@ -272,12 +275,13 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               }} />
           )}
           {tab === 'logs' && <LogsTab s={s} />}
-          {tab === 'shell' && deploy && (
+          {site && (tab === 'shell' || tab === 'files' || tab === 'security') && <div className="p-6"><Empty>{s.name} runs in no container: Slipway serves its files itself. There is nothing here to look into.</Empty></div>}
+          {tab === 'shell' && deploy && !site && (
             <Suspense fallback={<Loading />}><ShellTab key={s.id} s={s} /></Suspense>
           )}
-          {tab === 'files' && !s.database && deploy && <FilesTab key={s.id} s={s} />}
+          {tab === 'files' && !s.database && deploy && !site && <FilesTab key={s.id} s={s} />}
           {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
-          {tab === 'security' && <HolesTab s={s} deploy={deploy} onChanged={res.reload} />}
+          {tab === 'security' && !site && <HolesTab s={s} deploy={deploy} onChanged={res.reload} />}
           {tab === 'metrics' && <ServiceMetricsTab s={s} services={siblings} />}
           {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
           {tab === 'domains' && (!s.database || isStorage(s)) && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
@@ -1092,10 +1096,12 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
   // A database's container is Slipway's to run: only its limits change.
   const canEdit = canScale && !s.database
   const once = !!s.spec.once
+  const site = !!s.spec.site
   const groups: [string, string][] = [
-    ['source', 'Source'], ['networking', 'Networking'], ['storage', s.database ? 'Storage' : 'Storage and files'], ['server', 'Server'],
+    ['source', 'Source'], ...(!s.database && !once && (canEdit || site) ? [['website', 'Website'] as [string, string]] : []),
+    ['networking', 'Networking'], ...(site ? [] : [['storage', s.database ? 'Storage' : 'Storage and files'] as [string, string]]), ['server', 'Server'],
     ...(canEdit || !!s.status?.container_id || !s.database ? [['deploying', 'Deploying'] as [string, string]] : []),
-    ['scaling', 'Resources'], ...(onDelete ? [['danger', 'Danger zone'] as [string, string]] : []),
+    ['scaling', site ? 'Replicas' : 'Resources'], ...(onDelete ? [['danger', 'Danger zone'] as [string, string]] : []),
   ]
   return (
     <div className="gap-8 p-4 pt-0 sm:p-6 sm:pt-0 @2xl:flex @2xl:pt-6">
@@ -1134,12 +1140,18 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
         </Section>
       )}
       </Group>
+      {!s.database && !once && (canEdit || site) && (
+        <Group id="website" icon="file" title="Website" about="How visitors get it: from a running container, or straight from its files."><Section>
+          {canEdit ? <WebsiteEditor key={JSON.stringify([s.spec.site, s.build.site])} s={s} onSaved={onSaved} />
+            : <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">{row('Served', siteText(s))}{row('Folder', mono(folderOf(s)))}</dl>}
+        </Section></Group>
+      )}
       <Group id="networking" icon="globe" title="Networking" about="The addresses your other apps and your visitors use."><Section>
         <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">
-          {row('Private', <span className="flex items-center justify-between gap-2">{mono(host)}<CopyButton text={host} /></span>)}
+          {site ? row('Private', <span className="text-zinc-500">None. Other apps use its public address</span>) : row('Private', <span className="flex items-center justify-between gap-2">{mono(host)}<CopyButton text={host} /></span>)}
           {row('Public', s.domains.length ? (
             <span className="flex items-center justify-between gap-2">
-              <span className="min-w-0">{s.domains.map((d) => <span key={d.host} className="block font-mono text-xs"><Host name={d.host} /> <span className="whitespace-nowrap text-zinc-500">→ :{d.port || 80}</span></span>)}</span>
+              <span className="min-w-0">{s.domains.map((d) => <span key={d.host} className="block font-mono text-xs"><Host name={d.host} />{!site && <span className="whitespace-nowrap text-zinc-500"> → :{d.port || 80}</span>}</span>)}</span>
               {(!s.database || isStorage(s)) && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Manage</Button>}
             </span>
           ) : (
@@ -1149,10 +1161,10 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
               {canScale && (!s.database || isStorage(s)) && !once && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Add one</Button>}
             </span>
           ))}
-          {canEdit && !once ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onSaved} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
+          {site ? null : canEdit && !once ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onSaved} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
       </Section></Group>
-      <Group id="storage" icon="disk" title={s.database ? 'Storage' : 'Storage and files'} about="What stays when the app is deployed or restarted."><Section title={s.database ? undefined : 'Folders'}>
+      {!site && <Group id="storage" icon="disk" title={s.database ? 'Storage' : 'Storage and files'} about="What stays when the app is deployed or restarted."><Section title={s.database ? undefined : 'Folders'}>
         <StorageEditor s={s} canEdit={canEdit} onSaved={onSaved} />
       </Section>
       {!s.database && (canEdit || !!s.spec.files?.length) && (
@@ -1160,16 +1172,16 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           <FilesEditor s={s} canEdit={canEdit} onSaved={onSaved} />
         </Section>
       )}
-      </Group>
+      </Group>}
       <Group id="server" icon="server" title="Server" about="The machine it runs on."><Section hint={s.pinned_node && !s.spec.volumes?.length ? 'pinned: it stays on this one' : undefined}>
         <ServerSection s={s} nodes={nodes} canEdit={canScale} onChanged={onChanged} />
       </Section></Group>
-      <Group id="deploying" icon="rocket" title="Deploying" about="How a new version starts, and when it counts as healthy.">
-      {(!canEdit || !!s.status?.container_id) && <Section title="Container">
+      <Group id="deploying" icon="rocket" title="Deploying" about={site ? 'When a new version goes online.' : 'How a new version starts, and when it counts as healthy.'}>
+      {(site ? !canEdit && !!s.spec.wait_for?.length : !canEdit || !!s.status?.container_id) && <Section title={site ? undefined : 'Container'}>
         <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">
-          {!canEdit && !once && row('Health check', healthText(s))}
+          {!canEdit && !once && !site && row('Health check', healthText(s))}
           {!canEdit && once && row('Runs', onceText(s))}
-          {!canEdit && !once && !s.database && row('Replacing', replaceText(s))}
+          {!canEdit && !once && !site && !s.database && row('Replacing', replaceText(s))}
           {!canEdit && s.spec.wait_for?.length ? row('Waits for', listed(s.spec.wait_for)) : null}
           {s.status?.container_id ? row('Container', mono(s.status.container_id.slice(0, 12))) : null}
           {!canScale && s.spec.memory_bytes ? row('Memory', `${Math.round(s.spec.memory_bytes / (1 << 20))} MiB`) : null}
@@ -1178,46 +1190,46 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
       </Section>}
       {canEdit && (
         <>
-          <Section title="How it runs">
+          {!site && <Section title="How it runs">
             <OnceEditor key={JSON.stringify(s.spec.once)} s={s} onSaved={onSaved} />
-          </Section>
+          </Section>}
           <Section title="Wait for other apps">
             <WaitForEditor key={(s.spec.wait_for ?? []).join()} s={s} siblings={siblings} onSaved={s.review_changes ? onSaved : onScaled} />
           </Section>
-          {!once && (
+          {!once && !site && (
             <Section title="Health check" hint="before a new version gets visitors, and while it runs">
               <HealthEditor key={JSON.stringify(s.spec.health)} s={s} onSaved={onSaved} />
             </Section>
           )}
-          {!s.database && !once && (
+          {!s.database && !once && !site && (
             <Section title="Replacing the old version" hint="when a new one is deployed">
               <StopFirstEditor key={String(!!s.spec.stop_first)} s={s} onSaved={s.review_changes ? onSaved : onScaled} />
             </Section>
           )}
-          <Section title="Start command">
+          {!site && <Section title="Start command">
             <CommandEditor key={JSON.stringify([s.spec.command, s.spec.entrypoint, s.spec.user])} s={s} onSaved={onSaved} />
-          </Section>
-          {!s.database && (
+          </Section>}
+          {!s.database && !site && (
             <Section title="Container settings" hint="few apps need these">
               <ContainerEditor key={JSON.stringify(s.spec.container)} s={s} onSaved={onSaved} />
             </Section>
           )}
         </>
       )}
-      {!s.database && !once && (
+      {!s.database && !once && !site && (
         <Section title="Pre-deploy command" hint="such as a database migration">
           <PreDeployEditor key={`${s.spec.pre_deploy?.command}:${s.spec.pre_deploy?.timeout_seconds}`} s={s} canEdit={canScale} onSaved={onSaved} />
         </Section>
       )}
       </Group>
-      <Group id="scaling" icon="chart" title="Resources" about="How much it may use, and how many copies run.">
-      {canScale && (
+      <Group id="scaling" icon="chart" title={site ? 'Replicas' : 'Resources'} about={site ? 'How many copies of its files your servers keep.' : 'How much it may use, and how many copies run.'}>
+      {canScale && !site && (
         <div id="memory-and-cpu" className="scroll-mt-14 @2xl:scroll-mt-6"><Section title="Memory and CPU">
           <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onSaved} />
         </Section></div>
       )}
       {!once && (
-        <div id="replicas" className="scroll-mt-14 @2xl:scroll-mt-6"><Section title="Replicas" hint="copies of this app that share its visitors">
+        <div id="replicas" className="scroll-mt-14 @2xl:scroll-mt-6"><Section title={site ? undefined : 'Replicas'} hint={site ? undefined : "copies of this app that share its visitors"}>
           <ReplicasSection s={s} nodes={nodes} canEdit={canScale} onChanged={onChanged} />
         </Section></div>
       )}

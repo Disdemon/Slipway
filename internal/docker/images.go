@@ -119,6 +119,18 @@ func (c *Client) ImageEntrypoint(ctx context.Context, ref string) ([]string, err
 	return out.Config.Entrypoint, nil
 }
 
+// ImageWorkdir returns the working directory of a local image, or "" for the
+// root.
+func (c *Client) ImageWorkdir(ctx context.Context, ref string) (string, error) {
+	var out struct {
+		Config struct {
+			WorkingDir string `json:"WorkingDir"`
+		} `json:"Config"`
+	}
+	err := c.do(ctx, http.MethodGet, "/images/"+escapeRef(ref)+"/json", nil, nil, &out)
+	return out.Config.WorkingDir, err
+}
+
 // ImageID returns Docker's ID of a local image, and its size in bytes.
 func (c *Client) ImageID(ctx context.Context, ref string) (id string, size int64, err error) {
 	var out struct {

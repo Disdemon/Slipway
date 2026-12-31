@@ -250,14 +250,14 @@ func (r *Runner) listed(k key) bool {
 	return false
 }
 
-func (r *Runner) setStatus(k key, state agentv1.BuildState, message string, log *logTail, variables bool) {
+func (r *Runner) setStatus(k key, state agentv1.BuildState, message string, log *logTail, variables bool, site *agentv1.FoundSite) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	st, ok := r.statuses[k]
 	if !ok {
 		return // no longer wanted
 	}
-	st = &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: state, Message: message, Variables: variables}
+	st = &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: state, Message: message, Variables: variables, Site: site}
 	if log != nil {
 		st.LogTail, st.LogSize = log.snapshot()
 	}
@@ -313,7 +313,7 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 	}()
 
 	log := newLogTail(MaxLogTail)
-	r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log, false)
+	r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log, false, nil)
 	r.Log.Info("build started", "workload", k.workload, "build", k.number, "commit", job.GetCommit())
 	start := time.Now()
 
@@ -329,11 +329,11 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 			case <-reportDone:
 				return
 			case <-t.C:
-				r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log, false)
+				r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log, false, nil)
 			}
 		}
 	}()
-	err := r.build(buildCtx, settings, job, log)
+	site, err := r.build(buildCtx, settings, job, log)
 	close(reportDone)
 	reporting.Wait()
 
@@ -351,20 +351,20 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 		message := log.redact(err.Error())
 		fmt.Fprintf(log, "\nBuild failed: %s\n", message)
 		log.flush()
-		r.setStatus(k, agentv1.BuildState_BUILD_STATE_FAILED, message, log, false)
+		r.setStatus(k, agentv1.BuildState_BUILD_STATE_FAILED, message, log, false, nil)
 		r.Log.Warn("build failed", "workload", k.workload, "build", k.number, "err", message)
 	default:
 		fmt.Fprintf(log, "\nBuilt %s in %s.\n", job.GetImage(), time.Since(start).Round(time.Second))
 		log.flush()
 		// A build with variables that succeeded was given them: without
 		// this, slipd would not deploy it.
-		r.setStatus(k, agentv1.BuildState_BUILD_STATE_SUCCEEDED, "", log, job.GetVariables())
+		r.setStatus(k, agentv1.BuildState_BUILD_STATE_SUCCEEDED, "", log, job.GetVariables(), site)
 		r.Log.Info("build succeeded", "workload", k.workload, "build", k.number, "image", job.GetImage(),
 			"took", time.Since(start).Round(time.Second))
 	}
 }
 
-func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, job *agentv1.Build, log *logTail) error {
+func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, job *agentv1.Build, log *logTail) (*agentv1.FoundSite, error) {
 	if isUpload(job) {
 		fmt.Fprintf(log, "Building uploaded source %s\n", job.GetCommit())
 	} else {
@@ -372,20 +372,20 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 	}
 	daemon, err := r.ensureDaemon(ctx, settings, log)
 	if err != nil {
-		return fmt.Errorf("start BuildKit: %w", err)
+		return nil, fmt.Errorf("start BuildKit: %w", err)
 	}
 	var secrets *agentv1.GetBuildSecretsResponse
 	if job.GetPrivate() || job.GetVariables() || job.GetRegistryLogins() {
 		if r.Secrets == nil {
-			return errors.New("this agent cannot fetch repository tokens or build variables")
+			return nil, errors.New("this agent cannot fetch repository tokens or build variables")
 		}
 		if secrets, err = r.Secrets(ctx, job.GetWorkload(), job.GetNumber()); err != nil {
-			return fmt.Errorf("get the build's secrets: %w", err)
+			return nil, fmt.Errorf("get the build's secrets: %w", err)
 		}
 	}
 	vars, err := varsOf(secrets)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	logins := imageauth.FromProto(secrets.GetRegistryLogins())
 	for _, l := range logins {
@@ -397,7 +397,7 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 		vars.auth = authDir(job)
 		defer r.signOut(ctx, daemon, vars.auth)
 		if err := r.signIn(ctx, daemon, vars.auth, logins, log); err != nil {
-			return fmt.Errorf("sign in to registries: %w", err)
+			return nil, fmt.Errorf("sign in to registries: %w", err)
 		}
 	}
 	if isUpload(job) {
@@ -409,51 +409,55 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 	}
 	cmd, err := buildctlCommand(job, token != "")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cmd = append(cmd, vars.dockerfileFlags()...)
 	env := vars.env()
+	var site *agentv1.FoundSite
 	if token != "" {
 		env = append(env, tokenEnv+"="+tokenSecret(job, token))
 	}
 	if builderFor(job) != BuilderDockerfile {
 		work := workDir(job)
 		defer r.cleanWork(ctx, daemon, work)
-		method, err := r.prepare(ctx, daemon, job, work, vars, env, token != "", log)
+		method, found, err := r.prepare(ctx, daemon, job, work, vars, env, token != "", log)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if method == BuilderRailpack {
+			site = found
 			// The source is already here: no token needed.
 			cmd, env = railpackCommand(job, work, vars), vars.env()
 		}
 	}
 
-	return r.buildImage(ctx, daemon, job, cmd, env, log)
+	return site, r.buildImage(ctx, daemon, job, cmd, env, log)
 }
 
 // buildUpload builds uploaded source: unpacked here, then built as a local
 // directory, with its Dockerfile or with Railpack.
-func (r *Runner) buildUpload(ctx context.Context, daemon string, job *agentv1.Build, vars buildVars, log *logTail) error {
+func (r *Runner) buildUpload(ctx context.Context, daemon string, job *agentv1.Build, vars buildVars, log *logTail) (*agentv1.FoundSite, error) {
 	fmt.Fprintf(log, "Fetching the uploaded source\n")
 	dir, cleanup, err := r.fetchSource(ctx, job)
 	if err != nil {
-		return fmt.Errorf("fetch the uploaded source: %w", err)
+		return nil, fmt.Errorf("fetch the uploaded source: %w", err)
 	}
 	defer cleanup()
+	var site *agentv1.FoundSite
 	cmd := append(localCommand(job, dir), vars.dockerfileFlags()...)
 	if builderFor(job) != BuilderDockerfile {
 		work := workDir(job)
 		defer r.cleanWork(ctx, daemon, work)
-		method, err := r.prepareLocal(ctx, daemon, job, work, dir, vars, log)
+		method, found, err := r.prepareLocal(ctx, daemon, job, work, dir, vars, log)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if method == BuilderRailpack {
+			site = found
 			cmd = railpackCommand(job, work, vars)
 		}
 	}
-	return r.buildImage(ctx, daemon, job, cmd, vars.env(), log)
+	return site, r.buildImage(ctx, daemon, job, cmd, vars.env(), log)
 }
 
 // buildImage runs a buildctl command that writes an image, loads it into

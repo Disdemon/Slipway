@@ -19,6 +19,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/failover"
 	"github.com/Disdemon/Slipway/internal/guard"
 	"github.com/Disdemon/Slipway/internal/imageauth"
+	"github.com/Disdemon/Slipway/internal/sites"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -386,6 +387,9 @@ type Workloads struct {
 	// Sleep, if set, stops idle workloads that may sleep and starts them for
 	// their next visitor.
 	Sleep *Sleeper
+	// Sites, if set, keeps the files of websites without a container, in
+	// SitesDir of the proxy's directory.
+	Sites *sites.Store
 	// Wake, if set, runs another pass soon, such as when a pre-deploy
 	// command ends.
 	Wake func()
@@ -395,6 +399,9 @@ type Workloads struct {
 	settled *agentv1.DesiredState
 	// serving is the container name that serves each workload.
 	serving map[string]string
+	// sites is the website each workload has here; it is served while no
+	// container is.
+	sites map[string]sites.Site
 	// failed remembers rollouts that failed, so they are not retried until
 	// the desired state changes.
 	failed map[string]failure
@@ -530,6 +537,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	for _, spec := range specs {
 		w.setServing(spec.Name, w.servingNow(spec, byWorkload[spec.Name]))
 	}
+	w.findSites(specs)
 
 	var errs []error
 	report := &agentv1.ReportStatusRequest{Generation: desired.Generation}
@@ -601,6 +609,9 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		}
 		w.Log.Info("workload removed", "workload", name)
 	}
+	if err := w.tidySites(specs); err != nil {
+		errs = append(errs, err)
+	}
 	w.Watch.tidy(wanted, containers)
 	w.Sleep.tidy(wanted)
 	if err := w.cleanPreDeploys(ctx, desired, runs); err != nil {
@@ -662,11 +673,24 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	nk := w.netKey(spec.Name)
 	var current, old []docker.Container
 	for _, c := range existing {
-		if c.Labels[LabelSpecHash] == hash && (nk == "" || c.Labels[LabelNet] == nk) {
+		if spec.Site == nil && c.Labels[LabelSpecHash] == hash && (nk == "" || c.Labels[LabelNet] == nk) {
 			current = append(current, c)
 		} else {
 			old = append(old, c)
 		}
+	}
+	if s, ok := w.siteOf(spec.Name); ok && spec.Site != nil && s.Version == hash {
+		w.Watch.unserve(spec.Name)
+		w.Sleep.drop(spec.Name)
+		w.clearFailure(spec.Name)
+		w.setServing(spec.Name, "")
+		st.SpecHash, st.State = hash, agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
+		if w.OnSwitch != nil && slices.ContainsFunc(old, docker.Container.Running) {
+			if err := w.OnSwitch(ctx); err != nil {
+				return st, err
+			}
+		}
+		return st, w.removeAll(ctx, old)
 	}
 
 	// An app that sleeps wakes before it changes: a new version replaces one
@@ -705,7 +729,7 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 		previous := w.describeOld(st, old)
 		w.setServing(spec.Name, previous)
 		st.Message = blocked
-		if previous == "" {
+		if st.State == agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED {
 			st.State = agentv1.WorkloadState_WORKLOAD_STATE_STARTING
 			if failed {
 				st.State = agentv1.WorkloadState_WORKLOAD_STATE_FAILED
@@ -783,7 +807,7 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	// still serves the workload.
 	previous := w.describeOld(st, old)
 	w.setServing(spec.Name, previous)
-	if hold && previous != "" {
+	if hold && st.State != agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED {
 		// A replica waiting for the ones before it to take the deploy.
 		st.Message = "waiting for the replicas before it to deploy"
 		return st, nil
@@ -795,7 +819,13 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 		return st, nil
 	}
 
-	id, err := w.rollout(ctx, spec, hash, r, old)
+	var id string
+	var err error
+	if spec.Site != nil {
+		err = w.rolloutSite(ctx, spec, hash, old)
+	} else {
+		id, err = w.rollout(ctx, spec, hash, r, old)
+	}
 	if id == "" && err != nil {
 		f := failure{hash: hash, deploy: deploy, message: err.Error()}
 		w.mu.Lock()
@@ -815,6 +845,11 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	st.SpecHash = hash
 	st.ContainerId = id
 	st.State = agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
+	if spec.Site != nil {
+		return st, w.removeAll(ctx, slices.DeleteFunc(slices.Clone(old), func(c docker.Container) bool {
+			return c.Name() == filesContainer(spec.Name) // it is gone already
+		}))
+	}
 	return st, err
 }
 
@@ -895,6 +930,9 @@ func (w *Workloads) describeOld(st *agentv1.WorkloadStatus, old []docker.Contain
 		}
 	}
 	st.SpecHash, st.ContainerId, st.State = "", "", agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED
+	if s, ok := w.siteOf(st.GetName()); ok {
+		st.SpecHash, st.State = s.Version, agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
+	}
 	return ""
 }
 
@@ -1479,7 +1517,7 @@ func (w *Workloads) JobConfig(ctx context.Context, desired Desired, name string,
 	if err := spec.MissingFile(); err != nil {
 		return docker.ContainerConfig{}, err
 	}
-	if serving {
+	if serving && spec.Site == nil { // of a website's, none runs
 		image, err := w.servingImage(ctx, *spec)
 		if err != nil {
 			return docker.ContainerConfig{}, err

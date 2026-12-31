@@ -22,7 +22,7 @@ const demo = `${base}/demo`
 const shop = '/projects/storefront/production'
 const tabs = {
   web: ['', 'deployments', 'variables', 'logs', 'metrics', 'domains', 'settings', 'shell', 'files', 'cron', 'security', 'diagnosis'], api: ['', 'security', 'cron', 'metrics', 'files'], worker: ['', 'deployments', 'diagnosis', 'logs', 'metrics', 'variables'],
-  'shop-db': ['', 'deployments', 'data', 'database', 'variables', 'logs', 'settings', 'shell'], cache: ['', 'data', 'database'], uploads: ['', 'database', 'domains'],
+  'shop-db': ['', 'deployments', 'data', 'database', 'variables', 'logs', 'settings', 'shell'], cache: ['', 'data', 'database'], uploads: ['', 'database', 'domains'], help: ['', 'settings'],
 }
 const screens = [
   '/', '/move-in', '/marketplace', '/marketplace/n8n', '/everything', '/everything/domains', '/everything/deployments', '/everything/deployments?status=failed', '/everything/backups', '/everything/backups?show=history', '/servers', '/servers/fra-1', '/servers/fra-2', '/servers/nbg-1', '/projects/statistics/production/services/umami-db/database', '/uptime', '/alerts', '/approvals', '/connect', '/settings/audit',
@@ -204,6 +204,21 @@ const tries = {
     await page.getByRole('dialog').getByRole('button', { name: 'Take them over' }).click()
     await page.getByRole('button', { name: 'Give the ports back' }).waitFor({ timeout: 15_000 })
     await look(page, 'try-beside-taken')
+  },
+  async 'serve a website without a container'(page) {
+    await page.getByRole('button', { name: 'Things to try' }).click()
+    await page.getByRole('button', { name: /Serve a website without/ }).click()
+    await look(page, 'try-site')
+    await page.getByRole('button', { name: 'Serve without a container' }).click()
+    await page.getByRole('button', { name: /^Review/ }).first().click()
+    await page.getByText('Website without a container').first().waitFor()
+    await look(page, 'try-site-review')
+    await page.getByRole('button', { name: /^Deploy/ }).last().click()
+    await page.getByText('Online', { exact: true }).first().waitFor({ timeout: 20_000 })
+    for (const tab of ['', '/settings', '/domains', '/logs', '/metrics', '/security']) {
+      await go(page, `${shop}/services/help${tab}`)
+      await look(page, `try-site-on${tab}`)
+    }
   },
   async 'watch a push go live'(page) {
     await page.getByRole('button', { name: 'Things to try' }).click()
