@@ -74,8 +74,7 @@ backup runner and the reconciler).
 - A restore always keeps a way back, at the cost of one more archive in the
   bucket. Safety backups are not counted in or removed by retention.
 - Like dumps, an archive is held on the node's disk while it is uploaded or
-  restored, and uploaded with one PUT, so a backup is limited to 5 GiB and
-  needs that much free disk.
+  restored, so a backup needs that much free disk.
 - A live copy of files being written can catch a half-written file; the
   stop option trades a short outage for a consistent copy.
 - The helper container image must be pullable on the node, once.

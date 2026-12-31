@@ -76,3 +76,83 @@ func TestSignedRequests(t *testing.T) {
 		t.Fatalf("error %v", err)
 	}
 }
+
+// The parameters of a part are signed with the rest: another part, or another
+// upload, needs another URL.
+func TestPresignParts(t *testing.T) {
+	c := &Client{Endpoint: "https://s3.example.com", Region: "eu", Bucket: "b", AccessKey: "a", SecretKey: "s", PathStyle: true}
+	seen := map[string]bool{}
+	for _, id := range []string{"u/1+2=", "other"} {
+		for n := 1; n <= 2; n++ {
+			got, err := c.PresignPart("k", id, n, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := mustQuery(t, got)
+			if q.Get("uploadId") != id || q.Get("partNumber") != []string{"", "1", "2"}[n] || seen[q.Get("X-Amz-Signature")] {
+				t.Errorf("part %d of %s: %s", n, id, got)
+			}
+			seen[q.Get("X-Amz-Signature")] = true
+		}
+		complete, abort, err := c.PresignFinish("k", id, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, got := range []string{complete, abort} {
+			q := mustQuery(t, got)
+			if q.Get("uploadId") != id || seen[q.Get("X-Amz-Signature")] {
+				t.Errorf("finish %s: %s", id, got)
+			}
+			seen[q.Get("X-Amz-Signature")] = true
+		}
+	}
+}
+
+func mustQuery(t *testing.T, s string) url.Values {
+	t.Helper()
+	u, err := url.Parse(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Query()
+}
+
+func TestMultipartRequests(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/none"):
+			io.WriteString(w, "<InitiateMultipartUploadResult></InitiateMultipartUploadResult>")
+		case r.Method == http.MethodPost:
+			io.WriteString(w, `<InitiateMultipartUploadResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><UploadId>u1</UploadId></InitiateMultipartUploadResult>`)
+		case r.Method == http.MethodGet:
+			io.WriteString(w, `<ListMultipartUploadsResult><Upload><Key>p/a</Key><UploadId>u0</UploadId><Initiated>2026-12-30T01:02:03.000Z</Initiated></Upload></ListMultipartUploadsResult>`)
+		case r.URL.Query().Get("uploadId") == "gone":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer srv.Close()
+	c := &Client{Endpoint: srv.URL, Region: "us-east-1", Bucket: "b", AccessKey: "a", SecretKey: "s", PathStyle: true}
+	ctx := context.Background()
+	if id, err := c.StartUpload(ctx, "p/a"); err != nil || id != "u1" {
+		t.Fatalf("start: %q %v", id, err)
+	}
+	if _, err := c.StartUpload(ctx, "p/none"); err == nil {
+		t.Error("an upload without an ID")
+	}
+	left, err := c.Uploads(ctx, "p/")
+	if err != nil || len(left) != 1 || left[0].Key != "p/a" || left[0].ID != "u0" || left[0].Started.Day() != 30 {
+		t.Fatalf("list: %+v %v", left, err)
+	}
+	for _, id := range []string{"u0", "gone"} {
+		if err := c.AbortUpload(ctx, "p/a", id); err != nil {
+			t.Errorf("abort %s: %v", id, err)
+		}
+	}
+	if want := "POST /b/p/a?uploads=|POST /b/p/none?uploads=|GET /b/?prefix=p%2F&uploads=|DELETE /b/p/a?uploadId=u0|DELETE /b/p/a?uploadId=gone"; strings.Join(seen, "|") != want {
+		t.Errorf("seen %s", strings.Join(seen, "|"))
+	}
+}

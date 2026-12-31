@@ -35,7 +35,9 @@ slip backups download --project shop db 4    # print a link, good for 15 minutes
 - Retention only removes scheduled backups. Backups you make by hand stay.
 - The server dumps the database inside its container and uploads it through a link slipd signs for that one file, so the bucket's keys stay with slipd.
 - A restore replaces the database's data with the backup. It loses what changed since.
-- A backup is limited to 5 GiB and needs that much free disk on the server while it runs.
+- A backup is made on the server's disk first, so it needs as much free disk as the compressed backup is large. It has six hours to finish.
+- A backup over 1 GiB is uploaded in parts. If the connection drops, only the part it was sending is sent again. A server whose agent is older uploads in one go, which storage only takes up to 5 GiB: upgrade the server for larger ones.
+- If the bucket's key is limited to certain actions, also allow `s3:AbortMultipartUpload` and `s3:ListBucketMultipartUploads`. Slipway uses them to clean up after an upload that was cut off.
 - A failed backup sends the **backup_failed** alert. See [Logs, metrics and alerts](/guides/logs-metrics-alerts/).
 
 Objects are named `<prefix><project>/<environment>/<service>/<time>-<n>.<ext>.gz`, so you can browse and restore them by hand.

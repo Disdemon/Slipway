@@ -12,6 +12,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -72,6 +73,10 @@ func (c *Client) object(key string) (*url.URL, error) {
 // Presign returns a URL anyone can use, until it expires, to make one
 // request: GET to download an object, PUT to upload one.
 func (c *Client) Presign(method, key string, expires time.Duration) (string, error) {
+	return c.presign(method, key, nil, expires)
+}
+
+func (c *Client) presign(method, key string, query url.Values, expires time.Duration) (string, error) {
 	if expires <= 0 || expires > MaxExpiry {
 		return "", fmt.Errorf("a presigned URL lasts up to %s", MaxExpiry)
 	}
@@ -81,25 +86,22 @@ func (c *Client) Presign(method, key string, expires time.Duration) (string, err
 	}
 	now := c.now()
 	q := url.Values{}
+	maps.Copy(q, query)
 	q.Set("X-Amz-Algorithm", algorithm)
 	q.Set("X-Amz-Credential", c.AccessKey+"/"+c.scope(now))
 	q.Set("X-Amz-Date", now.Format(timeFormat))
 	q.Set("X-Amz-Expires", strconv.Itoa(int(expires/time.Second)))
 	q.Set("X-Amz-SignedHeaders", "host")
-	query := canonicalQuery(q)
-	canonical := strings.Join([]string{method, u.RawPath, query, "host:" + u.Host + "\n", "host", unsignedPayload}, "\n")
-	u.RawQuery = query + "&X-Amz-Signature=" + c.signature(now, canonical)
+	signed := canonicalQuery(q)
+	canonical := strings.Join([]string{method, u.RawPath, signed, "host:" + u.Host + "\n", "host", unsignedPayload}, "\n")
+	u.RawQuery = signed + "&X-Amz-Signature=" + c.signature(now, canonical)
 	return u.String(), nil
 }
 
 // do makes a signed request with a body held in memory.
 func (c *Client) do(ctx context.Context, method, key string, body []byte) (*http.Response, error) {
 	sum := sha256.Sum256(body)
-	client := c.HTTP
-	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
-	}
-	return c.send(ctx, client, method, key, nil, bytes.NewReader(body), int64(len(body)), hex.EncodeToString(sum[:]))
+	return c.send(ctx, c.requests(), method, key, nil, bytes.NewReader(body), int64(len(body)), hex.EncodeToString(sum[:]))
 }
 
 // send makes a signed request; payload is the body's SHA-256 in hex.
@@ -127,6 +129,14 @@ func (c *Client) send(ctx context.Context, client *http.Client, method, key stri
 	req.Header.Set("Authorization", fmt.Sprintf("%s Credential=%s/%s, SignedHeaders=%s, Signature=%s",
 		algorithm, c.AccessKey, c.scope(now), signed, c.signature(now, canonical)))
 	return client.Do(req)
+}
+
+// requests is the client for what is quick.
+func (c *Client) requests() *http.Client {
+	if c.HTTP != nil {
+		return c.HTTP
+	}
+	return &http.Client{Timeout: 30 * time.Second}
 }
 
 // transfers is the client for uploads and downloads that may be large:
@@ -193,11 +203,7 @@ func (c *Client) List(ctx context.Context, prefix string) ([]Object, error) {
 		if token != "" {
 			q.Set("continuation-token", token)
 		}
-		client := c.HTTP
-		if client == nil {
-			client = &http.Client{Timeout: 30 * time.Second}
-		}
-		resp, err := c.send(ctx, client, http.MethodGet, "", q, nil, 0, emptySHA256)
+		resp, err := c.send(ctx, c.requests(), http.MethodGet, "", q, nil, 0, emptySHA256)
 		if err != nil {
 			return nil, err
 		}

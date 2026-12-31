@@ -110,7 +110,10 @@ func newRunner(t *testing.T, d *fakeDocker, jobs ...*agentv1.Backup) (*Runner, *
 			if number == 3 {
 				return srv.URL + "/b/missing?X-Amz-Signature=x", nil
 			}
-			return srv.URL + "/b/backup?X-Amz-Signature=x", nil
+			return "", errors.New("not a restore")
+		},
+		Upload: func(context.Context, string, uint64, int64) (*agentv1.GetBackupURLResponse, error) {
+			return &agentv1.GetBackupURLResponse{Url: srv.URL + "/b/backup?X-Amz-Signature=x"}, nil
 		},
 		TempDir: t.TempDir(),
 	}

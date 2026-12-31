@@ -195,6 +195,9 @@ func drillRunner(t *testing.T, d *fakeDrillDocker, url string, jobs ...*agentv1.
 		URL: func(_ context.Context, workload string, number uint64) (string, error) {
 			return url + "/obj?X-Amz-Signature=x", nil
 		},
+		Upload: func(context.Context, string, uint64, int64) (*agentv1.GetBackupURLResponse, error) {
+			return &agentv1.GetBackupURLResponse{Url: url + "/obj?X-Amz-Signature=x"}, nil
+		},
 		TempDir: t.TempDir(),
 	}
 }

@@ -119,6 +119,7 @@ later record supersedes an earlier one instead.
 | [111](0111-metadata-and-registry-writes.md) | Apps do not reach the cloud's metadata, and only a builder writes to its registry | Accepted |
 | [112](0112-every-browser-and-everyone.md) | Every screen is checked for everyone, in three browser engines | Accepted |
 | [113](0113-stop-first-services.md) | A service can ask that two versions of it never run at once | Accepted |
+| [114](0114-backups-in-parts.md) | Large backups go to the bucket in parts | Accepted |
 
 ## Template
 

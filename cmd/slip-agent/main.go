@@ -342,6 +342,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Current:  a.Current,
 		Changed:  a.Changed,
 		URL:      a.BackupURL,
+		Upload:   a.BackupUpload,
 		Files:    a.BackupFiles,
 		OnStatus: status.setBackups,
 		TempDir:  filepath.Join(*dataDir, "backups"),
