@@ -147,6 +147,26 @@ jobs:
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: sudo deploy/test-install.sh dist "$BRANCH"
 
+  # Installs Slipway on a server that has Dokploy's proxy, and moves over from
+  # it. See deploy/test-beside.sh.
+  beside:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the binaries
+        run: |
+          mkdir -p dist
+          for c in slipd slip-agent slip; do
+            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+          done
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
+      - name: Share a server with Dokploy
+        run: sudo deploy/test-beside.sh dist
+
   # Upgrades the newest published release to this code, as its users will: an
   # app, a database and a second server must come through. See
   # deploy/test-upgrade.sh.

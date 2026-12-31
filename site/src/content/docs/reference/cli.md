@@ -37,6 +37,8 @@ Commands:
                                        (--security: only security fixes; --docker: Docker too)
   nodes tunnel [--account ID] [--off] <node-id>
                                        Let visitors in through Cloudflare, with no open ports
+  nodes beside [flags] <node-id>       A server shared with Dokploy or Coolify: which domains lead
+                                       to Slipway, switch one (--here, --back), and ports 80 and 443
   nodes restart <node-id>              Restart a server; its apps come back with it
   projects                             List projects and their environments
   projects create <name>               Create a project

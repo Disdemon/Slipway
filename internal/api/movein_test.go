@@ -70,11 +70,11 @@ func (f *fakeControlPlane) SwitchDomain(_ context.Context, id, host string, here
 	return controlplane.NodeStatus{Node: state.Node{ID: id}, Beside: &controlplane.NodeBeside{Domains: []controlplane.BesideDomain{{Host: host, Here: here}}}}, nil
 }
 
-func (f *fakeControlPlane) TakePorts(_ context.Context, _ string, take bool) error {
+func (f *fakeControlPlane) TakePorts(_ context.Context, _ string, take bool) (controlplane.NodeStatus, error) {
 	if !take {
-		return controlplane.ErrConflict
+		return controlplane.NodeStatus{}, controlplane.ErrConflict
 	}
-	return nil
+	return controlplane.NodeStatus{Beside: &controlplane.NodeBeside{Moving: true}}, nil
 }
 
 func TestBesideRoutes(t *testing.T) {
@@ -86,7 +86,7 @@ func TestBesideRoutes(t *testing.T) {
 		!strings.Contains(rec.Body.String(), `"host":"shop.example.com","here":true`) {
 		t.Errorf("switch: %d %s", rec.Code, rec.Body)
 	}
-	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/n1/beside/ports", `{"take":true}`); rec.Code != http.StatusNoContent {
+	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/n1/beside/ports", `{"take":true}`); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"moving":true`) {
 		t.Errorf("take: %d %s", rec.Code, rec.Body)
 	}
 	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/n1/beside/ports", `{"take":false}`); rec.Code != http.StatusConflict {

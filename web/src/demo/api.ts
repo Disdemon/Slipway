@@ -6,7 +6,7 @@ import { answer } from './ask'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { counts, recent, search } from './logs'
-import { copies as dataCopies, oldProject, oldServer, still } from './movein'
+import { arrive, copies as dataCopies, oldProject, olds, oldServer, still } from './movein'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
@@ -656,7 +656,7 @@ export const demo: Demo = {
     if (!of) throw new APIError('there is no backup to try yet', 409)
     return newBackup(s, { kind: 'drill', restore_of: of }, 4500, (b) => { b.counts = backups(s).find((x) => x.number === of)?.counts; s.last_drill = { number: b.number, status: 'succeeded', finished_at: now(), backup: of, verified: now() } })
   },
-  readMoveIn: async ({ platform, address }) => { await new Promise((r) => setTimeout(r, 900)); return oldServer(platform ?? '', (address ?? '').replace(/^https?:\/\//, '').split(/[/:]/)[0]) },
+  readMoveIn: async ({ platform, address, node }) => { await new Promise((r) => setTimeout(r, 900)); return oldServer(platform ?? '', (address ?? '').replace(/^https?:\/\//, '').split(/[/:]/)[0] || '127.0.0.1', node) },
   makeMoveIn: async (_, { project, environment, into, items, free_addresses }) => {
     const p = oldProject(project), e = p.environments.find((x) => x.id === environment)!
     const name = into || p.here
@@ -671,16 +671,36 @@ export const demo: Demo = {
         const own = { engine: d.engine as Engine, version: '16' }, made = databaseSpec(d.service, own)
         add({ project: name, name: d.service, database: own, secret_keys: made.secrets, domains: [], spec: made.spec }, { env: e.here })
       }
-      for (const d of i.domains) still.add(d)
+      const shared = project?.startsWith('p') ? nodes.find((x) => x.beside) : undefined
+      if (shared) arrive(shared, i.domains)
+      else for (const d of i.domains) still.add(d)
       const free = free_addresses && i.domains.length ? `${i.service}-${name}.203-0-113-10.sslip.io` : ''
       const git = i.kind === 'app' && i.what.includes(', ') ? { repository: `https://${i.what.split(', ')[0]}`, branch: i.what.split(', ')[1] } : undefined
       const d = i.engine && { engine: i.engine, version: i.what.split(':')[1] }, db = d && databaseSpec(i.service, d)
       add({ project: name, name: i.service, ...(git && { git: git as Service['git'] }), ...(d && { database: d, secret_keys: db!.secrets }), domains: [...i.domains, ...(free ? [free] : [])].map((host) => ({ host, port: 3000 })),
         spec: db?.spec ?? { name: i.service, image: git ? '' : i.kind === 'compose' ? 'requarks/wiki:2' : i.what, volumes: i.data.slice(0, 1).map((path) => ({ name: `${i.service}-data`, path })) } }, { env: e.here })
-      return { ...at, status: 'made' as const, try: free ? `https://${free}` : undefined, databases: i.databases, domains: Object.fromEntries(i.domains.map((d) => [d, i.service])) }
+      if (shared) for (const x of [i.service, ...(i.databases ?? []).map((d) => d.service)]) olds.add(`${name}/${e.here}/${x}`)
+      return { ...at, status: 'made' as const, files: shared && i.kind === 'compose' ? [i.service] : undefined, try: free ? `https://${free}` : undefined, databases: i.databases, domains: Object.fromEntries(i.domains.map((d) => [d, i.service])) }
     })
   },
-  copyOf: (p, e, n) => dataCopies.get(key(find(p, e, n))) ?? {},
+  copyOf: (p, e, n) => ({ ...dataCopies.get(key(find(p, e, n))), ...(olds.has(`${p}/${e || PROD}/${n}`) && { old: 'Dokploy' }) }),
+  copyOld: (p, e, n) => {
+    const k = key(find(p, e, n)), d: DataCopy = { status: 'running', from: 'Dokploy', started_at: now() }
+    dataCopies.set(k, d)
+    later(3000, () => dataCopies.set(k, { ...d, status: 'succeeded', finished_at: now() }))
+    return d
+  },
+  switchDomain: (id, host, here) => {
+    const n = nodes.find((x) => x.id === id)!
+    later(2500, () => { n.beside = { ...n.beside!, domains: n.beside!.domains.map((d) => d.host === host ? { host, here, switched: here } : d) } })
+    return n
+  },
+  takePorts: (id, take) => {
+    const n = nodes.find((x) => x.id === id)!
+    n.beside = { ...n.beside!, moving: true }
+    later(4000, () => { n.beside = { ...n.beside!, moving: false, ports: take } })
+    return n
+  },
   copyFrom: (p, e, n, from) => {
     const k = key(find(p, e, n)), d: DataCopy = { status: 'running', from: `${from.host}:${from.port}`, started_at: now() }
     dataCopies.set(k, d)

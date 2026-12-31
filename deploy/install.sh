@@ -30,6 +30,7 @@ UNSIGNED="" # accept a BINARIES folder that has no signature
 SIGNED=""   # set once the release's signature has been checked
 RESTORE=""
 ADDRESS="" # the addresses the edge proxy takes 80 and 443 on; empty is all
+BESIDE=""  # dokploy or coolify, whose proxy has 80 and 443 here; none ends it
 
 # Where releases come from. A mirror may serve them: the signature is checked
 # all the same.
@@ -79,6 +80,11 @@ Install Slipway on this server.
 --address IP[,IP] serves apps and the dashboard on these addresses of this
 server only, for when something else needs ports 80 and 443 on another one.
 
+--beside dokploy, or --beside coolify, shares this server with it: its proxy
+keeps ports 80 and 443 and hands Slipway its visitors. Move your apps over one
+at a time, then let Slipway take the ports. Once the other is gone, end it
+with --beside none.
+
 --binaries DIR installs from a folder instead of downloading. A release's
 files are checked (give --version); a folder you built needs --unsigned.
 
@@ -102,6 +108,7 @@ while [ $# -gt 0 ]; do
 	--server) need_value "$@"; SERVER="$2"; shift ;;
 	--token) need_value "$@"; TOKEN="$2"; shift ;;
 	--address) need_value "$@"; ADDRESS="$(printf '%s' "$2" | tr -d ' ')"; shift ;;
+	--beside) need_value "$@"; BESIDE="$2"; shift ;;
 	--version) need_value "$@"; VERSION="$2"; shift ;;
 	--binaries) need_value "$@"; BINARIES="$2"; shift ;;
 	--unsigned) UNSIGNED=1 ;;
@@ -143,6 +150,17 @@ preflight() {
 		ip -o addr show 2>/dev/null | awk '{ sub("/.*", "", $4); print $4 }' | grep -qxF -e "$a" ||
 			die "--address $a is not an address of this server; ip -brief address lists them"
 	done
+	case "$BESIDE" in
+	"") ;;
+	none)
+		other="$(other_platform)"
+		[ -z "$other" ] || die "$(title "$other")'s proxy still runs here. Let Slipway take over the ports first, on the server's page in the dashboard"
+		;;
+	dokploy | coolify)
+		[ -z "$ADDRESS" ] || die "--beside and --address do not go together: the other proxy keeps the ports of every address"
+		;;
+	*) die "--beside is dokploy or coolify, or none to end it, not $BESIDE" ;;
+	esac
 	[ -z "$UNSIGNED" ] || [ -n "$BINARIES" ] || die "--unsigned goes with --binaries; a download is always checked"
 	if [ -n "$BINARIES" ]; then
 		if [ -f "$BINARIES/SHA256SUMS.sigstore.json" ]; then
@@ -198,12 +216,47 @@ port_taken() {
 	done | head -n 1
 }
 
+# other_platform prints dokploy or coolify if its proxy runs here.
+other_platform() {
+	command -v docker >/dev/null 2>&1 || return 0
+	docker ps --format '{{.Names}}' 2>/dev/null | while read -r name; do
+		case "$name" in
+		dokploy-traefik | dokploy-traefik.*) echo dokploy ;;
+		coolify-proxy) echo coolify ;;
+		esac
+	done | head -n 1
+}
+
+# title is how a platform writes its name.
+title() { case "$1" in dokploy) echo Dokploy ;; *) echo Coolify ;; esac; }
+
+# beside_runs fails if the platform of --beside has no proxy here that can
+# hand Slipway its visitors.
+beside_runs() {
+	here="$(other_platform)"
+	[ "$here" = "$BESIDE" ] || die "$(title "$BESIDE")'s proxy does not run on this server${here:+; $(title "$here")'s does}. Nothing was changed.
+Start it and run this again, or leave out --beside if $(title "$BESIDE") is gone."
+	if [ "$BESIDE" = coolify ]; then
+		case "$(docker inspect --format '{{.Config.Image}}' coolify-proxy 2>/dev/null)" in
+		*traefik*) ;;
+		*) die "Coolify's proxy here is not Traefik, and Slipway can only share a server with that one. Nothing was changed.
+Switch it to Traefik in Coolify, under the server's Proxy, and run this again." ;;
+		esac
+	fi
+	say "$(title "$BESIDE") keeps ports 80 and 443, and Slipway runs beside it."
+}
+
 # ports_free fails if ports 80 or 443 are in use where the edge proxy would
-# take them.
+# take them. Beside another platform, its proxy has them.
 ports_free() {
+	case "$BESIDE" in dokploy | coolify) beside_runs; return 0 ;; esac
 	command -v ss >/dev/null 2>&1 || return 0
+	other="$(other_platform)"
 	for p in 80 443; do
 		taken="$(port_taken "$p" "$ADDRESS")"
+		[ -z "$taken" ] || [ -z "$other" ] || [ -n "$ADDRESS" ] || die "port $p is in use by $taken. $(title "$other") runs here. Nothing was changed.
+Slipway can run beside it, so that you can move your apps over one at a time.
+Run this again and add: --beside $other"
 		[ -z "$taken" ] || die "port $p is in use by $taken. Slipway serves your apps on ports 80 and 443. Nothing was changed.
 Stop that program and run this again, use another server, or, if this one has
 an address with both ports free, add: --address THAT_IP"
@@ -430,6 +483,16 @@ keep_address() {
 	printf 'SLIP_AGENT_EDGE_ADDRESS=%s\n' "$ADDRESS" >>"$ETC/slip-agent.env"
 }
 
+# keep_beside saves --beside in the agent's settings; without it, they stay as
+# they are.
+keep_beside() {
+	[ -n "$BESIDE" ] || return 0
+	mkdir -p "$ETC"
+	touch "$ETC/slip-agent.env"
+	sed -i '/^SLIP_AGENT_BESIDE=/d' "$ETC/slip-agent.env"
+	[ "$BESIDE" = none ] || printf 'SLIP_AGENT_BESIDE=%s\n' "$BESIDE" >>"$ETC/slip-agent.env"
+}
+
 # ---- services ----
 
 start_postgres() {
@@ -540,6 +603,10 @@ wait_dashboard() {
 	until curl -fsS $insecure -o /dev/null --resolve "$DOMAIN:443:$at" "https://$DOMAIN/healthz" 2>/dev/null; do
 		i=$((i + 1))
 		if [ "$i" -ge 120 ]; then
+			if [ -n "$(setting "$ETC/slip-agent.env" SLIP_AGENT_BESIDE)" ]; then
+				warn "https://$DOMAIN does not answer yet. Check that its DNS points at this server: the other platform's proxy gets its certificate. Then see: journalctl -u slip-agent"
+				return 0
+			fi
 			warn "https://$DOMAIN does not answer yet. Check that its DNS points at this server and ports 80 and 443 are open, then see: journalctl -u slip-agent"
 			return 0
 		fi
@@ -569,6 +636,7 @@ install_control_plane() {
 			printf 'SLIPD_MASTER_KEY_FILE=%s\n' "$ETC/master.key" >>"$ETC/slipd.env"
 	fi
 	keep_address
+	keep_beside
 	start_postgres
 	write_units
 	if [ -n "$RESTORE" ]; then
@@ -589,6 +657,9 @@ install_control_plane() {
 
 	step "Slipway is running"
 	say "Dashboard:  https://$DOMAIN"
+	case "$BESIDE" in
+	dokploy | coolify) say "Move apps:  open Move in there, and choose $(title "$BESIDE") on this server." ;;
+	esac
 	if [ -s "$SLIPD_DATA/setup-code" ]; then
 		say "Setup code: $(cat "$SLIPD_DATA/setup-code")"
 		say ""
@@ -612,6 +683,7 @@ install_node() {
 	install_docker
 	fetch slip-agent
 	keep_address
+	keep_beside
 	write_units
 	if [ ! -f "$AGENT_DATA/node.json" ]; then
 		step "Joining $SERVER"

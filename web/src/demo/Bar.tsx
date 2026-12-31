@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { navigate, servicePath, type PanelTab } from '../router'
 import { Button, Icon, Modal, type IconName } from '../ui'
 import { changed, find, onChange, startBuild } from './sim'
+import { shareServer } from './movein'
 import { INES, services, tooMuch } from './world'
 
 // The strip over the demo: that it is one, what to try, and the way out.
@@ -16,6 +17,7 @@ const tries: { icon: IconName; title: string; text: string; to: string; first?: 
   { icon: 'git', title: 'Change a setting, then deploy it', text: 'Edit a variable. It waits until you review it and deploy.', to: at('web', 'variables') },
   { icon: 'refresh', title: 'Go back to an older version', text: 'Every deploy is kept, with what it changed.', to: at('api') },
   { icon: 'table', title: 'Look inside the database', text: 'Tables, filters and SQL, next to the app that uses them.', to: at('shop-db', 'data') },
+  { icon: 'server', title: 'Move away from Dokploy, on the same server', text: 'Slipway runs beside it. Copy apps and data over, then switch one domain at a time. Type anything as the key.', to: '/move-in', first: () => { shareServer(); changed() } },
   { icon: 'list', title: 'Read the logs of everything', text: 'Every service in one place, as lines come in.', to: '/projects/storefront/production/logs' },
 ]
 

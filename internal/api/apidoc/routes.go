@@ -289,7 +289,7 @@ var groups = []group{
 		{"PUT /nodes/{id}/tunnel", "Let visitors in through a Cloudflare tunnel", "The server then needs no open ports.", "{}"},
 		{"DELETE /nodes/{id}/tunnel", "Turn a server's tunnel off", "Its domains move off it first.", ""},
 		{"POST /nodes/{id}/beside/domains", "Switch a domain on a shared server", "For a server Slipway shares with Dokploy or Coolify: whether the visitors of a domain both have come to Slipway.", `{"host": "shop.example.com", "here": true}`},
-		{"POST /nodes/{id}/beside/ports", "Take over ports 80 and 443 of a shared server", "Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering.", `{"take": true}`},
+		{"POST /nodes/{id}/beside/ports", "Take over ports 80 and 443 of a shared server", "Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering. It answers before that begins, as the request may come through that proxy: the server has `moving` until it is done, and `failed` if it did not work.", `{"take": true}`},
 		{"POST /nodes/{id}/prune", "Clean up a server's old images", "", ""},
 		{"GET /nodes/{id}/system", "Show a server's system and its updates", "", ""},
 		{"POST /nodes/{id}/updates/check", "Look for system updates", "", ""},

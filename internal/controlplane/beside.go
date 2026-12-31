@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -22,6 +23,8 @@ import (
 const (
 	// portsTimeout is how long the ports may take to change hands.
 	portsTimeout = 2 * time.Minute
+	// portsReport is how long the node may take to say so by itself.
+	portsReport = 30 * time.Second
 	// copyPoll is how often a node is asked how a copy of files does.
 	copyPoll = 2 * time.Second
 	// maxBeside bounds the domains a node may report of another platform.
@@ -36,6 +39,10 @@ type NodeBeside struct {
 	// Ports is set when Slipway has ports 80 and 443, and the other
 	// platform's proxy is stopped.
 	Ports bool `json:"ports"`
+	// Moving is set while the ports change hands, and Failed says why the last
+	// time did not work.
+	Moving bool   `json:"moving,omitempty"`
+	Failed string `json:"failed,omitempty"`
 	// Domains are those of Slipway's on this server while the other one has
 	// the ports.
 	Domains []BesideDomain `json:"domains"`
@@ -141,25 +148,95 @@ func (cp *ControlPlane) SwitchDomain(ctx context.Context, nodeID, host string, h
 	return cp.nodeStatus(n), nil
 }
 
+// portMoves are the nodes whose ports change hands now, and why it failed the
+// last time.
+type portMoves struct {
+	mu     sync.Mutex
+	moving map[string]bool
+	failed map[string]string
+}
+
+// begin says whether the node's ports may change hands now.
+func (m *portMoves) begin(node string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.moving[node] {
+		return false
+	}
+	if m.moving == nil {
+		m.moving, m.failed = map[string]bool{}, map[string]string{}
+	}
+	m.moving[node] = true
+	delete(m.failed, node)
+	return true
+}
+
+func (m *portMoves) end(node, failed string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.moving, node)
+	if failed != "" {
+		m.failed[node] = failed
+	}
+}
+
+// on adds them to what is told of a node.
+func (m *portMoves) on(node string, b *NodeBeside) *NodeBeside {
+	if b != nil {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		b.Moving, b.Failed = m.moving[node], m.failed[node]
+	}
+	return b
+}
+
 // TakePorts has Slipway take ports 80 and 443 from the other platform on a
-// server, or give them back. It returns once that is done.
-func (cp *ControlPlane) TakePorts(ctx context.Context, nodeID string, take bool) error {
+// server, or give them back. It returns before that begins: whoever asked may
+// come through the very proxy that stops.
+func (cp *ControlPlane) TakePorts(ctx context.Context, nodeID string, take bool) (NodeStatus, error) {
 	st, err := cp.besideNode(ctx, nodeID)
 	if err != nil {
-		return err
+		return NodeStatus{}, err
 	}
-	if st.Beside.Ports == take {
-		return &conflictMessage{"the ports are there already"}
+	switch {
+	case !st.Connected:
+		return NodeStatus{}, unavailableError{"the server is not connected"}
+	case st.Beside.Ports == take:
+		return NodeStatus{}, &conflictMessage{"the ports are there already"}
+	case !cp.ports.begin(nodeID):
+		return NodeStatus{}, &conflictMessage{"the ports are changing hands right now"}
 	}
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		// The answer has to get through first.
+		time.Sleep(cp.portsAfter)
+		failed := ""
+		if err := cp.takePorts(ctx, nodeID, take); err != nil {
+			failed = cleanMessage(err.Error())
+			cp.log.Warn("the ports did not change hands on a shared server", "node_id", nodeID, "err", err)
+		}
+		cp.ports.end(nodeID, failed)
+		cp.emitNode(EventNode, nodeID)
+	}()
+	st.Beside.Moving, st.Beside.Failed = true, ""
+	cp.emitNode(EventNode, nodeID)
+	return st, nil
+}
+
+// takePorts returns once the ports have changed hands and the node says so.
+func (cp *ControlPlane) takePorts(ctx context.Context, nodeID string, take bool) error {
 	rep, err := cp.requests.askWithin(ctx, nodeID, &agentv1.WatchRequestsResponse{
 		Request: &agentv1.WatchRequestsResponse_TakePorts{TakePorts: &agentv1.TakePortsRequest{Back: !take}}}, portsTimeout)
 	if err == nil && rep.GetError() != "" {
 		err = errors.New(cleanMessage(rep.GetError()))
 	}
 	if err != nil {
-		return unavailableError{"the ports did not change hands: " + err.Error()}
+		return err
 	}
 	cp.log.Info("ports changed hands on a shared server", "node_id", nodeID, "slipway", take)
+	for end := time.Now().Add(portsReport); cp.reports.last(nodeID).GetProxy().GetBeside().GetPorts() != take && time.Now().Before(end); {
+		time.Sleep(200 * time.Millisecond)
+	}
 	return nil
 }
 

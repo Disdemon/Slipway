@@ -147,12 +147,15 @@ type ControlPlane struct {
 	shells   shells
 	moveIns  moveIns
 	copies   dataCopies
-	restics  restics
-	seconds  copyMemory
-	care     careMemory
-	reports  *reports
-	links    linkCounting
-	events   *Broker
+	ports    portMoves
+	// portsAfter is how long the answer to whoever asked for them gets.
+	portsAfter time.Duration
+	restics    restics
+	seconds    copyMemory
+	care       careMemory
+	reports    *reports
+	links      linkCounting
+	events     *Broker
 	// waits is what the servers were last told that pending deploys wait
 	// for, by service.
 	waitsMu   sync.Mutex
@@ -334,6 +337,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		hosts:         cfg.Hosts,
 		agentEndpoint: cfg.AgentEndpoint,
 		outboundIP:    outboundIP,
+		portsAfter:    time.Second,
 		lookupHost:    lookupHost,
 		acmeEmail:     cfg.ACMEEmail,
 		log:           cfg.Logger,
@@ -527,7 +531,7 @@ type NodeStatus struct {
 func (cp *ControlPlane) nodeStatus(n state.Node) NodeStatus {
 	connected, lastSeen := cp.hub.status(n.ID)
 	return NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID), LastCleanup: cleanupFrom(cp.reports.lastPrune(n.ID)),
-		System: systemFrom(cp.reports.system(n.ID)), Beside: nodeBeside(cp.reports.last(n.ID).GetProxy(), n.Switched)}
+		System: systemFrom(cp.reports.system(n.ID)), Beside: cp.ports.on(n.ID, nodeBeside(cp.reports.last(n.ID).GetProxy(), n.Switched))}
 }
 
 // ProxyStatus is the state of a node's edge proxy.

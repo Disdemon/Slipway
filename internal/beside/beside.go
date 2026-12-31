@@ -505,6 +505,15 @@ func (m *Manager) Publish(ctx context.Context, plan Plan, domains, switched []st
 	if !plan.Beside {
 		// The other proxy does not run: should it, it has nothing of ours.
 		m.drop()
+		// What only the other platform has, nobody reaches now.
+		if claimed, err := m.claims(ctx); err == nil {
+			for d := range claimed {
+				if len(st.Others) < maxListed && !slices.ContainsFunc(domains, func(o string) bool { return strings.EqualFold(o, d) }) {
+					st.Others = append(st.Others, d)
+				}
+			}
+			slices.Sort(st.Others)
+		}
 		return st
 	}
 	claimed, err := m.claims(ctx)

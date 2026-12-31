@@ -171,11 +171,37 @@ func TestMovingInOnTheSameServer(t *testing.T) {
 		}
 		return &agentv1.ReplyRequest{Error: "a swarm service"}
 	})
-	if err := cp.TakePorts(ctx, "n1", true); err == nil || !strings.Contains(err.Error(), "a swarm service") {
-		t.Errorf("%v", err)
+	cp.portsAfter = 50 * time.Millisecond
+	settled := func() *NodeBeside {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if b := node(); !b.Moving {
+				return b
+			}
+		}
+		t.Fatal("the ports never settle")
+		return nil
 	}
-	report(&agentv1.BesideStatus{Platform: "dokploy", Ports: true})
-	if err := cp.TakePorts(ctx, "n1", true); err == nil {
+	if st, err := cp.TakePorts(ctx, "n1", true); err != nil || !st.Beside.Moving {
+		t.Errorf("%+v %v", st.Beside, err)
+	}
+	if _, err := cp.TakePorts(ctx, "n1", true); err == nil {
+		t.Error("taken while they change hands")
+	}
+	if b := settled(); b.Failed != "a swarm service" || b.Ports {
+		t.Errorf("%+v", b)
+	}
+	answer(func(*agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
+		report(&agentv1.BesideStatus{Platform: "dokploy", Ports: true})
+		return &agentv1.ReplyRequest{}
+	})
+	if _, err := cp.TakePorts(ctx, "n1", true); err != nil {
+		t.Error(err)
+	}
+	if b := settled(); b.Failed != "" || !b.Ports {
+		t.Errorf("%+v", b)
+	}
+	if _, err := cp.TakePorts(ctx, "n1", true); err == nil {
 		t.Error("taken twice")
 	}
 	if _, err := cp.SwitchDomain(ctx, "n1", "shop.example.com", false); err == nil {

@@ -101,18 +101,15 @@ type TakePortsRequest struct {
 	Take bool `json:"take"`
 }
 
-// portsWait is how long the ports may take to change hands.
-const portsWait = 3 * time.Minute
-
 func (s *server) takePorts(w http.ResponseWriter, r *http.Request) {
 	var req TakePortsRequest
 	if !decodeStrict(w, r, &req, 1<<10) {
 		return
 	}
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(portsWait))
-	if err := s.cp.TakePorts(r.Context(), r.PathValue("id"), req.Take); err != nil {
+	n, err := s.cp.TakePorts(r.Context(), r.PathValue("id"), req.Take)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusAccepted, n)
 }

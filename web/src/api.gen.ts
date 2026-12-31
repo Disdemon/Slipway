@@ -1319,7 +1319,7 @@ export interface paths {
         put?: never;
         /**
          * Take over ports 80 and 443 of a shared server
-         * @description Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering.
+         * @description Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering. It answers before that begins, as the request may come through that proxy: the server has `moving` until it is done, and `failed` if it did not work.
          */
         post: operations["takeOverPorts80And443OfSharedServer"];
         delete?: never;
@@ -6495,6 +6495,8 @@ export interface components {
                 [key: string]: string;
             };
             environment: string;
+            /** @description The services of a Compose file whose files can be copied from the other platform on the server. */
+            files?: string[];
             id: string;
             /** @description Says why it failed, and `notes` what was left out. */
             message?: string;
@@ -6596,8 +6598,11 @@ export interface components {
         NodeBeside: {
             /** @description Those of Slipway's on this server while the other one has the ports. */
             domains: components["schemas"]["BesideDomain"][];
+            failed?: string;
             /** @description Why visitors do not reach Slipway, if they do not. */
             message?: string;
+            /** @description Set while the ports change hands, and `failed` says why the last time did not work. */
+            moving?: boolean;
             /** @description The domains only the other platform has: nobody reaches them once Slipway has the ports. */
             others: string[];
             /** @description Dokploy or coolify, and `title` its name. */
@@ -11713,12 +11718,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description It worked. The answer is empty. */
-            204: {
+            /** @description It has started. */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["NodeStatus"];
+                };
             };
             /** @description What is wrong. */
             default: {

@@ -188,7 +188,7 @@ type ControlPlane interface {
 	CopyFrom(ctx context.Context, project, env, name string, src backup.Source) (controlplane.DataCopy, error)
 	CopyOld(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
 	SwitchDomain(ctx context.Context, nodeID, host string, here bool) (controlplane.NodeStatus, error)
-	TakePorts(ctx context.Context, nodeID string, take bool) error
+	TakePorts(ctx context.Context, nodeID string, take bool) (controlplane.NodeStatus, error)
 	CopyOf(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
 	ReadMoveIn(ctx context.Context, req controlplane.MoveInRequest) (controlplane.MoveInSurvey, error)
 	MakeMoveIn(ctx context.Context, id string, req controlplane.MoveInMake) ([]controlplane.MoveInResult, error)

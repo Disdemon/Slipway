@@ -6063,6 +6063,13 @@
      "environment": {
       "type": "string"
      },
+     "files": {
+      "description": "The services of a Compose file whose files can be copied from the other platform on the server.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "id": {
       "type": "string"
      },
@@ -6383,9 +6390,16 @@
       },
       "type": "array"
      },
+     "failed": {
+      "type": "string"
+     },
      "message": {
       "description": "Why visitors do not reach Slipway, if they do not.",
       "type": "string"
+     },
+     "moving": {
+      "description": "Set while the ports change hands, and `failed` says why the last time did not work.",
+      "type": "boolean"
      },
      "others": {
       "description": "The domains only the other platform has: nobody reaches them once Slipway has the ports.",
@@ -16749,7 +16763,7 @@
   },
   "/api/v1/nodes/{id}/beside/ports": {
    "post": {
-    "description": "Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering.",
+    "description": "Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering. It answers before that begins, as the request may come through that proxy: the server has `moving` until it is done, and `failed` if it did not work.",
     "operationId": "takeOverPorts80And443OfSharedServer",
     "parameters": [
      {
@@ -16776,8 +16790,15 @@
      "required": true
     },
     "responses": {
-     "204": {
-      "description": "It worked. The answer is empty."
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NodeStatus"
+        }
+       }
+      },
+      "description": "It has started."
      },
      "default": {
       "content": {

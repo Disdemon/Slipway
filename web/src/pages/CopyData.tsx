@@ -23,9 +23,9 @@ export function useCopy({ project, env, name }: At) {
   return res
 }
 
-export function CopyState({ copy }: { copy: DataCopy }) {
+export function CopyState({ copy, files }: { copy: DataCopy; files?: boolean }) {
   if (copy.status === 'running') return <Pill tone="busy">Copying…</Pill>
-  if (copy.status === 'succeeded') return <Pill tone="ok">Data copied</Pill>
+  if (copy.status === 'succeeded') return <Pill tone="ok">{files ? 'Files copied' : 'Data copied'}</Pill>
   return copy.status === 'failed' ? <Pill tone="bad">Copy failed</Pill> : null
 }
 

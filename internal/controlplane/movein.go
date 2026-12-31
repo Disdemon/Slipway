@@ -324,6 +324,9 @@ type MoveInResult struct {
 	// Domains the domains it got, with the service that has each.
 	Databases []movein.StackDatabase `json:"databases,omitempty"`
 	Domains   map[string]string      `json:"domains,omitempty"`
+	// Files are the services of a Compose file whose files can be copied from
+	// the other platform on the server.
+	Files []string `json:"files,omitempty"`
 	// Message says why it failed, and Notes what was left out.
 	Message string   `json:"message,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
@@ -600,6 +603,7 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 		m.res.Service = view.Services[0]
 	}
 	if m.node != "" {
+		m.res.Files = cp.fileKeepers(ctx, m, view.Services)
 		m.note("ports its file opens on the server were left out, as the old one may have them. Apply the file again once that one is stopped")
 	}
 	m.res.Databases = cp.databasesOf(ctx, m, view.Services)
@@ -610,6 +614,17 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 	}
 	cp.moveInJobs(ctx, m)
 	return nil
+}
+
+// fileKeepers are those of a stack's services that keep files.
+func (cp *ControlPlane) fileKeepers(ctx context.Context, m *moving, services []string) []string {
+	var out []string
+	for _, name := range services {
+		if svc, err := cp.store.GetService(ctx, m.project, m.env, name); err == nil && svc.Database == nil && len(svc.Spec.Volumes) > 0 {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // databasesOf are those of a stack's services that Slipway runs as databases.
