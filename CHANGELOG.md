@@ -5,23 +5,50 @@ workflow fails for a tag without one.
 
 ## Unreleased
 
+## v0.4.1
+
+This release closes two security gaps we found while preparing for an outside security
+test, so we recommend it to everyone. It also makes the dashboard work without a mouse
+and in every common browser.
+
+### Before you upgrade
+
+Upgrade in **Settings → Updates** or with `slip upgrade latest`. None of your apps and
+databases restart, and Slipway's own database does not change. Two things to know:
+
+- **Does an app sign in to your cloud as the server it runs on**, for example with a role
+  on Amazon's cloud? That stops working. Turn it back on for that server before you
+  upgrade: see [Security](https://disdemon.github.io/Slipway/operations/security/).
+- **Upgrade when nothing is being deployed.** The image registry of a build server is
+  replaced, which takes a few seconds. A deployment that needs it just then can fail;
+  start it again.
+
+### Security
+
 - **Apps can no longer ask the cloud about the server they run on.** On some clouds, such
   as Amazon's, a server can fetch keys to your cloud account from a special address
   (`169.254.169.254`), and so could an app that was broken into. Apps and builds are now
-  refused there. If an app of yours signs in to the cloud that way, turn it back on for
-  that server before you upgrade it: see
-  [Security](https://disdemon.github.io/Slipway/operations/security/).
+  refused there.
 - **Only a builder can write to its own image registry.** Other servers can still fetch
   the images they need, but one that was broken into can no longer replace an image that
   the others run.
+
+### Dashboard
+
 - **Each browser tab says what is open in it**, such as `web · storefront`, or
   `worker: Keeps crashing · storefront` when an app needs you, with the number of unread
   messages in front.
-- **The dashboard works better with a keyboard or a screen reader.** The menu of each app
-  on the project's map and each line of the audit log can be reached without a mouse,
-  every page has a heading, links in a sentence are underlined, and the green and amber
-  of the light theme are easier to read. Every change to the dashboard is now checked
-  for this, and in the browser engines behind Chrome, Firefox and Safari.
+- **It works better with a keyboard or a screen reader.** The menu of each app on the
+  project's map and each line of the audit log can be reached without a mouse, every page
+  has a heading, links in a sentence are underlined, and the green and amber of the light
+  theme are easier to read.
+- **It is tried in the browser engines behind Chrome, Firefox and Safari** on every
+  change, along with those rules for keyboards and screen readers.
+
+### Marketplace
+
+- Newer versions of Ghost, Gitea, Metabase, n8n, NocoDB, PocketBase and Uptime Kuma. Apps
+  you already installed are not changed until you update them.
 
 ## v0.4.0
 
