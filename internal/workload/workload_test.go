@@ -215,3 +215,25 @@ func TestEntrypointAndUser(t *testing.T) {
 		}
 	}
 }
+
+// Whether the old container stops first travels to the agent, and changing it
+// replaces no container.
+func TestStopFirst(t *testing.T) {
+	s := Spec{Name: "bot", Image: "bot:1"}
+	if s.StopsFirst() {
+		t.Error("nothing asks for it")
+	}
+	hash := s.Hash()
+	s.StopFirst = true
+	if !s.StopsFirst() || !FromProto(s.Proto()).StopFirst {
+		t.Error("it got lost")
+	}
+	if s.Hash() != hash {
+		t.Error("the setting alone replaces the container")
+	}
+	for _, s := range []Spec{{Ports: []Port{{HostPort: 80, ContainerPort: 80}}}, {Volumes: []Volume{{Name: "data", Path: "/data"}}}} {
+		if !s.StopsFirst() {
+			t.Errorf("two would share %+v", s)
+		}
+	}
+}

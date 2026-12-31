@@ -56,6 +56,20 @@ workflow fails for a tag without one. A release that fixes a security problem ha
   message for each version. Before, only the dashboard said so. A channel that gets only
   some rules needs **New version of Slipway** added to them. See
   [Upgrades](https://disdemon.github.io/Slipway/operations/upgrades/).
+- **Stop the old version before the new one starts.** A deploy normally runs the two side
+  by side for a moment, so nobody notices it. A chat bot answers everything twice then.
+  Turn the new setting on for such an app under Settings → Deploying, with
+  `slip run --stop-first`, or with `stop_first = true` in `slipway.toml`. The app is down
+  until the new version is up, and the old one starts again if the new one fails. Compose
+  files that say `order: stop-first` and apps moved in from Dokploy with that order get it
+  too. A server whose agent is not upgraded yet refuses such a deploy and says so.
+- **Database backups over 5 GiB.** A large database's backup failed at the end of its
+  upload, because storage takes at most 5 GiB in one go, and the nightly base backup of
+  point-in-time recovery did too. Backups over 1 GiB now go up in parts, and a dropped
+  connection only costs the part it was sending. Upgrade the server the database runs on as
+  well as Slipway itself. If your bucket's key is limited to certain actions, allow
+  `s3:AbortMultipartUpload` and `s3:ListBucketMultipartUploads` too, so that Slipway can
+  clean up after an upload that was cut off.
 
 ## v0.4.1
 

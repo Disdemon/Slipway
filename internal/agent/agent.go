@@ -221,6 +221,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		Tunnel:          true,
 		Restic:          true,
 		DatabaseCopies:  true,
+		StopFirst:       true,
 		Dashboard:       a.Dashboard,
 	})
 	if err != nil {
@@ -403,22 +404,25 @@ func (a *Agent) ShipWAL(ctx context.Context, req *agentv1.ShipWALRequest) (*agen
 	return client.ShipWAL(ctx, req)
 }
 
-// BackupURL asks the control plane where a backup uploads to, or a restore
-// downloads from. The URL is never cached.
+// BackupURL asks the control plane where a restore downloads from. The URL is
+// never cached.
 func (a *Agent) BackupURL(ctx context.Context, workload string, number uint64) (string, error) {
+	resp, err := a.BackupUpload(ctx, workload, number, 0)
+	return resp.GetUrl(), err
+}
+
+// BackupUpload asks the control plane where a backup of size bytes uploads to:
+// one URL, or one for each of its parts. They are never cached.
+func (a *Agent) BackupUpload(ctx context.Context, workload string, number uint64, size int64) (*agentv1.GetBackupURLResponse, error) {
 	a.clientMu.Lock()
 	client := a.client
 	a.clientMu.Unlock()
 	if client == nil {
-		return "", ErrNotConnected
+		return nil, ErrNotConnected
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	resp, err := client.GetBackupURL(ctx, &agentv1.GetBackupURLRequest{Workload: workload, Number: number})
-	if err != nil {
-		return "", err
-	}
-	return resp.GetUrl(), nil
+	return client.GetBackupURL(ctx, &agentv1.GetBackupURLRequest{Workload: workload, Number: number, Size: uint64(size)})
 }
 
 // ResticJob asks the control plane what a restic backup or restore needs,

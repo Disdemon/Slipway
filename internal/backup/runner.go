@@ -43,8 +43,11 @@ type Runner struct {
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
 	Changed func() <-chan struct{}
-	// URL returns where a backup uploads to, or a restore downloads from.
+	// URL returns where a restore downloads from.
 	URL func(ctx context.Context, workload string, number uint64) (string, error)
+	// Upload returns where a backup of size bytes uploads to: one URL, or one
+	// for each part.
+	Upload func(ctx context.Context, workload string, number uint64, size int64) (*agentv1.GetBackupURLResponse, error)
 	// Files returns where a point-in-time restore downloads its base backup
 	// from, and the log segments it replays.
 	Files func(ctx context.Context, workload string, number uint64) (string, []*agentv1.WALFile, error)
@@ -67,6 +70,9 @@ type Runner struct {
 	// Interval is how often the runner looks again without a change; 10s
 	// by default.
 	Interval time.Duration
+	// Retry are the waits before a part that failed is sent again; partRetries
+	// by default.
+	Retry []time.Duration
 	// Pauses, shared with the reconciler, keep a workload stopped while
 	// its volumes are copied or restored.
 	Pauses *reconcile.Pauses
@@ -92,6 +98,9 @@ func (r *Runner) defaults() {
 	}
 	if r.Log == nil {
 		r.Log = slog.Default()
+	}
+	if r.Retry == nil {
+		r.Retry = partRetries
 	}
 	if r.HTTP == nil {
 		r.HTTP = http.DefaultClient
@@ -360,33 +369,7 @@ func (r *Runner) backup(ctx context.Context, job *agentv1.Backup) (int64, *agent
 	if err != nil {
 		return 0, nil, err
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return 0, nil, err
-	}
 	return size, counts, r.upload(ctx, job, f, size)
-}
-
-// upload puts size bytes of a gzipped backup where the job's URL says.
-func (r *Runner) upload(ctx context.Context, job *agentv1.Backup, body io.Reader, size int64) error {
-	url, err := r.URL(ctx, job.GetWorkload(), job.GetNumber())
-	if err != nil {
-		return fmt.Errorf("get the upload URL: %w", err)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, io.NopCloser(body))
-	if err != nil {
-		return err
-	}
-	req.ContentLength = size
-	req.Header.Set("Content-Type", "application/gzip")
-	resp, err := r.HTTP.Do(req)
-	if err != nil {
-		return fmt.Errorf("upload: %w", redact(err))
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return fmt.Errorf("upload: storage answered %s%s", resp.Status, storageMessage(resp.Body))
-	}
-	return nil
 }
 
 // download writes the backup a restore restores to w, as it is stored.

@@ -561,9 +561,6 @@ func (r *Runner) base(ctx context.Context, job *agentv1.Backup) (int64, string, 
 	if err != nil {
 		return 0, "", err
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return 0, "", err
-	}
 	return size, walStart, r.upload(ctx, job, f, size)
 }
 

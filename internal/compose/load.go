@@ -75,7 +75,16 @@ type Service struct {
 	Off bool
 	// RunOnce is x-slipway-run-once: it does its work and stops.
 	RunOnce bool
+	// UpdateOrder is deploy.update_config.order, StopFirst or StartFirst;
+	// empty when not set.
+	UpdateOrder string
 }
+
+// Whether the old container of a service stops before the new one starts.
+const (
+	StopFirst  = "stop-first"
+	StartFirst = "start-first"
+)
 
 // Dependency is a service another needs, and what must be true of it first.
 type Dependency struct{ Service, Condition string }
@@ -389,6 +398,17 @@ func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) err
 				s.Replicas = 20
 			default:
 				s.Replicas = n
+			}
+		case "update_config":
+			for k, v := range pairs(v) {
+				switch {
+				case k == "order" && (v.Value == StopFirst || v.Value == StartFirst):
+					s.UpdateOrder = v.Value
+				case k == "order":
+					return fmt.Errorf("deploy.update_config.order: %q is neither stop-first nor start-first", v.Value)
+				default:
+					unsupported("deploy.update_config."+k, "is not supported")
+				}
 			}
 		case "mode":
 			if v.Value != "replicated" {

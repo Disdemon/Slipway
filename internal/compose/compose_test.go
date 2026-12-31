@@ -185,6 +185,32 @@ func TestPastedFilesCannotBuild(t *testing.T) {
 	}
 }
 
+func TestUpdateOrder(t *testing.T) {
+	f, err := Load([]byte(`services:
+  bot: {image: bot, deploy: {update_config: {order: stop-first, parallelism: 1}}}
+  web: {image: nginx, deploy: {update_config: {order: start-first}}}
+  api: {image: nginx}
+  db: {image: "postgres:17", environment: {POSTGRES_PASSWORD: pw}, deploy: {update_config: {order: stop-first}}}
+`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, warnings := Translate(f, Source{})
+	got := map[string][2]bool{}
+	for _, p := range plans {
+		got[p.Name] = [2]bool{p.Spec.StopFirst, p.StartFirst}
+	}
+	if want := map[string][2]bool{"bot": {true, false}, "web": {false, true}, "api": {}, "db": {}}; !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if all := strings.Join(warnings, "\n"); !strings.Contains(all, "deploy.update_config.parallelism") || strings.Contains(all, "update_config.order") {
+		t.Errorf("warnings: %s", all)
+	}
+	if _, err := Load([]byte("services:\n  bot: {image: bot, deploy: {update_config: {order: last}}}\n"), nil); err == nil {
+		t.Error("order: last loaded")
+	}
+}
+
 func TestReplicas(t *testing.T) {
 	f, err := Load([]byte(`services:
   web: {image: nginx, deploy: {replicas: 3}}

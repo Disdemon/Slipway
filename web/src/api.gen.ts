@@ -7199,6 +7199,8 @@ export interface components {
             secrets?: {
                 [key: string]: string;
             };
+            /** @description Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so. */
+            stop_first?: boolean;
             user?: string;
             volumes?: components["schemas"]["Volume"][];
             wait_for?: string[];
@@ -7778,6 +7780,8 @@ export interface components {
             /** @description Has the service run once per deploy and stop; `keep_running` undoes that. `wait_for` names the services whose deploys must have ended well before a new version of it starts. */
             once?: components["schemas"]["Once"] | null;
             ports?: components["schemas"]["Port"][] | null;
+            /** @description Has the old version stop before the new one starts, so that two never run at once. It counts from the next deploy on. */
+            stop_first?: boolean | null;
             user?: string | null;
             volumes?: components["schemas"]["Volume"][] | null;
             wait_for?: string[] | null;
@@ -7866,6 +7870,8 @@ export interface components {
             ports?: components["schemas"]["Port"][];
             /** @description A command run before a new version rolls out, such as a database migration. Nil means none. */
             pre_deploy?: components["schemas"]["PreDeploy"] | null;
+            /** @description Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so. */
+            stop_first?: boolean;
             user?: string;
             volumes?: components["schemas"]["Volume"][];
             wait_for?: string[];

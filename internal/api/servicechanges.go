@@ -91,6 +91,9 @@ type SettingsRequest struct {
 	Once        *workload.Once `json:"once,omitempty"`
 	KeepRunning bool           `json:"keep_running,omitempty"`
 	WaitFor     *[]string      `json:"wait_for,omitempty"`
+	// StopFirst has the old version stop before the new one starts, so that
+	// two never run at once. It counts from the next deploy on.
+	StopFirst *bool `json:"stop_first,omitempty"`
 }
 
 func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
@@ -100,7 +103,7 @@ func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := state.SettingsChange{Health: req.Health, MemoryBytes: req.MemoryBytes, CPUMillis: req.CPUMillis,
 		MemoryReserved: req.MemoryReserved, CPUReserved: req.CPUReserved, Volumes: req.Volumes, Ports: req.Ports,
-		Container: req.Container, Once: req.Once, KeepRunning: req.KeepRunning, WaitFor: req.WaitFor}
+		Container: req.Container, Once: req.Once, KeepRunning: req.KeepRunning, WaitFor: req.WaitFor, StopFirst: req.StopFirst}
 	if req.Command != nil {
 		argv := cron.Argv(*req.Command)
 		ch.Command = &argv

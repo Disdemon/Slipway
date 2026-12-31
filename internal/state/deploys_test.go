@@ -3,6 +3,7 @@ package state
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,6 +107,37 @@ func TestDeploysAndAutomaticRollback(t *testing.T) {
 	put(t, s, "default", spec("app:6"), "")
 	if out := finish(t, s, svc, 5, DeployFailed, "x"); out.Settled {
 		t.Fatal("a superseded deploy was settled")
+	}
+}
+
+// Whether the old version stops first is the service's: turning it on is no
+// deploy, and going back to a version from before it keeps it.
+func TestStopFirstOutlivesRollback(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	enroll(t, s, "n2", t0)
+	svc, _, err := s.PutService(ctx, "default", "", workload.Spec{Name: "bot", Image: "bot:1"}, ServiceOptions{PinnedNode: "n1"}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finish(t, s, svc, 1, DeploySucceeded, "")
+	on := true
+	svc, change, err := s.ChangeSettings(ctx, "default", "", "bot", SettingsChange{StopFirst: &on}, t0)
+	if err != nil || !svc.Spec.StopFirst || svc.Deploy.Number != 1 || !slices.Equal(change.Nodes, []string{"n1"}) {
+		t.Fatalf("turned on: %+v, %v, %v", svc.Deploy, change, err)
+	}
+	if svc, _, err = s.SetImage(ctx, "default", "", "bot", "bot:2", t0); err != nil || svc.Deploy.Number != 2 {
+		t.Fatalf("deploy %d, %v", svc.Deploy.Number, err)
+	}
+	out := finish(t, s, svc, 2, DeployFailed, "it crashed")
+	if out.RolledBackTo != 1 || out.Service.Spec.Image != "bot:1" || !out.Service.Spec.StopFirst {
+		t.Fatalf("rolled back to %+v", out.Service.Spec)
+	}
+
+	// Pinned to another server, it would run on both for a moment.
+	_, _, err = s.PutService(ctx, "default", "", out.Service.Spec, ServiceOptions{PinnedNode: "n2"}, t0)
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "slip move bot") {
+		t.Errorf("pinned elsewhere: %v", err)
 	}
 }
 

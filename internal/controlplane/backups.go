@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -27,6 +28,14 @@ const (
 	// BackupURLExpiry is how long the URL a node uploads to or downloads
 	// from works.
 	BackupURLExpiry = time.Hour
+	// partedAbove is the size from which a node uploads a backup in parts: a
+	// lost connection then costs one part. A single upload stops at s3.MaxPut.
+	partedAbove = 1 << 30
+	// minPart is the size of a part. A larger backup than maxParts of them has
+	// larger parts instead: storage takes ten thousand, but the node gets a URL
+	// for each in one answer.
+	minPart  = 64 << 20
+	maxParts = 1000
 	// DownloadURLExpiry is how long a download link from the dashboard
 	// works.
 	DownloadURLExpiry = 15 * time.Minute
@@ -316,6 +325,27 @@ func (s *agentService) GetBackupURL(ctx context.Context, req *agentv1.GetBackupU
 	if b.Format == state.FormatRestic {
 		return nil, status.Error(codes.FailedPrecondition, "this backup needs a newer agent: upgrade the server")
 	}
+	if size := int64(req.GetSize()); b.Kind == state.KindBackup || b.Kind == state.KindBase {
+		if size < 0 || size > maxParts*s3.MaxPut {
+			return nil, status.Error(codes.InvalidArgument, "the backup is larger than storage takes")
+		}
+		if size > partedAbove {
+			parts, err := s.cp.startParts(ctx, b.Key, size)
+			switch {
+			case err == nil:
+				s.cp.log.Info("backup URLs sent", "node_id", nodeID, "workload", req.GetWorkload(), "number", req.GetNumber(), "kind", b.Kind,
+					"size", size, "parts", len(parts.GetPartUrls()))
+				return &agentv1.GetBackupURLResponse{Multipart: parts}, nil
+			case errors.Is(err, state.ErrNotFound):
+				return nil, status.Error(codes.FailedPrecondition, "no backup storage is set")
+			case size > s3.MaxPut:
+				s.cp.log.Warn("start an upload in parts", "workload", req.GetWorkload(), "number", req.GetNumber(), "err", err)
+				return nil, status.Error(codes.FailedPrecondition, "the backup is too large for one upload, and the storage did not start one in parts: "+err.Error())
+			}
+			// It still fits in one.
+			s.cp.log.Warn("start an upload in parts; sending it in one", "workload", req.GetWorkload(), "number", req.GetNumber(), "err", err)
+		}
+	}
 	method := http.MethodPut
 	if b.Kind == state.KindRestore || b.Kind == state.KindDrill || b.Kind == state.KindPITR {
 		method = http.MethodGet
@@ -337,6 +367,64 @@ func (s *agentService) GetBackupURL(ctx context.Context, req *agentv1.GetBackupU
 	s.cp.log.Info("backup URL sent", "node_id", nodeID, "workload", req.GetWorkload(), "number", req.GetNumber(), "kind", b.Kind,
 		"segments", len(resp.Wal))
 	return resp, nil
+}
+
+// partSize is how large the parts of an upload are: all the same, as R2 asks
+// for, and few enough.
+func partSize(size int64) int64 {
+	const mib = 1 << 20
+	least := (size + maxParts - 1) / maxParts
+	return max(minPart, (least+mib-1)/mib*mib)
+}
+
+// startParts starts an upload of size bytes in parts, and signs the URLs for
+// it. They work for as long as the backup may take.
+func (cp *ControlPlane) startParts(ctx context.Context, key string, size int64) (*agentv1.MultipartUpload, error) {
+	storage, err := cp.store.BackupStorage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	client := cp.bucket(storage)
+	key, part := storage.Prefix+key, partSize(size)
+	cp.abortLeftUploads(ctx, client, key)
+	id, err := client.StartUpload(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	out := &agentv1.MultipartUpload{PartSize: uint64(part)}
+	for n := 1; int64(n-1)*part < size; n++ {
+		u, err := client.PresignPart(key, id, n, BackupTimeout)
+		if err != nil {
+			return nil, err
+		}
+		out.PartUrls = append(out.PartUrls, u)
+	}
+	out.CompleteUrl, out.AbortUrl, err = client.PresignFinish(key, id, BackupTimeout)
+	return out, err
+}
+
+// abortLeftUploads removes the parts of a service's uploads that nothing will
+// finish, as when its server went away halfway: nobody sees them in the
+// bucket, and they are paid for. It is no reason to keep a backup waiting.
+func (cp *ControlPlane) abortLeftUploads(ctx context.Context, client *s3.Client, key string) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	left, err := client.Uploads(ctx, key[:strings.LastIndex(key, "/")+1])
+	if err != nil {
+		cp.log.Warn("look for unfinished uploads", "err", err)
+		return
+	}
+	for _, u := range left {
+		// One of this very backup is from a try that was cut off.
+		if u.Key != key && cp.now().Sub(u.Started) < BackupTimeout {
+			continue
+		}
+		if err := client.AbortUpload(ctx, u.Key, u.ID); err != nil {
+			cp.log.Warn("remove an unfinished upload", "key", u.Key, "err", err)
+			return
+		}
+		cp.log.Info("unfinished upload removed", "key", u.Key, "started", u.Started)
+	}
 }
 
 // backupJobs are a node's backups and restores for its desired state. A

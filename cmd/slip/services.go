@@ -93,6 +93,7 @@ Flags:
 	onceTimeout := fs.Duration("once-timeout", 0, "with --once, how long it may take, up to 24h (default 1h)")
 	var waitFor stringList
 	fs.Var(&waitFor, "wait-for", "start a new version only once the latest deploy of this service of the environment ended well (repeatable)")
+	stopFirst := fs.Bool("stop-first", false, "stop the old version before the new one starts, for a program that must never run twice; it is down in between")
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -113,7 +114,7 @@ Flags:
 	}
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000), CPUReserved: int64(*reserveCPUs * 1000),
-		Entrypoint: cron.Argv(*entrypoint), User: *user, WaitFor: waitFor}
+		Entrypoint: cron.Argv(*entrypoint), User: *user, WaitFor: waitFor, StopFirst: *stopFirst}
 	if *workDir != "" || *hostname != "" {
 		spec.Container = &workload.Container{WorkDir: *workDir, Hostname: *hostname}
 	}
@@ -247,7 +248,7 @@ Flags:
 			fmt.Fprintf(stdout, "  https://%s -> port %d (point its DNS at %s)\n", d.Host, d.Port, svc.NodeID)
 		}
 	}
-	if svc.Deploy.Status == "pending" && svc.Deploy.Number > 1 && (len(spec.Ports) > 0 || len(spec.Volumes) > 0) {
+	if svc.Deploy.Status == "pending" && svc.Deploy.Number > 1 && !spec.StopFirst && spec.StopsFirst() {
 		fmt.Fprintln(stdout, "Note: it publishes host ports or mounts volumes, so the old container stops before the new one starts.")
 	}
 	printNotes(stdout, svc.Notes)

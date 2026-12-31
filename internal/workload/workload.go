@@ -61,7 +61,16 @@ type Spec struct {
 	// docs/adr/0078-services-that-run-once.md.
 	Once    *Once    `json:"once,omitempty"`
 	WaitFor []string `json:"wait_for,omitempty"`
+	// StopFirst has the old container stop before the new one starts, for a
+	// program of which two must never run at once. StopsFirst says whether
+	// that is so. See docs/adr/0116-stop-first-services.md.
+	StopFirst bool `json:"stop_first,omitempty"`
 }
+
+// StopsFirst reports whether a new version starts only once the old one has
+// stopped: where it was asked for, and where two could not run side by side,
+// as they would share host ports or files.
+func (s Spec) StopsFirst() bool { return s.StopFirst || len(s.Ports) > 0 || len(s.Volumes) > 0 }
 
 // Once is how a workload that runs once per deploy does.
 type Once struct {
@@ -489,12 +498,13 @@ func (s Spec) Normalized() Spec {
 
 // Hash identifies a spec. It is the SHA-256 of the normalized spec as JSON,
 // which sorts map keys, so it does not depend on the agent's version. The
-// pre-deploy command is left out, whom the workload waits for, and what to do
-// with a container that stops answering: they change nothing about the containers that serve, so changing
-// them replaces none.
+// pre-deploy command is left out, whom the workload waits for, whether the old
+// container stops first, and what to do with one that stops answering: they
+// change nothing about the containers that serve, so changing them replaces
+// none.
 func (s Spec) Hash() string {
 	hashed := s.Normalized()
-	hashed.PreDeploy, hashed.WaitFor = nil, nil
+	hashed.PreDeploy, hashed.WaitFor, hashed.StopFirst = nil, nil, false
 	if hashed.Health != nil {
 		hashed.Health.NoRestart = false // Normalized made a copy
 		if *hashed.Health == (HealthCheck{}) {
@@ -581,6 +591,8 @@ func (s Spec) Proto() *agentv1.Workload {
 
 		MemoryReservedBytes: s.MemoryReserved,
 		CpuReservedMillis:   s.CPUReserved,
+
+		StopFirst: s.StopFirst,
 	}
 	if len(s.Env) > 0 {
 		w.Env = make(map[string]string, len(s.Env))
@@ -632,6 +644,8 @@ func FromProto(w *agentv1.Workload) Spec {
 
 		MemoryReserved: w.GetMemoryReservedBytes(),
 		CPUReserved:    w.GetCpuReservedMillis(),
+
+		StopFirst: w.GetStopFirst(),
 	}
 	if len(w.GetEnv()) > 0 {
 		s.Env = make(map[string]string, len(w.GetEnv()))

@@ -121,6 +121,8 @@ later record supersedes an earlier one instead.
 | [113](0113-update-messages.md) | The alert channels tell of a new version of Slipway | Accepted |
 | [114](0114-moving-in-from-railway.md) | Moving in from Railway | Accepted |
 | [115](0115-on-your-phone.md) | Slipway on your phone | Accepted |
+| [116](0116-stop-first-services.md) | A service can ask that two versions of it never run at once | Accepted |
+| [117](0117-backups-in-parts.md) | Large backups go to the bucket in parts | Accepted |
 | [118](0118-code-fixes.md) | Fixes of the code, as pull requests | Accepted |
 | [119](0119-database-care.md) | Looking after a database | Accepted |
 | [120](0120-beside-another-platform.md) | Beside another platform | Accepted |

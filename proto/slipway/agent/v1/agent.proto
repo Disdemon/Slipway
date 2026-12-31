@@ -34,7 +34,8 @@ service AgentService {
 
   // GetBackupURL returns the presigned URL a backup assigned to the calling
   // node uploads to, or a restore downloads from. See
-  // docs/adr/0012-databases.md.
+  // docs/adr/0012-databases.md. A large backup gets one URL for each of its
+  // parts: see docs/adr/0117-backups-in-parts.md.
   rpc GetBackupURL(GetBackupURLRequest) returns (GetBackupURLResponse);
 
   // WatchRequests streams what slipd asks of the node outside its desired
@@ -865,6 +866,9 @@ message WatchDesiredStateRequest {
   // (Workload.copy). slipd gives no such database to an agent that does not
   // say so.
   bool database_copies = 18;
+  // The agent applies Workload.stop_first. slipd gives no new version that
+  // has it to an agent that does not say so, which would run two at once.
+  bool stop_first = 19;
 }
 
 message WatchDesiredStateResponse {
@@ -1420,6 +1424,10 @@ message Workload {
   // WorkloadStatus.copy. Not part of the spec. See
   // docs/adr/0109-database-failover.md.
   bool copy = 31;
+  // Stop the old container before the new one starts, so that two never run
+  // at once. Without it only a workload with host ports or volumes does so.
+  // See docs/adr/0116-stop-first-services.md.
+  bool stop_first = 32;
 }
 
 // ContainerSettings are settings of a workload's container that give it no
@@ -1744,6 +1752,9 @@ message GetBuildSourceResponse {
 message GetBackupURLRequest {
   string workload = 1;
   uint64 number = 2;
+  // For an upload: how many bytes it has. An agent that says so also uploads
+  // in parts when it is given a MultipartUpload. 0 when it does not say.
+  uint64 size = 3;
 }
 
 message GetBackupURLResponse {
@@ -1753,6 +1764,22 @@ message GetBackupURLResponse {
   // For a point-in-time restore: the write-ahead log segments to replay,
   // oldest first, each with a URL to GET it from.
   repeated WALFile wal = 2;
+  // Set instead of url for an upload too large for one request, or for one
+  // that is better not started over when the connection drops.
+  MultipartUpload multipart = 3;
+}
+
+// MultipartUpload is where the parts of one large object go. Its URLs work
+// for as long as a backup may take, and only for this upload.
+message MultipartUpload {
+  // Every part has this many bytes, but for the last, which has the rest.
+  uint64 part_size = 1;
+  // A URL to PUT each part to, in order. The answer's ETag names the part.
+  repeated string part_urls = 2;
+  // A URL to POST the list of parts to, which makes the object.
+  string complete_url = 3;
+  // A URL to DELETE the parts at, for an upload that is given up.
+  string abort_url = 4;
 }
 
 // ProxyStatus is the state of the node's edge proxy.

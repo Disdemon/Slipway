@@ -8280,6 +8280,10 @@
       "description": "A new service's secrets; those of a service that exists are changed with its variables.",
       "type": "object"
      },
+     "stop_first": {
+      "description": "Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so.",
+      "type": "boolean"
+     },
      "user": {
       "type": "string"
      },
@@ -10087,6 +10091,13 @@
        "null"
       ]
      },
+     "stop_first": {
+      "description": "Has the old version stop before the new one starts, so that two never run at once. It counts from the next deploy on.",
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
      "user": {
       "type": [
        "string",
@@ -10392,6 +10403,10 @@
        }
       ],
       "description": "A command run before a new version rolls out, such as a database migration. Nil means none."
+     },
+     "stop_first": {
+      "description": "Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so.",
+      "type": "boolean"
      },
      "user": {
       "type": "string"

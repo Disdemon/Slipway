@@ -188,6 +188,9 @@ func writeService(b *strings.Builder, s state.Service) {
 			fmt.Fprintf(b, "run_once_retries = %d\n", o.Retries)
 		}
 	}
+	if s.Spec.StopFirst {
+		b.WriteString("stop_first = true\n")
+	}
 	if len(s.Spec.WaitFor) > 0 {
 		fmt.Fprintf(b, "wait_for = %s\n", list(s.Spec.WaitFor))
 	}

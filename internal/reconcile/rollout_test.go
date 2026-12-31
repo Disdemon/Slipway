@@ -148,6 +148,35 @@ func TestStopFirstFailureRestartsOld(t *testing.T) {
 	}
 }
 
+// A service that must never run twice stops its old container first, though
+// the two share neither ports nor files, and gets it back when the new one
+// fails.
+func TestStopFirstWhenAsked(t *testing.T) {
+	h := newHarness()
+	h.rt.images["bot:1"], h.rt.images["bot:2"], h.rt.images["broken:1"] = true, true, true
+	spec := workload.Spec{Name: "bot", Image: "bot:1", StopFirst: true}
+	h.set(1, spec)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	h.rt.takeCalls()
+
+	spec.Image = "bot:2"
+	h.set(2, spec)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "stop c01", "create c02 slipway-bot-"+spec.Hash()[:8], "start c02", "remove c01")
+
+	h.rt.crash["broken:1"] = true
+	spec.Image = "broken:1"
+	h.set(3, spec)
+	if err := h.pass(t); err == nil {
+		t.Fatal("the broken version was deployed")
+	}
+	assertCalls(t, h.rt.takeCalls(), "stop c02", "create c03 slipway-bot-"+spec.Hash()[:8], "start c03", "remove c03", "start c02")
+}
+
 func TestFirstDeployFailureLeavesNothingServing(t *testing.T) {
 	h := newHarness()
 	h.rt.images["broken:1"] = true

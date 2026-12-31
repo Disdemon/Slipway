@@ -133,9 +133,9 @@ so the bucket can be browsed and restored by hand without Slipway.
 - Backups survive losing the server, and the nodes never hold storage
   credentials.
 - A dump is held on the node's disk, under the agent's data directory, while
-  it is uploaded or loaded, and is uploaded with one PUT, so a backup is
-  limited to 5 GiB and needs that much free disk. Multipart uploads, and
-  streaming, can come later.
+  it is uploaded or loaded, so a backup needs that much free disk. A large
+  one is uploaded in parts ([ADR-117](0117-backups-in-parts.md)); streaming
+  can come later.
 - Dumps are logical, not continuous: a restore loses what changed since the
   backup. Point-in-time recovery (WAL archiving) is a later step.
 - Deleting a database forgets its backups' records; the objects stay in the

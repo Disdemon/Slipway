@@ -168,7 +168,7 @@ export function differences(was: Side, is: Side, touched: string[] = [], code = 
     image: ['Image', code ? '' : s.image], command: ['Start command', s.command?.join(' ')], pre_deploy: ['Pre-deploy command', s.pre_deploy?.command], health: ['Health check', s.health?.path ? `${s.health.path}${s.health.port ? ` on port ${s.health.port}` : ''}` : ''],
     memory_bytes: ['Memory limit', amount(s.memory_bytes)], cpu_millis: ['CPU limit', cores(s.cpu_millis)], memory_reserved_bytes: ['Reserved memory', amount(s.memory_reserved_bytes)], cpu_reserved_millis: ['Reserved CPU', cores(s.cpu_reserved_millis)],
     volumes: ['Folders kept', s.volumes?.map((v) => v.path).join(', ')], ports: ['Server ports', s.ports?.map((p) => `${p.host_port}:${p.container_port}`).join(', ')], user: ['User it runs as', s.user], wait_for: ['Waits for', s.wait_for?.join(', ')],
-    once: ['Runs once', s.once ? 'yes' : ''],
+    once: ['Runs once', s.once ? 'yes' : ''], stop_first: ['Stops the old version first', s.stop_first ? 'yes' : ''],
   }) as Record<string, [string, string | undefined]>
   const a = of(was.spec), b = of(is.spec)
   for (const id of Object.keys(a)) if ((a[id][1] ?? '') !== (b[id][1] ?? '')) out.push({ id: `setting:${id}`, kind: 'setting', name: a[id][0], action: act(!!a[id][1], !!b[id][1]), from: a[id][1] || undefined, to: b[id][1] || undefined })

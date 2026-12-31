@@ -66,6 +66,9 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		p.Spec.Once, _ = runOnce(s)
 		p.KeepRunning = s.RunOnce != nil && !*s.RunOnce
 		p.Spec.WaitFor = slices.Clone(s.WaitFor)
+		if s.StopFirst != nil {
+			p.Spec.StopFirst, p.StartFirst = *s.StopFirst, !*s.StopFirst
+		}
 		switch {
 		case s.Git != nil:
 			p.Git = &state.GitSource{Repository: s.Git.Repository, Branch: s.Git.Branch, Context: s.Git.Context,

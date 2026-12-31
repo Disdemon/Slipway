@@ -19,7 +19,7 @@ import { WakeButton } from './Sleep'
 import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
 import { PanelFrame } from './PanelFrame'
-import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, StorageEditor, variablesOf, WaitForEditor } from './ServiceEditors'
+import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, replaceText, StopFirstEditor, StorageEditor, variablesOf, WaitForEditor } from './ServiceEditors'
 import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
@@ -1169,6 +1169,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
         <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">
           {!canEdit && !once && row('Health check', healthText(s))}
           {!canEdit && once && row('Runs', onceText(s))}
+          {!canEdit && !once && !s.database && row('Replacing', replaceText(s))}
           {!canEdit && s.spec.wait_for?.length ? row('Waits for', listed(s.spec.wait_for)) : null}
           {s.status?.container_id ? row('Container', mono(s.status.container_id.slice(0, 12))) : null}
           {!canScale && s.spec.memory_bytes ? row('Memory', `${Math.round(s.spec.memory_bytes / (1 << 20))} MiB`) : null}
@@ -1186,6 +1187,11 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           {!once && (
             <Section title="Health check" hint="before a new version gets visitors, and while it runs">
               <HealthEditor key={JSON.stringify(s.spec.health)} s={s} onSaved={onSaved} />
+            </Section>
+          )}
+          {!s.database && !once && (
+            <Section title="Replacing the old version" hint="when a new one is deployed">
+              <StopFirstEditor key={String(!!s.spec.stop_first)} s={s} onSaved={s.review_changes ? onSaved : onScaled} />
             </Section>
           )}
           <Section title="Start command">

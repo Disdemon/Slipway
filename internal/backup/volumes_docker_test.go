@@ -110,6 +110,9 @@ func TestVolumesInDocker(t *testing.T) {
 			URL: func(_ context.Context, _ string, number uint64) (string, error) {
 				return fmt.Sprintf("%s/obj/%d", srv.URL, min(number, 1)), nil
 			},
+			Upload: func(_ context.Context, _ string, number uint64, _ int64) (*agentv1.GetBackupURLResponse, error) {
+				return &agentv1.GetBackupURLResponse{Url: fmt.Sprintf("%s/obj/%d", srv.URL, number)}, nil
+			},
 			TempDir: t.TempDir(),
 			Log:     slog.Default(),
 			Pauses:  &reconcile.Pauses{},

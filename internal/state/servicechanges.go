@@ -87,12 +87,14 @@ type SettingsChange struct {
 	KeepRunning bool
 	// WaitFor names the services whose deploys its own wait for.
 	WaitFor *[]string
+	// StopFirst has the old container stop before the new one starts.
+	StopFirst *bool
 }
 
 // ChangeSettings implements Store.
 func (s *PostgresStore) ChangeSettings(ctx context.Context, project, env, name string, ch SettingsChange, now time.Time) (Service, Change, error) {
 	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(cur Service, spec *workload.Spec, _ *serviceSettings) error {
-		if cur.Database != nil && (ch.Command != nil || ch.Entrypoint != nil || ch.User != nil || ch.Container != nil || ch.Health != nil || ch.Volumes != nil || ch.Ports != nil || ch.Once != nil || ch.WaitFor != nil) {
+		if cur.Database != nil && (ch.Command != nil || ch.Entrypoint != nil || ch.User != nil || ch.Container != nil || ch.Health != nil || ch.Volumes != nil || ch.Ports != nil || ch.Once != nil || ch.WaitFor != nil || ch.StopFirst != nil) {
 			return kindError(ErrInvalid, fmt.Errorf("%s is a database: only its memory and CPU limits can be changed", cur.Label()))
 		}
 		if ch.Command != nil {
@@ -116,6 +118,9 @@ func (s *PostgresStore) ChangeSettings(ctx context.Context, project, env, name s
 		}
 		if ch.WaitFor != nil {
 			spec.WaitFor = slices.Clone(*ch.WaitFor)
+		}
+		if ch.StopFirst != nil {
+			spec.StopFirst = *ch.StopFirst
 		}
 		if ch.Health != nil {
 			h := *ch.Health

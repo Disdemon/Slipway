@@ -65,7 +65,8 @@ type AgentServiceClient interface {
 	GetBuildSource(ctx context.Context, in *GetBuildSourceRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetBuildSourceResponse], error)
 	// GetBackupURL returns the presigned URL a backup assigned to the calling
 	// node uploads to, or a restore downloads from. See
-	// docs/adr/0012-databases.md.
+	// docs/adr/0012-databases.md. A large backup gets one URL for each of its
+	// parts: see docs/adr/0117-backups-in-parts.md.
 	GetBackupURL(ctx context.Context, in *GetBackupURLRequest, opts ...grpc.CallOption) (*GetBackupURLResponse, error)
 	// WatchRequests streams what slipd asks of the node outside its desired
 	// state, such as a workload's recent logs. The node answers each request
@@ -367,7 +368,8 @@ type AgentServiceServer interface {
 	GetBuildSource(*GetBuildSourceRequest, grpc.ServerStreamingServer[GetBuildSourceResponse]) error
 	// GetBackupURL returns the presigned URL a backup assigned to the calling
 	// node uploads to, or a restore downloads from. See
-	// docs/adr/0012-databases.md.
+	// docs/adr/0012-databases.md. A large backup gets one URL for each of its
+	// parts: see docs/adr/0117-backups-in-parts.md.
 	GetBackupURL(context.Context, *GetBackupURLRequest) (*GetBackupURLResponse, error)
 	// WatchRequests streams what slipd asks of the node outside its desired
 	// state, such as a workload's recent logs. The node answers each request
