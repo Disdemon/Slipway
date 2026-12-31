@@ -28,7 +28,9 @@ jobs:
           restore-keys: embedded-postgres-${{ runner.os }}-
       - name: Download images from a mirror of Docker Hub
         run: sudo deploy/ci-docker-mirror.sh
-      - run: go test -race ./...
+      # internal/controlplane deploys every community app, which with the race
+      # detector comes close to Go's own limit of ten minutes.
+      - run: go test -race -timeout 20m ./...
         env:
           # Also run the reconciler against the runner's real Docker daemon.
           SLIPWAY_DOCKER_TESTS: "1"
