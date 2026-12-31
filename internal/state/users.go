@@ -295,6 +295,9 @@ func (s *PostgresStore) SetPassword(ctx context.Context, email, hash string) (Us
 		if _, err := tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1", u.ID); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, "DELETE FROM devices WHERE user_id = $1", u.ID); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, "DELETE FROM api_tokens WHERE user_id = $1", u.ID)
 		return err
 	})

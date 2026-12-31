@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalSt
 import { api, can, type InboxItem, type Node, type Project, type Service, type TimelineEvent } from '../api'
 import { healthOf, inTrouble, plural, runsOn, useCluster } from '../cluster'
 import type { Health } from '../diagnose'
+import { support, useMine } from '../device'
 import { target, title } from '../Inbox'
 import { add, idOf, panelsOf, remove, setHome, useHome, usual, type HomePanel } from '../home'
 import { useResource } from '../live'
@@ -112,7 +113,7 @@ export function Home() {
   const panel = {
     attention: () => needs.length > 0 && <Attention list={needs} />,
     servers: () => <ServerList nodes={nodes} services={services} />,
-    todo: () => admin && <ToDo nodes={nodes} update={open.find((i) => i.kind === 'update')} />,
+    todo: () => <ToDo admin={admin} nodes={admin ? nodes : []} update={open.find((i) => i.kind === 'update')} />,
     projects: () => (
       <section aria-label="Projects" className="grid gap-4" style={{ gridTemplateColumns: projects.length > 2 ? 'repeat(auto-fit, minmax(min(100%, 19rem), 1fr))' : 'repeat(auto-fill, minmax(min(100%, 26rem), 1fr))' }}>
         {projects.map(card)}
@@ -222,7 +223,7 @@ export function Home() {
           </div>
         </div>
       )}
-      {adding && arranged && <AddPanel on={(x) => arranged.some((p) => idOf(p) === idOf(x))} admin={admin} services={services} nodes={nodes} projects={projects}
+      {adding && arranged && <AddPanel on={(x) => arranged.some((p) => idOf(p) === idOf(x))} services={services} nodes={nodes} projects={projects}
         onToggle={(x) => setHome(arranged.some((p) => idOf(p) === idOf(x)) ? remove(arranged, idOf(x)) : add(arranged, x))} onClose={() => setAdding(false)} />}
       {creating && <NewProject onClose={() => setCreating(false)} />}
     </Page>
@@ -375,14 +376,15 @@ function hiddenNow(): string[] {
   }
 }
 
-// ToDo is what an admin has not set up yet that they would miss one day.
-// Each can be hidden, in this browser.
-function ToDo({ nodes, update }: { nodes: Node[]; update?: InboxItem }) {
-  const backup = useResource(['control-plane-backup'], api.controlPlaneBackup).data
-  const channels = useResource(['alert-channels'], api.alertChannels).data
+// ToDo is what someone has not set up yet that they would miss one day. Most
+// of it is for admins. Each can be hidden, in this browser.
+function ToDo({ admin, nodes, update }: { admin: boolean; nodes: Node[]; update?: InboxItem }) {
+  const told = useMine(useMe()?.id)
+  const backup = useResource(['control-plane-backup'], async () => (admin ? api.controlPlaneBackup() : null)).data
+  const channels = useResource(['alert-channels'], async () => (admin ? api.alertChannels() : null)).data
   const [hidden, setHidden] = useState(hiddenNow)
   const list: { id: string; icon: IconName; what: string; why: string; to: string }[] = []
-  if (update) list.push({ id: update.id, icon: 'download', what: `Update to ${update.subject}`, why: update.message, to: '/settings#updates' })
+  if (admin && update) list.push({ id: update.id, icon: 'download', what: `Update to ${update.subject}`, why: update.message, to: '/settings#updates' })
   for (const n of nodes) {
     const y = n.system
     if (!y || !n.connected || y.installing) continue
@@ -393,7 +395,8 @@ function ToDo({ nodes, update }: { nodes: Node[]; update?: InboxItem }) {
     }
   }
   if (backup && !backup.enabled) list.push({ id: 'backup', icon: 'disk', what: 'Back up Slipway itself', why: 'So you can rebuild everything if this server is lost.', to: '/settings#backups' })
-  if (channels && channels.length === 0) list.push({ id: 'channel', icon: 'bell', what: 'Get told when something breaks', why: 'By email, Slack, Discord or Telegram.', to: '/settings#notifications' })
+  if (channels && channels.length === 0) list.push({ id: 'channel', icon: 'bell', what: 'Tell the team when something breaks', why: 'By email, Slack, Discord or Telegram.', to: '/settings#notifications' })
+  if (!told && ['yes', 'home-screen'].includes(support())) list.push({ id: 'device', icon: 'phone', what: 'Get notified on this device', why: 'When something breaks, or a fix waits for your approval.', to: '/settings#devices' })
   const shown = list.filter((x) => !hidden.includes(x.id))
   if (shown.length === 0) return null
   const hide = (id: string) => {

@@ -147,6 +147,9 @@ func (s *PostgresStore) SetMemberPassword(ctx context.Context, id, hash string, 
 		if _, err := tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1 AND id IS DISTINCT FROM $2", id, keepSession); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, "DELETE FROM devices WHERE user_id = $1", id); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, "DELETE FROM api_tokens WHERE user_id = $1", id)
 		return err
 	})

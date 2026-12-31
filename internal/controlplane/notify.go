@@ -300,8 +300,9 @@ func (cp *ControlPlane) TestAlertChannel(ctx context.Context, id string) error {
 	return fmt.Errorf("%w: no alert channel %q", state.ErrNotFound, id)
 }
 
-// sendAlert sends an alert that fired or resolved to every channel at once,
-// and waits for them, up to deliverTimeout each. It returns how many got it.
+// sendAlert sends an alert that fired or resolved to every channel and to the
+// devices of members at once, and waits for them, up to deliverTimeout each.
+// It returns how many got it.
 func (cp *ControlPlane) sendAlert(ctx context.Context, a state.Alert) int {
 	chans, err := cp.store.ListAlertChannels(ctx)
 	if err != nil {
@@ -310,6 +311,7 @@ func (cp *ControlPlane) sendAlert(ctx context.Context, a state.Alert) int {
 	}
 	var wg sync.WaitGroup
 	var arrived atomic.Int64
+	wg.Go(func() { arrived.Add(int64(cp.pushAlert(ctx, a))) })
 	for _, c := range chans {
 		if !wants(c, a.Rule) {
 			continue
@@ -438,24 +440,32 @@ func (cp *ControlPlane) alertLink(a state.Alert) string {
 	if cp.publicURL == "" {
 		return ""
 	}
+	return strings.TrimSuffix(cp.publicURL+cp.alertPath(a), "/")
+}
+
+// alertPath is that page without the address.
+func (cp *ControlPlane) alertPath(a state.Alert) string {
 	if a.Service != "" {
 		env := a.Environment
 		if env == "" {
 			env = state.DefaultEnvironment
 		}
-		link := fmt.Sprintf("%s/projects/%s/%s/services/%s", cp.publicURL, url.PathEscape(a.Project), url.PathEscape(env), url.PathEscape(a.Service))
+		link := fmt.Sprintf("/projects/%s/%s/services/%s", url.PathEscape(a.Project), url.PathEscape(env), url.PathEscape(a.Service))
 		if a.Investigating {
 			link += "/diagnosis"
 		}
 		return link
 	}
 	if a.NodeID != "" {
-		return cp.publicURL + "/servers"
+		return "/servers"
 	}
 	if a.Rule == RuleUpdate {
-		return cp.publicURL + "/settings#updates"
+		return "/settings#updates"
 	}
-	return cp.publicURL
+	if a.Rule == RuleUptimeDown || a.Rule == RuleCertExpiring {
+		return "/uptime"
+	}
+	return "/"
 }
 
 func ruleName(id string) string {

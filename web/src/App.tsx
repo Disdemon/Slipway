@@ -12,6 +12,8 @@ import { TwoFactorBanner } from './TwoFactorBanner'
 import { BrandMark, keepBrand, useName } from './brand'
 import { loadPrefs, usePrefs } from './prefs'
 import { SidebarProjects } from './SidebarProjects'
+import { PhoneBar } from './PhoneBar'
+import { badge, follow, forget, keep } from './device'
 import { TabTitle } from './TabTitle'
 import { setTheme, type ThemeChoice } from './theme'
 import { ErrorNote, Icon, Loading, Menu, MenuItem, StatusDot, Toaster, MenuChoice, type IconName } from './ui'
@@ -68,13 +70,14 @@ function Gate() {
     }
     case 'signedIn': {
       const signOut = async () => {
+        await forget()
         await api.logout().catch(() => {})
         navigate('/')
         check()
       }
       if (session.user.must_change_password) return <PasswordGate user={session.user} onDone={check} onSignOut={signOut} />
       if (session.totpSetup) return <TwoFactorGate onDone={check} onSignOut={signOut} />
-      if (route.page === 'connect') return <ConnectPage user={session.user} onSignOut={async () => { await api.logout().catch(() => {}); check() }} />
+      if (route.page === 'connect') return <ConnectPage user={session.user} onSignOut={async () => { await forget(); await api.logout().catch(() => {}); check() }} />
       return (
         <MeContext.Provider value={session.user}>
           <LiveProvider>
@@ -89,13 +92,16 @@ function Gate() {
 function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => void; onSignOut: () => void }) {
   const route = useRoute()
   const [menu, setMenu] = useState(false)
-  const name = useName()
   const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
   useEffect(() => setMenu(false), [where])
   useEffect(fetchPages, [])
   useEffect(() => void loadPrefs(), [])
   const inbox = useInbox()
   const [inboxOpen, setInboxOpen] = useState(false)
+  useEffect(follow, [])
+  useEffect(() => void keep(user).catch(() => {}), [user.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const known = !!inbox.items
+  useEffect(() => { if (known) badge(inbox.unread) }, [known, inbox.unread])
   useEffect(() => {
     const toggle = () => { setMenu(false); setInboxOpen((o) => !o) }
     window.addEventListener('slipway:inbox', toggle)
@@ -152,19 +158,15 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
       )
   }
   return (
-    <div className="flex h-screen overflow-hidden bg-canvas text-zinc-100">
+    <div className="flex h-dvh overflow-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-zinc-100">
       <TabTitle route={route} unread={inbox.unread} />
       <Sidebar user={user} onSignOut={onSignOut} open={menu} inbox={<InboxButton unread={inbox.unread} open={inboxOpen} className="ml-auto max-md:hidden" />} />
       {inboxOpen && <InboxPanel box={inbox} onClose={() => setInboxOpen(false)} />}
       {menu && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setMenu(false)} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 md:hidden">
-          <button type="button" aria-label="Menu" onClick={() => setMenu(true)} className="rounded-md p-1 text-zinc-400 hover:text-zinc-100"><Icon name="menu" /></button>
-          <BrandMark /> <span className="truncate font-semibold">{name}</span>
-          <InboxButton unread={inbox.unread} open={inboxOpen} className="ml-auto" />
-        </div>
         {route.page !== 'settings' && <TwoFactorBanner user={user} />}
         <main className="min-h-0 flex-1 overflow-y-auto"><Suspense fallback={<div className="p-6 sm:p-10"><Loading rows={5} /></div>}>{page}</Suspense></main>
+        <PhoneBar unread={inbox.unread} inbox={inboxOpen} menu={menu} onMenu={() => setMenu(true)} />
       </div>
       <Palette onSignOut={onSignOut} />
       <Suspense><DuplicateHost /></Suspense>
@@ -187,7 +189,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
   const update = useResource(['upgrade'], api.upgrade).data
 
   const item = (to: string, icon: IconName, text: string, active: boolean, extra?: ReactNode) => (
-    <Link to={to} className={`group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${active ? 'bg-raised text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
+    <Link to={to} className={`group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors max-md:h-10 ${active ? 'bg-raised text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
       <Icon name={icon} className={`size-4 ${active ? 'text-accent-strong' : 'text-zinc-500 group-hover:text-zinc-300'}`} />
       <span className="truncate">{text}</span>
       {extra && <span className="ml-auto">{extra}</span>}
@@ -195,7 +197,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
   )
 
   return (
-    <aside className={`fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-line bg-panel transition-transform md:static md:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+    <aside className={`fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-line bg-panel transition-[transform,visibility] max-md:w-72 max-md:pt-[env(safe-area-inset-top)] md:static md:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full max-md:invisible'}`}>
       <div className="flex h-14 items-center gap-2.5 pl-4 pr-3">
         <Link to="/" className="flex min-w-0 items-center gap-2.5 font-semibold tracking-tight"><BrandMark /> <span className="truncate">{name}</span></Link>
         {inbox}
@@ -204,7 +206,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
         <button type="button" onClick={() => window.dispatchEvent(new Event('slipway:palette'))}
           className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-500 hover:border-line-strong hover:text-zinc-300">
           <Icon name="search" className="size-3.5" /> Search or ask
-          <kbd className="ml-auto rounded border border-line px-1 font-sans text-2xs text-zinc-500">{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
+          <kbd className="ml-auto max-md:hidden rounded border border-line px-1 font-sans text-2xs text-zinc-500">{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
         </button>
       </div>
 
@@ -225,7 +227,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
           can(user, 'admin') && update?.available && <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-strong" title={`${update.latest?.version} is available`}>Update</span>)}
       </nav>
 
-      <div className="border-t border-line p-3">
+      <div className="border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <Menu up className="w-[var(--anchor-width)]" button={(open) => (
           <button type="button" aria-expanded={open} className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-raised ${open ? 'bg-raised' : ''}`}>
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-200 ring-1 ring-line-strong" aria-hidden>{user.email[0]}</span>
@@ -240,6 +242,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
               </div>
               <ThemeSwitch />
               <MenuItem onClick={() => { navigate('/settings#appearance') }}><Icon name="sun" className="text-zinc-500" />Themes and text size</MenuItem>
+              <MenuItem onClick={() => { navigate('/settings#devices') }}><Icon name="phone" className="text-zinc-500" />Your devices</MenuItem>
               <MenuItem onClick={() => { navigate('/settings#account') }}><Icon name="user" className="text-zinc-500" />Your account</MenuItem>
               <MenuItem hint={<kbd className="font-sans">?</kbd>} onClick={() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })) }}><Icon name="keyboard" className="text-zinc-500" />Keyboard shortcuts</MenuItem>
               <MenuItem onClick={onSignOut}><Icon name="logout" className="text-zinc-500" />Sign out</MenuItem>

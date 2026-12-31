@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, can, type AIPolicy, type AIToolName, type Plan, type PlanStatus, type PlanStep, type PolicyMode } from '../api'
 import { useCluster } from '../cluster'
 import { useResource } from '../live'
@@ -44,7 +44,7 @@ const canUndo = (p: Plan) => (p.status === 'succeeded' || p.status === 'failed')
 
 // PlanCard shows a plan's steps, what the policies decided for each, how it
 // went, and the buttons that move it on.
-export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: boolean }) {
+export function PlanCard({ plan: p, showService, marked }: { plan: Plan; showService?: boolean; marked?: boolean }) {
   const me = useMe()
   const [busy, setBusy] = useState<'approve' | 'deny' | null>(null)
   const [undo, setUndo] = useState(false)
@@ -63,7 +63,7 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
   }
   const st = planStatus[p.status]
   return (
-    <section className="rounded-xl border border-line bg-canvas/60" aria-label={`Plan #${p.id}`}>
+    <section id={`plan-${p.id}`} tabIndex={-1} className={`scroll-m-4 rounded-xl border bg-canvas/60 outline-none ${marked ? 'border-accent' : 'border-line'}`} aria-label={`Plan #${p.id}`}>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
         <Icon name="sparkle" className="size-3.5 text-accent-strong" />
         <span className="text-sm font-medium text-zinc-200">{p.diagnosis_number ? 'Proposed fix' : 'Requested change'}</span>
@@ -82,8 +82,10 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
             {p.steps.map((s, i) => (
               <li key={i} className="rounded-lg border border-line bg-raised/40 px-3 py-2 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="tabular-nums text-zinc-500">{i + 1}.</span>
-                  <span className="font-medium text-zinc-100">{s.description}</span>
+                  <span className="flex min-w-0 gap-2 [overflow-wrap:anywhere]">
+                    <span className="shrink-0 tabular-nums text-zinc-500">{i + 1}.</span>
+                    <span className="min-w-0 font-medium text-zinc-100">{s.description}</span>
+                  </span>
                   <span className="ml-auto flex items-center gap-1.5">
                     {s.status ? <Pill tone={stepTone[s.status]}>{s.status}</Pill>
                       : p.status === 'running' ? <Pill tone="busy">running</Pill>
@@ -101,6 +103,7 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
         {p.verification && (
           <pre className="rounded-lg border border-line bg-canvas p-2.5 font-mono text-xs whitespace-pre-wrap text-zinc-400">{p.verification}</pre>
         )}
+        {act && p.status === 'proposed' && <p className="text-xs text-zinc-400">Once approved it runs at once. You see here how it went{p.steps.some((s) => s.tool !== 'restart_service') && ', and can undo it'}.</p>}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500">
           <Time iso={p.created_at} />
@@ -109,7 +112,7 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
             <span>{p.status === 'denied' ? 'denied by' : p.auto ? 'run without approval, allowed by' : 'approved by'} {p.decided_by}</span>
           )}
           {p.undone_by && <span>undone by {p.undone_by}</span>}
-          <span className="ml-auto flex gap-2">
+          <span className="ml-auto flex gap-2 max-sm:w-full max-sm:empty:hidden max-sm:[&>button]:h-10 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-nowrap max-sm:[&>button]:text-sm">
             {act && p.status === 'proposed' && (
               <>
                 <Button size="sm" variant="ghost" busy={busy === 'deny'} disabled={busy !== null} onClick={() => void decide('deny')}>Deny</Button>
@@ -137,10 +140,36 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
   )
 }
 
+function usePlanHash() {
+  const read = () => /^#(plan-\d+)$/.exec(window.location.hash)?.[1] ?? ''
+  const [hash, setHash] = useState(read)
+  useEffect(() => {
+    const on = () => setHash(read())
+    window.addEventListener('popstate', on)
+    window.addEventListener('hashchange', on)
+    return () => {
+      window.removeEventListener('popstate', on)
+      window.removeEventListener('hashchange', on)
+    }
+  }, [])
+  return hash
+}
+
 // ApprovalsPage is the inbox: plans waiting for someone, then recent ones.
 export function ApprovalsPage() {
   const waiting = useResource(['plans', '', { status: ['proposed', 'blocked'], limit: 50 }], () => api.plans(undefined, { status: ['proposed', 'blocked'], limit: 50 }))
   const recent = useResource(['plans', '', { limit: 30 }], () => api.plans(undefined, { limit: 30 }))
+  // A notification leads to one plan: #plan-12.
+  const asked = usePlanHash()
+  const went = useRef('')
+  const there = !!asked && [...(waiting.data ?? []), ...(recent.data ?? [])].some((p) => `plan-${p.id}` === asked)
+  useEffect(() => {
+    if (!there || went.current === asked) return
+    went.current = asked
+    const e = document.getElementById(asked)
+    e?.scrollIntoView({ block: 'start' })
+    e?.focus({ preventScroll: true })
+  }, [there, asked])
   const done = (recent.data ?? []).filter((p) => p.status !== 'proposed' && p.status !== 'blocked' && p.status !== 'no_action')
   return (
     <Page title="Approvals" about={<>Fixes the AI proposed after a diagnosis, and changes asked for in the search box or by AI agents over MCP. What the search box prepares always waits here. The rest
@@ -151,10 +180,10 @@ export function ApprovalsPage() {
       <Card title={<>Waiting <span className="ml-1 text-xs font-normal text-zinc-500">{waiting.data?.length ?? 0}</span></>}>
         {waiting.data && waiting.data.length === 0
           ? <div className="flex items-center gap-2 px-5 py-4 text-sm text-zinc-400"><Icon name="check" className="size-4 text-emerald-400" /> No plan is waiting for approval.</div>
-          : <div className="space-y-3 p-4">{(waiting.data ?? []).map((p) => <PlanCard key={p.id} plan={p} showService />)}</div>}
+          : <div className="space-y-3 p-4">{(waiting.data ?? []).map((p) => <PlanCard key={p.id} plan={p} showService marked={asked === `plan-${p.id}`} />)}</div>}
       </Card>
       <Card title="Recent">
-        {done.length === 0 ? <Empty>No plan has run yet.</Empty> : <div className="space-y-3 p-4">{done.map((p) => <PlanCard key={p.id} plan={p} showService />)}</div>}
+        {done.length === 0 ? <Empty>No plan has run yet.</Empty> : <div className="space-y-3 p-4">{done.map((p) => <PlanCard key={p.id} plan={p} showService marked={asked === `plan-${p.id}`} />)}</div>}
       </Card>
       </div>
     </Page>

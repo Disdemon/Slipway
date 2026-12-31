@@ -154,6 +154,12 @@ type ControlPlane interface {
 	Prefs(ctx context.Context, userID string) (state.Prefs, error)
 	ChangePrefs(ctx context.Context, userID string, change state.Prefs) (state.Prefs, error)
 	MarkInboxRead(ctx context.Context, userID string, items []string, to time.Time) error
+	PushPublicKey(ctx context.Context) (string, error)
+	ListDevices(ctx context.Context, userID string) ([]state.Device, error)
+	AddDevice(ctx context.Context, userID string, req controlplane.DeviceRequest) (state.Device, error)
+	SetDeviceWants(ctx context.Context, userID, id string, wants []string) error
+	DeleteDevice(ctx context.Context, userID, id string) error
+	TestDevice(ctx context.Context, userID, id string) error
 	ListAlertRules(ctx context.Context) ([]controlplane.AlertRule, error)
 	SetAlertRule(ctx context.Context, id string, patch controlplane.AlertRulePatch) (controlplane.AlertRule, error)
 	ResetAlertRule(ctx context.Context, id string) (controlplane.AlertRule, error)
@@ -599,6 +605,12 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/backups/newest", view(s.newestBackups))
 	mux.HandleFunc("GET /api/v1/requests", view(s.requestsNow))
 	mux.HandleFunc("POST /api/v1/inbox/read", view(s.readInbox))
+	mux.HandleFunc("GET /api/v1/devices", view(s.listDevices))
+	mux.HandleFunc("GET /api/v1/devices/key", view(s.deviceKey))
+	mux.HandleFunc("POST /api/v1/devices", view(s.addDevice))
+	mux.HandleFunc("PATCH /api/v1/devices/{id}", view(s.changeDevice))
+	mux.HandleFunc("DELETE /api/v1/devices/{id}", view(s.deleteDevice))
+	mux.HandleFunc("POST /api/v1/devices/{id}/test", view(s.testDevice))
 	mux.HandleFunc("GET /api/v1/home", view(s.home))
 	mux.HandleFunc("PUT /api/v1/home", admin(s.setHome))
 	mux.HandleFunc("GET /api/v1/image-scans", view(s.imageScans))

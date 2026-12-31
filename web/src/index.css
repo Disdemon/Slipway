@@ -19,6 +19,15 @@
    status scales (zinc-100 becomes zinc-900, emerald-300 becomes
    emerald-700, ...), so light text stays readable on light surfaces
    without a light: variant on every class. */
+/* What is pinned to the bottom of a phone's screen stays above its bar
+   (PhoneBar). */
+:root { --bar: 0px; }
+@media (max-width: 767.9px) { :root { --bar: calc(var(--spacing) * 14 + env(safe-area-inset-bottom)); } }
+/* An iPhone zooms into a field with smaller letters, and stays there. */
+@supports (-webkit-touch-callout: none) {
+  @media (pointer: coarse) { input, select, textarea, .cm-content { font-size: max(16px, 1em) !important; } }
+}
+
 @theme {
   /* From here on a page has room for two of what it shows one of. */
   --breakpoint-3xl: 112rem;

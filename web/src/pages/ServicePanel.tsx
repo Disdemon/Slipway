@@ -79,6 +79,13 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // A database's backups are in its own tab. The inbox and old addresses ask
+  // for them by name.
+  const elsewhere = tab === 'backups' && !!res.data?.service.database
+  useEffect(() => {
+    if (elsewhere) navigate(servicePath(project, env, name, 'database'), { replace: true, keepScroll: true })
+  }, [elsewhere, project, env, name])
+
   const shell = (children: ReactNode) => (
     <PanelFrame label={`Service ${name}`} wide={tab === 'data'}>{children}</PanelFrame>
   )
@@ -181,7 +188,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               <>
                 {!s.git ? <Button onClick={() => setAction(redeploy)} disabled={!canRedeploy}><Icon name="refresh" /> {s.spec.once ? 'Run again' : 'Redeploy'}</Button> : <Button variant={plan ? 'secondary' : 'accent'} onClick={() => setAction(build)}><Icon name="rocket" /> Deploy</Button>}
                 <Menu align="right" button={(open) => (
-                  <button type="button" aria-label="More actions" aria-expanded={open} title="More actions" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>
+                  <button type="button" aria-label="More actions" aria-expanded={open} title="More actions" className="grid size-8 max-md:size-10 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>
                 )}>
                   {s.git && <MenuItem disabled={!canRedeploy} onClick={() => setAction(redeploy)} about>
                     <Icon name="refresh" className="text-zinc-500" />

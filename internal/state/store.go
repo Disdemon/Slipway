@@ -839,6 +839,22 @@ type Store interface {
 	// ChangePrefs sets the preferences named and leaves the others; null
 	// removes one. It returns all of them.
 	ChangePrefs(ctx context.Context, userID string, change Prefs) (Prefs, error)
+	// ListDevices lists the devices a member gets notifications on, or
+	// everyone's with userID "".
+	ListDevices(ctx context.Context, userID string) ([]Device, error)
+	// SaveDevice adds a device, or what changed about it, in place of the
+	// member's device replaces, if there is one.
+	SaveDevice(ctx context.Context, d Device, replaces string) error
+	// SetDeviceWants sets what a member's device is told of.
+	SetDeviceWants(ctx context.Context, userID, id string, wants []string) error
+	// DeleteDevice removes a member's device.
+	DeleteDevice(ctx context.Context, userID, id string) error
+	// RecordPush records that a device's push service took a message, or why
+	// it did not, and whether the device's address is gone.
+	RecordPush(ctx context.Context, id string, at time.Time, failed string, gone bool) error
+	// PushKey returns the key pair push services know this Slipway by, and
+	// keeps the one it is given by make the first time.
+	PushKey(ctx context.Context, make func() (PushKey, error)) (PushKey, error)
 	// InboxRead returns what a member has read of their inbox.
 	InboxRead(ctx context.Context, userID string) (InboxRead, error)
 	// MarkInboxRead marks items read, and everything up to a time unless it

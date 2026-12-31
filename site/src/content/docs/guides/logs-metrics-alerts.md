@@ -22,7 +22,7 @@ A project opens on a map of its services, with lines from each to the databases 
 
 What is wrong is named at the top of the map: an app that crashes or did not deploy, and one that runs but fails 5% or more of its requests.
 
-On a phone the map is a list that starts with what is wrong, with buttons to read the logs or restart. To keep Slipway on your home screen, open the browser's menu and choose **Add to Home Screen**.
+On a phone the map is a list that starts with what is wrong, with buttons to read the logs or restart. You can [install Slipway there](/guides/on-your-phone/) and get notifications.
 
 ## An app's Overview
 
@@ -179,7 +179,7 @@ The button next to the logo opens your inbox: what went wrong while you were awa
 - Click an item to go to the page where the trouble is. That marks it read. The dot marks it read without opening it.
 - What still needs attention stays at the top until it is over, read or not.
 
-Press `G` then `I` to open it. The alert rules below decide what reaches it. To hear about trouble without opening the dashboard, add a [channel](#channels).
+Press `G` then `I` to open it. The alert rules below decide what reaches it. To hear about trouble without opening the dashboard, [turn on notifications](/guides/on-your-phone/) on your own devices, or add a [channel](#channels) for the team.
 
 ## Alert rules
 

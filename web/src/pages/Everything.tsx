@@ -240,7 +240,7 @@ function Apps({ f, services, bar, nodes, reload }: Props & { nodes: Node[]; relo
   return (
     <div className="pb-16">
       <ServiceViews as="list" several services={list} nodes={nodes} visitors={visitors} picked={picked} find={f.q} lead={<div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{bar}</div>} />
-      <Together services={list} picked={picked} onDone={reload} place="fixed inset-x-3 bottom-5 md:left-60" />
+      <Together services={list} picked={picked} onDone={reload} place="fixed inset-x-3 bottom-[calc(var(--bar)+1.25rem)] md:left-60" />
     </div>
   )
 }
