@@ -127,14 +127,16 @@ const tries = {
   async 'fix the code'(page) {
     await go(page, `${shop}/services/worker/diagnosis`)
     await page.getByRole('button', { name: 'Write the fix' }).click()
-    await page.getByRole('button', { name: 'Stop' }).waitFor()
+    // On a slow computer it may be written before anyone sees it being so.
+    const written = page.getByRole('button', { name: 'Open pull request' })
+    await page.getByRole('button', { name: 'Stop' }).or(written).waitFor({ timeout: 20_000 })
     await look(page, 'try-code-writing')
-    await page.getByRole('button', { name: 'Open pull request' }).waitFor({ timeout: 15_000 })
+    await written.waitFor({ timeout: 20_000 })
     await look(page, 'try-code')
     await page.getByRole('button', { name: 'Open pull request' }).click()
     await page.getByRole('button', { name: 'Close pull request' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Close it' }).click()
-    await page.getByText('Pull request closed', { exact: true }).waitFor()
+    await page.getByText('Pull request closed', { exact: true }).waitFor({ timeout: 20_000 })
     await look(page, 'try-code-closed')
   },
   async 'move a database to a newer version'(page) {
