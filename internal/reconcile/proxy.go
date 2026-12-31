@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"net"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/beside"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/fileutil"
 	"github.com/Disdemon/Slipway/internal/mesh"
@@ -136,6 +138,9 @@ type Proxy struct {
 	Admin ConfigLoader
 	// Dashboard, if set, routes a domain to slipd on this node.
 	Dashboard *DashboardRoute
+	// Beside, if set, is the other platform on this server, whose proxy may
+	// have the ports. See docs/adr/0120-beside-another-platform.md.
+	Beside *beside.Manager
 	// OnStatus, if set, receives the proxy's status after every pass.
 	OnStatus    func(*agentv1.ProxyStatus)
 	Log         *slog.Logger
@@ -153,8 +158,11 @@ type Proxy struct {
 	loaded     []byte // the configuration Caddy last accepted
 	loadedInto string // the container it was loaded into
 	resolver   *proxy.Resolver
-	fetches    map[string]*fetching // images on their way, see fetch
-	waiting    string               // why an older proxy still runs, if one does
+	fetches    map[string]*fetching  // images on their way, see fetch
+	waiting    string                // why an older proxy still runs, if one does
+	older      bool                  // an older proxy still runs
+	plan       beside.Plan           // of this pass; without Beside, nobody else has the ports
+	shared     *agentv1.BesideStatus // the last there was
 }
 
 func (p *Proxy) defaults() {
@@ -201,7 +209,7 @@ func (p *Proxy) Reconcile(ctx context.Context) error {
 	}
 	st, err := p.reconcile(ctx, desired)
 	if err != nil {
-		st = &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_FAILED, Message: err.Error()}
+		st = &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_FAILED, Message: err.Error(), Beside: p.shared}
 		err = fmt.Errorf("edge proxy: %w", err)
 	}
 	if p.OnStatus != nil {
@@ -229,7 +237,104 @@ func (p *Proxy) Switch(ctx context.Context) error {
 	}
 }
 
+// containerFiles is what bringCertificates needs of Docker.
+type containerFiles interface {
+	ExtractTo(ctx context.Context, containerID, dir string, r io.Reader) error
+}
+
+var _ containerFiles = (*docker.Client)(nil)
+
 func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyStatus, error) {
+	if p.Beside == nil {
+		return p.converge(ctx, desired)
+	}
+	plan, err := p.Beside.Plan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p.plan = plan
+	if plan.Step == beside.Stay {
+		return p.converge(ctx, desired)
+	}
+	return p.changePorts(ctx, desired)
+}
+
+// changePorts makes a pass in which the ports go from one proxy to the other.
+// If it fails, whoever had them gets them back.
+func (p *Proxy) changePorts(ctx context.Context, desired Desired) (*agentv1.ProxyStatus, error) {
+	take := p.plan.Step == beside.Take
+	var st *agentv1.ProxyStatus
+	var err error
+	if take {
+		p.bringCertificates(ctx, desired)
+		if err = p.Beside.StopOld(ctx); err == nil {
+			st, err = p.converge(ctx, desired)
+		}
+	} else {
+		st, err = p.converge(ctx, desired)
+	}
+	if err == nil && p.older {
+		err = errors.New("the edge proxy's image is still on its way; try again in a minute")
+	}
+	if err == nil && !take {
+		err = p.Beside.StartOld(ctx)
+	}
+	if err == nil {
+		p.Beside.Settled(take, nil)
+		return st, nil
+	}
+	// The next pass, without a step, makes Slipway's own as it was. It must
+	// let go of the ports first.
+	if take {
+		if cs, listErr := p.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelProxy: p.NodeID}); listErr == nil {
+			for _, c := range cs {
+				if rmErr := p.Runtime.RemoveContainer(ctx, c.ID); rmErr != nil {
+					p.Log.Warn("remove the proxy that could not take the ports", "err", rmErr)
+				}
+			}
+		}
+		if startErr := p.Beside.StartOld(ctx); startErr != nil {
+			err = errors.Join(err, startErr)
+		}
+	}
+	p.Beside.Settled(!take, err)
+	return nil, err
+}
+
+// bringCertificates gives the proxy the other one's certificates, for Caddy
+// to find when it starts with the ports. Without them it gets its own, which
+// takes a moment.
+func (p *Proxy) bringCertificates(ctx context.Context, desired Desired) {
+	to, ok := p.Runtime.(containerFiles)
+	if !ok {
+		return
+	}
+	var domains []string
+	if p.Dashboard != nil {
+		domains = append(append(domains, p.Dashboard.Domain), desired.StatusDomains...)
+	}
+	for _, r := range desired.Routes {
+		domains = append(domains, r.GetDomain())
+	}
+	archive, n, err := p.Beside.Certificates(domains)
+	if err != nil {
+		p.Log.Warn("the other proxy's certificates stay behind", "err", err)
+	}
+	if err != nil || n == 0 {
+		return
+	}
+	cs, err := p.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelProxy: p.NodeID})
+	if err != nil || len(cs) == 0 {
+		return
+	}
+	if err := to.ExtractTo(ctx, cs[0].ID, "/data", bytes.NewReader(archive)); err != nil {
+		p.Log.Warn("the other proxy's certificates stay behind", "err", err)
+		return
+	}
+	p.Log.Info("the other proxy's certificates came along", "certificates", n)
+}
+
+func (p *Proxy) converge(ctx context.Context, desired Desired) (*agentv1.ProxyStatus, error) {
 	// Containers' addresses, for Caddy's lookups.
 	var addrs map[string]netip.Addr
 	if p.Serving != nil {
@@ -299,6 +404,13 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 			return nil, err
 		}
 	}
+	var from []string
+	if p.plan.Beside {
+		var err error
+		if from, err = p.networkOf(ctx, p.plan.Network); err != nil {
+			return nil, err
+		}
+	}
 	opts := proxy.Options{
 		AdminSocket:    proxyMount + "/admin.sock",
 		Resolver:       "unix/" + proxyMount + "/" + lookupSocket,
@@ -311,6 +423,9 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		if opts.Tunnel, err = p.tunnelNetwork(ctx); err != nil {
 			return nil, err
 		}
+	}
+	if p.plan.Beside {
+		opts.Beside = &proxy.Beside{From: from, Token: p.Beside.Token()}
 	}
 	if desired.HTTPLogs {
 		opts.AccessLog = proxyMount + "/" + AccessLogFile
@@ -366,12 +481,20 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	if err := p.routeMesh(ctx, id, desired.Mesh); err != nil {
 		return nil, err
 	}
+	if err := p.joinBeside(ctx, id); err != nil {
+		return nil, err
+	}
 	// The proxy serves with or without the tunnel.
 	tunnelErr := p.joinTunnel(ctx, id, desired.Tunnel)
 	// A proxy started or joined to a network in this pass has gateways, and a
 	// tunnel's network, that the configuration was made without.
-	if allows || desired.Tunnel != nil {
-		now, network := gateways, opts.Tunnel
+	if allows || desired.Tunnel != nil || p.plan.Beside {
+		now, network, nextFrom := gateways, opts.Tunnel, from
+		if p.plan.Beside {
+			if nextFrom, err = p.networkOf(ctx, p.plan.Network); err != nil {
+				return nil, err
+			}
+		}
 		if allows {
 			if now, err = p.gateways(ctx); err != nil {
 				return nil, err
@@ -382,8 +505,11 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 				return nil, err
 			}
 		}
-		if !slices.Equal(now, gateways) || !slices.Equal(network, opts.Tunnel) {
+		if !slices.Equal(now, gateways) || !slices.Equal(network, opts.Tunnel) || !slices.Equal(from, nextFrom) {
 			opts.Tunnel = network
+			if p.plan.Beside {
+				opts.Beside = &proxy.Beside{From: nextFrom, Token: p.Beside.Token()}
+			}
 			if config, err = proxy.Config(guardAllowlists(routes, now), opts); err != nil {
 				return nil, err
 			}
@@ -411,6 +537,14 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	}
 	p.waitFor(desired)
 	st := &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, Message: p.waiting}
+	if p.Beside != nil {
+		var domains []string
+		for _, r := range routes {
+			domains = append(domains, r.Domain)
+		}
+		st.Beside = p.Beside.Publish(ctx, p.plan, domains, desired.Switched)
+		p.shared = st.Beside
+	}
 	// Once the proxy takes its requests.
 	if tunnelErr == nil {
 		tunnelErr = p.runTunnel(ctx, desired.Tunnel)
@@ -493,6 +627,9 @@ func (p *Proxy) gateways(ctx context.Context) ([]string, error) {
 				}
 			}
 		}
+	}
+	if p.plan.Beside {
+		out = append(out, p.plan.Gateways...)
 	}
 	slices.Sort(out)
 	return slices.Compact(out), nil
@@ -671,13 +808,15 @@ func (p *Proxy) ensureContainer(ctx context.Context) (string, bool, error) {
 	// made. But not before the new one's image is here: every site on the
 	// node would be down while it is on its way, or for good if it cannot be
 	// had, as when the registry limits how much the node may pull.
-	p.waiting = ""
+	p.waiting, p.older = "", false
 	if keep == nil {
 		if i := slices.IndexFunc(old, func(c docker.Container) bool { return c.Running() }); i >= 0 {
 			if ok, err := p.fetch(ctx, cfg.Image); err != nil {
+				p.older = true
 				p.waiting = "an older proxy keeps running, as the new one could not be had: " + err.Error()
 				return old[i].ID, false, nil
 			} else if !ok {
+				p.older = true
 				return old[i].ID, false, nil
 			}
 		}
@@ -847,6 +986,9 @@ func (p *Proxy) containerConfig() docker.ContainerConfig {
 			RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"},
 			NetworkMode:   p.Network,
 		},
+	}
+	if p.plan.Beside {
+		cfg.HostConfig.PortBindings = nil // the other proxy has them
 	}
 	if p.Dashboard != nil {
 		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts,

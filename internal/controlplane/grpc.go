@@ -351,6 +351,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	if p := req.GetProxy(); p != nil {
 		p.Message = cleanMessage(p.GetMessage())
 		p.TunnelMessage = cleanMessage(p.GetTunnelMessage())
+		cleanBeside(p.GetBeside())
 	}
 	for _, w := range req.GetWorkloads() {
 		if a, err := netip.ParseAddr(w.GetAddress()); err != nil || !a.Is4() {

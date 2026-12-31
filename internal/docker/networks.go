@@ -32,7 +32,8 @@ type Network struct {
 	Labels map[string]string `json:"Labels"`
 	IPAM   struct {
 		Config []struct {
-			Subnet string `json:"Subnet"`
+			Subnet  string `json:"Subnet"`
+			Gateway string `json:"Gateway,omitempty"`
 		} `json:"Config"`
 	} `json:"IPAM"`
 	Containers map[string]json.RawMessage `json:"Containers"`

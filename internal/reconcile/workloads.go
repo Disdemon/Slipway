@@ -100,6 +100,9 @@ type Desired struct {
 	// docs/adr/0087-cloudflare.md.
 	NoCertificates []string
 	Tunnel         *agentv1.Tunnel
+	// Switched are domains that lead here although the platform Slipway runs
+	// beside still has them too.
+	Switched []string
 	// Mesh is the node's part of the WireGuard mesh; nil without one.
 	Mesh *agentv1.Mesh
 	// Names gives each workload's service name, domain and mesh network, by
@@ -257,6 +260,7 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 		Certificates:   ds.GetProxy().GetCertificates(),
 		NoCertificates: ds.GetProxy().GetNoCertificates(),
 		Tunnel:         ds.GetProxy().GetTunnel(),
+		Switched:       ds.GetProxy().GetSwitched(),
 		Mesh:           ds.GetMesh(),
 		HTTPLogs:       !ds.GetLogs().GetHttpOff(),
 		Logins:         imageauth.FromProto(ds.GetRegistryLogins()),

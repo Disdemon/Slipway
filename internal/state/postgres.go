@@ -139,7 +139,7 @@ func (s *PostgresStore) EnrollNode(ctx context.Context, tokenID, secret string, 
 	return change, err
 }
 
-const nodeCols = "id, hostname, os, arch, agent_version, enrolled_at, generation, builder, build_cpu_millis, build_memory_bytes"
+const nodeCols = "id, hostname, os, arch, agent_version, enrolled_at, generation, builder, build_cpu_millis, build_memory_bytes, switched"
 
 func scanNode(row pgx.Row) (Node, error) {
 	var n Node
@@ -147,7 +147,7 @@ func scanNode(row pgx.Row) (Node, error) {
 	var builder bool
 	var settings BuilderSettings
 	err := row.Scan(&n.ID, &n.Hostname, &n.OS, &n.Arch, &n.AgentVersion, &n.EnrolledAt, &gen,
-		&builder, &settings.CPUMillis, &settings.MemoryBytes)
+		&builder, &settings.CPUMillis, &settings.MemoryBytes, &n.Switched)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Node{}, ErrNotFound
 	}

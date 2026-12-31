@@ -1288,6 +1288,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nodes/{id}/beside/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch a domain on a shared server
+         * @description For a server Slipway shares with Dokploy or Coolify: whether the visitors of a domain both have come to Slipway.
+         */
+        post: operations["switchDomainOnSharedServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{id}/beside/ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over ports 80 and 443 of a shared server
+         * @description Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering.
+         */
+        post: operations["takeOverPorts80And443OfSharedServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes/{id}/builder": {
         parameters: {
             query?: never;
@@ -2313,7 +2353,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** See how the last copy went */
+        /**
+         * See how the last copy went
+         * @description `old` is set when the data can be copied from the other platform on the service's own server.
+         */
         get: operations["seeHowLastCopyWent"];
         put?: never;
         /**
@@ -2321,6 +2364,26 @@ export interface paths {
          * @description Replaces the data of this database with that of another one of the same kind, using the database's own tools. Credentials you leave out are the ones this database has.
          */
         post: operations["copyDatabaseFromAnotherServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/copy-old": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a service's data from the other platform on its server
+         * @description Replaces the data of a service that moved in on a server Slipway shares: a database with the database's own tools, another service's volumes as files. The service is stopped while files are copied.
+         */
+        post: operations["copyServiceDataFromOtherPlatformOnItsServer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4726,6 +4789,16 @@ export interface components {
             password_set?: boolean;
             username?: string;
         };
+        /** @description A domain on a server shared with another platform. */
+        BesideDomain: {
+            /** @description That its visitors come to Slipway. */
+            here: boolean;
+            host: string;
+            /** @description That the other platform has none for it, so browsers warn. */
+            no_certificate?: boolean;
+            /** @description That someone chose that, and can undo it. */
+            switched?: boolean;
+        };
         /** @description The branches of the repository a service is built from. */
         BranchList: {
             branches: string[];
@@ -5238,8 +5311,10 @@ export interface components {
             /** Format: date-time */
             finished_at?: string | null;
             from?: string;
-            /** @description Says why it failed. */
+            /** @description Says why it failed, or what did not come along. */
             message?: string;
+            /** @description The platform on the service's own server that its data can be copied from without an address. */
+            old?: string;
             /** Format: date-time */
             started_at?: string | null;
             /** @description Running, succeeded or failed; empty is that there was none. */
@@ -6407,6 +6482,8 @@ export interface components {
         MoveInRequest: {
             address?: string;
             key?: string;
+            /** @description The server Slipway shares with the platform, to read that one. Its data is then copied on the server itself. `platform` may be left out, and on the server the dashboard runs on so may `address`. */
+            node?: string;
             /** @description Dokploy, coolify or railway, which needs no address. */
             platform?: string;
         };
@@ -6435,6 +6512,8 @@ export interface components {
             host: string;
             /** @description What to make it by, for an hour. */
             id: string;
+            /** @description The server Slipway shares with the platform, if it does. */
+            node?: string;
             platform: string;
             projects: (components["schemas"]["MoveinProject"] | null)[];
             version?: string;
@@ -6513,6 +6592,20 @@ export interface components {
             token: string;
             user_id: string;
         };
+        /** @description The other platform on a node. */
+        NodeBeside: {
+            /** @description Those of Slipway's on this server while the other one has the ports. */
+            domains: components["schemas"]["BesideDomain"][];
+            /** @description Why visitors do not reach Slipway, if they do not. */
+            message?: string;
+            /** @description The domains only the other platform has: nobody reaches them once Slipway has the ports. */
+            others: string[];
+            /** @description Dokploy or coolify, and `title` its name. */
+            platform: string;
+            /** @description Set when Slipway has ports 80 and 443, and the other platform's proxy is stopped. */
+            ports: boolean;
+            title: string;
+        };
         /** @description What a node has, and how much of it its services may use. */
         NodeCapacity: {
             /** @description Of all cores together, and the disk is Docker's. */
@@ -6550,6 +6643,8 @@ export interface components {
         NodeStatus: {
             agent_version: string;
             arch: string;
+            /** @description The other platform on the server, if it is shared. */
+            beside?: components["schemas"]["NodeBeside"] | null;
             /** @description Set when the node runs builds. */
             builder?: components["schemas"]["BuilderSettings"] | null;
             /** @description Nil until the node has sent metrics. */
@@ -7924,6 +8019,12 @@ export interface components {
             /** @description Says what the step is for, in a sentence. */
             why?: string;
         };
+        /** @description Says who answers a domain on a shared server. */
+        SwitchDomainRequest: {
+            /** @description True for Slipway, and false for the other platform. */
+            here?: boolean;
+            host?: string;
+        };
         /** @description Names the services a switch pointed at the database. */
         SwitchResponse: {
             switched: string[];
@@ -7959,6 +8060,11 @@ export interface components {
             rows?: number | null;
             /** @description The schema, or MongoDB's or Redis's database. */
             schema?: string;
+        };
+        /** @description Says who has ports 80 and 443 of a shared server. */
+        TakePortsRequest: {
+            /** @description True for Slipway, and false for the other platform. */
+            take?: boolean;
         };
         /** @description The rules for every member. */
         TeamSettings: {
@@ -11544,6 +11650,87 @@ export interface operations {
             };
         };
     };
+    switchDomainOnSharedServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The server's ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "host": "shop.example.com",
+                 *       "here": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["SwitchDomainRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeStatus"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    takeOverPorts80And443OfSharedServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The server's ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "take": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["TakePortsRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. The answer is empty. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     letServerRunBuilds: {
         parameters: {
             query?: never;
@@ -14208,6 +14395,43 @@ export interface operations {
                 "application/json": components["schemas"]["Source"];
             };
         };
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCopy"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    copyServiceDataFromOtherPlatformOnItsServer: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description It has started. */
             202: {

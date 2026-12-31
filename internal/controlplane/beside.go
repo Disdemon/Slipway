@@ -1,0 +1,290 @@
+package controlplane
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/backup"
+	"github.com/Disdemon/Slipway/internal/beside"
+	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// Sharing a server with another platform. See
+// docs/adr/0120-beside-another-platform.md.
+
+const (
+	// portsTimeout is how long the ports may take to change hands.
+	portsTimeout = 2 * time.Minute
+	// copyPoll is how often a node is asked how a copy of files does.
+	copyPoll = 2 * time.Second
+	// maxBeside bounds the domains a node may report of another platform.
+	maxBeside = 1000
+)
+
+// NodeBeside is the other platform on a node.
+type NodeBeside struct {
+	// Platform is dokploy or coolify, and Title its name.
+	Platform string `json:"platform"`
+	Title    string `json:"title"`
+	// Ports is set when Slipway has ports 80 and 443, and the other
+	// platform's proxy is stopped.
+	Ports bool `json:"ports"`
+	// Domains are those of Slipway's on this server while the other one has
+	// the ports.
+	Domains []BesideDomain `json:"domains"`
+	// Others are the domains only the other platform has: nobody reaches them
+	// once Slipway has the ports.
+	Others []string `json:"others"`
+	// Message is why visitors do not reach Slipway, if they do not.
+	Message string `json:"message,omitempty"`
+}
+
+// BesideDomain is a domain on a server shared with another platform.
+type BesideDomain struct {
+	Host string `json:"host"`
+	// Here is that its visitors come to Slipway.
+	Here bool `json:"here"`
+	// Switched is that someone chose that, and can undo it.
+	Switched bool `json:"switched,omitempty"`
+	// NoCertificate is that the other platform has none for it, so browsers
+	// warn.
+	NoCertificate bool `json:"no_certificate,omitempty"`
+}
+
+func platformTitle(id string) string {
+	for _, p := range beside.Platforms {
+		if p.ID == id {
+			return p.Title
+		}
+	}
+	return id
+}
+
+// cleanBeside keeps what a node reports of the other platform readable.
+func cleanBeside(b *agentv1.BesideStatus) {
+	if b == nil {
+		return
+	}
+	b.Platform, b.Message = clean(b.GetPlatform()), cleanMessage(b.GetMessage())
+	for _, list := range []*[]string{&b.Here, &b.There, &b.Others, &b.WithoutCertificate} {
+		*list = (*list)[:min(len(*list), maxBeside)]
+		*list = slices.DeleteFunc(*list, func(h string) bool { return state.ValidateDomain(h) != nil })
+	}
+}
+
+func nodeBeside(p *agentv1.ProxyStatus, switched []string) *NodeBeside {
+	b := p.GetBeside()
+	if b == nil {
+		return nil
+	}
+	out := &NodeBeside{Platform: b.GetPlatform(), Title: platformTitle(b.GetPlatform()), Ports: b.GetPorts(), Domains: []BesideDomain{},
+		Others: append([]string{}, b.GetOthers()...), Message: b.GetMessage()}
+	for _, h := range b.GetHere() {
+		out.Domains = append(out.Domains, BesideDomain{Host: h, Here: true, Switched: slices.Contains(switched, h),
+			NoCertificate: slices.Contains(b.GetWithoutCertificate(), h)})
+	}
+	for _, h := range b.GetThere() {
+		out.Domains = append(out.Domains, BesideDomain{Host: h})
+	}
+	slices.SortFunc(out.Domains, func(a, b BesideDomain) int { return strings.Compare(a.Host, b.Host) })
+	return out
+}
+
+// besideNode returns a node that shares its server.
+func (cp *ControlPlane) besideNode(ctx context.Context, nodeID string) (NodeStatus, error) {
+	n, err := cp.store.GetNode(ctx, nodeID)
+	if err != nil {
+		return NodeStatus{}, storeErr(err)
+	}
+	st := cp.nodeStatus(n)
+	if st.Beside == nil {
+		return NodeStatus{}, invalidArg("Slipway does not share this server with another platform")
+	}
+	return st, nil
+}
+
+// SwitchDomain has the visitors of a domain come to Slipway, or go to the
+// other platform on the server again.
+func (cp *ControlPlane) SwitchDomain(ctx context.Context, nodeID, host string, here bool) (NodeStatus, error) {
+	st, err := cp.besideNode(ctx, nodeID)
+	if err != nil {
+		return NodeStatus{}, err
+	}
+	host = strings.ToLower(strings.TrimSpace(host))
+	i := slices.IndexFunc(st.Beside.Domains, func(d BesideDomain) bool { return d.Host == host })
+	switch {
+	case st.Beside.Ports:
+		return NodeStatus{}, &conflictMessage{fmt.Sprintf("Slipway has the ports of this server, so every domain leads to it. Give them back to %s first", st.Beside.Title)}
+	case i < 0:
+		return NodeStatus{}, invalidArg("no app of Slipway's on this server has the domain %s", host)
+	case !here && st.Beside.Domains[i].Here && !st.Beside.Domains[i].Switched:
+		return NodeStatus{}, invalidArg("%s does not have the domain %s, so it cannot answer there", st.Beside.Title, host)
+	}
+	change, err := cp.store.SwitchDomain(ctx, nodeID, host, here)
+	if err != nil {
+		return NodeStatus{}, storeErr(err)
+	}
+	cp.notify(change)
+	cp.emitNode(EventNode, nodeID)
+	cp.log.Info("domain switched on a shared server", "node_id", nodeID, "domain", host, "here", here)
+	n, err := cp.store.GetNode(ctx, nodeID)
+	if err != nil {
+		return NodeStatus{}, storeErr(err)
+	}
+	return cp.nodeStatus(n), nil
+}
+
+// TakePorts has Slipway take ports 80 and 443 from the other platform on a
+// server, or give them back. It returns once that is done.
+func (cp *ControlPlane) TakePorts(ctx context.Context, nodeID string, take bool) error {
+	st, err := cp.besideNode(ctx, nodeID)
+	if err != nil {
+		return err
+	}
+	if st.Beside.Ports == take {
+		return &conflictMessage{"the ports are there already"}
+	}
+	rep, err := cp.requests.askWithin(ctx, nodeID, &agentv1.WatchRequestsResponse{
+		Request: &agentv1.WatchRequestsResponse_TakePorts{TakePorts: &agentv1.TakePortsRequest{Back: !take}}}, portsTimeout)
+	if err == nil && rep.GetError() != "" {
+		err = errors.New(cleanMessage(rep.GetError()))
+	}
+	if err != nil {
+		return unavailableError{"the ports did not change hands: " + err.Error()}
+	}
+	cp.log.Info("ports changed hands on a shared server", "node_id", nodeID, "slipway", take)
+	return nil
+}
+
+// oldApp is where a service's data is at the other platform on its server, or
+// nil when it cannot be copied from there.
+func (cp *ControlPlane) oldApp(ctx context.Context, svc state.Service) (*state.Origin, error) {
+	o, err := cp.store.OriginOf(ctx, svc.ID)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if svc.Database != nil && svc.Database.KeepsFiles() || svc.Database == nil && len(svc.Spec.Volumes) == 0 {
+		return nil, nil
+	}
+	return &o, nil
+}
+
+// askOld asks a node about an app of the other platform on it.
+func (cp *ControlPlane) askOld(ctx context.Context, node string, req *agentv1.OldAppRequest) (*agentv1.OldAppReply, error) {
+	rep, err := cp.requests.ask(ctx, node, &agentv1.WatchRequestsResponse{Request: &agentv1.WatchRequestsResponse_OldApp{OldApp: req}})
+	if err != nil {
+		return nil, err
+	}
+	if rep.GetError() != "" {
+		return nil, errors.New(cleanMessage(rep.GetError()))
+	}
+	if rep.GetOldApp() == nil {
+		return nil, errors.New("the server's agent is too old to do this; upgrade it")
+	}
+	return rep.GetOldApp(), nil
+}
+
+// CopyOld replaces a service's data with that of the app it was at the other
+// platform on its server: a database's through its own tools, another
+// service's as files. It returns once the copy has begun.
+func (cp *ControlPlane) CopyOld(ctx context.Context, project, env, name string) (DataCopy, error) {
+	svc, err := cp.store.GetService(ctx, project, env, name)
+	if err != nil {
+		return DataCopy{}, storeErr(err)
+	}
+	o, err := cp.oldApp(ctx, svc)
+	switch {
+	case err != nil:
+		return DataCopy{}, err
+	case o == nil:
+		return DataCopy{}, invalidArg("%s has no data at another platform on its server", name)
+	case svc.NodeID != o.NodeID:
+		return DataCopy{}, &conflictMessage{fmt.Sprintf("%s runs on another server than the old one. Move it to that server first", name)}
+	}
+	title := platformTitle(o.Platform)
+	req := func(a agentv1.OldAppRequest_Action) *agentv1.OldAppRequest {
+		return &agentv1.OldAppRequest{Action: a, Name: o.Name, Part: o.Part, Workload: svc.WorkloadName()}
+	}
+	if svc.Database != nil {
+		return cp.startCopy(ctx, svc, title, func(ctx context.Context) (string, string) {
+			at, err := cp.askOld(ctx, o.NodeID, req(agentv1.OldAppRequest_ACTION_REACH))
+			if err != nil {
+				return CopyFailed, "Nothing here changed: " + err.Error()
+			}
+			defer func() {
+				leave := req(agentv1.OldAppRequest_ACTION_LEAVE)
+				leave.Network = at.GetNetwork()
+				if _, err := cp.askOld(context.WithoutCancel(ctx), o.NodeID, leave); err != nil {
+					cp.log.Warn("a database is still on the other platform's network", "service", svc.Label(), "err", err)
+				}
+			}()
+			// It has the old one's credentials.
+			command, input, err := backup.CopyCommand(svc.Database.Engine, backup.Source{Host: at.GetAddress(), Port: svc.Database.Port()})
+			if err != nil {
+				return CopyFailed, err.Error()
+			}
+			return cp.copyData(ctx, svc, command, input, "")
+		})
+	}
+	copying := req(agentv1.OldAppRequest_ACTION_COPY)
+	w := svc.Workload()
+	for i, v := range svc.Spec.Volumes {
+		copying.Folders = append(copying.Folders, &agentv1.OldFolder{Path: v.Path, Volume: workload.DockerVolumeName(w.Volumes[i].Name)})
+	}
+	return cp.startCopy(ctx, svc, title, func(ctx context.Context) (string, string) {
+		if _, err := cp.askOld(ctx, o.NodeID, copying); err != nil {
+			return CopyFailed, "Nothing here changed: " + err.Error()
+		}
+		t := time.NewTicker(copyPoll)
+		defer t.Stop()
+		for lost := 0; ; {
+			select {
+			case <-ctx.Done():
+				return CopyFailed, "It takes longer than " + fmt.Sprint(int(copyTimeout.Hours())) + " hours."
+			case <-t.C:
+			}
+			p, err := cp.askOld(ctx, o.NodeID, req(agentv1.OldAppRequest_ACTION_PROGRESS))
+			switch {
+			case err != nil:
+				// The server may be back in a moment.
+				if lost++; lost > 60 {
+					return CopyFailed, "The server does not say how it went: " + err.Error() + ". Copy them again."
+				}
+			case p.GetState() == CopyRunning:
+				lost = 0
+			case p.GetState() == CopySucceeded:
+				return CopySucceeded, cleanMessage(p.GetMessage())
+			default:
+				return CopyFailed, cmp.Or(cleanMessage(p.GetMessage()), "The server's agent restarted meanwhile. Copy them again.")
+			}
+		}
+	})
+}
+
+// besideOrigin records what a service was at the other platform on its server.
+func (cp *ControlPlane) besideOrigin(ctx context.Context, m *moving, service, part string) {
+	if m.node == "" || len(m.it.Hosts) == 0 {
+		return
+	}
+	svc, err := cp.store.GetService(ctx, m.project, m.env, service)
+	if err == nil {
+		err = cp.store.SetOrigin(ctx, svc.ID, state.Origin{NodeID: m.node, Platform: m.platform, Name: m.it.Hosts[0], Part: part}, cp.now())
+	}
+	if err != nil {
+		cp.log.Warn("where a service came from is not kept", "service", service, "err", err)
+		return
+	}
+	if (svc.Database != nil || len(svc.Spec.Volumes) > 0) && svc.NodeID != m.node {
+		m.note("%s started on another server, so its data cannot be copied yet. Move it to the server the old one is on first", service)
+	}
+}

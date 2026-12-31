@@ -63,3 +63,56 @@ func (s *server) copyOf(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, d)
 }
+
+// copyOld starts copying a service's data from the other platform on its
+// server.
+func (s *server) copyOld(w http.ResponseWriter, r *http.Request) {
+	d, err := s.cp.CopyOld(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, d)
+}
+
+// SwitchDomainRequest says who answers a domain on a shared server.
+type SwitchDomainRequest struct {
+	Host string `json:"host"`
+	// Here is true for Slipway, and false for the other platform.
+	Here bool `json:"here"`
+}
+
+func (s *server) switchDomain(w http.ResponseWriter, r *http.Request) {
+	var req SwitchDomainRequest
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	n, err := s.cp.SwitchDomain(r.Context(), r.PathValue("id"), req.Host, req.Here)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, n)
+}
+
+// TakePortsRequest says who has ports 80 and 443 of a shared server.
+type TakePortsRequest struct {
+	// Take is true for Slipway, and false for the other platform.
+	Take bool `json:"take"`
+}
+
+// portsWait is how long the ports may take to change hands.
+const portsWait = 3 * time.Minute
+
+func (s *server) takePorts(w http.ResponseWriter, r *http.Request) {
+	var req TakePortsRequest
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(portsWait))
+	if err := s.cp.TakePorts(r.Context(), r.PathValue("id"), req.Take); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

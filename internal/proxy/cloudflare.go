@@ -35,13 +35,18 @@ const TunnelPort = 8088
 const tunnelServer = "slipway-tunnel"
 
 // visitorOf finds out who a proxied domain's request is from: whom Cloudflare
-// names if it comes from there, and whoever connected otherwise.
-func visitorOf() []any {
+// names if it comes from there, and whoever connected otherwise. Behind
+// another platform's proxy, that one knows who connected.
+func visitorOf(beside bool) []any {
+	who, from := "{http.request.remote.host}", "remote_ip"
+	if beside {
+		who, from = "{http.vars.client_ip}", "client_ip"
+	}
 	return []any{
-		map[string]any{"handler": "vars", visitorVar: "{http.request.remote.host}"},
+		map[string]any{"handler": "vars", visitorVar: who},
 		subroute(map[string]any{
 			"match": []any{map[string]any{
-				"remote_ip": map[string]any{"ranges": CloudflareRanges},
+				from: map[string]any{"ranges": CloudflareRanges},
 				// Only what looks like an address: it ends up in logs and apps.
 				"header_regexp": map[string]any{visitorHeader: map[string]any{"name": "visitor", "pattern": `^[0-9a-fA-F:.]{2,45}$`}},
 			}},
@@ -69,7 +74,7 @@ func tunnelled(routes []Route, from []string, resolver string) map[string]any {
 		"terminal": true,
 	}}
 	for _, r := range routes {
-		if isInternalName(r.Domain) {
+		if Internal(r.Domain) {
 			continue
 		}
 		r.tunnel = from

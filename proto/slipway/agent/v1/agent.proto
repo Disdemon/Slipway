@@ -330,7 +330,55 @@ message WatchRequestsResponse {
     LogCountsRequest log_counts = 15;
     // Look for known holes in an image. Answered when that is done.
     ScanImageRequest scan_image = 16;
+    // Take ports 80 and 443 over from the platform the node runs beside, or
+    // give them back. Answered with no reply once that is done.
+    TakePortsRequest take_ports = 17;
+    // Copy something of an app on the platform the node runs beside.
+    OldAppRequest old_app = 18;
   }
+}
+
+message TakePortsRequest {
+  bool back = 1;
+}
+
+// OldAppRequest is about an app or a database that runs on the platform the
+// node runs beside, and the workload here that was made of it.
+message OldAppRequest {
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    // Let the workload reach the old one, whose address is in the answer.
+    ACTION_REACH = 1;
+    // End that again.
+    ACTION_LEAVE = 2;
+    // Start replacing the files in the workload's volumes with the old one's.
+    ACTION_COPY = 3;
+    // Say how the last such copy does.
+    ACTION_PROGRESS = 4;
+  }
+  Action action = 1;
+  // What the other platform calls it, and the service of its Compose file.
+  string name = 2;
+  string part = 3;
+  string workload = 4;
+  // For a copy: the volumes, each with its folder in both containers.
+  repeated OldFolder folders = 5;
+  // For a leave: the network the reach answered with.
+  string network = 6;
+}
+
+message OldFolder {
+  string path = 1;
+  string volume = 2;
+}
+
+message OldAppReply {
+  // For a reach.
+  string address = 1;
+  string network = 2;
+  // For a copy: running, succeeded or failed, and why it failed.
+  string state = 3;
+  string message = 4;
 }
 
 message CheckSystemRequest {}
@@ -507,6 +555,7 @@ message ReplyRequest {
     SystemStatus system = 9;
     LogCountsReply log_counts = 10;
     ScanImageReply scan_image = 11;
+    OldAppReply old_app = 12;
     // A test_drain request is answered with no reply, and error if the
     // line did not arrive.
   }
@@ -1264,6 +1313,10 @@ message ProxySettings {
   // The node's tunnel to Cloudflare; unset without one. See
   // docs/adr/0087-cloudflare.md.
   Tunnel tunnel = 4;
+  // On a server Slipway shares with another platform: the domains that lead
+  // to Slipway although the other one still has them too. See
+  // docs/adr/0120-beside-another-platform.md.
+  repeated string switched = 5;
 }
 
 // Tunnel is a connection the node opens to Cloudflare, which visitors come in
@@ -1710,6 +1763,29 @@ message ProxyStatus {
   string message = 2;
   // Why the node's tunnel does not run; empty while it does, or without one.
   string tunnel_message = 3;
+  // Set on a node that shares its server with another platform.
+  BesideStatus beside = 4;
+}
+
+// BesideStatus is how a node does that shares its server with another
+// platform, whose proxy has ports 80 and 443. See
+// docs/adr/0120-beside-another-platform.md.
+message BesideStatus {
+  // dokploy or coolify.
+  string platform = 1;
+  // Slipway has taken over the ports, and the other platform's proxy is
+  // stopped.
+  bool ports = 2;
+  // Domains of Slipway's that the other proxy hands on to it.
+  repeated string here = 3;
+  // Domains Slipway has too, that the other platform still answers.
+  repeated string there = 4;
+  // Domains only the other platform has.
+  repeated string others = 5;
+  // Of those in here, the ones without a certificate their visitors accept.
+  repeated string without_certificate = 6;
+  // Why requests do not reach Slipway; empty while they do.
+  string message = 7;
 }
 
 message ReportStatusResponse {}
