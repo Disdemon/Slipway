@@ -60,6 +60,9 @@ type Route struct {
 	Proxied bool
 	// NoCache asks Cloudflare to store none of the answers.
 	NoCache bool
+	// TraceEvery gives one request in so many a number that the app records it
+	// under; 0 is none. See docs/adr/0122-following-a-request.md.
+	TraceEvery int
 	// dropPassword keeps a password given to the proxy from the upstreams.
 	dropPassword bool
 	// tunnel, for the requests that come through a tunnel, is the network it
@@ -102,6 +105,10 @@ type Options struct {
 	// Tunnel is the network, such as 172.19.0.0/16, that the server's tunnel
 	// is on; empty without one.
 	Tunnel []string
+	// Traces, if set, is the network address of the socket that takes what
+	// apps record, sent to TracePort of the proxy on their networks.
+	Traces    string
+	TracePort int
 	// Beside is set while another platform's proxy has the server's ports and
 	// hands requests on. No other visitor can reach this one then, so it asks
 	// for no certificates.
@@ -251,6 +258,9 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 				"terminal": true,
 			}}, relayRoutes...),
 		}
+	}
+	if opts.Traces != "" {
+		servers[traceServer] = traceReceiver(opts.Traces, opts.TracePort)
 	}
 	apps := map[string]any{
 		"http": map[string]any{"servers": servers},

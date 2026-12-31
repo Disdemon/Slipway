@@ -135,7 +135,7 @@ func Build(root string) ([]byte, error) {
 }
 
 // numbers are the values in an address that are numbers.
-var numbers = []string{"limit", "lines", "search_lines", "rows", "cols", "alert", "diagnosis"}
+var numbers = []string{"limit", "min_ms", "lines", "search_lines", "rows", "cols", "alert", "diagnosis"}
 
 // operationID is a summary as a name: Show a job's runs is showJobRuns.
 func operationID(summary string) string {

@@ -223,6 +223,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		DatabaseCopies:  true,
 		StopFirst:       true,
 		Sites:           true,
+		Traces:          true,
 		Dashboard:       a.Dashboard,
 	})
 	if err != nil {

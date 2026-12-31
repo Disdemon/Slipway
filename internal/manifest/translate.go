@@ -70,6 +70,11 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 				p.Spec.Site = &workload.Site{Folder: s.SiteFolder, Fallback: s.SiteFallback}
 			}
 		}
+		if s.Trace != nil {
+			if p.NoTrace = !*s.Trace; *s.Trace {
+				p.Spec.Trace = &workload.Trace{Language: s.TraceLanguage, Every: s.TraceEvery}
+			}
+		}
 		p.Spec.WaitFor = slices.Clone(s.WaitFor)
 		if s.StopFirst != nil {
 			p.Spec.StopFirst, p.StartFirst = *s.StopFirst, !*s.StopFirst

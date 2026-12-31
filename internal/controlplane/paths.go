@@ -69,4 +69,5 @@ func (cp *ControlPlane) leadTo(r *agentv1.Route, nodeID string, svc state.Servic
 		}
 	}
 	r.Maintenance = maintenance(svc)
+	r.TraceEvery = uint32(svc.Spec.Trace.OneIn())
 }

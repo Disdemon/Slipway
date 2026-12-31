@@ -96,6 +96,9 @@ Flags:
 	site := fs.Bool("site", false, "serve it as a website of files only, without a container")
 	siteFolder := fs.String("site-folder", "", "with --site, the folder of the app that holds the website, such as dist (default the one the build found)")
 	siteFallback := fs.String("site-fallback", "", "with --site, what an address without a file gets: index for index.html, not_found for 404.html (default what the build found)")
+	trace := fs.Bool("trace", false, "record what the app does for each request, for slip traces")
+	traceLanguage := fs.String("trace-language", "", "with --trace, what the app is written in: node, python, java, dotnet, or own if it sends its traces itself (default what its image shows)")
+	traceEvery := fs.Int("trace-every", 1, "with --trace, record one request in 1, 4, 16, 64 or 256")
 	stopFirst := fs.Bool("stop-first", false, "stop the old version before the new one starts, for a program that must never run twice; it is down in between")
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
 	if err := fs.Parse(args); err != nil {
@@ -106,6 +109,9 @@ Flags:
 	}
 	if !*site && (*siteFolder != "" || *siteFallback != "") {
 		return errors.New("--site-folder and --site-fallback go with --site")
+	}
+	if !*trace && (*traceLanguage != "" || *traceEvery != 1) {
+		return errors.New("--trace-language and --trace-every go with --trace")
 	}
 	if *name == "" || (*image == "") == (*gitRepo == "") {
 		fs.Usage()
@@ -126,6 +132,9 @@ Flags:
 	}
 	if *site {
 		spec.Site = &workload.Site{Folder: *siteFolder, Fallback: *siteFallback}
+	}
+	if *trace {
+		spec.Trace = &workload.Trace{Language: *traceLanguage, Every: *traceEvery}
 	}
 	if *once {
 		spec.Once = &workload.Once{Retries: *onceRetries, TimeoutSeconds: int(onceTimeout.Seconds())}

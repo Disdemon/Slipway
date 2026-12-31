@@ -336,6 +336,8 @@ message WatchRequestsResponse {
     TakePortsRequest take_ports = 17;
     // Copy something of an app on the platform the node runs beside.
     OldAppRequest old_app = 18;
+    // Look through the recorded requests.
+    TraceSearchRequest traces = 19;
   }
 }
 
@@ -557,6 +559,7 @@ message ReplyRequest {
     LogCountsReply log_counts = 10;
     ScanImageReply scan_image = 11;
     OldAppReply old_app = 12;
+    TraceSearchReply traces = 13;
     // A test_drain request is answered with no reply, and error if the
     // line did not arrive.
   }
@@ -654,6 +657,68 @@ message LogEntry {
   // The start of the container's ID; empty for HTTP request logs.
   string container = 4;
   string line = 5;
+}
+
+// TraceSearchRequest asks a node for recorded requests, or for everything it
+// has of one of them.
+message TraceSearchRequest {
+  // The services to look at, by ID.
+  repeated string service_ids = 1;
+  // Everything recorded of this request; the filters below do not count then.
+  string trace_id = 2;
+  // Only what began at or after since and before until, in Unix nanoseconds.
+  int64 since_nanos = 3;
+  int64 until_nanos = 4;
+  // Only requests that took this long, or failed, or whose name has this text.
+  uint32 min_millis = 5;
+  bool failed = 6;
+  string query = 7;
+  // The slowest ones rather than the newest.
+  bool slowest = 8;
+  uint32 limit = 9;
+  uint32 budget_millis = 10;
+}
+
+message TraceSearchReply {
+  repeated TraceSpan spans = 1;
+  // Set when the node did not get through everything: there may be more
+  // before this time, in Unix nanoseconds.
+  int64 more_before_nanos = 2;
+  uint32 damaged = 3;
+  // How the recording of the asked services goes on this node.
+  repeated TraceRecorder recorders = 4;
+}
+
+// TraceSpan is a piece of a request: what one app did for a while.
+message TraceSpan {
+  string service_id = 1;
+  string workload = 2;
+  string trace_id = 3;
+  string span_id = 4;
+  // The span that waited for this one; empty for the first.
+  string parent_id = 5;
+  int64 start_nanos = 6;
+  int64 duration_nanos = 7;
+  string name = 8;
+  // proxy, server, client, producer, consumer or internal.
+  string kind = 9;
+  bool failed = 10;
+  // Why it failed.
+  string message = 11;
+  map<string, string> attributes = 12;
+}
+
+message TraceRecorder {
+  string service_id = 1;
+  // What records it: node, python, java and dotnet, with commas between;
+  // own when the app has to do so itself.
+  string language = 2;
+  // When it last sent something, in Unix nanoseconds, and what was left out
+  // since the agent started because it was too much.
+  int64 last_nanos = 3;
+  uint64 dropped = 4;
+  // Why its requests are not recorded, if they are not.
+  string problem = 5;
 }
 
 message TestDrainRequest {
@@ -872,6 +937,9 @@ message WatchDesiredStateRequest {
   // The agent serves Workload.site. slipd gives no such workload to an agent
   // that does not say so, which would run its image instead.
   bool sites = 20;
+  // The agent records requests for Workload.trace. Others run the workload
+  // without.
+  bool traces = 21;
 }
 
 message WatchDesiredStateResponse {
@@ -1257,6 +1325,9 @@ message Route {
   bool proxied = 13;
   // Cloudflare is asked to store none of the domain's answers.
   bool no_cache = 14;
+  // One request in so many gets a number the workload records it under; 0 is
+  // none. See docs/adr/0122-following-a-request.md.
+  uint32 trace_every = 15;
 }
 
 // PathRoute is a path of a domain that another workload answers.
@@ -1266,8 +1337,8 @@ message PathRoute {
   string path = 1;
   // Whether path is removed from what the workload is asked for.
   bool strip = 2;
-  // Who answers: only its workload, port, local_workloads, remote_upstreams
-  // and maintenance count.
+  // Who answers: only its workload, port, local_workloads, remote_upstreams,
+  // maintenance and trace_every count.
   Route route = 3;
 }
 
@@ -1435,6 +1506,18 @@ message Workload {
   // proxy serves a folder of it. See
   // docs/adr/0121-sites-without-a-container.md.
   Site site = 33;
+  // Set for a workload whose requests are recorded. See
+  // docs/adr/0122-following-a-request.md.
+  Trace trace = 34;
+}
+
+// Trace is how a workload's requests are recorded.
+message Trace {
+  // What the app is written in: node, python, java or dotnet; own for one that
+  // records itself; empty to look at the image.
+  string language = 1;
+  // One request in so many is recorded; 0 is every one.
+  uint32 every = 2;
 }
 
 // Site is how a website made of files only is served.

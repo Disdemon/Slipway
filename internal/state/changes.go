@@ -102,6 +102,9 @@ func describeChange(old Service, found bool, now Service) []string {
 			add("website: %s", b)
 		}
 	}
+	if a, b := traceLabel(o), traceLabel(n); a != b {
+		add("%s", cmp.Or(b, "requests are no longer followed"))
+	}
 	if a, b := strings.Join(o.Normalized().WaitFor, ", "), strings.Join(n.Normalized().WaitFor, ", "); a != b {
 		if b == "" {
 			add("waits for no other service")

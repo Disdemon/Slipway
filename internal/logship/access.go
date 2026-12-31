@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/tracing"
 )
 
 // The most of the request log read in one go, so a busy proxy cannot keep
@@ -52,8 +53,10 @@ type accessLine struct {
 		URI      string `json:"uri"`
 	} `json:"request"`
 	Duration float64 `json:"duration"` // seconds
-	Size     int64   `json:"size"`
-	Status   int     `json:"status"`
+	// Trace is the number a recorded request was given: see proxy.TraceField.
+	Trace  string `json:"trace"`
+	Size   int64  `json:"size"`
+	Status int    `json:"status"`
 }
 
 // httpEntry is a request as it is stored: what field filters match.
@@ -66,6 +69,10 @@ type httpEntry struct {
 	Bytes      int64   `json:"bytes"`
 	IP         string  `json:"ip"`
 	Proto      string  `json:"proto"`
+	// Trace finds what the apps did for it, if that was recorded.
+	Trace string `json:"trace,omitempty"`
+
+	parent string // the whole of the header the app got
 }
 
 // parseAccess reads one line of the proxy's log, giving the request and what
@@ -106,6 +113,9 @@ func parseAccess(line []byte) (at time.Time, e httpEntry, stored string, ok bool
 	}
 	e = httpEntry{Method: a.Request.Method, Host: host, Path: path, Status: a.Status,
 		DurationMS: math.Round(a.Duration*1e5) / 100, Bytes: a.Size, IP: ip, Proto: a.Request.Proto}
+	if number, _, recorded, ok := tracing.ParseParent(a.Trace); ok && recorded {
+		e.Trace, e.parent = number, a.Trace
+	}
 	raw, err := json.Marshal(e)
 	if err != nil {
 		return time.Time{}, httpEntry{}, "", false
@@ -138,6 +148,13 @@ func (s *Shipper) takeAccess(line []byte) {
 	}
 	s.mu.Unlock()
 	if owner == "" {
+		return
+	}
+	if s.Trace != nil && req.Trace != "" {
+		s.Trace(tracing.Request{Owner: owner, Workload: workload, Parent: req.parent, End: at,
+			Duration: time.Duration(req.DurationMS * float64(time.Millisecond)), Method: req.Method, Host: req.Host, Path: req.Path, Status: req.Status})
+	}
+	if s.httpOff {
 		return
 	}
 	if !maintained {

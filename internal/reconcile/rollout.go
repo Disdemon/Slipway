@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/tracing"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -128,6 +129,9 @@ func HTTPProbe(ctx context.Context, t ProbeTarget) error {
 		return conn.Close()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+t.Address+t.Path, nil)
+	if err == nil {
+		tracing.Unrecorded(req)
+	}
 	if err != nil {
 		return err
 	}
@@ -308,7 +312,9 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 	}
 
 	name := containerName(spec.Name, hash, w.netKey(spec.Name))
-	id, err := w.Runtime.CreateContainer(ctx, name, w.containerConfig(spec, image, hash))
+	cfg := w.containerConfig(spec, image, hash)
+	w.addTrace(ctx, spec, image, &cfg)
+	id, err := w.Runtime.CreateContainer(ctx, name, cfg)
 	if err != nil {
 		return fail("", err)
 	}

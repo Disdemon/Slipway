@@ -119,6 +119,7 @@ func (s Spec) validateSite(add func(string, ...any)) {
 		{len(s.Command)+len(s.Entrypoint) > 0, "have a start command"},
 		{s.PreDeploy != nil, "have a pre-deploy command"},
 		{s.Once != nil, "run once"},
+		{s.Trace != nil, "have its requests followed"},
 	} {
 		if x.has {
 			add("a website without a container runs nothing, so it cannot %s", x.what)

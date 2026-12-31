@@ -197,6 +197,15 @@ func writeService(b *strings.Builder, s state.Service) {
 			fmt.Fprintf(b, "site_fallback = %s\n", quote(site.Fallback))
 		}
 	}
+	if t := s.Spec.Trace; t != nil {
+		b.WriteString("trace = true\n")
+		if t.Language != "" {
+			fmt.Fprintf(b, "trace_language = %s\n", quote(t.Language))
+		}
+		if t.OneIn() > 1 {
+			fmt.Fprintf(b, "trace_every = %d\n", t.Every)
+		}
+	}
 	if s.Spec.StopFirst {
 		b.WriteString("stop_first = true\n")
 	}

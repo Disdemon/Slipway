@@ -144,6 +144,9 @@ type Proxy struct {
 	// Beside, if set, is the other platform on this server, whose proxy may
 	// have the ports. See docs/adr/0120-beside-another-platform.md.
 	Beside *beside.Manager
+	// Tracing says that the agent takes what apps record, on TraceSocket in
+	// Dir. See docs/adr/0122-following-a-request.md.
+	Tracing bool
 	// OnStatus, if set, receives the proxy's status after every pass.
 	OnStatus    func(*agentv1.ProxyStatus)
 	Log         *slog.Logger
@@ -433,6 +436,18 @@ func (p *Proxy) converge(ctx context.Context, desired Desired) (*agentv1.ProxySt
 	if desired.HTTPLogs {
 		opts.AccessLog = proxyMount + "/" + AccessLogFile
 	}
+	if p.Tracing && slices.ContainsFunc(desired.Workloads, func(s workload.Spec) bool { return s.Trace != nil }) {
+		opts.Traces = "unix/" + proxyMount + "/" + TraceSocket
+		opts.TracePort = TracePort
+	}
+	if traced := slices.ContainsFunc(routes, isTraced); traced && !desired.HTTPLogs {
+		// Only for the recorder: what the visitor waited for. The agent
+		// stores no request log of it.
+		opts.AccessLog = proxyMount + "/" + AccessLogFile
+		for i := range routes {
+			routes[i].NoAccessLog = routes[i].NoAccessLog || !isTraced(routes[i])
+		}
+	}
 	config, err := proxy.Config(guardAllowlists(routes, gateways), opts)
 	if err != nil {
 		return nil, err
@@ -588,6 +603,16 @@ func (p *Proxy) upstreams(r *agentv1.Route, addrs map[string]netip.Addr, lookups
 	return proxy.Route{Domain: r.GetDomain(), ACMEPeers: r.GetAcmePeers(), Upstream: ups[0], More: ups[1:]}, true
 }
 
+// TracePort is where apps send what they record, on the edge proxy's address
+// on their network. It is not published on the server.
+const TracePort = 4318
+
+// isTraced reports whether requests of a domain, or of one of its paths, are
+// recorded.
+func isTraced(r proxy.Route) bool {
+	return r.TraceEvery > 0 || slices.ContainsFunc(r.Paths, func(p proxy.Path) bool { return isTraced(p.To) })
+}
+
 func hasAllowlist(r proxy.Route) bool {
 	return r.Maintenance != nil && len(r.Maintenance.Allow) > 0 ||
 		slices.ContainsFunc(r.Paths, func(p proxy.Path) bool { return hasAllowlist(p.To) })
@@ -659,6 +684,7 @@ func withRules(route proxy.Route, r *agentv1.Route) proxy.Route {
 	for _, x := range r.GetRedirects() {
 		route.Redirects = append(route.Redirects, proxy.Redirect{From: x.GetFrom(), To: x.GetTo(), Status: int(x.GetStatus())})
 	}
+	route.TraceEvery = int(r.GetTraceEvery())
 	route.Protected = r.GetProtected()
 	for _, u := range r.GetBasicAuth() {
 		route.Users = append(route.Users, proxy.User{Name: u.GetUsername(), Hash: u.GetPasswordHash()})

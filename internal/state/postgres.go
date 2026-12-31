@@ -998,6 +998,9 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 			return svc, change, kindError(ErrInvalid, err)
 		}
 	}
+	if spec.Trace != nil && settings.database != nil {
+		return svc, change, kindError(ErrInvalid, errors.New("a database's requests are followed in the apps that use it"))
+	}
 	if spec.Once != nil {
 		probe := svc
 		probe.Spec, probe.Domains, probe.Database = spec, domains, settings.database

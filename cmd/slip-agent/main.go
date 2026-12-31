@@ -346,6 +346,13 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		workloads.BeforeRemove = logs.Finish
 	}
 
+	// What apps do for each request, where that is asked for. See
+	// docs/adr/0122-following-a-request.md.
+	traces, err := newRecorder(ctx, *dataDir, dockerClient, workloads, edge, logs, desired, logger)
+	if err != nil {
+		logger.Warn("requests are not recorded", "err", err)
+	}
+
 	// Database and volume backups run apart too: a dump or copy can take a
 	// while.
 	// Docker mounts restic's socket and cache from here, by a full path.
@@ -394,6 +401,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 		if req.GetSearch() != nil || req.GetTestDrain() != nil || req.GetTrafficPages() != nil || req.GetLogCounts() != nil {
 			return logRequest(ctx, logs, req)
+		}
+		if t := req.GetTraces(); t != nil {
+			return traceRequest(ctx, traces, t)
 		}
 		if req.GetCheckSystem() != nil || req.GetInstallUpdates() != nil || req.GetRestartMachine() != nil {
 			return systemRequest(ctx, system, req)

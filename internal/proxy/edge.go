@@ -138,6 +138,9 @@ func handlers(r Route, resolver string) []any {
 	if r.Upstream == "" && len(r.More) == 0 && r.Lookup == "" {
 		return append(out, textResponse(503, "Nothing is running here yet.\n"))
 	}
+	if r.TraceEvery > 0 {
+		out = append(out, numbered(r.TraceEvery)...)
+	}
 	proxy := reverseProxy(r, resolver)
 	request := map[string]any{}
 	if r.Protected || r.dropPassword {
