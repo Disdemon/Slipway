@@ -17,6 +17,8 @@ import { CopyChanges } from './CopyChanges'
 import { ServicePanel } from './ServicePanel'
 import { ViewSwitch } from './ServiceList'
 import { ProjectLogs, ProjectMetrics } from './Observe'
+import { OneTrace } from './Trace'
+import { ProjectTraces } from './Traces'
 import { AuditLog } from './Audit'
 import { Timeline } from './Timeline'
 import { SaveTemplate, TemplateCard } from './SaveTemplate'
@@ -73,7 +75,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} onPreview={deploy ? () => setNewPreview(true) : undefined} onCopy={deploy ? () => setCopying(true) : undefined} />
         <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 @4xl:order-none @4xl:mx-0 @4xl:ml-1 @4xl:h-full @4xl:w-auto @5xl:ml-4`} value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
-          tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
+          tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'traces', label: 'Traces' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
         <div className="ml-auto flex h-12 items-center gap-2 @4xl:h-auto">
           {route.tab === 'canvas' && services.length > 0 && <span className="max-sm:hidden"><ViewSwitch project={name} /></span>}
           {deploy && environment && (
@@ -91,6 +93,11 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         </div>
       ) : route.tab === 'logs' ? (
         <div className="min-h-0 flex-1"><ProjectLogs key={env} project={name} env={env} services={services} /></div>
+      ) : route.tab === 'traces' ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {route.trace ? <OneTrace key={route.trace} project={name} env={env} services={services} id={route.trace} />
+            : <ProjectTraces key={env} project={name} env={env} services={services} onChanged={reload} />}
+        </div>
       ) : route.tab === 'metrics' ? (
         <div className="min-h-0 flex-1 overflow-y-auto"><ProjectMetrics key={env} project={name} env={env} services={services} /></div>
       ) : route.tab === 'activity' ? (

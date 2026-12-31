@@ -49,6 +49,10 @@ func (f *fakeSlipway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"domains":[{"host":"shop.example.com"}],"deploy":{"number":3,"status":"failed"},"status":{"state":"failed","message":"exited 1"}}]}`)
 	case p == "/api/v1/projects/shop/services/web/logs":
 		reply(200, `{"logs":"boom\n","container_state":"exited","failed_deploy":3,"failed_logs":"panic: no DATABASE_URL"}`)
+	case p == "/api/v1/projects/shop/traces":
+		reply(200, `{"requests":[{"id":"`+strings.Repeat("a", 32)+`","service":"web","name":"`+r.URL.Query().Get("sort")+` in `+r.URL.Query().Get("environment")+`","duration_ms":640}],"recorders":[{"service":"web"}]}`)
+	case p == "/api/v1/projects/shop/traces/"+strings.Repeat("a", 32):
+		reply(200, `{"id":"a","service":"web","name":"GET /cart","duration_ms":640,"finding":{"text":"web sent shop-db the same query 24 times."},"steps":[{"id":"1","service":"web","type":"app","label":"GET /cart","duration_ms":640}]}`)
 	case p == "/api/v1/projects/shop/timeline":
 		reply(200, `{"events":[{"at":"2026-12-13T09:00:00Z","kind":"deploy","service":"web","title":"Deploy #3","changes":["removed variable DATABASE_URL"]}]}`)
 	case p == "/api/v1/projects/shop/services/ghost":
@@ -156,6 +160,12 @@ func TestTools(t *testing.T) {
 	}
 	if text, _ := call(t, cs, "get_logs", map[string]any{"project": "shop", "service": "web", "failed": true}); !strings.Contains(text, "no DATABASE_URL") {
 		t.Errorf("failed logs %s", text)
+	}
+	if text, _ := call(t, cs, "list_traces", map[string]any{"project": "shop", "environment": "staging"}); !strings.Contains(text, "slowest in staging") {
+		t.Errorf("traces %s", text)
+	}
+	if text, _ := call(t, cs, "get_trace", map[string]any{"project": "shop", "id": strings.Repeat("a", 32)}); !strings.Contains(text, "same query 24 times") || !strings.Contains(text, "web: GET /cart") {
+		t.Errorf("trace %s", text)
 	}
 	if text, _ := call(t, cs, "get_timeline", map[string]any{"project": "shop", "service": "web", "since": "24h"}); !strings.Contains(text, "removed variable DATABASE_URL") ||
 		!slices.Contains(fake.calls, "GET /api/v1/projects/shop/timeline?range=24h&service=web") {

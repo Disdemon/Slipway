@@ -141,7 +141,7 @@ A service's **Metrics** tab starts with what its visitors get, over the last hou
 - the typical response time, which half of the requests stayed within, and the slow one, which 95% did
 - its pages, the busiest, slowest or failing first. Numbers and IDs in a path become `:id`, so `/orders/17` and `/orders/18` are one page
 
-Click a page to see its requests in the logs. `slip metrics` prints the totals as well.
+Click a page to see its requests in the logs. To see why one is slow, [follow its requests](/guides/following-requests/). `slip metrics` prints the totals as well.
 
 - The pages go back as far as the request logs are kept, 7 days unless you change it.
 - Requests are counted from the [request logs](#http-request-logs), with nothing to add to your app. Switching those off stops the counting.

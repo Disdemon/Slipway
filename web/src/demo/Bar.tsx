@@ -3,17 +3,20 @@ import { navigate, servicePath, type PanelTab } from '../router'
 import { Button, Icon, Modal, type IconName } from '../ui'
 import { changed, find, onChange, startBuild } from './sim'
 import { shareServer } from './movein'
+import { slowOne } from './traces'
+import { tracePath, tracesPath } from '../traces'
 import { INES, services, tooMuch } from './world'
 
 // The strip over the demo: that it is one, what to try, and the way out.
 
 const at = (name: string, tab?: PanelTab) => servicePath('storefront', 'production', name, tab)
-const tries: { icon: IconName; title: string; text: string; to: string; first?: () => void }[] = [
+const tries: { icon: IconName; title: string; text: string; to: string; at?: () => string; first?: () => void }[] = [
   { icon: 'sparkle', title: 'Fix an app that keeps crashing', text: 'The worker of the shop runs out of memory. Read what the AI found, and approve its fix.', to: at('worker', 'diagnosis') },
   { icon: 'code', title: 'Let the AI fix the code', text: 'Under what the AI found, choose “Write the fix”. Read the change, then approve it as a pull request.', to: at('worker', 'diagnosis') },
   { icon: 'search', title: 'Ask, or ask for a change', text: 'Type “why is checkout slow” or “give the worker more memory” in the search box.', to: '/projects/storefront', first: () => { window.setTimeout(() => window.dispatchEvent(new Event('slipway:palette')), 350) } },
   { icon: 'rocket', title: 'Watch a push go live', text: 'A colleague pushes to the shop’s repository. See it build and take over.', to: at('web'), first: () => { startBuild(find('storefront', 'production', 'web'), { trigger: 'push', actor: INES }); changed() } },
   { icon: 'layers', title: 'Install an app', text: 'Pick one from the marketplace and watch it start.', to: '/marketplace' },
+  { icon: 'clock', title: 'See what a slow request waited for', text: 'Slipway followed it through the shop, its API and the database. Read what it found, and look at each query.', to: '', at: () => { const t = slowOne(); return t ? tracePath('storefront', 'production', t) : tracesPath('storefront', 'production') } },
   { icon: 'git', title: 'Change a setting, then deploy it', text: 'Edit a variable. It waits until you review it and deploy.', to: at('web', 'variables') },
   { icon: 'file', title: 'Serve a website without a container', text: 'The help pages are only files. Take the suggestion, then review and deploy it.', to: at('help') },
   { icon: 'refresh', title: 'Go back to an older version', text: 'Every deploy is kept, with what it changed.', to: at('api') },
@@ -48,7 +51,7 @@ export function Bar() {
           <ul className="-mx-2 space-y-0.5">
             {tries.map((t, i) => (
               <li key={t.title}>
-                <button type="button" data-autofocus={i === 0 || undefined} onClick={() => { setDone((d) => [...d, t.title]); setOpen(false); t.first?.(); navigate(t.to) }}
+                <button type="button" data-autofocus={i === 0 || undefined} onClick={() => { setDone((d) => [...d, t.title]); setOpen(false); t.first?.(); navigate(t.at?.() ?? t.to) }}
                   className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-hover focus-visible:bg-hover focus-visible:outline-none">
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-raised text-accent-strong ring-1 ring-line"><Icon name={t.icon} /></span>
                   <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-zinc-100">{t.title}</span><span className="block text-xs text-zinc-400">{t.text}</span></span>

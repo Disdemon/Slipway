@@ -1,6 +1,7 @@
 import type { LogCounts, LogLine, LogSearch, LogSearchQuery, Service } from '../api'
 import { saidOf } from '../logs'
 import { pathsFor, tide } from './series'
+import { followedID } from './traces'
 import { DAY, HOUR, dice, iso, pick } from './time'
 import { crashing, loads, key } from './world'
 
@@ -92,19 +93,29 @@ export function recent(s: Service, { lines, since = 0, q = '' }: { lines: number
   return out.reverse()
 }
 
+// visit is a service's nth: what was asked for and how that went.
+export function visit(s: Service, n: number) {
+  const { requests, ms } = loads.get(key(s))!
+  const at = (n * 60_000) / requests
+  const x = dice(s.id, n, 'status')
+  const list = pathsFor(s)
+  let left = dice(s.id, n, 'visit') * list.reduce((a, p) => a + p[2], 0)
+  const [method, path, , slow] = list.find((p) => (left -= p[2]) < 0) ?? list[0]
+  // Paying fails for some minutes, and now and then something is slow.
+  const broke = method === 'POST' && /checkout|orders/.test(path) && x > (trouble(at) ? 0.4 : 0.99)
+  const status = broke || x > 0.9999 ? 502 : method === 'POST' ? 200 : x > 0.988 ? 404 : x > 0.95 ? 304 : 200
+  const took = dice(s.id, n, 'took')
+  return { at, method, path, status, ms: broke ? 10_010 + Math.round(took * 60) : Math.round(ms * slow * (0.6 + 1.6 * took) * (took > 0.97 ? 3 + 220 * (took - 0.97) : 1)) }
+}
+
 // visits are the lines Slipway's proxy writes about a service's visitors.
 function* visits(s: Service, from: number, to: number, skip = 1): Generator<LogLine> {
   const l = loads.get(key(s))
   if (!l?.requests || !s.domains.length) return
   const every = 60_000 / l.requests
   for (let n = Math.floor(to / every); n * every > from; n -= skip) {
-    const at = n * every
-    const x = dice(s.id, n, 'status')
-    const list = pathsFor(s)
-    let left = dice(s.id, n, 'visit') * list.reduce((a, p) => a + p[2], 0)
-    const [method, path, , slow] = list.find((p) => (left -= p[2]) < 0) ?? list[0]
-    const status = x > 0.9994 ? 502 : x > 0.988 ? 404 : x > 0.95 ? 304 : 200
-    yield { time: iso(at), stream: 'http', server: s.node_id ?? '', service: s.name, workload: s.id, line: JSON.stringify({ method, host: s.domains[0].host, path, status, duration_ms: Math.round(l.ms * slow * (0.6 + 1.6 * dice(s.id, n, 'took'))), ip: address(s.id, n) }) }
+    const { at, method, path, status, ms } = visit(s, n)
+    yield { time: iso(at), stream: 'http', server: s.node_id ?? '', service: s.name, workload: s.id, line: JSON.stringify({ method, host: s.domains[0].host, path, status, duration_ms: ms, ip: address(s.id, n), trace: followedID(s, n) }) }
   }
 }
 
@@ -174,7 +185,7 @@ export function counts(list: Service[], q: LogSearchQuery): LogCounts {
       for (const l of back(s, from, to, by)) count(l, by)
     }
     if (q.source !== 'app') {
-      const by = Math.ceil(((to - from) / 60_000) * (loads.get(key(s))?.requests ?? 0) / 9000) || 1
+      const by = Math.ceil(((to - from) / 60_000) * (loads.get(key(s))?.requests ?? 0) / 45_000) || 1
       for (const l of visits(s, from, to, by)) count({ at: Date.parse(l.time), line: l.line, stream: 'http' }, by)
     }
   }

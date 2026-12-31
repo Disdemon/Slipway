@@ -16,7 +16,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 // overview is the first page of an app or a database. File storage and what
 // runs once have their deployments there.
 export type PanelTab = 'overview' | 'deployments' | 'logs' | 'shell' | 'files' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'data' | 'database' | 'backups' | 'security' | 'settings'
-export type ProjectTab = 'canvas' | 'logs' | 'metrics' | 'settings' | 'activity'
+export type ProjectTab = 'canvas' | 'logs' | 'traces' | 'metrics' | 'settings' | 'activity'
 
 export const everythingTabs = ['apps', 'domains', 'deployments', 'backups'] as const
 export type EverythingTab = (typeof everythingTabs)[number]
@@ -35,7 +35,7 @@ export type Route =
   | { page: 'connect' }
   | { page: 'settings' }
   | { page: 'audit' }
-  | { page: 'project'; project: string; env: string; tab: ProjectTab; service?: string; panel: PanelTab }
+  | { page: 'project'; project: string; env: string; tab: ProjectTab; service?: string; panel: PanelTab; trace?: string }
   | { page: 'notfound' }
 
 const PRODUCTION = 'production'
@@ -55,9 +55,10 @@ export function parse(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)
   const project = (p: string, env = PRODUCTION, rest: string[] = []): Route => {
     if (rest.length === 0) return { page: 'project', project: p, env, tab: 'canvas', panel: 'overview' }
-    if (rest.length === 1 && ['logs', 'metrics', 'settings', 'activity'].includes(rest[0])) {
+    if (rest.length === 1 && ['logs', 'traces', 'metrics', 'settings', 'activity'].includes(rest[0])) {
       return { page: 'project', project: p, env, tab: rest[0] as ProjectTab, panel: 'overview' }
     }
+    if (rest[0] === 'traces' && rest.length === 2) return { page: 'project', project: p, env, tab: 'traces', panel: 'overview', trace: rest[1] }
     if (rest[0] === 'services' && (rest.length === 2 || (rest.length === 3 && panelTabs.includes(rest[2] as PanelTab)))) {
       return { page: 'project', project: p, env, tab: 'canvas', service: rest[1], panel: (rest[2] as PanelTab) ?? 'overview' }
     }

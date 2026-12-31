@@ -14,7 +14,7 @@ export const foundIn = (s: Service) => s.build.site ?? s.spec.site?.found ?? und
 // needsContainer names what only a container can have.
 export const needsContainer = (s: Service): string[] => [
   !!s.spec.volumes?.length && 'its folders that are kept', !!s.spec.files?.length && 'its config files', !!s.spec.ports?.length && 'its server ports',
-  !!(s.spec.command?.length || s.spec.entrypoint?.length) && 'its start command', !!s.spec.pre_deploy && 'its pre-deploy command', !!s.autoscale && 'its automatic scaling',
+  !!(s.spec.command?.length || s.spec.entrypoint?.length) && 'its start command', !!s.spec.pre_deploy && 'its pre-deploy command', !!s.autoscale && 'its automatic scaling', !!s.spec.trace && 'the following of its requests',
 ].filter((x): x is string => !!x)
 
 // fallbackText says what a visitor gets at an address the website has no file for.

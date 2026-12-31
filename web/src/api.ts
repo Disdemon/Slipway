@@ -50,7 +50,7 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
-export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean; run_container?: boolean } & Partial<Pick<Spec, 'site' | 'once' | 'wait_for' | 'stop_first' | 'container' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
+export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean; run_container?: boolean; no_trace?: boolean } & Partial<Pick<Spec, 'trace' | 'site' | 'once' | 'wait_for' | 'stop_first' | 'container' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
 export type FreeDomain = S['FreeDomain']
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = S['IssuedToken']
@@ -112,6 +112,8 @@ export type Spec = {
   // site has the edge proxy serve it from files, without a container
   // (ADR-121). found is what its build said, and Slipway's to fill in.
   site?: { folder?: string; fallback?: string; assets?: string; found?: FoundSite | null }
+  // trace has its requests followed through the apps (ADR-122).
+  trace?: { language?: string; every?: number }
   // stop_first has the old version stop before a new one starts, so that two
   // never run at once (ADR-116).
   stop_first?: boolean
@@ -1262,6 +1264,16 @@ export type LogSearch = {
   damaged?: { server: string; error: string }[]
 }
 
+// Requests followed through the apps (ADR-122).
+export type TraceSummary = S['TraceSummary']
+export type TraceStep = Narrow<S['TraceStep'], { type: 'visit' | 'app' | 'call' | 'database' | 'outside' | 'queue' }>
+export type TraceShare = Narrow<S['TraceShare'], { type: TraceStep['type'] }>
+export type TraceRepeat = Narrow<S['TraceRepeat'], { type: TraceStep['type'] }>
+export type TraceRecorder = S['TraceRecorder']
+export type TraceList = S['TraceList']
+export type FollowedRequest = Narrow<S['ControlplaneTrace'], { steps: TraceStep[]; shares: TraceShare[]; repeats?: TraceRepeat[] }>
+export type TraceQuery = { services?: string[]; since?: string; until?: string; min_ms?: number; failed?: boolean; q?: string; sort?: 'newest' | 'slowest'; limit?: number }
+
 // How many lines a search has over time, for the bars above it (ADR-101).
 export type LogCounts = S['LogCounts']
 
@@ -1740,6 +1752,17 @@ export const api = {
     p.set('environment', env)
     for (const s of services) p.append('service', s)
     return call<LogSearch>('GET', `${proj(project)}/logs/search?${p}`)
+  },
+  traces: (project: string, env: string, { services = [], ...q }: TraceQuery) => {
+    const p = new URLSearchParams({ environment: env })
+    for (const s of services) p.append('service', s)
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v))
+    return call<TraceList>('GET', `${proj(project)}/traces?${p}`)
+  },
+  trace: (project: string, env: string, id: string, at?: string) => {
+    const p = new URLSearchParams({ environment: env })
+    if (at) p.set('at', at)
+    return call<FollowedRequest>('GET', `${proj(project)}/traces/${encodeURIComponent(id)}?${p}`)
   },
   logCounts: (project: string, env: string, name: string, q: LogSearchQuery) =>
     call<LogCounts>('GET', withQuery(svc(project, env, name, '/logs/counts'), logSearchParams(q))),

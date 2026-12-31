@@ -93,12 +93,13 @@ func (s *Span) trim() {
 		}
 		return strings.Compare(a, b)
 	})
+	system := strings.ToLower(s.Attributes["db.system"] + s.Attributes["db.system.name"])
 	kept := map[string]string{}
 	for _, k := range names {
 		if len(kept) == maxAttributes {
 			break
 		}
-		if v, ok := cleanAttribute(k, s.Attributes[k]); ok {
+		if v, ok := cleanAttribute(k, s.Attributes[k], system); ok {
 			kept[cut(k, 100)] = v
 		}
 	}
@@ -119,7 +120,7 @@ var unwantedNames = []string{"http.request.header.", "http.response.header.", "c
 
 var secretName = regexp.MustCompile(`(?i)passw|secret|token|authorization|cookie|api[_-]?key|credential`)
 
-func cleanAttribute(name, value string) (string, bool) {
+func cleanAttribute(name, value, system string) (string, bool) {
 	if value == "" || secretName.MatchString(name) || slices.ContainsFunc(unwantedNames, func(p string) bool { return strings.HasPrefix(name, p) }) {
 		return "", false
 	}
@@ -129,7 +130,7 @@ func cleanAttribute(name, value string) (string, bool) {
 	case "url.full", "http.url", "http.target", "url.path", "http.route":
 		value = withoutUser(withoutQuery(value))
 	case "db.statement", "db.query.text":
-		value = withoutValues(value)
+		value = withoutValues(value, system)
 	}
 	return cut(value, maxValue), true
 }
@@ -161,18 +162,47 @@ func withoutUser(s string) string {
 var (
 	quotedValue = regexp.MustCompile(`'(?:[^'\\]|\\.|'')*'`)
 	// The last quote may be missing where the app cut the text off.
-	openValue   = regexp.MustCompile(`'[^']*$`)
-	numberValue = regexp.MustCompile(`(^|[\s(,=<>+*/-])-?\d+(?:\.\d+)?\b`)
+	openValue = regexp.MustCompile(`'[^']*$`)
+	// MySQL takes text in double quotes too, where others have names in them.
+	doubleQuoted = regexp.MustCompile(`"(?:[^"\\]|\\.|"")*(?:"|$)`)
+	jsonText     = regexp.MustCompile(`(:\s*)(?:"(?:[^"\\]|\\.)*(?:"|$)|-?\d[\d.]*)`)
+	keyWord      = regexp.MustCompile(`^[A-Za-z_.-]{1,24}$`)
+	numberValue  = regexp.MustCompile(`(^|[\s(,=<>+*/-])-?\d+(?:\.\d+)?\b`)
 )
 
 // withoutValues leaves the values out of a query, which may be anybody's:
 // what is asked is worth knowing, not about whom. Queries that differ in
 // their values alone also become one.
-func withoutValues(q string) string {
+func withoutValues(q, system string) string {
+	switch {
+	case strings.Contains(system, "redis"), strings.Contains(system, "valkey"), strings.Contains(system, "memcache"):
+		return withoutKey(q)
+	case strings.Contains(system, "mysql"), strings.Contains(system, "maria"):
+		q = doubleQuoted.ReplaceAllString(q, "?")
+	case strings.Contains(system, "mongo"):
+		q = jsonText.ReplaceAllString(q, "$1?")
+	}
 	q = quotedValue.ReplaceAllString(q, "?")
 	q = openValue.ReplaceAllString(q, "?")
 	q = numberValue.ReplaceAllString(q, "${1}?")
 	return strings.Join(strings.Fields(q), " ")
+}
+
+// withoutKey leaves of a command what kind of key it is about: the rest of a
+// key is often a visitor's session.
+func withoutKey(q string) string {
+	words := strings.Fields(q)
+	if len(words) < 2 {
+		return strings.Join(words, " ")
+	}
+	key := "?"
+	if kind, _, ok := strings.Cut(words[1], ":"); ok && keyWord.MatchString(kind) {
+		key = kind + ":?"
+	}
+	if len(words) > 2 {
+		key += " …"
+	}
+	return words[0] + " " + key
 }
 
 func cut(s string, n int) string {

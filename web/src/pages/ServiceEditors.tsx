@@ -5,6 +5,8 @@ import { listed, minutesText } from '../diagnose'
 import { saveText } from '../held'
 import { useResource } from '../live'
 import { fallbackText, foundIn, needsContainer } from '../website'
+import { Link } from '../router'
+import { languages, shares, shareText, tracesPath } from '../traces'
 import { Button, Code, ErrorNote, Field, Icon, Input, Switch } from '../ui'
 import { Editor, languageOf } from '../Editor'
 
@@ -147,7 +149,7 @@ export function OnceEditor({ s, onSaved }: { s: Service; onSaved: () => void }) 
   const { busy, error, save } = useSave(s, onSaved)
   // What a service that stops cannot have.
   const inTheWay = [
-    s.domains.length > 0 && 'its domain', !!s.spec.ports?.length && 'its server ports', s.autoscale ? 'its automatic scaling' : s.replicas > 1 && 'its replicas', !!s.spec.pre_deploy && 'its pre-deploy command',
+    s.domains.length > 0 && 'its domain', !!s.spec.ports?.length && 'its server ports', s.autoscale ? 'its automatic scaling' : s.replicas > 1 && 'its replicas', !!s.spec.pre_deploy && 'its pre-deploy command', !!s.spec.trace && 'the following of its requests',
   ].filter((x): x is string => !!x)
   const seconds = v.minutes.trim() ? Math.round(Number(v.minutes) * 60) : 0
   const minutesOK = !v.minutes.trim() || (seconds >= 1 && seconds <= 86400)
@@ -229,6 +231,46 @@ export function WebsiteEditor({ s, onSaved }: { s: Service; onSaved: () => void 
 const sharesNothing = (s: Service) => !s.spec.volumes?.length && !s.spec.ports?.length
 export const replaceText = (s: Service) =>
   s.spec.stop_first || !sharesNothing(s) ? 'The old version stops, then the new one starts' : 'The new version starts beside the old one'
+
+// traceText says whether an app's requests are followed.
+export const traceText = (s: Service) => (s.spec.trace ? shareText(s.spec.trace.every) : 'Not followed')
+
+// TraceEditor has an app's requests followed through it and what it asks
+// (ADR-122).
+export function TraceEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
+  const had = { on: !!s.spec.trace, language: s.spec.trace?.language ?? '', every: s.spec.trace?.every || 1 }
+  const [v, setV] = useState(had)
+  const { busy, error, save } = useSave(s, onSaved)
+  const changed = v.on !== had.on || (v.on && (v.language !== had.language || v.every !== had.every))
+  const box = 'h-9 w-full rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-100 focus:border-accent focus:outline-none'
+  return (
+    <SettingForm s={s} label="Following requests" changed={changed} valid busy={busy} error={error} onReset={() => setV(had)}
+      onSave={() => save(v.on ? { trace: { language: v.language || undefined, every: v.every > 1 ? v.every : undefined } } : { no_trace: true })}
+      note={v.on && !had.on ? 'It uses some more memory and processor time, more so where it has many requests.' : undefined}>
+      <label className="flex items-start gap-2 text-zinc-300">
+        <Switch className="mt-1" checked={v.on} onChange={(e) => setV((x) => ({ ...x, on: e.target.checked }))} />
+        <span>
+          Follow its requests
+          <span className="block text-xs text-zinc-500">Every query and call it makes for a visitor is recorded, with how long it took. Your code stays as it is. {had.on && <Link to={tracesPath(s.project, s.environment, { services: [s.name] })} className="text-accent-strong underline underline-offset-2">See its requests</Link>}</span>
+        </span>
+      </label>
+      {v.on && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Written in" hint={v.language === 'own' ? 'Slipway only tells it where to send its steps. Your code sets OpenTelemetry up.' : 'Slipway looks at the app when it starts. Choose one if that goes wrong.'}>
+            <select value={v.language} onChange={(e) => setV((x) => ({ ...x, language: e.target.value }))} className={box}>
+              <option value="">Detect automatically</option>
+              {languages.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              <option value="own">Another: it records itself</option>
+            </select></Field>
+          <Field label="How many" hint={v.every > 1 ? 'Picked by chance, so a rare slow one may be missed.' : 'Choose fewer for an app with very many requests.'}>
+            <select value={v.every} onChange={(e) => setV((x) => ({ ...x, every: Number(e.target.value) }))} className={box}>
+              {shares.map((n) => <option key={n} value={n}>{shareText(n)}</option>)}
+            </select></Field>
+        </div>
+      )}
+    </SettingForm>
+  )
+}
 
 // StopFirstEditor chooses whether two versions may run side by side for a
 // moment during a deploy.

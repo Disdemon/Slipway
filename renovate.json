@@ -33,11 +33,12 @@
         "/^internal/failover/failover\\.go$/",
         "/^internal/controlplane/dbcare\\.go$/",
         "/^internal/build/railpack\\.go$/",
+        "/^internal/reconcile/trace\\.go$/",
         "/^internal/backup/volumes\\.go$/",
         "/^internal/state/databases\\.go$/"
       ],
       "matchStrings": [
-        "(?:Default\\w*Image|HelperImage|ResticImage|ProxyImage|poolerImage|prepareBase|\\tImage|const Image)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""
+        "(?:Default\\w*Image|HelperImage|\\w+KitImage|ResticImage|ProxyImage|poolerImage|prepareBase|\\tImage|const Image)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""
       ],
       "datasourceTemplate": "docker"
     },
@@ -83,6 +84,14 @@
       "schedule": [
         "before 6am on monday"
       ]
+    },
+    {
+      "description": "What records Python apps has versions such as 0.67b1",
+      "matchPackageNames": [
+        "ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-python"
+      ],
+      "versioning": "pep440",
+      "ignoreUnstable": false
     },
     {
       "description": "The restic servers run, and the one the tests build from tools/restic: move them together",

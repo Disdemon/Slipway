@@ -215,7 +215,7 @@ func TestClean(t *testing.T) {
 		"INSERT INTO x VALUES ('cut off":                             "INSERT INTO x VALUES (?",
 		"select $1::int,\n  col_9":                                   "select $1::int, col_9",
 	} {
-		if got := withoutValues(in); got != want {
+		if got := withoutValues(in, "postgresql"); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
@@ -224,5 +224,23 @@ func TestClean(t *testing.T) {
 	s.trim()
 	if s.Name != "GET /reset" || len(s.Attributes) != 3 || s.Attributes["url.full"] != "https://api.test/v1" || s.Attributes["shop.basket"] != "3" {
 		t.Errorf("%+v", s)
+	}
+}
+
+func TestQueriesLoseTheirValues(t *testing.T) {
+	for _, c := range []struct{ system, in, want string }{
+		{"postgresql", `SELECT "name" FROM users WHERE email = 'a@b.test' AND id = 7`, `SELECT "name" FROM users WHERE email = ? AND id = ?`},
+		{"mysql", `SELECT name FROM users WHERE email = "a@b.test" AND note = "it""s`, `SELECT name FROM users WHERE email = ? AND note = ?`},
+		{"mongodb", `{"find":"users","filter":{"email":"a@b.test","age":41}}`, `{"find":?,"filter":{"email":?,"age":?}}`},
+		{"redis", "GET sess:AbCdEfSecret", "GET sess:?"},
+		{"redis", "SET token-of-somebody hello", "SET ? …"},
+		{"redis", "PING", "PING"},
+	} {
+		for _, name := range []string{"db.statement", "db.query.text"} {
+			s := Span{Attributes: map[string]string{"db.system.name": c.system, name: c.in}}
+			if s.trim(); s.Attributes[name] != c.want {
+				t.Errorf("%s: %q, want %q", c.system, s.Attributes[name], c.want)
+			}
+		}
 	}
 }

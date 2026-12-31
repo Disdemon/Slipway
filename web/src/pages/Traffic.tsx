@@ -4,6 +4,7 @@ import { dayClock } from '../clock'
 import { StackBars, TimeChart, bytes, type BarPart, type ChartMark } from '../charts'
 import { useResource } from '../live'
 import { Link, navigate, servicePath } from '../router'
+import { following, ranges, tracesPath } from '../traces'
 import { ErrorNote, Icon } from '../ui'
 import type { HomeChart } from '../home'
 import { Pin, thingOf } from './HomePanels'
@@ -211,6 +212,7 @@ function Pages({ s, range, res, trouble }: { s: Service; range: MetricsRange; re
     <section className={`overflow-hidden rounded-xl border border-line bg-panel transition-opacity ${res.loading && d ? 'opacity-60' : ''}`}>
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
         <h4 className="text-xs font-medium text-zinc-400">Pages, {over[range]}</h4>
+        {following(s) && <Link to={tracesPath(s.project, s.environment, { services: [s.name], sort: 'slowest', range: ranges.some((r) => r.id === range) ? range : 'all' })} className="text-xs text-accent-strong underline underline-offset-2">What the slowest waited for</Link>}
         <div className="ml-auto flex rounded-lg border border-line bg-canvas p-0.5" role="group" aria-label="Which pages first">
           {orders.map((o) => (
             <button key={o.id} type="button" onClick={() => setBy(o.id)} aria-pressed={by === o.id}

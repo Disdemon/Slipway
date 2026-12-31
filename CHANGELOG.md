@@ -6,6 +6,14 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## Unreleased
 
+- **See what a slow request waited for.** Slipway can follow a request through all your apps
+  and show every query and every call with how long it took. A sentence at the top says what
+  stands out, such as the same query 24 times or the call where a failure began. Turn it on
+  in a project's new **Traces** tab: apps in Node.js, Python, Java and .NET need no change to
+  their code, and others can send traces with OpenTelemetry. It is off until you do, stays on
+  your servers, and keeps queries without their values. Also as `slip traces`, `trace = true` in
+  `slipway.toml`, and for AI tools. See
+  [Follow a slow request](https://disdemon.github.io/Slipway/guides/following-requests/).
 - **Websites without a container.** A landing page, documentation or a single-page app is
   only files once it is built. Slipway can now serve those itself, so no program of yours
   runs, uses memory or crashes, and a new version replaces the old one in one step. When a
