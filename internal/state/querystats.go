@@ -66,6 +66,9 @@ func (s *PostgresStore) SetQueryStats(ctx context.Context, project, env, name st
 		if !cur.Database.QueryStatsOption() {
 			return kindError(ErrInvalid, fmt.Errorf("%s has no counting to turn on or off: that is for PostgreSQL and MariaDB databases", cur.Label()))
 		}
+		if err := notUpgrading(cur); err != nil {
+			return err
+		}
 		if cur.QueryStats != on {
 			if _, err := tx.Exec(ctx, "UPDATE services SET query_stats = $2, updated_at = $3 WHERE id = $1", cur.ID, on, now); err != nil {
 				return err

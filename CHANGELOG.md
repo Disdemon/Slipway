@@ -6,6 +6,18 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## Unreleased
 
+- **Look after a database without a console.** Its **Database** tab has four new things,
+  also as `slip db password`, `login`, `upgrade` and `pool`:
+  - **Change password** sets a new one in the database and in every service that takes it
+    from the variables, and tells you who has the old one typed in.
+  - **Look-only logins** for a colleague or a reporting tool, which see all the data and can
+    change nothing.
+  - **New version** moves PostgreSQL, MySQL, MariaDB or Redis to a newer major version. You
+    practise first: that shows whether it works and how long apps cannot write. The
+    old data stays until you delete it, so you can go back.
+  - **Connection pool** has many apps and replicas share a few connections to PostgreSQL.
+
+  See [Databases](https://disdemon.github.io/Slipway/guides/databases/#move-to-a-newer-version).
 - **The AI can fix your code.** When a diagnosis finds the cause in your app's code, choose
   **Write the fix**. Claude reads the repository and writes the change, you read it in the
   dashboard, and approving it opens a pull request. Slipway does not run the code; if

@@ -187,6 +187,9 @@ func (cp *ControlPlane) moveState(ctx context.Context, doc *agentv1.DesiredState
 	if err != nil {
 		return nil, err
 	}
+	if err := cp.upgradeState(ctx, doc); err != nil {
+		return nil, err
+	}
 	var passing []state.Service
 	for _, svc := range moving {
 		name := svc.WorkloadName()

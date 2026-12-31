@@ -394,6 +394,9 @@ func (d Database) ConnectVars() []string {
 	return out
 }
 
+// Major is the database's major version, such as 17.
+func (d Database) Major() int { return major(d.Version) }
+
 // DataPath is where the database keeps its data in its container.
 func (d Database) DataPath() string { return engines[d.Engine].path(d.Version) }
 
@@ -425,7 +428,7 @@ func databaseSpec(d Database, spec workload.Spec, volume string) (workload.Spec,
 	}
 	path := e.path(d.Version)
 	spec.Volumes = slices.DeleteFunc(slices.Clone(spec.Volumes), func(v workload.Volume) bool {
-		return v.Name == DatabaseVolume || v.Name == volume || v.Name == DatabaseVolumeName(spec.Name)
+		return v.Name == DatabaseVolume || v.Name == volume || v.Name == DatabaseVolumeName(spec.Name) || v.Path == path
 	})
 	spec.Volumes = append(spec.Volumes, workload.Volume{Name: volume, Path: path})
 	if spec.Health == nil {
@@ -490,6 +493,9 @@ func keepDatabaseSecrets(d Database, have map[string]string) map[string]string {
 	return out
 }
 
+// NewPassword is what Slipway gives databases.
+func NewPassword() string { return password() }
+
 // password is 32 random letters and digits: safe in a URL without escaping.
 func password() string {
 	const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -519,9 +525,9 @@ func checkDatabaseChange(old, d *Database) error {
 	case old.Engine != d.Engine:
 		return fmt.Errorf("a %s cannot become a %s; make a new service", old.Noun(), d.Noun())
 	case old.Engine == EnginePostgres && major(old.Version) != major(d.Version):
-		return errors.New("a Postgres major version upgrade needs a dump and restore; make a new database and move the data")
+		return errors.New("another major version of Postgres cannot read this data: move the database with New version on its Database tab, or with slip db upgrade")
 	case old.Engine == EnginePostgres && strings.HasSuffix(old.Version, "-alpine") != strings.HasSuffix(d.Version, "-alpine"):
-		return errors.New("Alpine's Postgres sorts text in another order, which breaks the indexes of a database made without it, and the other way round; make a new database and move the data")
+		return errors.New("Alpine's Postgres sorts text in another order, which breaks the indexes of a database made without it, and the other way round: move the database with New version on its Database tab, or with slip db upgrade")
 	case old.Engine == EngineGarage && major(old.Version) != major(d.Version):
 		return errors.New("a major version of the file storage changes how it keeps its data; make a new one and copy the files")
 	case old.Engine == EngineMongoDB && major(d.Version) < major(old.Version):

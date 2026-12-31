@@ -268,6 +268,9 @@ func (s *PostgresStore) SetPublicAccess(ctx context.Context, project, env, name 
 		if cur.Preview {
 			return kindError(ErrInvalid, errors.New("a preview's databases cannot be public"))
 		}
+		if err := notUpgrading(cur); err != nil {
+			return err
+		}
 		if on && cur.Failover.Active() {
 			return errNotAlone(cur, "a public port")
 		}

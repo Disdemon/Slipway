@@ -156,6 +156,12 @@ type Service struct {
 	// Moves are the service's newest move to another server, and older ones
 	// that left something there. See docs/adr/0060-moving-a-service.md.
 	Moves []Move `json:"moves,omitempty"`
+	// Upgrades are a database's newest move to a newer version, or practice
+	// of one, and older ones that left data behind. See
+	// docs/adr/0119-database-care.md.
+	Upgrades []Upgrade `json:"upgrades,omitempty"`
+	// PasswordChangedAt is when Slipway last changed a database's password.
+	PasswordChangedAt *time.Time `json:"password_changed_at,omitempty"`
 	// Stack names the Compose stack that made the service, if one did.
 	Stack string `json:"stack,omitempty"`
 	// ReviewChanges is true when changes made to its settings in the
@@ -1104,6 +1110,41 @@ type Store interface {
 	// CreateRestoredDatabase makes a database beside source that a
 	// point-in-time restore fills before it runs.
 	CreateRestoredDatabase(ctx context.Context, project, env, source string, req RestoreRequest, now time.Time) (Service, Backup, Change, error)
+	// StartUpgrade begins moving a database to a newer version, or a practice
+	// of it, by starting that version beside it.
+	StartUpgrade(ctx context.Context, project, env, name, to string, practice bool, now time.Time) (Service, Change, error)
+	// PractisedVersions are those a move to which was practised from version
+	// from, not too long ago.
+	PractisedVersions(ctx context.Context, serviceID, from string, now time.Time) ([]string, error)
+	// StepUpgrade takes an upgrade from one status to the next, and reports
+	// whether it was still at the first.
+	StepUpgrade(ctx context.Context, serviceID string, number int, from UpgradeStatus, step UpgradeStep, now time.Time) (Change, bool, error)
+	// DropUpgradeHelper removes the service that ran the newer version.
+	DropUpgradeHelper(ctx context.Context, serviceID string, number int) (Change, error)
+	// TakeUpgrade has the database run the newer version on the copied data,
+	// or with back the older one on the data it had.
+	TakeUpgrade(ctx context.Context, serviceID string, number int, back bool, now time.Time) (Service, Change, error)
+	// ReturnUpgrade begins going back to the older version.
+	ReturnUpgrade(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error)
+	// CleanUpgrade has the server delete the data upgrades left behind, and
+	// UpgradeCleaned records that it did, or why it could not.
+	CleanUpgrade(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error)
+	UpgradeCleaned(ctx context.Context, serviceID string, number int, failure string) (Change, error)
+	// Upgrading lists the databases with an upgrade that is not over, or left
+	// something to do on a server; an empty node is every server.
+	Upgrading(ctx context.Context, nodeID string) ([]Service, error)
+	// UpgradeLog lists what the bucket has of a database's log and base
+	// backups, and LogAfresh forgets it and has point-in-time recovery start
+	// again on the new data; with keep only the latter.
+	UpgradeLog(ctx context.Context, serviceID string) ([]string, error)
+	LogAfresh(ctx context.Context, serviceID string, number int, keep bool, now time.Time) (Change, error)
+	// SetDatabasePasswords records the passwords a database has now, and
+	// deploys it and the services that use them.
+	SetDatabasePasswords(ctx context.Context, project, env, name string, secrets map[string]string, now time.Time) (Service, Change, error)
+	// PasswordsDue lists the restored databases whose data has older
+	// passwords than their variables, and PasswordSettled takes one off.
+	PasswordsDue(ctx context.Context) ([]Service, error)
+	PasswordSettled(ctx context.Context, serviceID string) error
 	// SwitchReferences points the services that refer to from at to.
 	SwitchReferences(ctx context.Context, project, env, from, to string, now time.Time) ([]string, Change, error)
 	// SetBuildGitHubDeployment records the GitHub deployment a build

@@ -1,6 +1,6 @@
 import {
   APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Device, type Engine, type Failover, type FailoverStatus, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
-  type SecretStore, type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
+  type SecretStore, type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type Upgrade, type WildcardCert, type MetricsRange,
 } from '../api'
 import { answer } from './ask'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
@@ -44,6 +44,18 @@ function shown(s: Service): Service {
   if (s.autoscale && s.autoscale_status) Object.assign(s.autoscale_status, { replicas: s.replicas, wanted: Math.max(s.autoscale.min, Math.min(s.autoscale.max, s.replicas)), measured_at: ago(20_000) })
   const d = s.database && backups(s).find((b) => b.kind === 'drill' && b.status !== 'queued' && b.status !== 'running')
   return { ...s, failover_status: copyStates(s), ...(scanSettings.enabled && { holes: scanOf(s)?.counts }), ...(d && { last_drill: { number: d.number, status: d.status, finished_at: d.finished_at, backup: d.restore_of ?? 0, verified: d.finished_at } }), review_changes: !!environmentOf(s.project, s.environment)?.review_changes, in_use: s.status?.state === 'asleep' ? undefined : { memory: Math.round(u.memory / Math.max(1, s.replicas)), cpu: u.cpu / Math.max(1, s.replicas) } }
+}
+
+// What the demo knows of looking after a database.
+const newer: Partial<Record<Engine, string[]>> = { postgres: ['18'], mysql: ['9.5', '9.4'], mariadb: ['12.1'], redis: ['8.4', '8.2'] }
+const logins = new Map<string, string[]>()
+const loginsOf = (s: Service) => logins.get(key(s)) ?? (s.name === 'shop-db' && s.environment === PROD ? ['metabase_readonly'] : [])
+const direct = (db: string) => `\${{${db}.DATABASE_URL}}`, pooled = (db: string) => `\${{${db}-pool.POOL_URL}}`
+const usesOf = (s: Service, db: string) => Object.values(s.spec.env ?? {}).some((v) => v.includes(`\${{${db}.`) || v.includes(pooled(db)))
+const turn = (s: Service, from: string, to: string) => hold(s, (w) => { w.spec.env = Object.fromEntries(Object.entries(w.spec.env ?? {}).map(([k, v]) => [k, v.replaceAll(from, to)])) })
+function setVersion(s: Service, version: string) {
+  s.database = { ...s.database!, version }
+  startDeploy(s, { spec: { ...s.spec, image: engineSpecs[s.database.engine].image + version }, changes: [`moved to version ${version}`] })
 }
 
 // copyStates is how a database's second copy does.
@@ -531,6 +543,83 @@ export const demo: Demo = {
     const put = (c: { n: number; node_id?: string }) => ((c.node_id ?? '') === lost ? { ...c, node_id: to } : c)
     s.failover = { ...s.failover!, copies: s.failover!.copies.map(put), keepers: s.failover!.keepers.map(put) }
     return s
+  },
+  dbPasswordUse: (p, e, n) => ({ services: services.filter((s) => s.project === p && s.environment === (e || PROD) && !s.database && usesOf(s, n)).map((s) => s.name), typed: [] }),
+  changeDbPassword: (p, e, n) => {
+    const s = find(p, e, n)
+    s.password_changed_at = now()
+    const why = [`new password of ${n}`]
+    startDeploy(s, { changes: why })
+    for (const x of services) if (x.project === s.project && x.environment === s.environment && !x.database && usesOf(x, n)) startDeploy(x, { changes: why })
+    return s
+  },
+  dbLogins: (p, e, n) => {
+    const s = find(p, e, n)
+    if (s.database?.engine === 'redis') return { logins: [], cannot: 'Redis forgets its logins when it starts again, so there are none here.' }
+    return { logins: loginsOf(s).map((name) => ({ name, look_only: true })) }
+  },
+  addDbLogin: (p, e, n, who) => {
+    const s = find(p, e, n), name = `${who.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_readonly`, password = hex(32, s.id, name, Date.now())
+    if (loginsOf(s).includes(name)) throw new APIError(`there is a login named ${name} already`, 409)
+    logins.set(key(s), [...loginsOf(s), name].sort())
+    const at = (host: string, port: number) => `${{ postgres: 'postgresql', mongodb: 'mongodb' }[s.database!.engine as string] ?? 'mysql'}://${name}:${password}@${host}:${port}/app`
+    return { name, password, url: at(n, engineSpecs[s.database!.engine].port), public_url: s.public ? `${at(s.public.host!, s.public.port)}?sslmode=require` : undefined }
+  },
+  removeDbLogin: (p, e, n, login) => { const s = find(p, e, n); logins.set(key(s), loginsOf(s).filter((x) => x !== login)) },
+  dbUpgradeChoice: (p, e, n) => {
+    const s = find(p, e, n), d = s.database!
+    if (d.engine === 'mongodb') return { versions: [], practised: [], cannot: `MongoDB cannot be moved to a newer version this way: create a new database of that version, and copy the data of ${n} into it` }
+    if (s.failover) return { versions: [], practised: [], cannot: `${p}/${n} has a second copy on another server, which does not go together with moving to a newer version yet: remove the second copy first` }
+    return { versions: (newer[d.engine] ?? []).filter((v) => Number(v) > Number(d.version)), practised: (s.upgrades ?? []).filter((u) => u.practice && u.status === 'succeeded' && u.from === d.version).map((u) => u.to) }
+  },
+  upgradeDb: (p, e, n, to, practice) => {
+    const s = find(p, e, n), counts = backups(s).find((b) => b.counts)?.counts
+    const u: Upgrade = { number: (s.upgrades?.at(-1)?.number ?? 0) + 1, practice, from: s.database!.version!, to, status: 'starting', created_at: now() }
+    s.upgrades = [...(s.upgrades ?? []), u]
+    const go = (ms: number, was: Upgrade['status'], f: () => void) => later(ms, () => { if (u.status === was) f() })
+    go(2500, 'starting', () => Object.assign(u, { status: 'copying', copying_at: now() }))
+    go(8500, 'copying', () => {
+      Object.assign(u, { copied_at: now(), objects: counts?.objects ?? 4, rows: counts?.rows ?? 212 })
+      if (practice) { Object.assign(u, { status: 'succeeded', finished_at: now() }); happened({ kind: 'change', project: s.project, environment: s.environment, service: n, title: 'Settings changed', changes: [`practice of the move to version ${to} worked`] }); return }
+      u.status = 'switching'
+      setVersion(s, to)
+    })
+    const end = () => { if (s.deploy.status === 'pending') return later(500, end); Object.assign(u, { status: 'succeeded', finished_at: now(), cleanup: 'kept' }) }
+    if (!practice) go(11_500, 'switching', end)
+    return s
+  },
+  cancelDbUpgrade: (p, e, n) => { const s = find(p, e, n), u = s.upgrades!.at(-1)!; Object.assign(u, { status: 'undoing', message: 'You cancelled it.' }); later(1500, () => Object.assign(u, { status: 'failed', finished_at: now() })); return s },
+  upgradeDbBack: (p, e, n) => {
+    const s = find(p, e, n), u = s.upgrades!.filter((x) => !x.practice).at(-1)!
+    Object.assign(u, { status: 'returning', cleanup: undefined, finished_at: undefined })
+    s.upgrades = [...s.upgrades!.filter((x) => x !== u), u]
+    setVersion(s, u.from)
+    later(3000, () => Object.assign(u, { status: 'returned', finished_at: now(), cleanup: 'kept' }))
+    return s
+  },
+  cleanDbUpgrade: (p, e, n) => { const s = find(p, e, n), u = s.upgrades!.filter((x) => !x.practice).at(-1)!; u.cleanup = 'deleting'; later(2000, () => { delete u.cleanup }); return s },
+  dbPool: (p, e, n) => {
+    const s = find(p, e, n), pool = `${n}-pool`
+    const apps = services.filter((x) => x.project === s.project && x.environment === s.environment && x.name !== pool).flatMap((x) => {
+      const has = (env: Record<string, string> | undefined, v: string) => Object.values(env ?? {}).some((x) => x.includes(v))
+      return has(x.spec.env, pooled(n)) ? [{ name: x.name, pooled: true }] : has(x.held?.spec.env, pooled(n)) ? [{ name: x.name, pooled: false, waits: true }] : has(x.spec.env, direct(n)) ? [{ name: x.name, pooled: false }] : []
+    })
+    return { pool, on: services.some((x) => x.project === s.project && x.environment === s.environment && x.name === pool), apps }
+  },
+  setDbPool: (p, e, n, apps) => {
+    const s = find(p, e, n), pool = `${n}-pool`
+    if (!services.some((x) => x.project === s.project && x.environment === s.environment && x.name === pool)) add({ project: p, name: pool, node_id: s.node_id, spec: { name: pool, image: 'edoburu/pgbouncer:v1.26.2-p0', health: { port: 5432 }, env: { DB_HOST: `\${{${n}.SLIPWAY_PRIVATE_HOST}}`, POOL_MODE: 'transaction', MAX_CLIENT_CONN: '1000', DEFAULT_POOL_SIZE: '20', POOL_URL: `postgresql://…@${pool}:5432/app` } } }, { env: e })
+    for (const a of apps) turn(find(p, e, a), direct(n), pooled(n))
+    return { pool, switched: apps }
+  },
+  removeDbPool: (p, e, n) => {
+    const s = find(p, e, n), switched = demo.dbPool!(p, e, n) as { apps: { name: string; pooled: boolean; waits?: boolean }[] }
+    const waits = switched.apps.find((a) => a.waits)
+    if (waits) throw new APIError(`a change of ${waits.name} waits to be deployed that has it use the pool: deploy or discard that first`, 409)
+    const apps = switched.apps.filter((a) => a.pooled).map((a) => a.name)
+    for (const a of apps) { const x = find(p, e, a); turn(x, pooled(n), direct(n)); release(x) }
+    remove(find(p, s.environment, `${n}-pool`))
+    return { pool: `${n}-pool`, switched: apps }
   },
   cleanUpMoves: (p, e, n) => { const s = find(p, e, n); for (const m of s.moves ?? []) { delete m.cleanup; delete m.forwarding } return s },
   moveDNS: (p, e, n) => { const s = find(p, e, n); return { address: s.node_id === 'fra-1' ? '203.0.113.10' : '203.0.113.20', hosts: s.domains.map((d) => ({ host: d.host, points: still.has(d.host) ? 'other' as const : 'new' as const, managed: !still.has(d.host) })) } },
