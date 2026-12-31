@@ -341,7 +341,9 @@ await Promise.all([
   ...[0, 1, 2].map((n) => walk(wide, 'computer', third(n))),
   ...[0, 1, 2].map((n) => walk(phone, 'phone', third(n))),
 ])
-if (!o.only) await Promise.all(Object.entries(tries).map(([n, f]) => attempt(n, f)))
+// A few at a time: with all at once, a click can take longer than it may.
+const todo = o.only ? [] : Object.entries(tries)
+await Promise.all([1, 2, 3, 4].map(async () => { for (let t; (t = todo.shift());) await attempt(...t) }))
 await browser.close()
 close()
 
