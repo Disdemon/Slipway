@@ -8,17 +8,20 @@ workflow fails for a tag without one.
 ## v0.4.1
 
 This release closes two security gaps we found while preparing for an outside security
-test, so we recommend it to everyone. It also makes the dashboard work without a mouse
-and in every common browser.
+test, so we recommend it to everyone. The dashboard is also easier to use without a
+mouse, and is now tested in the engines behind Chrome, Firefox and Safari.
 
 ### Before you upgrade
 
 Upgrade in **Settings → Updates** or with `slip upgrade latest`. None of your apps and
 databases restart, and Slipway's own database does not change. Two things to know:
 
-- **Does an app sign in to your cloud as the server it runs on**, for example with a role
-  on Amazon's cloud? That stops working. Turn it back on for that server before you
-  upgrade: see [Security](https://disdemon.github.io/Slipway/operations/security/).
+- **Does an app use your cloud account without a key or password that you gave it?** It
+  then signs in as the server it runs on: Amazon calls that an instance role, Google a
+  service account, Azure a managed identity. That stops working, unless you allow it on
+  that server before you upgrade: see
+  [Security](https://disdemon.github.io/Slipway/operations/security/). Apps with keys
+  that you entered yourself are not affected.
 - **Upgrade when nothing is being deployed.** The image registry of a build server is
   replaced, which takes a few seconds. A deployment that needs it just then can fail;
   start it again.
@@ -28,10 +31,11 @@ databases restart, and Slipway's own database does not change. Two things to kno
 - **Apps can no longer ask the cloud about the server they run on.** On some clouds, such
   as Amazon's, a server can fetch keys to your cloud account from a special address
   (`169.254.169.254`), and so could an app that was broken into. Apps and builds are now
-  refused there.
-- **Only a builder can write to its own image registry.** Other servers can still fetch
-  the images they need, but one that was broken into can no longer replace an image that
-  the others run.
+  refused there. This does not cover a server that is not in Slipway's private network,
+  or containers that Slipway did not start.
+- **A server that was broken into can no longer swap the images your other servers run.**
+  Only the server that builds your apps can change the images it keeps. The others can
+  only download them.
 
 ### Dashboard
 
@@ -42,13 +46,14 @@ databases restart, and Slipway's own database does not change. Two things to kno
   project's map and each line of the audit log can be reached without a mouse, every page
   has a heading, links in a sentence are underlined, and the green and amber of the light
   theme are easier to read.
-- **It is tried in the browser engines behind Chrome, Firefox and Safari** on every
-  change, along with those rules for keyboards and screen readers.
+- **Every change to it is now tested in the engines behind Chrome, Firefox and Safari**,
+  and for keyboards and screen readers.
 
 ### Marketplace
 
 - Newer versions of Ghost, Gitea, Metabase, n8n, NocoDB, PocketBase and Uptime Kuma. Apps
-  you already installed are not changed until you update them.
+  you already installed are not changed until you update them. Gitea goes from 28 to 29:
+  back it up first, and read its own release notes.
 
 ## v0.4.0
 
