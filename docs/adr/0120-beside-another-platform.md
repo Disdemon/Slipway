@@ -14,8 +14,8 @@ internet for the copy. Most people try something new on the server they have, or
 **The old proxy keeps the ports, and hands Slipway its visitors.** `install.sh --beside dokploy`
 (or `coolify`) sets `SLIP_AGENT_BESIDE`. Slipway's Caddy then opens no port of the server. It
 joins the network the other proxy reaches its apps on, as `slipway-edge-ID`, and takes plain HTTP
-on port 8089 there. It believes the forwarded address only from the gateways and the proxy on that
-network.
+on port 8089 there. It believes the visitor's address when it comes from that network. An app of
+the other platform is on it too and could make one up, until Slipway has the ports.
 
 **One file is all Slipway writes on the other side:** `slipway.yml`, in the folder their Traefik
 watches. It has a router for each of Slipway's domains, with a priority above their own. It uses

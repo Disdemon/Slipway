@@ -152,8 +152,8 @@ function Connect({ onRead }: { onRead: (s: MoveInSurvey) => void }) {
             ['You choose what comes along', same ? 'Slipway recreates it beside the old one, with its variables and domains.' : 'Slipway recreates it with its variables and domains, and starts it. The databases start empty.'],
             ...(same ? [
               ['You copy the data and try it', `One press copies a database or an app’s files. Visitors still reach ${cur.title}.`],
-              ['You switch, one domain at a time', 'It takes a few seconds, with no change to your DNS, and you can switch back.'],
-              ['Slipway takes the ports', `When everything is over. Then you no longer need ${cur.title}.`],
+              ['You switch, one app at a time', 'It takes a few seconds, with no change to your DNS, and you can switch back.'],
+              ['Slipway lets visitors in itself', `Once everything has moved. ${cur.title}’s proxy, which does it until then, stops.`],
             ] as const : [
             ['You try it here', cur.address ? 'At a temporary address, while visitors still reach the old server.' : `At a temporary address, while visitors still reach ${cur.title}.`],
             ['You bring the data over, then switch', 'Stop the old apps, copy the databases once more, bring over any files yourself, and point your domains here, one at a time if you like.'],
@@ -462,9 +462,9 @@ function Next({ old, made, left, leads }: { old: Old; made: (Moved & { r: MoveIn
     ...(databases.length || files.length ? [['Copy the data to try with', <>{databases.length > 0 && <>Press <B>Copy data</B> beside {list(databases)}. </>}{files.length > 0 && <>Press <B>Copy files</B> beside {list(files.map(called))}. </>}It is copied on this server, and nothing is opened to the internet. You can do it again later.</>] as [string, ReactNode]] : []),
     ['Try each one', <>They have your real keys, so a test order can charge a real card and mail a real customer. {made.some((x) => x.r.try) ? <>Press <B>Try it</B> beside those that visitors reach.</> : null}</>],
     ...(databases.length ? [['Set up backups', <>Those of {there} did not come along. Choose a schedule in each database’s <B>Database</B> tab.</>] as [string, ReactNode]] : []),
-    ['Switch one app after the other', <>{databases.length || files.length ? <>Stop the app at {there} and press <B>Copy again</B> for what it saves. Then press</> : <>Press</>} <B>Switch here</B> beside its domains. {databases.length || files.length ? 'It is offline only while it copies. ' : ''}If something is wrong, press <B>Switch back</B> and start the old one again. What people saved here since stays here, so decide soon. {hosts.length > 0 && <>{here === hosts.length ? 'All domains come here now.' : here ? `${here} of ${hosts.length} domains come here now.` : 'No domain comes here yet.'}</>}</>],
+    ['Switch one app after the other', <>{databases.length || files.length ? <>Stop the app at {there}, but leave its database running (<Guide at="on-the-same-server">with a Compose file</Guide>). Press <B>Copy again</B> for what it saves, then <B>Switch here</B>. Apps that use the same database go together. </> : <>Press <B>Switch here</B> beside its domains. </>}<B>Switch back</B> undoes it. {hosts.length > 0 && <>{here === hosts.length ? 'All domains come here now.' : here ? `${here} of ${hosts.length} domains come here now.` : 'No domain comes here yet.'}</>}</>],
     ...(crons.length ? [['Turn on the cron jobs', <>First turn off the schedule of {names(crons)} at {there}, or it runs twice. Then turn it on here, in the app’s <B>Cron jobs</B> tab.</>] as [string, ReactNode]] : []),
-    ['Let Slipway take the ports', <>{left.length ? <>{names(left)} {left.length === 1 ? 'is' : 'are'} still only at {there}. </> : null}When nothing is left there, open <Link to={`/servers/${old.node}`} className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">this server’s page</Link> and take over ports 80 and 443. Then you can remove {there}.</>],
+    ['Let Slipway take the ports', <>Once all domains come here, open <Link to={`/servers/${old.node}`} className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">this server’s page</Link> and take over ports 80 and 443. {left.length ? <span className="text-amber-200">Keep {there}: {names(left)} {left.length === 1 ? 'is' : 'are'} only there.</span> : <>Remove {there} only when nothing you need is left there.</>}</>],
   ] : [
     ['Try each one', <>The list below says what runs. They have your real keys, so a test order can charge a real card and mail a real customer. {made.some((x) => x.r.try) ? <>Press <B>Try it</B> beside those that visitors reach.</> : null}</>],
   ]
@@ -479,7 +479,7 @@ function Next({ old, made, left, leads }: { old: Old; made: (Moved & { r: MoveIn
   steps.push([`Keep ${there} for a while`, <>{left.length ? <>{names(left)} {left.length === 1 ? 'is' : 'are'} still only there, so bring {left.length === 1 ? 'it' : 'them'} over before you close it. {left.some((x) => x.it.kind === 'bucket') && <><Guide at="storage-buckets">Move a bucket</Guide>. </>}</> : null}You can point a domain back, but what people saved here since then stays here.</>])
   }
   return (
-    <Card title={`${and(counted(made.map((x) => x.it)))} moved in`} actions={<Button size="sm" className="whitespace-nowrap" onClick={() => navigate('/')}>See your projects</Button>}>
+    <Card title={`${and(counted(made.map((x) => x.it)))} ${old.node ? 'recreated here' : 'moved in'}`} actions={<Button size="sm" className="whitespace-nowrap" onClick={() => navigate('/')}>See your projects</Button>}>
       <p className="px-5 pt-4 text-sm text-zinc-400">What is left to do, in this order. You can leave this page and come back.</p>
       <ol className="grid gap-x-6 gap-y-4 p-5 text-sm sm:grid-cols-2 xl:grid-cols-3">
         {steps.map(([t, text], i) => (

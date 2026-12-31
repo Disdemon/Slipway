@@ -10,18 +10,20 @@ You need a Slipway server that is ready. Coming from Dokploy or Coolify, that ca
 
 ## On the same server
 
-Slipway can run beside Dokploy or Coolify. Their proxy keeps ports 80 and 443 and hands Slipway its visitors, so nothing goes offline when you install it. Both run for a while, so the server needs free memory and disk for a second copy of what you move.
+Slipway can run beside Dokploy or Coolify. Their proxy, the program that lets visitors in on ports 80 and 443, stays and hands Slipway its own. So nothing goes offline when you install it.
 
-1. **Install Slipway beside it.** Use `--beside coolify` for Coolify. Point the domain for Slipway's dashboard at the server first, or leave out `--domain` to get a free one.
+1. **Look before you start.** Back up what matters in Dokploy or Coolify, to a place outside this server. Old and new apps run at the same time for a while, so the server needs room for both: `free -h` shows the free memory and `df -h` the free disk. With little left, move one app at a time and stop its old one before the next.
+2. **Install Slipway beside it.** Use `--beside coolify` for Coolify. Point the domain for Slipway's dashboard at the server first, or leave out `--domain` to get a free one.
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com --beside dokploy
    ```
 
-2. **Move your apps in.** [Make a key](#1-make-a-key), open **Move in** and choose the one beside Slipway. Then [read it](#2-read-what-is-there) and [recreate](#3-recreate-it) what you want. Visitors still reach the old apps.
-3. **Copy the data.** Press **Copy data** beside a database and **Copy files** beside an app. It is copied on the server, and nothing is opened to the internet. The old ones are only read. Then try the apps, at the address under **Try it**.
-4. **Switch one app after the other.** Stop the old app in Dokploy or Coolify, but leave its database running. Press **Copy again**, then **Switch here** beside its domain. Visitors come to the new one within seconds, and your DNS stays as it is. An app that saves nothing needs no stop and no copy.
-5. **Let Slipway take the ports.** When everything has moved, open the server's page and press **Take over ports 80 and 443**. The old proxy stops, and Slipway goes on with its certificates. All sites are away for a few seconds. If it does not work, the old proxy gets the ports back.
+3. **Move your apps in.** [Make a key](#1-make-a-key), open **Move in** and choose the one beside Slipway. Then [read it](#2-read-what-is-there) and [recreate](#3-recreate-it) what you want. Visitors still reach the old apps.
+4. **Copy the data.** Press **Copy data** beside a database and **Copy files** beside an app. It is copied on the server, and nothing is opened to the internet. The old ones are only read. Then try the apps, at the address under **Try it**.
+5. **Switch one app after the other.** Stop the old app in Dokploy or Coolify, but leave its database running. Press **Copy again**, then **Switch here** beside its domain. Visitors come to the new one within seconds, and your DNS stays as it is. An app that saves nothing needs no stop and no copy. **Apps that use the same database have to be stopped, copied and switched together**, or they write to two different ones.
+6. **Turn on the cron jobs.** Turn off the schedules of the app there first. Then turn them on here, in its **Cron jobs** tab.
+7. **Let Slipway take the ports.** When everything has moved, open the server's page and press **Take over ports 80 and 443**. The old proxy stops, and Slipway goes on with its certificates. All sites are away for a few seconds. If it does not work, the old proxy gets the ports back.
 
 If something is wrong after a switch, press **Switch back** and start the old app again. What people saved in the new one in the meantime stays there. Never copy again after a switch that should last: it replaces what is new.
 
@@ -29,15 +31,16 @@ Good to know:
 
 - Slipway writes one file on the other side, `slipway.yml` in the folder of its proxy. It changes nothing else until you let it take the ports.
 - Until then the old proxy also gets the certificates, and its limits count. By default it breaks off uploads that take longer than a minute.
-- Once Slipway has the ports, domains that are only at the old platform answer nobody, also the one of its dashboard. The page lists them before. Open Dokploy at port 3000 of the server's IP address then, and Coolify at port 8000. **Give the ports back** undoes it.
+- Once Slipway has the ports, domains that are only at the old platform answer nobody, also the one of its dashboard. The page lists them before. Open Dokploy at port 3000 of the server's IP address then, and Coolify at port 8000. Look before whether that works, as a firewall may be in the way. **Give the ports back** undoes it.
 - Coolify has to use Traefik as its proxy, which is what it installs. With Caddy it does not work.
 - An older Dokploy may run its proxy as a swarm service. Slipway then says which command stops it before it takes the ports.
-- Take a [backup](/guides/databases/) of what matters before you begin, as with any move.
+- With a Compose file, the old platform stops the database together with the app, and then it cannot be copied. Stop only the app instead, on the server: find its container with `docker ps` and use `docker stop NAME`.
+- Before you remove the old platform, look whether something you need runs only there. Slipway names what could not come along, but it does not know what you left out on purpose. Databases have no domain, so no list of domains shows them.
 - When you have removed the old platform, run the installer once more with `--beside none`.
 
 `slip nodes beside <node-id>` does the switching and the ports from the command line.
 
-The rest of this page is for every move. On the same server, skip step 5 and step 7.
+The sections below go into more detail. On the same server, leave out "Bring the files over" and "Switch".
 
 ## 1. Make a key
 

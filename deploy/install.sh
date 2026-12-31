@@ -234,7 +234,9 @@ title() { case "$1" in dokploy) echo Dokploy ;; *) echo Coolify ;; esac; }
 # hand Slipway its visitors.
 beside_runs() {
 	here="$(other_platform)"
-	[ "$here" = "$BESIDE" ] || die "$(title "$BESIDE")'s proxy does not run on this server${here:+; $(title "$here")'s does}. Nothing was changed.
+	[ -z "$here" ] || [ "$here" = "$BESIDE" ] || die "this server has $(title "$here"), not $(title "$BESIDE"). Nothing was changed.
+Run this again with: --beside $here"
+	[ -n "$here" ] || die "$(title "$BESIDE")'s proxy does not run on this server. Nothing was changed.
 Start it and run this again, or leave out --beside if $(title "$BESIDE") is gone."
 	if [ "$BESIDE" = coolify ]; then
 		case "$(docker inspect --format '{{.Config.Image}}' coolify-proxy 2>/dev/null)" in
