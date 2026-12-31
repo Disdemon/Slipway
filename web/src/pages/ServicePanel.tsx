@@ -1,6 +1,7 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type Service } from '../api'
 import { isStorage, plural, privateHost } from '../cluster'
+import { Contents } from '../Contents'
 import { readEnv } from '../dotenv'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
@@ -61,8 +62,9 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   // shows first: they are made again when the service turns out to differ.
   const renewed = useRenewed(res, ({ service: s }) => [s.spec, s.domains, s.git, s.held, s.database, s.volume_backup, s.pitr, s.secret_keys, s.build_vars, s.autoscale, s.replicas, s.review_changes])
   // A fix that waits for someone's yes stands before every other way out.
-  const plans = useResource(['plans', project, env, name, 'proposed'], () => api.plans(project, { environment: env, service: name, status: ['proposed'], limit: 1 }).catch(() => []), { again: res.data?.service.status?.state })
-  const plan = plans.data?.[0]
+  const plans = useResource(['plans', project, env, name, 'proposed'], () => api.plans(project, { environment: env, service: name, status: ['proposed'], limit: 5 }).catch(() => []), { again: res.data?.service.status?.state })
+  // What gets the app going again comes before a fix of its code.
+  const plan = plans.data?.find((p) => !p.code) ?? plans.data?.[0]
   const [action, setAction] = useState<Action | null>(null)
   const [duplicating, setDuplicating] = useState(false)
   // The open deployment; undefined until someone opens or closes one.
@@ -78,6 +80,13 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  // A database's backups are in its own tab. The inbox and old addresses ask
+  // for them by name.
+  const elsewhere = tab === 'backups' && !!res.data?.service.database
+  useEffect(() => {
+    if (elsewhere) navigate(servicePath(project, env, name, 'database'), { replace: true, keepScroll: true })
+  }, [elsewhere, project, env, name])
 
   const shell = (children: ReactNode) => (
     <PanelFrame label={`Service ${name}`} wide={tab === 'data'}>{children}</PanelFrame>
@@ -181,7 +190,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               <>
                 {!s.git ? <Button onClick={() => setAction(redeploy)} disabled={!canRedeploy}><Icon name="refresh" /> {s.spec.once ? 'Run again' : 'Redeploy'}</Button> : <Button variant={plan ? 'secondary' : 'accent'} onClick={() => setAction(build)}><Icon name="rocket" /> Deploy</Button>}
                 <Menu align="right" button={(open) => (
-                  <button type="button" aria-label="More actions" aria-expanded={open} title="More actions" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>
+                  <button type="button" aria-label="More actions" aria-expanded={open} title="More actions" className="grid size-8 max-md:size-10 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>
                 )}>
                   {s.git && <MenuItem disabled={!canRedeploy} onClick={() => setAction(redeploy)} about>
                     <Icon name="refresh" className="text-zinc-500" />
@@ -1059,43 +1068,6 @@ function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean
   )
 }
 
-// Contents jumps to a group of a long page, and marks the one in view.
-function Contents({ groups }: { groups: [id: string, label: string][] }) {
-  const [at, setAt] = useState(groups[0][0])
-  const ids = groups.map(([id]) => id).join()
-  const nav = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const seen = new Set<string>()
-    const io = new IntersectionObserver((es) => {
-      for (const e of es) if (e.isIntersecting) seen.add(e.target.id); else seen.delete(e.target.id)
-      const first = ids.split(',').find((id) => seen.has(id))
-      if (first) setAt(first)
-    // What is under the panel's header and this list is not in view.
-    }, { rootMargin: `-${Math.round((nav.current?.closest('.overflow-y-auto')?.getBoundingClientRect().top ?? 120) + 60)}px 0px -25% 0px` })
-    for (const id of ids.split(',')) {
-      const el = document.getElementById(id)
-      if (el) io.observe(el)
-    }
-    return () => io.disconnect()
-  }, [ids])
-  // On a phone the list is wider than the screen.
-  useEffect(() => {
-    const list = nav.current, on = list?.querySelector<HTMLElement>('[aria-current]')
-    if (list && on && list.scrollWidth > list.clientWidth) list.scrollTo({ left: on.offsetLeft - 16 })
-  }, [at])
-  return (
-    <nav ref={nav} aria-label="Settings of this service" className="sticky top-0 z-10 -mx-4 scroll-fade-x flex gap-1 overflow-x-auto border-b border-line bg-panel px-3 py-2 [scrollbar-width:none] @2xl:[mask-image:none] sm:-mx-6 sm:px-5 @2xl:top-6 @2xl:mx-0 @2xl:w-36 @2xl:shrink-0 @2xl:flex-col @2xl:self-start @2xl:border-0 @2xl:p-0">
-      {groups.map(([id, label]) => (
-        <button key={id} type="button" aria-current={at === id || undefined}
-          onClick={() => { document.getElementById(id)?.scrollIntoView({ block: 'start' }); setAt(id) }}
-          className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${at === id ? 'bg-raised font-medium text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}>
-          {label}
-        </button>
-      ))}
-    </nav>
-  )
-}
-
 function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onScaled, onChanged, onDelete }: {
   s: Service
   siblings: Service[]
@@ -1127,7 +1099,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
   ]
   return (
     <div className="gap-8 p-4 pt-0 sm:p-6 sm:pt-0 @2xl:flex @2xl:pt-6">
-      <Contents groups={groups} />
+      <Contents label="Settings of this service" groups={groups} />
       <div className="min-w-0 flex-1 space-y-9 @max-2xl:pt-5">
       {canScale && s.stack && (
         <p className="rounded-xl border border-line bg-raised px-4 py-3 text-xs text-zinc-400">

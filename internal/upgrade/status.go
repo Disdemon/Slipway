@@ -97,6 +97,7 @@ const (
 	upgradeDir  = "upgrade"
 	statusFile  = "status.json"
 	planFile    = "plan.json"
+	toldFile    = "told.json"
 	releasesDir = "releases"
 )
 
@@ -130,6 +131,30 @@ func ReadStatus(dataDir string) (*Status, error) {
 // WriteStatus replaces the status file in one step.
 func WriteStatus(dataDir string, st *Status) error {
 	return writeJSON(filepath.Join(Dir(dataDir), statusFile), st)
+}
+
+// told is the release the alert channels were told of last.
+type told struct {
+	Version string `json:"version"`
+}
+
+// ReadTold returns the release the alert channels were told of last, or "".
+func ReadTold(dataDir string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(Dir(dataDir), toldFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var t told
+	err = json.Unmarshal(data, &t)
+	return t.Version, err
+}
+
+// WriteTold remembers it.
+func WriteTold(dataDir, version string) error {
+	return writeJSON(filepath.Join(Dir(dataDir), toldFile), told{Version: version})
 }
 
 // Finish sets a final state.

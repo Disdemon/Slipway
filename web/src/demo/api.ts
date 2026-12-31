@@ -1,16 +1,16 @@
 import {
-  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Engine, type Failover, type FailoverStatus, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
-  type SecretStore, type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
+  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Device, type Engine, type Failover, type FailoverStatus, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
+  type SecretStore, type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type Upgrade, type WildcardCert, type MetricsRange,
 } from '../api'
 import { answer } from './ask'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { counts, recent, search } from './logs'
-import { copies as dataCopies, oldServer, still } from './movein'
+import { arrive, copies as dataCopies, oldProject, olds, oldServer, still } from './movein'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
-import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline } from './sim'
+import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline, writeFix } from './sim'
 import { DAY, GiB, HOUR, MIN, MiB, ago, clone, dice, hex, iso, now } from './time'
 import { PROD, YOU, actors, builds, copies, databaseSpec, deploys, engineSpecs, key, keyOf, loads, nodes, projects, services, type Load } from './world'
 
@@ -21,6 +21,10 @@ type API = typeof api
 export type Demo = { [K in keyof API]?: (...a: Parameters<API[K]>) => Awaited<ReturnType<API[K]>> | Promise<Awaited<ReturnType<API[K]>>> }
 
 const brand: Brand = {}
+const devices: Device[] = [
+  { id: 'dev_phone', name: 'iPhone', wants: ['alerts', 'approvals', 'updates'], created_at: ago(41 * DAY), sent_at: ago(26 * MIN) },
+  { id: 'dev_android', name: 'Chrome on Android', wants: ['alerts'], created_at: ago(90 * DAY), sent_at: ago(9 * DAY), gone: true },
+]
 let teamHome: Awaited<ReturnType<typeof api.home>>['panels']
 export const refuse = (what = 'This is left out of the demo. On your own server it works.') => { throw new APIError(what, 403) }
 const recordOf = (s: Service) => ({ service_id: s.id, project: s.project, environment: s.environment, service: s.name })
@@ -40,6 +44,18 @@ function shown(s: Service): Service {
   if (s.autoscale && s.autoscale_status) Object.assign(s.autoscale_status, { replicas: s.replicas, wanted: Math.max(s.autoscale.min, Math.min(s.autoscale.max, s.replicas)), measured_at: ago(20_000) })
   const d = s.database && backups(s).find((b) => b.kind === 'drill' && b.status !== 'queued' && b.status !== 'running')
   return { ...s, failover_status: copyStates(s), ...(scanSettings.enabled && { holes: scanOf(s)?.counts }), ...(d && { last_drill: { number: d.number, status: d.status, finished_at: d.finished_at, backup: d.restore_of ?? 0, verified: d.finished_at } }), review_changes: !!environmentOf(s.project, s.environment)?.review_changes, in_use: s.status?.state === 'asleep' ? undefined : { memory: Math.round(u.memory / Math.max(1, s.replicas)), cpu: u.cpu / Math.max(1, s.replicas) } }
+}
+
+// What the demo knows of looking after a database.
+const newer: Partial<Record<Engine, string[]>> = { postgres: ['18'], mysql: ['9.5', '9.4'], mariadb: ['12.1'], redis: ['8.4', '8.2'] }
+const logins = new Map<string, string[]>()
+const loginsOf = (s: Service) => logins.get(key(s)) ?? (s.name === 'shop-db' && s.environment === PROD ? ['metabase_readonly'] : [])
+const direct = (db: string) => `\${{${db}.DATABASE_URL}}`, pooled = (db: string) => `\${{${db}-pool.POOL_URL}}`
+const usesOf = (s: Service, db: string) => Object.values(s.spec.env ?? {}).some((v) => v.includes(`\${{${db}.`) || v.includes(pooled(db)))
+const turn = (s: Service, from: string, to: string) => hold(s, (w) => { w.spec.env = Object.fromEntries(Object.entries(w.spec.env ?? {}).map(([k, v]) => [k, v.replaceAll(from, to)])) })
+function setVersion(s: Service, version: string) {
+  s.database = { ...s.database!, version }
+  startDeploy(s, { spec: { ...s.spec, image: engineSpecs[s.database.engine].image + version }, changes: [`moved to version ${version}`] })
 }
 
 // copyStates is how a database's second copy does.
@@ -197,7 +213,7 @@ const read = new Set<string>()
 function inbox(): InboxItem[] {
   const items: InboxItem[] = [
     ...alerts.filter((a) => Date.parse(a.started_at) > Date.now() - 30 * DAY).map((a): InboxItem => ({ id: `alert:${a.id}`, kind: 'alert', at: a.started_at, ended_at: a.resolved_at, open: a.firing, message: a.message, project: a.project, environment: a.environment, service: a.service, rule: a.rule, subject: a.subject, read: false })),
-    ...plans.filter((p) => p.status !== 'expired' && p.status !== 'no_action').map((p): InboxItem => ({ id: `plan:${p.id}`, kind: 'approval', at: p.created_at, open: p.status === 'proposed', plan_status: p.status, message: p.summary, subject: `${p.project}/${p.environment === PRODUCTION ? '' : `${p.environment}/`}${p.service}`, project: p.project, environment: p.environment, service: p.service, auto: p.auto, read: false })),
+    ...plans.filter((p) => p.status !== 'expired' && p.status !== 'no_action' && p.status !== 'writing').map((p): InboxItem => ({ id: `plan:${p.id}`, kind: 'approval', at: p.created_at, open: p.status === 'proposed', plan_status: p.status, message: p.summary, subject: `${p.project}/${p.environment === PRODUCTION ? '' : `${p.environment}/`}${p.service}`, project: p.project, environment: p.environment, service: p.service, auto: p.auto, read: false })),
   ]
   const old = Date.now() - 2 * HOUR
   return items.map((i) => ({ ...i, read: read.has(i.id) || (!i.open && Date.parse(i.at) < old) })).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
@@ -253,6 +269,9 @@ export const demo: Demo = {
   team: () => team,
   setTeam: (t) => Object.assign(team, t, { updated_at: now() }),
   sso: () => ({ providers: [], callback_base: 'https://slipway.example.com', require_sso: false }),
+  devices: () => devices,
+  deviceKey: () => refuse('The demo sends no notifications. On your own server, this device gets them from here on.'),
+  removeDevice: (id) => { devices.splice(devices.findIndex((d) => d.id === id), 1) },
   passkeys: () => ({ passkeys: [{ id: 'pk_1', name: 'MacBook', created_at: ago(70 * DAY), last_used_at: ago(3 * HOUR) }], available: true, dashboard_url: 'https://slipway.example.com' }),
   totpStatus: () => ({ enabled: true, recovery_codes: 8 }),
   tokens: () => tokens,
@@ -525,6 +544,83 @@ export const demo: Demo = {
     s.failover = { ...s.failover!, copies: s.failover!.copies.map(put), keepers: s.failover!.keepers.map(put) }
     return s
   },
+  dbPasswordUse: (p, e, n) => ({ services: services.filter((s) => s.project === p && s.environment === (e || PROD) && !s.database && usesOf(s, n)).map((s) => s.name), typed: [] }),
+  changeDbPassword: (p, e, n) => {
+    const s = find(p, e, n)
+    s.password_changed_at = now()
+    const why = [`new password of ${n}`]
+    startDeploy(s, { changes: why })
+    for (const x of services) if (x.project === s.project && x.environment === s.environment && !x.database && usesOf(x, n)) startDeploy(x, { changes: why })
+    return s
+  },
+  dbLogins: (p, e, n) => {
+    const s = find(p, e, n)
+    if (s.database?.engine === 'redis') return { logins: [], cannot: 'Redis forgets its logins when it starts again, so there are none here.' }
+    return { logins: loginsOf(s).map((name) => ({ name, look_only: true })) }
+  },
+  addDbLogin: (p, e, n, who) => {
+    const s = find(p, e, n), name = `${who.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_readonly`, password = hex(32, s.id, name, Date.now())
+    if (loginsOf(s).includes(name)) throw new APIError(`there is a login named ${name} already`, 409)
+    logins.set(key(s), [...loginsOf(s), name].sort())
+    const at = (host: string, port: number) => `${{ postgres: 'postgresql', mongodb: 'mongodb' }[s.database!.engine as string] ?? 'mysql'}://${name}:${password}@${host}:${port}/app`
+    return { name, password, url: at(n, engineSpecs[s.database!.engine].port), public_url: s.public ? `${at(s.public.host!, s.public.port)}?sslmode=require` : undefined }
+  },
+  removeDbLogin: (p, e, n, login) => { const s = find(p, e, n); logins.set(key(s), loginsOf(s).filter((x) => x !== login)) },
+  dbUpgradeChoice: (p, e, n) => {
+    const s = find(p, e, n), d = s.database!
+    if (d.engine === 'mongodb') return { versions: [], practised: [], cannot: `MongoDB cannot be moved to a newer version this way: create a new database of that version, and copy the data of ${n} into it` }
+    if (s.failover) return { versions: [], practised: [], cannot: `${p}/${n} has a second copy on another server, which does not go together with moving to a newer version yet: remove the second copy first` }
+    return { versions: (newer[d.engine] ?? []).filter((v) => Number(v) > Number(d.version)), practised: (s.upgrades ?? []).filter((u) => u.practice && u.status === 'succeeded' && u.from === d.version).map((u) => u.to) }
+  },
+  upgradeDb: (p, e, n, to, practice) => {
+    const s = find(p, e, n), counts = backups(s).find((b) => b.counts)?.counts
+    const u: Upgrade = { number: (s.upgrades?.at(-1)?.number ?? 0) + 1, practice, from: s.database!.version!, to, status: 'starting', created_at: now() }
+    s.upgrades = [...(s.upgrades ?? []), u]
+    const go = (ms: number, was: Upgrade['status'], f: () => void) => later(ms, () => { if (u.status === was) f() })
+    go(2500, 'starting', () => Object.assign(u, { status: 'copying', copying_at: now() }))
+    go(8500, 'copying', () => {
+      Object.assign(u, { copied_at: now(), objects: counts?.objects ?? 4, rows: counts?.rows ?? 212 })
+      if (practice) { Object.assign(u, { status: 'succeeded', finished_at: now() }); happened({ kind: 'change', project: s.project, environment: s.environment, service: n, title: 'Settings changed', changes: [`practice of the move to version ${to} worked`] }); return }
+      u.status = 'switching'
+      setVersion(s, to)
+    })
+    const end = () => { if (s.deploy.status === 'pending') return later(500, end); Object.assign(u, { status: 'succeeded', finished_at: now(), cleanup: 'kept' }) }
+    if (!practice) go(11_500, 'switching', end)
+    return s
+  },
+  cancelDbUpgrade: (p, e, n) => { const s = find(p, e, n), u = s.upgrades!.at(-1)!; Object.assign(u, { status: 'undoing', message: 'You cancelled it.' }); later(1500, () => Object.assign(u, { status: 'failed', finished_at: now() })); return s },
+  upgradeDbBack: (p, e, n) => {
+    const s = find(p, e, n), u = s.upgrades!.filter((x) => !x.practice).at(-1)!
+    Object.assign(u, { status: 'returning', cleanup: undefined, finished_at: undefined })
+    s.upgrades = [...s.upgrades!.filter((x) => x !== u), u]
+    setVersion(s, u.from)
+    later(3000, () => Object.assign(u, { status: 'returned', finished_at: now(), cleanup: 'kept' }))
+    return s
+  },
+  cleanDbUpgrade: (p, e, n) => { const s = find(p, e, n), u = s.upgrades!.filter((x) => !x.practice).at(-1)!; u.cleanup = 'deleting'; later(2000, () => { delete u.cleanup }); return s },
+  dbPool: (p, e, n) => {
+    const s = find(p, e, n), pool = `${n}-pool`
+    const apps = services.filter((x) => x.project === s.project && x.environment === s.environment && x.name !== pool).flatMap((x) => {
+      const has = (env: Record<string, string> | undefined, v: string) => Object.values(env ?? {}).some((x) => x.includes(v))
+      return has(x.spec.env, pooled(n)) ? [{ name: x.name, pooled: true }] : has(x.held?.spec.env, pooled(n)) ? [{ name: x.name, pooled: false, waits: true }] : has(x.spec.env, direct(n)) ? [{ name: x.name, pooled: false }] : []
+    })
+    return { pool, on: services.some((x) => x.project === s.project && x.environment === s.environment && x.name === pool), apps }
+  },
+  setDbPool: (p, e, n, apps) => {
+    const s = find(p, e, n), pool = `${n}-pool`
+    if (!services.some((x) => x.project === s.project && x.environment === s.environment && x.name === pool)) add({ project: p, name: pool, node_id: s.node_id, spec: { name: pool, image: 'edoburu/pgbouncer:v1.26.2-p0', health: { port: 5432 }, env: { DB_HOST: `\${{${n}.SLIPWAY_PRIVATE_HOST}}`, POOL_MODE: 'transaction', MAX_CLIENT_CONN: '1000', DEFAULT_POOL_SIZE: '20', POOL_URL: `postgresql://…@${pool}:5432/app` } } }, { env: e })
+    for (const a of apps) turn(find(p, e, a), direct(n), pooled(n))
+    return { pool, switched: apps }
+  },
+  removeDbPool: (p, e, n) => {
+    const s = find(p, e, n), switched = demo.dbPool!(p, e, n) as { apps: { name: string; pooled: boolean; waits?: boolean }[] }
+    const waits = switched.apps.find((a) => a.waits)
+    if (waits) throw new APIError(`a change of ${waits.name} waits to be deployed that has it use the pool: deploy or discard that first`, 409)
+    const apps = switched.apps.filter((a) => a.pooled).map((a) => a.name)
+    for (const a of apps) { const x = find(p, e, a); turn(x, pooled(n), direct(n)); release(x) }
+    remove(find(p, s.environment, `${n}-pool`))
+    return { pool: `${n}-pool`, switched: apps }
+  },
   cleanUpMoves: (p, e, n) => { const s = find(p, e, n); for (const m of s.moves ?? []) { delete m.cleanup; delete m.forwarding } return s },
   moveDNS: (p, e, n) => { const s = find(p, e, n); return { address: s.node_id === 'fra-1' ? '203.0.113.10' : '203.0.113.20', hosts: s.domains.map((d) => ({ host: d.host, points: still.has(d.host) ? 'other' as const : 'new' as const, managed: !still.has(d.host) })) } },
   setWatch: (p, e, n, watch) => { const s = find(p, e, n); s.git = { ...s.git!, watch }; return s },
@@ -560,9 +656,9 @@ export const demo: Demo = {
     if (!of) throw new APIError('there is no backup to try yet', 409)
     return newBackup(s, { kind: 'drill', restore_of: of }, 4500, (b) => { b.counts = backups(s).find((x) => x.number === of)?.counts; s.last_drill = { number: b.number, status: 'succeeded', finished_at: now(), backup: of, verified: now() } })
   },
-  readMoveIn: async ({ platform, address }) => { await new Promise((r) => setTimeout(r, 900)); return oldServer(platform ?? '', (address ?? '').replace(/^https?:\/\//, '').split(/[/:]/)[0]) },
+  readMoveIn: async ({ platform, address, node }) => { await new Promise((r) => setTimeout(r, 900)); return oldServer(platform ?? '', (address ?? '').replace(/^https?:\/\//, '').split(/[/:]/)[0] || '127.0.0.1', node) },
   makeMoveIn: async (_, { project, environment, into, items, free_addresses }) => {
-    const p = oldServer('', '').projects.find((x) => x.id === project)!, e = p.environments.find((x) => x.id === environment)!
+    const p = oldProject(project), e = p.environments.find((x) => x.id === environment)!
     const name = into || p.here
     if (!projects.some((x) => x.name === name)) await demo.createProject!(name)
     if (!projectOf(name).environments.some((x) => x.name === e.here)) await demo.createEnvironment!(name, e.here, '')
@@ -575,16 +671,36 @@ export const demo: Demo = {
         const own = { engine: d.engine as Engine, version: '16' }, made = databaseSpec(d.service, own)
         add({ project: name, name: d.service, database: own, secret_keys: made.secrets, domains: [], spec: made.spec }, { env: e.here })
       }
-      for (const d of i.domains) still.add(d)
+      const shared = project?.startsWith('p') ? nodes.find((x) => x.beside) : undefined
+      if (shared) arrive(shared, i.domains)
+      else for (const d of i.domains) still.add(d)
       const free = free_addresses && i.domains.length ? `${i.service}-${name}.203-0-113-10.sslip.io` : ''
       const git = i.kind === 'app' && i.what.includes(', ') ? { repository: `https://${i.what.split(', ')[0]}`, branch: i.what.split(', ')[1] } : undefined
-      const d = i.engine && { engine: i.engine, version: i.what.split(':')[1], }, db = d && databaseSpec(i.service, d)
+      const d = i.engine && { engine: i.engine, version: i.what.split(':')[1] }, db = d && databaseSpec(i.service, d)
       add({ project: name, name: i.service, ...(git && { git: git as Service['git'] }), ...(d && { database: d, secret_keys: db!.secrets }), domains: [...i.domains, ...(free ? [free] : [])].map((host) => ({ host, port: 3000 })),
         spec: db?.spec ?? { name: i.service, image: git ? '' : i.kind === 'compose' ? 'requarks/wiki:2' : i.what, volumes: i.data.slice(0, 1).map((path) => ({ name: `${i.service}-data`, path })) } }, { env: e.here })
-      return { ...at, status: 'made' as const, try: free ? `https://${free}` : undefined, databases: i.databases, domains: Object.fromEntries(i.domains.map((d) => [d, i.service])) }
+      if (shared) for (const x of [i.service, ...(i.databases ?? []).map((d) => d.service)]) olds.add(`${name}/${e.here}/${x}`)
+      return { ...at, status: 'made' as const, files: shared && i.kind === 'compose' ? [i.service] : undefined, try: free ? `https://${free}` : undefined, databases: i.databases, domains: Object.fromEntries(i.domains.map((d) => [d, i.service])) }
     })
   },
-  copyOf: (p, e, n) => dataCopies.get(key(find(p, e, n))) ?? {},
+  copyOf: (p, e, n) => ({ ...dataCopies.get(key(find(p, e, n))), ...(olds.has(`${p}/${e || PROD}/${n}`) && { old: 'Dokploy' }) }),
+  copyOld: (p, e, n) => {
+    const k = key(find(p, e, n)), d: DataCopy = { status: 'running', from: 'Dokploy', started_at: now() }
+    dataCopies.set(k, d)
+    later(3000, () => dataCopies.set(k, { ...d, status: 'succeeded', finished_at: now() }))
+    return d
+  },
+  switchDomain: (id, host, here) => {
+    const n = nodes.find((x) => x.id === id)!
+    later(2500, () => { n.beside = { ...n.beside!, domains: n.beside!.domains.map((d) => d.host === host ? { host, here, switched: here } : d) } })
+    return n
+  },
+  takePorts: (id, take) => {
+    const n = nodes.find((x) => x.id === id)!
+    n.beside = { ...n.beside!, moving: true }
+    later(4000, () => { n.beside = { ...n.beside!, moving: false, ports: take } })
+    return n
+  },
   copyFrom: (p, e, n, from) => {
     const k = key(find(p, e, n)), d: DataCopy = { status: 'running', from: `${from.host}:${from.port}`, started_at: now() }
     dataCopies.set(k, d)
@@ -738,6 +854,11 @@ export const demo: Demo = {
   incidents: () => incidents,
   aiSettings: () => ({ configured: true, provider: 'anthropic', model: 'claude-opus-5-6', api_key_set: true, updated_at: ago(110 * DAY) }),
   plans: (project, q = {}) => plans.filter((p) => (!project || p.project === project) && (!q.environment || p.environment === q.environment) && (!q.service || p.service === q.service) && (!q.diagnosis || p.diagnosis_number === q.diagnosis) && (!q.status?.length || q.status.includes(p.status))).slice(0, q.limit ?? 50),
+  codeFixAccess: (p, e, n) => {
+    const s = find(p, e, n)
+    return s.git ? { available: true } : { available: false, why: `${s.name} is not built from a repository, so Slipway does not have its code` }
+  },
+  writeFix: (p, e, n, number) => { wrote('ai.fix.write', p, e, n); return writeFix(find(p, e, n), number) },
   plan: (_, id) => plans.find((p) => p.id === id) ?? refuse('there is no such plan'),
   decidePlan: (_, id, verb) => { wrote(`ai.plan.${verb}`, 'storefront', PROD, `#${id}`); return decide(id, verb) },
   aiTools: (project, env) => tools.map((t) => {

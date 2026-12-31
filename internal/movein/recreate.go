@@ -26,10 +26,11 @@ type app struct {
 }
 
 // variable is one of an app's. Build is set for one its builds get, and
-// BuildOnly for one its container does not.
+// BuildOnly for one its container does not. Instead is the value to use when
+// something it refers to does not come along.
 type variable struct {
-	key, value       string
-	build, buildOnly bool
+	key, value, instead string
+	build, buildOnly    bool
 }
 
 type file struct{ path, content string }
@@ -41,6 +42,9 @@ type database struct {
 	vars map[string]string
 	// passwords are its secrets.
 	passwords map[string]string
+	// instead are the values to use when something the variables refer to
+	// does not come along.
+	instead map[string]string
 }
 
 // Service is a service to make.
@@ -82,7 +86,10 @@ func (it *Item) Recreate(places map[string]Place) Service {
 		db := it.database.Database
 		spec := it.database.spec
 		spec.Name = it.Service
-		spec.Env = maps.Clone(it.database.vars)
+		spec.Env = map[string]string{}
+		for k, v := range it.database.vars {
+			spec.Env[k] = it.settle(v, it.database.instead[k], places)
+		}
 		return Service{Spec: spec, Replicas: 1,
 			Options: state.ServiceOptions{Database: &db, InitialSecrets: maps.Clone(it.database.passwords)}}
 	}
@@ -92,7 +99,7 @@ func (it *Item) Recreate(places map[string]Place) Service {
 	out.Spec.Env = map[string]string{}
 	values := map[string]string{}
 	for _, v := range a.vars {
-		values[v.key] = v.value
+		values[v.key] = it.settle(v.value, v.instead, places)
 	}
 	values = rewrite(values, places)
 	scopes := map[string]state.BuildScope{}
@@ -135,6 +142,38 @@ func (it *Item) Recreate(places map[string]Place) Service {
 		out.Replicas = 1
 	}
 	return out
+}
+
+// byID starts what an item is known by when references name it by its ID,
+// among the names others reach it by.
+const byID = "id:"
+
+var byIDRe = regexp.MustCompile(`\$\{\{id:([A-Za-z0-9_-]+)\.([A-Za-z_][A-Za-z0-9_]*)\}\}`)
+
+// refer is a reference to a variable of the item with that ID, whose name here
+// is not known yet.
+func refer(id, key string) string { return "${{" + byID + id + "." + key + "}}" }
+
+// settle has the references by ID in a value name the services here. When one
+// of them does not come along, it is the other value.
+func (it *Item) settle(v, instead string, places map[string]Place) string {
+	missing := false
+	v = byIDRe.ReplaceAllStringFunc(v, func(ref string) string {
+		m := byIDRe.FindStringSubmatch(ref)
+		if m[1] == it.ID {
+			return reference(it.Service, m[2])
+		}
+		p, ok := places[byID+m[1]]
+		if !ok {
+			missing = true
+			return ""
+		}
+		return reference(p.Service, m[2])
+	})
+	if missing {
+		return instead
+	}
+	return v
 }
 
 // Stack is a Compose item's file and variables, with the places it reaches.
@@ -245,7 +284,7 @@ func replaceHost(s, host, with string) (string, bool) {
 	if host == "" {
 		return s, false
 	}
-	word := len(host) < 10 || !strings.ContainsAny(host, "-0123456789")
+	word := !strings.Contains(host, ".") && (len(host) < 10 || !strings.ContainsAny(host, "-0123456789"))
 	var b strings.Builder
 	found := false
 	for {

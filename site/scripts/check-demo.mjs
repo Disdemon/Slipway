@@ -26,7 +26,7 @@ const tabs = {
 }
 const screens = [
   '/', '/move-in', '/marketplace', '/marketplace/n8n', '/everything', '/everything/domains', '/everything/deployments', '/everything/deployments?status=failed', '/everything/backups', '/everything/backups?show=history', '/servers', '/servers/fra-1', '/servers/fra-2', '/servers/nbg-1', '/projects/statistics/production/services/umami-db/database', '/uptime', '/alerts', '/approvals', '/connect', '/settings/audit',
-  ...['account', 'appearance', 'tools', 'tokens', 'team', 'git', 'registries', 'servers', 'scanning', 'templates', 'backups', 'notifications', 'logs', 'ai', 'updates'].map((s) => `/settings#${s}`),
+  ...['account', 'appearance', 'devices', 'tools', 'tokens', 'team', 'git', 'registries', 'servers', 'scanning', 'templates', 'backups', 'notifications', 'logs', 'ai', 'updates'].map((s) => `/settings#${s}`),
   ...['', '/logs', '/logs?show=history&range=24h&level=error', '/metrics', '/activity', '/settings'].map((t) => shop + t), '/projects/storefront/staging', '/projects/storefront/pr-42', '/projects/blog', '/projects/statistics',
   ...Object.entries(tabs).flatMap(([s, list]) => list.map((t) => `${shop}/services/${s}${t && `/${t}`}`)),
   '/projects/storefront/staging/services/web', '/projects/blog/production/services/ghost', '/projects/blog/production/services/ghost/backups', '/projects/blog/production/services/ghost-db', '/projects/blog/production/services/ghost-db/data', '/projects/statistics/production/services/umami-db', '/projects/statistics/production/services/umami/settings',
@@ -52,16 +52,17 @@ const ready = async (page) => {
   await page.goto(`${origin}${demo}/`)
   await page.getByRole('heading', { level: 1 }).first().waitFor()
 }
+// settled waits until nothing on the screen is a placeholder (Skeleton) any more.
 const settled = async (page) => {
   await page.waitForTimeout(400)
-  await page.waitForFunction(() => !document.querySelector('[aria-label="Loading"], .animate-pulse.rounded-md'), undefined, { timeout: 8000 }).catch(() => {})
+  await page.waitForFunction(() => !document.querySelector('.animate-pulse[class*="bg-raised"]'), undefined, { timeout: 8000 }).catch(() => {})
 }
 const shot = async (page, name) => { if (o.shots) await page.screenshot({ path: join(o.shots, `${name.replace(/[^a-z0-9-]+/gi, '_')}.png`) }) }
 
 // barriers are what axe finds wrong for the WCAG levels A and AA.
 async function barriers(page) {
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axe)
-  return page.evaluate(async () => {
+  const measure = () => page.evaluate(async () => {
     // A color halfway through a change is nobody's to read.
     const ends = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))
     await Promise.race([Promise.all(ends), new Promise((done) => setTimeout(done, 600))])
@@ -70,6 +71,12 @@ async function barriers(page) {
     const same = (v, n) => v.id === 'target-size' && n.html.includes('its fields')
     return violations.flatMap((v) => v.nodes.filter((n) => !same(v, n)).map((n) => `${v.id}: ${n.target.join(' ')} ${n.any[0]?.message ?? n.all[0]?.message ?? v.help}`))
   })
+  const found = await measure()
+  // A button that was busy a moment ago may start to change after the wait
+  // above, while axe looks. What is wrong stays wrong, so it is measured again.
+  if (!found.some((f) => f.startsWith('color-contrast'))) return found
+  await page.waitForTimeout(700)
+  return measure()
 }
 
 async function walk(size, where, list) {
@@ -116,6 +123,87 @@ const tries = {
     await go(page, '/')
     await page.getByRole('heading', { name: 'All is well' }).waitFor({ timeout: 15_000 })
     await look(page, 'try-fixed')
+  },
+  async 'fix the code'(page) {
+    await go(page, `${shop}/services/worker/diagnosis`)
+    await page.getByRole('button', { name: 'Write the fix' }).click()
+    // On a slow computer it may be written before anyone sees it being so.
+    const written = page.getByRole('button', { name: 'Open pull request' })
+    await page.getByRole('button', { name: 'Stop' }).or(written).waitFor({ timeout: 20_000 })
+    await look(page, 'try-code-writing')
+    await written.waitFor({ timeout: 20_000 })
+    await look(page, 'try-code')
+    await page.getByRole('button', { name: 'Open pull request' }).click()
+    await page.getByRole('button', { name: 'Close pull request' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Close it' }).click()
+    await page.getByText('Pull request closed', { exact: true }).waitFor({ timeout: 20_000 })
+    await look(page, 'try-code-closed')
+  },
+  async 'move a database to a newer version'(page) {
+    await go(page, `${shop}/services/shop-db/database`)
+    const sure = (name) => page.getByRole('dialog').getByRole('button', { name }).click()
+    await page.getByRole('button', { name: 'Practise the move' }).click()
+    await look(page, 'try-upgrade-practise')
+    await sure('Practise the move')
+    await page.getByText('The data is copied and counted').waitFor()
+    await look(page, 'try-upgrade-copying')
+    await page.getByRole('button', { name: 'Move to 18' }).click({ timeout: 20_000 })
+    await look(page, 'try-upgrade-move')
+    await sure('Move to 18')
+    await page.getByRole('button', { name: 'Go back to 17' }).waitFor({ timeout: 20_000 })
+    await look(page, 'try-upgrade-done')
+  },
+  async 'give a colleague a login'(page) {
+    await go(page, `${shop}/services/shop-db/database`)
+    await page.getByRole('button', { name: 'Add a look-only login' }).click()
+    await page.getByLabel(/Who or what/).fill('anna')
+    await look(page, 'try-login')
+    await page.getByRole('button', { name: 'Add the login' }).click()
+    await page.getByText('anna_readonly can sign in').waitFor()
+    await look(page, 'try-login-made')
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.getByRole('button', { name: 'Remove anna_readonly' }).waitFor()
+    await page.getByRole('button', { name: 'Change password' }).click()
+    await look(page, 'try-password')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Turn on the pool' }).click()
+    await look(page, 'try-pool')
+    await page.getByRole('dialog').getByRole('button', { name: 'Turn on the pool' }).click()
+    await page.getByRole('button', { name: 'Turn off the pool' }).waitFor()
+    await look(page, 'try-pool-on')
+  },
+  async 'move away on the same server'(page) {
+    await page.getByRole('button', { name: 'Things to try' }).click()
+    await page.getByRole('button', { name: /Move away from Dokploy/ }).click()
+    await page.getByLabel('An API key').fill('anything')
+    await look(page, 'try-beside')
+    await page.getByRole('button', { name: 'Read the server' }).click()
+    await page.getByRole('button', { name: 'Recreate here' }).click()
+    const copy = page.getByRole('button', { name: 'Copy files: uptime-kuma' })
+    await copy.waitFor({ timeout: 20_000 })
+    await look(page, 'try-beside-made')
+    await copy.click()
+    await look(page, 'try-beside-copy')
+    await page.getByRole('dialog').getByRole('button', { name: 'Copy files' }).click()
+    await page.getByRole('button', { name: 'Copy again: uptime-kuma' }).waitFor({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Switch here: status.example.com' }).click()
+    await page.getByText('copy once more first').waitFor()
+    await look(page, 'try-beside-switch')
+    await page.getByRole('dialog').getByRole('button', { name: 'Switch here' }).click()
+    await page.getByRole('button', { name: 'Switch back: status.example.com' }).and(page.locator(':enabled')).waitFor({ timeout: 15_000 })
+    await look(page, 'try-beside-switched')
+    await page.getByRole('button', { name: 'Copy again: uptime-kuma' }).click()
+    await page.getByText('is lost').waitFor()
+    await look(page, 'try-beside-late')
+    await page.keyboard.press('Escape')
+    await go(page, '/servers/fra-1')
+    await look(page, 'try-beside-server')
+    await page.getByRole('button', { name: 'Take over ports 80 and 443' }).click()
+    await look(page, 'try-beside-take')
+    await page.getByLabel(/Their apps are ready/).check()
+    await page.getByRole('dialog').getByRole('button', { name: 'Take them over' }).click()
+    await page.getByRole('button', { name: 'Give the ports back' }).waitFor({ timeout: 15_000 })
+    await look(page, 'try-beside-taken')
   },
   async 'watch a push go live'(page) {
     await page.getByRole('button', { name: 'Things to try' }).click()

@@ -51,7 +51,11 @@ func serve(t *testing.T, server map[string]any, v visit) answer {
 	// Who the server believes the visitor is.
 	if tp, ok := server["trusted_proxies"].(map[string]any); ok && within(t, v.from, tp["ranges"]) {
 		for _, name := range server["client_ip_headers"].([]any) {
-			for _, part := range strings.Split(strings.Join(v.header.Values(name.(string)), ","), ",") {
+			said := strings.Split(strings.Join(v.header.Values(name.(string)), ","), ",")
+			if server["trusted_proxies_strict"] != nil {
+				slices.Reverse(said) // what the last one wrote down comes first
+			}
+			for _, part := range said {
 				if a, err := netip.ParseAddr(strings.TrimSpace(part)); err == nil {
 					c.client = a.String()
 					break

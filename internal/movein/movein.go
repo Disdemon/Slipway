@@ -1,9 +1,11 @@
-// Package movein reads what runs on a Dokploy or Coolify server through its
-// API and says how to make it again on Slipway. It only reads: the old server
-// keeps running as it is. See docs/adr/0104-moving-in.md.
+// Package movein reads what runs on a Dokploy or Coolify server, or at Railway,
+// through its API and says how to make it again on Slipway. It only reads: the
+// old place keeps running as it is. See docs/adr/0104-moving-in.md and
+// docs/adr/0114-moving-in-from-railway.md.
 package movein
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -14,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +29,7 @@ import (
 const (
 	Dokploy = "dokploy"
 	Coolify = "coolify"
+	Railway = "railway"
 )
 
 // Kinds of an Item.
@@ -33,6 +37,7 @@ const (
 	KindApp      = "app"
 	KindDatabase = "database"
 	KindCompose  = "compose"
+	KindBucket   = "bucket" // never comes along
 )
 
 // Survey is what runs on the old server.
@@ -64,7 +69,7 @@ type Environment struct {
 	Shared map[string]string `json:"-"`
 }
 
-// Item is an app, a database or a Compose file.
+// Item is an app, a database, a Compose file or a storage bucket.
 type Item struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
@@ -82,6 +87,11 @@ type Item struct {
 	// is open to other servers, if it is: its data is copied from there.
 	Engine string `json:"engine,omitempty"`
 	Port   int    `json:"port,omitempty"`
+	// OpenAt is the server that port is on, when it is not the survey's host.
+	OpenAt string `json:"open_at,omitempty"`
+	// Sealed are the variables the old place shows to nobody: someone has to
+	// type them in here.
+	Sealed []string `json:"sealed,omitempty"`
 	// Databases are those of a Compose file that Slipway runs, which start
 	// empty too.
 	Databases []StackDatabase `json:"databases,omitempty"`
@@ -96,6 +106,10 @@ type Item struct {
 	Hosts     []string  `json:"-"`
 	Addresses []Address `json:"-"`
 	Jobs      []Job     `json:"-"`
+	// Public is set for one that only had an address of the platform's own,
+	// which stays there, and PublicPort is where it answers.
+	Public     bool `json:"-"`
+	PublicPort int  `json:"-"`
 
 	app      *app
 	database *database
@@ -160,9 +174,12 @@ const (
 
 // Read asks the platform at address what runs there, with an API key.
 func Read(ctx context.Context, platform, address, key string, transport http.RoundTripper) (*Survey, error) {
-	title := map[string]string{Dokploy: "Dokploy", Coolify: "Coolify"}[platform]
+	title := map[string]string{Dokploy: "Dokploy", Coolify: "Coolify", Railway: "Railway"}[platform]
 	if title == "" {
-		return nil, errorf("%q is not a platform Slipway can read: choose dokploy or coolify", platform)
+		return nil, errorf("%q is not a platform Slipway can read: choose dokploy, coolify or railway", platform)
+	}
+	if platform == Railway {
+		address = cmp.Or(strings.TrimSpace(address), railwayAPI)
 	}
 	base, err := baseURL(title, address)
 	if err != nil {
@@ -182,10 +199,15 @@ func Read(ctx context.Context, platform, address, key string, transport http.Rou
 				return nil
 			}}}
 	var s *Survey
-	if platform == Dokploy {
+	switch platform {
+	case Dokploy:
 		c.header.Set("x-api-key", key)
 		s, err = readDokploy(ctx, c)
-	} else {
+	case Railway:
+		c.header.Set("Authorization", "Bearer "+key)
+		c.slots = make(chan struct{}, 2) // it counts requests by the second too
+		s, err = readRailway(ctx, c)
+	default:
 		c.header.Set("Authorization", "Bearer "+key)
 		s, err = readCoolify(ctx, c)
 	}
@@ -195,6 +217,9 @@ func Read(ctx context.Context, platform, address, key string, transport http.Rou
 	s.Platform = platform
 	if u, err := url.Parse(base); err == nil {
 		s.Host = u.Hostname()
+	}
+	if platform == Railway {
+		s.Host = "railway.com"
 	}
 	s.finish()
 	return s, nil
@@ -234,6 +259,11 @@ type client struct {
 
 // get reads one answer of the API.
 func (c *client) get(ctx context.Context, path string, out any) error {
+	return c.send(ctx, path, nil, out)
+}
+
+// send asks the API, with a body if there is one.
+func (c *client) send(ctx context.Context, path string, body []byte, out any) error {
 	select {
 	case c.slots <- struct{}{}:
 		defer func() { <-c.slots }()
@@ -241,7 +271,7 @@ func (c *client) get(ctx context.Context, path string, out any) error {
 		return ctx.Err()
 	}
 	for try := 0; ; try++ {
-		wait, err := c.once(ctx, path, out)
+		wait, err := c.once(ctx, path, body, out)
 		if wait == 0 || try == 2 {
 			return err
 		}
@@ -254,12 +284,19 @@ func (c *client) get(ctx context.Context, path string, out any) error {
 }
 
 // once asks once. A wait is how long the server wants to be left alone.
-func (c *client) once(ctx context.Context, path string, out any) (time.Duration, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+func (c *client) once(ctx context.Context, path string, ask []byte, out any) (time.Duration, error) {
+	method := http.MethodGet
+	if ask != nil {
+		method = http.MethodPost
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(ask))
 	if err != nil {
 		return 0, err
 	}
 	req.Header = c.header.Clone()
+	if ask != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "slipway")
 	resp, err := c.http.Do(req)
@@ -288,6 +325,12 @@ func (c *client) once(ctx context.Context, path string, out any) (time.Duration,
 	switch code := resp.StatusCode; {
 	case code == http.StatusNotFound:
 		return 0, errNotFound
+	case code == http.StatusTooManyRequests && ask != nil:
+		// Its limits are by the second and by the hour.
+		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s <= 10 {
+			return time.Duration(max(s, 1)) * time.Second, errorf("%s is busy. Try again in a minute.", c.title)
+		}
+		return 0, errorf("%s allows only so many requests an hour, and its cheapest plans the fewest. Try again in an hour.", c.title)
 	case code == http.StatusTooManyRequests:
 		return 10 * time.Second, errorf("%s allows only so many requests a minute. Try again in a few minutes.", c.title)
 	case strings.Contains(said.Message, "API is disabled"):
@@ -296,6 +339,8 @@ func (c *client) once(ctx context.Context, path string, out any) (time.Duration,
 		return 0, errorf("%s does not accept this key.", c.title)
 	case code == http.StatusForbidden:
 		return 0, errorf("%s does not let this key read everything: %s", c.title, cmp.Or(short(said.Message), "make one that may"))
+	case code == http.StatusBadRequest && ask != nil:
+		return 0, errorf("%s does not understand Slipway any more: its API has changed. Look for a newer version of Slipway. (%s)", c.title, short(string(body)))
 	case code >= 300:
 		return 0, errorf("%s has a problem right now (%d).", c.title, code)
 	case len(body) > maxAnswer:
@@ -388,12 +433,12 @@ func (s *Survey) finish() {
 					}
 				}
 				it.CronJobs = len(it.Jobs)
-				if it.CronJobs > 0 {
+				if it.CronJobs > 0 && s.Platform != Railway {
 					it.note("Its scheduled commands come along turned off, so that they do not run in two places.")
 				}
 				it.Data, it.Notes = orEmpty(it.Data), orEmpty(it.Notes)
 			}
-			order := map[string]int{KindDatabase: 0, KindApp: 1, KindCompose: 2}
+			order := map[string]int{KindDatabase: 0, KindApp: 1, KindCompose: 2, KindBucket: 3}
 			slices.SortStableFunc(e.Items, func(a, b *Item) int { return cmp.Compare(order[a.Kind], order[b.Kind]) })
 		}
 	}

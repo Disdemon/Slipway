@@ -41,6 +41,9 @@ export type SSOProviderInput = Omit<SSOProvider, 'id' | 'has_secret' | 'callback
 // PasskeyChallenge's options go to navigator.credentials (see webauthn.ts).
 export type PasskeyChallenge = { challenge: string; options: { publicKey: Record<string, unknown> } }
 export type PasskeyAnswer = { challenge: string; credential: unknown }
+// Device is a browser that gets the member's notifications (ADR 0115).
+export type Want = 'alerts' | 'approvals' | 'updates'
+export type Device = { id: string; name: string; wants: Want[]; created_at: string; sent_at?: string; error?: string; gone?: boolean }
 export type Passkey = { id: string; name: string; created_at: string; last_used_at?: string | null }
 
 // TOTPSetup is a secret to add to an authenticator app (ADR-022); qr is an
@@ -53,7 +56,7 @@ export type FreeDomain = S['FreeDomain']
 export type JoinToken = S['IssuedToken']
 
 // Moving in from another platform, and copying a database from another server.
-export type MoveInItem = Narrow<S['Item'], { kind: 'app' | 'database' | 'compose'; engine?: Engine; domains: string[]; data: string[]; notes: string[] }>
+export type MoveInItem = Narrow<S['Item'], { kind: 'app' | 'database' | 'compose' | 'bucket'; engine?: Engine; domains: string[]; data: string[]; notes: string[] }>
 export type MoveInProject = Narrow<S['MoveinProject'], { environments: Narrow<S['MoveinEnvironment'], { items: MoveInItem[] }>[] }>
 export type MoveInSurvey = Narrow<S['MoveInSurvey'], { projects: MoveInProject[] }>
 export type MoveInResult = Narrow<S['MoveInResult'], { status: 'made' | 'exists' | 'failed' }>
@@ -244,6 +247,10 @@ export type Service = {
   // (ADR-109), and failover_status how it does now.
   failover?: Failover
   failover_status?: FailoverStatus
+  // upgrades are a database's newest move to a newer version, or practice of
+  // one, and older ones that left data behind; the newest is last (ADR-119).
+  upgrades?: Upgrade[]
+  password_changed_at?: string
   // query_stats is set while a Postgres or MariaDB database counts its queries.
   query_stats?: boolean
   // restored_from is set on a database a point-in-time restore made.
@@ -269,6 +276,8 @@ export type Service = {
 }
 
 export type Failover = S['Failover']
+export type Upgrade = S['Upgrade']
+export type NewLogin = S['NewLogin']
 export type FailoverStatus = S['FailoverStatus']
 export type CopyStatus = S['CopyStatus']
 
@@ -319,6 +328,7 @@ export type MoveDNS = {
   keep?: string[]
 }
 
+export type BesideDomain = S['BesideDomain']
 export type Node = {
   id: string
   hostname: string
@@ -332,6 +342,8 @@ export type Node = {
   last_seen?: string
   proxy?: { state: string; message?: string }
   // tunnel is set when visitors come to it through Cloudflare (ADR-087).
+  // beside is set when it is shared with Dokploy or Coolify (ADR 0120).
+  beside?: S['NodeBeside']
   tunnel?: { state: 'starting' | 'connected' | 'disconnected' | 'failed' | 'stopping'; message?: string; name: string; domains: string[]; created_at: string }
   last_cleanup?: Cleanup
   // cloud is set when Slipway made the server at a provider (ADR-044).
@@ -762,11 +774,14 @@ export type Diagnosis = {
   finished_at?: string
 }
 // AI actions: see docs/adr/0039-ai-actions.md.
-export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var' | 'deploy_image' | 'change_settings'
+export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var' | 'deploy_image' | 'change_settings' | 'open_pull_request' | 'close_pull_request'
 export type PolicyMode = 'auto' | 'approve' | 'off'
-export type PlanStatus = 'no_action' | 'proposed' | 'blocked' | 'running' | 'succeeded' | 'failed' | 'denied' | 'expired' | 'undoing' | 'undone'
+export type PlanStatus = 'writing' | 'no_action' | 'proposed' | 'blocked' | 'running' | 'succeeded' | 'failed' | 'denied' | 'expired' | 'undoing' | 'undone'
 export type PlanAction = Narrow<S['PlanAction'], { tool: AIToolName }>
-export type PlanStep = Narrow<S['PlanStep'], { tool: AIToolName; decision: PolicyMode; status?: 'done' | 'failed' | 'skipped' | 'undone'; undo?: PlanAction }>
+export type PlanStep = Narrow<S['PlanStep'], { tool: AIToolName; decision: PolicyMode; status?: 'done' | 'failed' | 'skipped' | 'undone'; undo?: PlanAction; change?: CodeChange }>
+// Code fixes: see docs/adr/0118-code-fixes.md.
+export type CodeChange = S['CodeChange']
+export type CodeFixAccess = S['CodeFixAccess']
 export type Plan = {
   id: number
   project: string
@@ -786,6 +801,11 @@ export type Plan = {
   message?: string
   created_at: string
   finished_at?: string
+  // code says it changes the app's code, and code_fix that the cause is there;
+  // doing is what the AI is at while it writes such a fix.
+  code?: boolean
+  code_fix?: boolean
+  doing?: string
 }
 export type AIPolicy = Narrow<S['AIPolicy'], { tools?: AIToolName[]; mode: PolicyMode }>
 export type AIPolicyInput = Omit<AIPolicy, 'id' | 'created_by' | 'created_at'>
@@ -1057,7 +1077,7 @@ export interface UpgradeStatus {
 
 export interface UpgradeInfo {
   version: string
-  latest?: { version: string; url?: string; published?: string }
+  latest?: { version: string; url?: string; published?: string; summary?: string; security?: boolean }
   available: boolean
   checked_at?: string
   check_error?: string
@@ -1287,6 +1307,12 @@ export const api = {
   passkeyRegisterBegin: () => call<PasskeyChallenge>('POST', '/api/v1/passkeys/begin'),
   addPasskey: (a: PasskeyAnswer, name: string) => call<Passkey>('POST', '/api/v1/passkeys', { ...a, name }),
   removePasskey: (id: string) => call<void>('DELETE', `/api/v1/passkeys/${encodeURIComponent(id)}`),
+  devices: () => call<Device[]>('GET', '/api/v1/devices'),
+  deviceKey: () => call<{ key: string }>('GET', '/api/v1/devices/key'),
+  addDevice: (d: { name: string; url: string; keys: { p256dh: string; auth: string }; wants: Want[]; replaces?: string }) => call<Device>('POST', '/api/v1/devices', d),
+  setDeviceWants: (id: string, wants: Want[]) => call<void>('PATCH', `/api/v1/devices/${encodeURIComponent(id)}`, { wants }),
+  removeDevice: (id: string) => call<void>('DELETE', `/api/v1/devices/${encodeURIComponent(id)}`),
+  testDevice: (id: string) => call<void>('POST', `/api/v1/devices/${encodeURIComponent(id)}/test`),
   sso: () => call<SSOSettings>('GET', '/api/v1/sso'),
   saveSSOProvider: (id: SSOProviderID, p: SSOProviderInput) => call<SSOProvider>('PUT', `/api/v1/sso/${id}`, p),
   deleteSSOProvider: (id: SSOProviderID) => call<void>('DELETE', `/api/v1/sso/${id}`),
@@ -1349,6 +1375,11 @@ export const api = {
   projectDNS: (project: string) => call<DNSStatus>('GET', `/api/v1/projects/${encodeURIComponent(project)}/dns`),
   enableTunnel: (node: string, account?: string) => call<Node>('PUT', `/api/v1/nodes/${encodeURIComponent(node)}/tunnel`, account ? { account_id: account } : {}),
   disableTunnel: (node: string) => call<void>('DELETE', `/api/v1/nodes/${encodeURIComponent(node)}/tunnel`),
+  // switchDomain has a domain's visitors come to Slipway on a shared server,
+  // and takePorts has Slipway take ports 80 and 443.
+  switchDomain: (node: string, host: string, here: boolean) => call<Node>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/domains`, { host, here }),
+  takePorts: (node: string, take: boolean) => call<Node>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/ports`, { take }),
+  copyOld: (project: string, env: string, name: string) => call<DataCopy>('POST', svc(project, env, name, '/copy-old')),
   setDomainRules: (project: string, host: string, rules: EdgeRules) =>
     call<EdgeRules>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}/rules`, rules),
   // Fields left out keep what the service has.
@@ -1416,6 +1447,19 @@ export const api = {
   removeFailover: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/failover')),
   switchFailover: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/failover/switch')),
   replaceFailover: (project: string, env: string, name: string, lost: string, to: string) => call<Service>('POST', svc(project, env, name, '/failover/replace'), { lost, to }),
+  dbPasswordUse: (project: string, env: string, name: string) => call<S['PasswordUse']>('GET', svc(project, env, name, '/password')),
+  changeDbPassword: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/password')),
+  dbLogins: (project: string, env: string, name: string) => call<S['Logins']>('GET', svc(project, env, name, '/logins')),
+  addDbLogin: (project: string, env: string, name: string, who: string) => call<NewLogin>('POST', svc(project, env, name, '/logins'), { who }),
+  removeDbLogin: (project: string, env: string, name: string, login: string) => call<void>('DELETE', svc(project, env, name, `/logins/${encodeURIComponent(login)}`)),
+  dbUpgradeChoice: (project: string, env: string, name: string) => call<S['UpgradeChoice']>('GET', svc(project, env, name, '/upgrade')),
+  upgradeDb: (project: string, env: string, name: string, to: string, practice: boolean) => call<Service>('POST', svc(project, env, name, '/upgrade'), { to, practice }),
+  cancelDbUpgrade: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/upgrade')),
+  upgradeDbBack: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/upgrade/back')),
+  cleanDbUpgrade: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/upgrade/left')),
+  dbPool: (project: string, env: string, name: string) => call<S['PoolStatus']>('GET', svc(project, env, name, '/pool')),
+  setDbPool: (project: string, env: string, name: string, apps: string[]) => call<S['PoolResult']>('PUT', held(svc(project, env, name, '/pool')), { apps }),
+  removeDbPool: (project: string, env: string, name: string) => call<S['PoolResult']>('DELETE', svc(project, env, name, '/pool')),
   cancelMove: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cancel'), { force }),
   cleanUpMoves: (project: string, env: string, name: string, seen: string[]) => call<Service>('POST', svc(project, env, name, '/move/cleanup'), { force: seen.length > 0, seen }),
   moveDNS: (project: string, env: string, name: string) => call<MoveDNS>('GET', svc(project, env, name, '/move/dns')),
@@ -1468,8 +1512,8 @@ export const api = {
   revokeToken: (id: string) => call<void>('DELETE', `/api/v1/tokens/${encodeURIComponent(id)}`),
 
   github: () => call<GitHubInfo>('GET', '/api/v1/github'),
-  githubManifest: (origin: string, organization: string) =>
-    call<{ url: string; manifest: string }>('POST', '/api/v1/github/manifest', { origin, organization: organization || undefined }),
+  githubManifest: (origin: string, organization: string, writes: boolean) =>
+    call<{ url: string; manifest: string }>('POST', '/api/v1/github/manifest', { origin, organization: organization || undefined, writes: writes || undefined }),
   githubConnect: (code: string, state: string) => call<GitHubInfo>('POST', '/api/v1/github/connect', { code, state }),
   githubInstalled: (id: number) => call<GitHubInfo>('POST', '/api/v1/github/installations', { installation_id: id }),
   githubDisconnect: () => call<void>('DELETE', '/api/v1/github'),
@@ -1577,6 +1621,8 @@ export const api = {
       for (const l of lines) if (l) heard(JSON.parse(l) as AskEvent)
     }
   },
+  codeFixAccess: (project: string, env: string, name: string) => call<CodeFixAccess>('GET', svc(project, env, name, '/code-fix')),
+  writeFix: (project: string, env: string, name: string, diagnosis: number) => call<Plan>('POST', svc(project, env, name, `/diagnoses/${diagnosis}/fix`)),
   plan: (project: string, id: number) => call<Plan>('GET', `${proj(project)}/ai/plans/${id}`),
   decidePlan: (project: string, id: number, verb: 'approve' | 'deny' | 'undo') => call<Plan>('POST', `${proj(project)}/ai/plans/${id}/${verb}`),
   aiTools: (project?: string, env?: string) =>

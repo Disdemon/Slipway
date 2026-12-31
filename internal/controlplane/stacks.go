@@ -33,6 +33,10 @@ type StackRequest struct {
 	Uploads map[string]string
 	// Variables, if not nil, replaces those a Compose file takes as ${NAME}.
 	Variables map[string]string
+
+	// closed leaves out the ports its services open on the server, as what
+	// they replace still has them.
+	closed bool
 }
 
 const maxStackVariables = 512
@@ -73,6 +77,14 @@ func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string,
 			return StackView{}, invalidArg("the source for %s was not uploaded, or is gone: run slip up again", svc)
 		}
 	}
+	var change []func([]compose.Plan)
+	if req.closed {
+		change = append(change, func(plans []compose.Plan) {
+			for i := range plans {
+				plans[i].Spec.Ports = nil
+			}
+		})
+	}
 	st := state.Stack{Project: project, Environment: env, Name: name, Kind: kind, Uploads: req.Uploads}
 	if err := cp.stackVariables(ctx, &st, req.Variables); err != nil {
 		return StackView{}, err
@@ -81,7 +93,7 @@ func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string,
 		if len(req.Content) > compose.MaxFileSize {
 			return StackView{}, invalidArg("the file is larger than %d bytes", compose.MaxFileSize)
 		}
-		return cp.applyStack(ctx, st, req.Content, "", "")
+		return cp.applyStackWith(ctx, st, req.Content, "", "", nil, change...)
 	}
 	g, err := req.Git.Normalized()
 	if err != nil {
@@ -105,7 +117,7 @@ func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string,
 	g.Path = file
 	st.Git = &g
 	cp.hookRepository(g.Repository)
-	return cp.applyStack(ctx, st, content, commit, token)
+	return cp.applyStackWith(ctx, st, content, commit, token, nil, change...)
 }
 
 // stackVariables gives a stack the variables asked for, or those it has.
@@ -192,11 +204,15 @@ func (cp *ControlPlane) applyStack(ctx context.Context, st state.Stack, content,
 }
 
 // applyStackWith applies a stack's file, giving the services it makes the
-// secrets named for them, by service, as a template's generated ones.
-func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, content, commit, token string, secrets map[string]map[string]string) (StackView, error) {
+// secrets named for them, by service, as a template's generated ones. Each
+// change is made to what the file asks for.
+func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, content, commit, token string, secrets map[string]map[string]string, change ...func([]compose.Plan)) (StackView, error) {
 	plans, warnings, err := cp.stackPlans(ctx, st, content, commit, token)
 	if err != nil {
 		return StackView{}, cp.stackFailed(ctx, st, err)
+	}
+	for _, c := range change {
+		c(plans)
 	}
 	for i, p := range plans {
 		if len(secrets[p.Name]) > 0 {

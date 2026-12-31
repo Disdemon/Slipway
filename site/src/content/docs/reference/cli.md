@@ -37,6 +37,8 @@ Commands:
                                        (--security: only security fixes; --docker: Docker too)
   nodes tunnel [--account ID] [--off] <node-id>
                                        Let visitors in through Cloudflare, with no open ports
+  nodes beside [flags] <node-id>       A server shared with Dokploy or Coolify: which domains lead
+                                       to Slipway, switch one (--here, --back), and ports 80 and 443
   nodes restart <node-id>              Restart a server; its apps come back with it
   projects                             List projects and their environments
   projects create <name>               Create a project
@@ -123,6 +125,10 @@ Commands:
   registry [login|logout]              Sign in to registries, to pull private images
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
   db public [on|off] <name>            Show, open or close a database's public port
+  db password --yes <name>             Give a database new passwords
+  db login add|rm|ls <name>            Logins that can look at the data and change nothing
+  db upgrade [--to V] [--move] <name>  Practise or make the move to a newer version
+  db pool on|off|status <name>         Share a few connections among many (PostgreSQL)
   backups [--project P] <name>         List a database's or a service's volume backups
   backups now|restore|download|schedule|storage ...
                                        Back up, restore, schedule volume backups, and set where backups go
@@ -706,6 +712,33 @@ usage: slip drains [ls]
 
 ```text
 usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis|garage] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>
+       slip db public [on|off] <name>
+       slip db password [--yes] NAME
+       slip db login add NAME WHO
+       slip db login rm NAME LOGIN
+       slip db login ls NAME
+       slip db upgrade [--to VERSION] [--move] [--detach] NAME
+       slip db upgrade status|cancel|back|clean [--yes] NAME
+       slip db pool on NAME [APP...]
+       slip db pool off|status NAME
+
+password gives the database new passwords, inside it and in its variables. The
+database and the services that take the password from its variables start
+again.
+
+login add makes a login that can look at all the data and change nothing. Its
+password is shown once.
+
+upgrade lists the newer versions, or with --to practises the move to one: the
+data is copied into the newer version and thrown away again, while everything
+goes on. With --move it moves. The database takes no writes while its data is
+copied, and the old data stays until you delete it with clean. back returns to
+the older version with the data as it was before the move.
+
+pool on puts PgBouncer in front of a PostgreSQL database, which shares a few
+connections among many. The apps you name connect through it from then on.
+
+Each takes --project and --environment.
 ```
 
 ## slip backups
@@ -956,6 +989,8 @@ usage:
                                    Let the AI take a plan's steps, as you
   slip ai deny [--project P] <id>  Turn a plan down
   slip ai undo [--project P] <id>  Put back what a plan changed
+  slip ai fix [--project P] [--environment E] [--diagnosis N] <name>
+                                   Write a fix of a service's code after a diagnosis; approving it opens a pull request
   slip ai policies                 List the policies on what the AI may do without approval
   slip ai policies add --mode auto|approve|off [--project P] [--environment E] [--tools T,...]
                        [--days mon-fri] [--from 09:00 --to 18:00] [--time-zone Europe/Berlin]

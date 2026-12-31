@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { navigate, servicePath, type PanelTab } from '../router'
 import { Button, Icon, Modal, type IconName } from '../ui'
 import { changed, find, onChange, startBuild } from './sim'
+import { shareServer } from './movein'
 import { INES, services, tooMuch } from './world'
 
 // The strip over the demo: that it is one, what to try, and the way out.
@@ -9,12 +10,14 @@ import { INES, services, tooMuch } from './world'
 const at = (name: string, tab?: PanelTab) => servicePath('storefront', 'production', name, tab)
 const tries: { icon: IconName; title: string; text: string; to: string; first?: () => void }[] = [
   { icon: 'sparkle', title: 'Fix an app that keeps crashing', text: 'The worker of the shop runs out of memory. Read what the AI found, and approve its fix.', to: at('worker', 'diagnosis') },
+  { icon: 'code', title: 'Let the AI fix the code', text: 'Under what the AI found, choose “Write the fix”. Read the change, then approve it as a pull request.', to: at('worker', 'diagnosis') },
   { icon: 'search', title: 'Ask, or ask for a change', text: 'Type “why is checkout slow” or “give the worker more memory” in the search box.', to: '/projects/storefront', first: () => { window.setTimeout(() => window.dispatchEvent(new Event('slipway:palette')), 350) } },
   { icon: 'rocket', title: 'Watch a push go live', text: 'A colleague pushes to the shop’s repository. See it build and take over.', to: at('web'), first: () => { startBuild(find('storefront', 'production', 'web'), { trigger: 'push', actor: INES }); changed() } },
   { icon: 'layers', title: 'Install an app', text: 'Pick one from the marketplace and watch it start.', to: '/marketplace' },
   { icon: 'git', title: 'Change a setting, then deploy it', text: 'Edit a variable. It waits until you review it and deploy.', to: at('web', 'variables') },
   { icon: 'refresh', title: 'Go back to an older version', text: 'Every deploy is kept, with what it changed.', to: at('api') },
   { icon: 'table', title: 'Look inside the database', text: 'Tables, filters and SQL, next to the app that uses them.', to: at('shop-db', 'data') },
+  { icon: 'server', title: 'Move away from Dokploy, on the same server', text: 'Slipway runs beside it. Copy apps and data over, then switch one domain at a time. Type anything as the key.', to: '/move-in', first: () => { shareServer(); changed() } },
   { icon: 'list', title: 'Read the logs of everything', text: 'Every service in one place, as lines come in.', to: '/projects/storefront/production/logs' },
 ]
 

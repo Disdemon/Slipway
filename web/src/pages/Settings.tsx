@@ -11,6 +11,7 @@ import { AICard } from './Diagnosis'
 import { AIPoliciesCard } from './Plans'
 import { AuditCard } from './Audit'
 import { UpgradeCard } from './Upgrade'
+import { DevicesCards } from './Devices'
 import { EmailCard } from './Alerts'
 import { RulesCard } from './AlertRules'
 import { ScanningCards } from './Holes'
@@ -26,12 +27,13 @@ import { ChangePasswordForm, MembersCard } from './Members'
 import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
 import { PasskeysCard, SSOCard } from './SignInMethods'
 
-type Section = 'account' | 'appearance' | 'tools' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'scanning' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
+type Section = 'account' | 'appearance' | 'devices' | 'tools' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'scanning' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
 
 // group starts a part of the list.
 const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean; group?: string }[] = [
   { id: 'account', group: 'You', label: 'Account', icon: 'lock', about: 'Your password and how you sign in.' },
   { id: 'appearance', label: 'Appearance', icon: 'sun', about: 'How the dashboard looks to you, in every browser you sign in with.' },
+  { id: 'devices', label: 'Your devices', icon: 'phone', about: 'Install Slipway like an app, and get notified when something needs you.' },
   { id: 'tools', label: 'AI tools', icon: 'terminal', about: 'Let Claude, Cursor and other AI tools work with your apps, as you.' },
   { id: 'tokens', label: 'API tokens', icon: 'key', about: 'Keys for scripts and CI.' },
   { id: 'git', group: 'Connections', label: 'Git', icon: 'git', about: 'Where your code lives, so pushes deploy.', admin: true },
@@ -113,7 +115,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
               ) : (
                 <div className="flex flex-wrap items-center gap-3">
                   <Button size="sm" onClick={() => { setChanging(true); setChanged(false) }}>Change password</Button>
-                  {changed && <span className="text-xs text-zinc-400">Changed. Your other sessions ended and your API tokens and AI tools lost access.</span>}
+                  {changed && <span className="text-xs text-zinc-400">Changed. Your other sessions ended, your API tokens and AI tools lost access, and your devices get no more notifications until you turn them on again.</span>}
                 </div>
               )}
             </dd>
@@ -192,6 +194,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
   const body: Record<Section, ReactNode> = {
     account: <>{account}<TwoFactorCard user={user} onChange={(totp) => onUser({ ...user, totp })} /><PasskeysCard user={user} onUser={onUser} onSignOut={onSignOut} /></>,
     appearance: <AppearanceCards />,
+    devices: <DevicesCards user={user} />,
     tools: <AIToolsCards />,
     tokens: tokenList,
     team: <><MembersCard user={user} /><SSOCard user={user} /></>,

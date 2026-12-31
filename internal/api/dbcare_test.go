@@ -1,0 +1,112 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/dbcare"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+func (f *fakeControlPlane) care(words ...string) controlplane.ServiceView {
+	f.cared = append(f.cared, strings.Join(words, " "))
+	return controlplane.ServiceView{Service: state.Service{Name: words[0]}}
+}
+
+func (f *fakeControlPlane) PasswordUse(_ context.Context, _, _, name string) (controlplane.PasswordUse, error) {
+	f.care(name, "use")
+	return controlplane.PasswordUse{Services: []string{"web"}, Typed: []string{}}, nil
+}
+
+func (f *fakeControlPlane) ChangePassword(_ context.Context, _, _, name string) (controlplane.ServiceView, error) {
+	return f.care(name, "password"), nil
+}
+
+func (f *fakeControlPlane) DatabaseLogins(_ context.Context, _, _, name string) (controlplane.Logins, error) {
+	f.care(name, "logins")
+	return controlplane.Logins{Logins: []dbcare.Login{{Name: "anna_readonly", LookOnly: true}}}, nil
+}
+
+func (f *fakeControlPlane) AddLogin(_ context.Context, _, _, name, who string) (controlplane.NewLogin, error) {
+	f.care(name, "add", who)
+	return controlplane.NewLogin{Name: who + "_readonly", Password: "pw"}, nil
+}
+
+func (f *fakeControlPlane) RemoveLogin(_ context.Context, _, _, name, login string) error {
+	f.care(name, "remove", login)
+	return nil
+}
+
+func (f *fakeControlPlane) UpgradeChoice(_ context.Context, _, _, name string) (controlplane.UpgradeChoice, error) {
+	f.care(name, "choice")
+	return controlplane.UpgradeChoice{Versions: []string{"18"}, Practised: []string{}}, nil
+}
+
+func (f *fakeControlPlane) UpgradeDatabase(_ context.Context, _, _, name, to string, practice bool) (controlplane.ServiceView, error) {
+	if practice {
+		to += " practice"
+	}
+	return f.care(name, "to", to), nil
+}
+
+func (f *fakeControlPlane) CancelDatabaseUpgrade(_ context.Context, _, _, name string) (controlplane.ServiceView, error) {
+	return f.care(name, "cancel"), nil
+}
+
+func (f *fakeControlPlane) ReturnDatabaseUpgrade(_ context.Context, _, _, name string) (controlplane.ServiceView, error) {
+	return f.care(name, "back"), nil
+}
+
+func (f *fakeControlPlane) CleanDatabaseUpgrade(_ context.Context, _, _, name string) (controlplane.ServiceView, error) {
+	return f.care(name, "clean"), nil
+}
+
+func (f *fakeControlPlane) Pool(_ context.Context, _, _, name string) (controlplane.PoolStatus, error) {
+	f.care(name, "pool")
+	return controlplane.PoolStatus{Pool: name + "-pool", Apps: []controlplane.PoolApp{}}, nil
+}
+
+func (f *fakeControlPlane) SetPool(_ context.Context, _, _, name string, apps []string) (controlplane.PoolResult, error) {
+	f.care(append([]string{name, "pool", "for"}, apps...)...)
+	return controlplane.PoolResult{Pool: name + "-pool", Switched: apps}, nil
+}
+
+func (f *fakeControlPlane) RemovePool(_ context.Context, _, _, name string) (controlplane.PoolResult, error) {
+	f.care(name, "no pool")
+	return controlplane.PoolResult{Pool: name + "-pool", Switched: []string{}}, nil
+}
+
+func TestDatabaseCareEndpoints(t *testing.T) {
+	f := &fakeControlPlane{}
+	const db = "/api/v1/projects/shop/services/db"
+	for _, c := range []struct {
+		method, path, body, want string
+		code                     int
+	}{
+		{http.MethodGet, "/password", "", "db use", http.StatusOK},
+		{http.MethodPost, "/password", "", "db password", http.StatusAccepted},
+		{http.MethodGet, "/logins", "", "db logins", http.StatusOK},
+		{http.MethodPost, "/logins", `{"who":"anna"}`, "db add anna", http.StatusCreated},
+		{http.MethodDelete, "/logins/anna_readonly", "", "db remove anna_readonly", http.StatusNoContent},
+		{http.MethodGet, "/upgrade", "", "db choice", http.StatusOK},
+		{http.MethodPost, "/upgrade", `{"to":"18","practice":true}`, "db to 18 practice", http.StatusAccepted},
+		{http.MethodPost, "/upgrade", `{"to":"18"}`, "db to 18", http.StatusAccepted},
+		{http.MethodDelete, "/upgrade", "", "db cancel", http.StatusAccepted},
+		{http.MethodPost, "/upgrade/back", "", "db back", http.StatusAccepted},
+		{http.MethodDelete, "/upgrade/left", "", "db clean", http.StatusAccepted},
+		{http.MethodGet, "/pool", "", "db pool", http.StatusOK},
+		{http.MethodPut, "/pool", `{"apps":["web","api"]}`, "db pool for web api", http.StatusAccepted},
+		{http.MethodDelete, "/pool", "", "db no pool", http.StatusAccepted},
+	} {
+		rec := serve(t, f, c.method, db+c.path, c.body)
+		if got := f.cared[len(f.cared)-1]; rec.Code != c.code || got != c.want {
+			t.Errorf("%s %s: %d %q, want %d %q: %s", c.method, c.path, rec.Code, got, c.code, c.want, rec.Body)
+		}
+	}
+	if rec := serve(t, f, http.MethodPost, db+"/upgrade", `{"version":"18"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a wrong name: %d", rec.Code)
+	}
+}

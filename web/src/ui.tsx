@@ -85,7 +85,9 @@ export function Button({ variant = 'secondary', size = 'md', busy, className = '
     // Filled a little: words alone do not look like something to press.
     ghost: 'bg-hover/45 text-zinc-300 hover:bg-hover hover:text-zinc-100',
   }[variant]
-  const sizes = { sm: 'h-7 px-2.5 text-xs', md: 'h-8 px-3 text-sm' }[size]
+  // Taller on a phone, for a thumb, unless it has a height of its own.
+  const tall = /(^|\s)h-/.test(className) ? '' : { sm: 'max-md:h-9', md: 'max-md:h-10' }[size]
+  const sizes = { sm: 'h-7 px-2.5 text-xs', md: 'h-8 px-3 text-sm' }[size] + ' ' + tall
   return (
     <button
       type="button"
@@ -360,7 +362,7 @@ export function Overlay({ children, onClose, focus, label, className }: {
     <Dialog.Root open onOpenChange={(open, e) => !open && onClose(e)}>
       <Dialog.Portal>
         <Dialog.Backdrop forceRender className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Viewport className="fixed inset-0 z-50 flex justify-center overflow-hidden p-3">
+        <Dialog.Viewport className="fixed inset-0 z-50 flex justify-center overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]">
           <Dialog.Popup aria-label={label} initialFocus={() => focus() ?? true}
             className={`pop-in h-fit max-h-full w-full overflow-y-auto border border-line-strong bg-panel text-zinc-100 shadow-2xl shadow-black/60 outline-none ${className}`}>
             {children}
@@ -392,11 +394,12 @@ export function Modal({ title, children, onClose, wide }: { title: ReactNode; ch
 }
 
 // Confirm asks before an action that changes what runs.
-export function Confirm({ title, body, confirm, danger, onConfirm, onClose }: {
+export function Confirm({ title, body, confirm, danger, disabled, onConfirm, onClose }: {
   title: string
   body: ReactNode
   confirm: string
   danger?: boolean
+  disabled?: boolean
   onConfirm: () => Promise<void>
   onClose: () => void
 }) {
@@ -420,7 +423,7 @@ export function Confirm({ title, body, confirm, danger, onConfirm, onClose }: {
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant={danger ? 'danger' : 'accent'} busy={busy} onClick={run} data-autofocus>
+          <Button variant={danger ? 'danger' : 'accent'} busy={busy} disabled={disabled} onClick={run} data-autofocus>
             {confirm}
           </Button>
         </div>
@@ -484,7 +487,7 @@ export function Toaster() {
     return () => window.removeEventListener('slipway:toast', on)
   }, [])
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-4">
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar)+1.25rem)] z-50 flex flex-col items-center gap-2 px-4">
       {list.map((t) => (
         <div key={t.id} className="toast-in flex max-w-full items-center gap-2 rounded-xl border border-line-strong bg-raised px-3.5 py-2 text-sm text-zinc-100 shadow-xl shadow-black/40">
           <Icon name="check" className="size-4 shrink-0 text-emerald-300" /><span className="min-w-0 break-words">{t.text}</span>
@@ -551,6 +554,7 @@ const paths: Record<string, ReactNode> = {
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></>,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" /></>,
   moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />,
+  phone: <><rect x="7" y="3" width="10" height="18" rx="2.2" /><path d="M10.8 17.8h2.4" /></>,
   monitor: <><rect x="3" y="4.5" width="18" height="12" rx="1.5" /><path d="M9 20h6M12 16.5V20" /></>,
   logout: <path d="M9.5 20.5h-4a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1h4M15.5 16.5 20 12l-4.5-4.5M20 12H9" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,

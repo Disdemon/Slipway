@@ -56,8 +56,13 @@ type AppManifest struct {
 // goes to hookURL and which sends people back to returnURL once it is made
 // and once it is installed. It asks only for what Slipway uses: reading code
 // and checks, writing commit statuses, deployments and pull request comments,
-// and push, pull request and check events.
-func NewAppManifest(name, homeURL, hookURL, returnURL string) AppManifest {
+// and push, pull request and check events. With writes it may also push
+// branches, for the pull requests the AI's fixes come in.
+func NewAppManifest(name, homeURL, hookURL, returnURL string, writes bool) AppManifest {
+	contents := "read"
+	if writes {
+		contents = "write"
+	}
 	return AppManifest{
 		Name:           name,
 		URL:            homeURL,
@@ -66,7 +71,7 @@ func NewAppManifest(name, homeURL, hookURL, returnURL string) AppManifest {
 		SetupURL:       returnURL,
 		Public:         false,
 		Permissions: map[string]string{
-			"contents":      "read",
+			"contents":      contents,
 			"metadata":      "read",
 			"statuses":      "write",
 			"checks":        "read",
@@ -197,21 +202,26 @@ func (c *StatusClient) ListInstallations(ctx context.Context, jwt string) ([]Ins
 // ErrNotFound is returned when GitHub has no such thing.
 var ErrNotFound = errors.New("not found")
 
+// InstallationToken acts as an installation.
+type InstallationToken struct {
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expires_at"`
+	// Permissions are what it may do, such as contents: write.
+	Permissions map[string]string `json:"permissions"`
+}
+
 // InstallationToken makes a token that acts as an installation, valid for
 // an hour.
-func (c *StatusClient) InstallationToken(ctx context.Context, jwt string, id int64) (string, time.Time, error) {
-	var out struct {
-		Token     string    `json:"token"`
-		ExpiresAt time.Time `json:"expires_at"`
-	}
+func (c *StatusClient) InstallationToken(ctx context.Context, jwt string, id int64) (InstallationToken, error) {
+	var out InstallationToken
 	err := c.call(ctx, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", id), jwt, struct{}{}, &out)
 	if errors.Is(err, errGone) {
-		return "", time.Time{}, fmt.Errorf("installation %d is gone: %w", id, ErrNotFound)
+		return InstallationToken{}, fmt.Errorf("installation %d is gone: %w", id, ErrNotFound)
 	}
 	if err == nil && out.Token == "" {
 		err = errors.New("GitHub's answer has no token")
 	}
-	return out.Token, out.ExpiresAt, err
+	return out, err
 }
 
 // Repository is a repository an installation reaches.

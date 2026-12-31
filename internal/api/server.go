@@ -90,7 +90,7 @@ type ControlPlane interface {
 	DeleteGitConnection(ctx context.Context, id string) error
 	GitConnectionRepositories(ctx context.Context, id string) ([]controlplane.GitHubRepository, error)
 	GitHub(ctx context.Context) (controlplane.GitHubInfo, error)
-	GitHubManifest(ctx context.Context, origin, org string) (controlplane.GitHubManifestForm, error)
+	GitHubManifest(ctx context.Context, origin, org string, writes bool) (controlplane.GitHubManifestForm, error)
 	GitHubConnect(ctx context.Context, code, state string) (controlplane.GitHubInfo, error)
 	GitHubInstalled(ctx context.Context, id int64) (controlplane.GitHubInfo, error)
 	GitHubDisconnect(ctx context.Context) error
@@ -127,6 +127,8 @@ type ControlPlane interface {
 	ChangeFiles(ctx context.Context, project, env, name string, c controlplane.FileChange) error
 	Diagnose(ctx context.Context, project, env, name string, req controlplane.DiagnoseRequest) (state.Diagnosis, error)
 	ListDiagnoses(ctx context.Context, project, env, name string) ([]state.Diagnosis, error)
+	CodeFixAccess(ctx context.Context, project, env, name string) (controlplane.CodeFixAccess, error)
+	WriteFix(ctx context.Context, project, env, name string, number int, by, token string) (state.Plan, error)
 	GetDiagnosis(ctx context.Context, project, env, name string, number int) (state.Diagnosis, error)
 	ServiceMetrics(ctx context.Context, project, env, name, rng string) (controlplane.Metrics, error)
 	EnvironmentMetrics(ctx context.Context, project, env, rng string) (controlplane.EnvMetrics, error)
@@ -154,6 +156,12 @@ type ControlPlane interface {
 	Prefs(ctx context.Context, userID string) (state.Prefs, error)
 	ChangePrefs(ctx context.Context, userID string, change state.Prefs) (state.Prefs, error)
 	MarkInboxRead(ctx context.Context, userID string, items []string, to time.Time) error
+	PushPublicKey(ctx context.Context) (string, error)
+	ListDevices(ctx context.Context, userID string) ([]state.Device, error)
+	AddDevice(ctx context.Context, userID string, req controlplane.DeviceRequest) (state.Device, error)
+	SetDeviceWants(ctx context.Context, userID, id string, wants []string) error
+	DeleteDevice(ctx context.Context, userID, id string) error
+	TestDevice(ctx context.Context, userID, id string) error
 	ListAlertRules(ctx context.Context) ([]controlplane.AlertRule, error)
 	SetAlertRule(ctx context.Context, id string, patch controlplane.AlertRulePatch) (controlplane.AlertRule, error)
 	ResetAlertRule(ctx context.Context, id string) (controlplane.AlertRule, error)
@@ -178,6 +186,9 @@ type ControlPlane interface {
 	CloudOptions(ctx context.Context, provider string) (cloud.Options, error)
 	CloudServers(ctx context.Context) ([]state.CloudServer, error)
 	CopyFrom(ctx context.Context, project, env, name string, src backup.Source) (controlplane.DataCopy, error)
+	CopyOld(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
+	SwitchDomain(ctx context.Context, nodeID, host string, here bool) (controlplane.NodeStatus, error)
+	TakePorts(ctx context.Context, nodeID string, take bool) (controlplane.NodeStatus, error)
 	CopyOf(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
 	ReadMoveIn(ctx context.Context, req controlplane.MoveInRequest) (controlplane.MoveInSurvey, error)
 	MakeMoveIn(ctx context.Context, id string, req controlplane.MoveInMake) ([]controlplane.MoveInResult, error)
@@ -207,6 +218,19 @@ type ControlPlane interface {
 	SetFailover(ctx context.Context, project, env, name, second, third string) (controlplane.ServiceView, error)
 	RemoveFailover(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
 	SwitchFailover(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	PasswordUse(ctx context.Context, project, env, name string) (controlplane.PasswordUse, error)
+	ChangePassword(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	DatabaseLogins(ctx context.Context, project, env, name string) (controlplane.Logins, error)
+	AddLogin(ctx context.Context, project, env, name, who string) (controlplane.NewLogin, error)
+	RemoveLogin(ctx context.Context, project, env, name, login string) error
+	UpgradeChoice(ctx context.Context, project, env, name string) (controlplane.UpgradeChoice, error)
+	UpgradeDatabase(ctx context.Context, project, env, name, to string, practice bool) (controlplane.ServiceView, error)
+	CancelDatabaseUpgrade(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	ReturnDatabaseUpgrade(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	CleanDatabaseUpgrade(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	Pool(ctx context.Context, project, env, name string) (controlplane.PoolStatus, error)
+	SetPool(ctx context.Context, project, env, name string, apps []string) (controlplane.PoolResult, error)
+	RemovePool(ctx context.Context, project, env, name string) (controlplane.PoolResult, error)
 	ReplaceFailover(ctx context.Context, project, env, name, lost, to string) (controlplane.ServiceView, error)
 	CancelMove(ctx context.Context, project, env, name string, force bool) (controlplane.ServiceView, error)
 	CleanUpMoves(ctx context.Context, project, env, name string, force bool, seen []string) (controlplane.ServiceView, error)
@@ -421,6 +445,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", admin(s.unsetBuilder))
 	mux.HandleFunc("PUT /api/v1/nodes/{id}/tunnel", admin(s.enableTunnel))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/tunnel", admin(s.disableTunnel))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/domains", admin(s.switchDomain))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/ports", admin(s.takePorts))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/prune", admin(s.pruneNode))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/system", admin(s.nodeSystem))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/updates/check", admin(s.checkNodeUpdates))
@@ -578,6 +604,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/ai/policies", admin(s.addAIPolicy))
 	mux.HandleFunc("DELETE /api/v1/ai/policies/{id}", admin(s.deleteAIPolicy))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/diagnoses/{number}", view(s.getDiagnosis))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/code-fix", view(s.codeFixAccess))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/diagnoses/{number}/fix", deploy(s.writeFix))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/metrics", view(s.serviceMetrics))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/usage", view(s.serviceUsage))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/metrics", view(s.nodeMetrics))
@@ -599,6 +627,12 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/backups/newest", view(s.newestBackups))
 	mux.HandleFunc("GET /api/v1/requests", view(s.requestsNow))
 	mux.HandleFunc("POST /api/v1/inbox/read", view(s.readInbox))
+	mux.HandleFunc("GET /api/v1/devices", view(s.listDevices))
+	mux.HandleFunc("GET /api/v1/devices/key", view(s.deviceKey))
+	mux.HandleFunc("POST /api/v1/devices", view(s.addDevice))
+	mux.HandleFunc("PATCH /api/v1/devices/{id}", view(s.changeDevice))
+	mux.HandleFunc("DELETE /api/v1/devices/{id}", view(s.deleteDevice))
+	mux.HandleFunc("POST /api/v1/devices/{id}/test", view(s.testDevice))
 	mux.HandleFunc("GET /api/v1/home", view(s.home))
 	mux.HandleFunc("PUT /api/v1/home", admin(s.setHome))
 	mux.HandleFunc("GET /api/v1/image-scans", view(s.imageScans))
@@ -656,11 +690,25 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/drills", deploy(s.drillNow))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/copy-from", deploy(s.copyOf))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/copy-from", deploy(s.copyFrom))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/copy-old", deploy(s.copyOld))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/drill", deploy(s.setDrill))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/failover", deploy(s.setFailover))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/failover", deploy(s.removeFailover))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/failover/switch", deploy(s.switchFailover))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/failover/replace", deploy(s.replaceFailover))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/password", deploy(s.passwordUse))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/password", deploy(s.changeDatabasePassword))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/logins", deploy(s.databaseLogins))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/logins", deploy(s.addLogin))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/logins/{login}", deploy(s.removeLogin))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/upgrade", deploy(s.upgradeChoice))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/upgrade", deploy(s.upgradeDatabase))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/upgrade", deploy(s.cancelDatabaseUpgrade))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/upgrade/back", deploy(s.returnDatabaseUpgrade))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/upgrade/left", deploy(s.cleanDatabaseUpgrade))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/pool", deploy(s.pool))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pool", deploy(holdable(s.setPool)))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/pool", deploy(s.removePool))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/pitr", view(s.getPITR))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pitr", deploy(s.setPITR))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/pitr/restore", deploy(s.restoreToTime))
@@ -779,6 +827,10 @@ func (s *server) listNodes(w http.ResponseWriter, r *http.Request) {
 	if u := principalFrom(r.Context()).User; state.RoleRank(u.Role) < state.RoleRank(state.RoleAdmin) {
 		// Whose domains come through a tunnel is not for every member.
 		for i, n := range nodes {
+			if n.Beside != nil {
+				b := *n.Beside
+				b.Domains, b.Others, nodes[i].Beside = []controlplane.BesideDomain{}, []string{}, &b
+			}
 			if n.Tunnel != nil {
 				t := *n.Tunnel
 				t.Domains, nodes[i].Tunnel = []string{}, &t

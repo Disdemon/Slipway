@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type InboxItem } from './api'
 import { useResource } from './live'
-import { useCan } from './me'
+import { support, useMine } from './device'
+import { useCan, useMe } from './me'
 import { navigate, projectPath, servicePath, type PanelTab } from './router'
 import { ruleNames } from './rules'
 import { ErrorNote, Icon, Loading, Pill, Time, duration, localTimes, toast, type IconName, overlayOpen } from './ui'
@@ -79,6 +80,8 @@ const icons: Record<InboxItem['kind'], IconName> = { alert: 'bell', approval: 's
 
 export function InboxPanel({ box, onClose }: { box: InboxState; onClose: () => void }) {
   const admin = useCan('admin')
+  const me = useMe()
+  const told = useMine(me?.id)
   const ref = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
@@ -106,7 +109,7 @@ export function InboxPanel({ box, onClose }: { box: InboxState; onClose: () => v
   const groups: [string, InboxItem[]][] = [['Needs attention', items.filter((i) => i.open)], ['Resolved', items.filter((i) => !i.open)]]
   return (
     <div ref={ref} role="dialog" aria-label="Inbox" tabIndex={-1}
-      className="pop-in fixed left-2 top-14 z-50 flex max-h-[min(52rem,calc(100dvh-4.5rem))] w-[calc(100vw-1rem)] max-w-[26rem] flex-col overflow-hidden rounded-2xl border border-line-strong bg-panel shadow-2xl shadow-black/50 outline-none md:left-[14.5rem] md:top-3 md:max-h-[min(52rem,calc(100dvh-1.5rem))]">
+      className="pop-in fixed bottom-[calc(var(--bar)+0.5rem)] left-2 z-50 flex max-h-[min(52rem,calc(100dvh-var(--bar)-env(safe-area-inset-top)-1rem))] w-[calc(100vw-1rem)] max-w-[26rem] flex-col overflow-hidden rounded-2xl border border-line-strong bg-panel shadow-2xl shadow-black/50 outline-none md:bottom-auto md:left-[14.5rem] md:top-3 md:max-h-[min(52rem,calc(100dvh-1.5rem))]">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-4 pr-2">
         <h2 className="text-sm font-semibold">Inbox</h2>
         {box.unread > 0 && <span className="text-xs text-zinc-500">{box.unread} new</span>}
@@ -134,8 +137,10 @@ export function InboxPanel({ box, onClose }: { box: InboxState; onClose: () => v
         ))}
       </div>
       <div className="flex h-10 shrink-0 items-center justify-between border-t border-line px-4 text-xs text-zinc-500">
-        <span>Kept for 30 days</span>
-        {admin && <button type="button" onClick={() => { onClose(); navigate('/alerts') }} className="hover:text-zinc-100">Choose what counts as an alert</button>}
+        {!told && support() !== 'no'
+          ? <button type="button" onClick={() => { onClose(); navigate('/settings#devices') }} className="-ml-1 flex items-center gap-1.5 rounded-md px-1 py-1 text-zinc-300 hover:text-zinc-100"><Icon name="bell" className="size-3.5" />Turn on notifications</button>
+          : <span>Kept for 30 days</span>}
+        {admin && <button type="button" onClick={() => { onClose(); navigate('/alerts') }} className="rounded-md px-1 py-1 text-zinc-300 hover:text-zinc-100">What counts as an alert</button>}
       </div>
     </div>
   )

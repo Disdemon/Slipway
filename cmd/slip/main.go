@@ -43,6 +43,8 @@ Commands:
                                        (--security: only security fixes; --docker: Docker too)
   nodes tunnel [--account ID] [--off] <node-id>
                                        Let visitors in through Cloudflare, with no open ports
+  nodes beside [flags] <node-id>       A server shared with Dokploy or Coolify: which domains lead
+                                       to Slipway, switch one (--here, --back), and ports 80 and 443
   nodes restart <node-id>              Restart a server; its apps come back with it
   projects                             List projects and their environments
   projects create <name>               Create a project
@@ -129,6 +131,10 @@ Commands:
   registry [login|logout]              Sign in to registries, to pull private images
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
   db public [on|off] <name>            Show, open or close a database's public port
+  db password --yes <name>             Give a database new passwords
+  db login add|rm|ls <name>            Logins that can look at the data and change nothing
+  db upgrade [--to V] [--move] <name>  Practise or make the move to a newer version
+  db pool on|off|status <name>         Share a few connections among many (PostgreSQL)
   backups [--project P] <name>         List a database's or a service's volume backups
   backups now|restore|download|schedule|storage ...
                                        Back up, restore, schedule volume backups, and set where backups go
@@ -258,6 +264,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = nodesUpdates(c, args[2:], stdout, stderr)
 	case args[0] == "nodes" && len(args) > 2 && args[1] == "tunnel":
 		err = nodesTunnel(c, args[2:], stdout, stderr)
+	case args[0] == "nodes" && len(args) > 2 && args[1] == "beside":
+		err = nodesBeside(c, args[2:], stdout, stderr)
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "restart":
 		err = nodesRestart(c, args[2], stdout)
 	case args[0] == "nodes" && len(args) > 1 && args[1] == "builder":

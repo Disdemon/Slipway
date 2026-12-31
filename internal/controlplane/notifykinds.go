@@ -89,6 +89,8 @@ func alertTitle(a state.Alert) string {
 	switch {
 	case a.Rule == "test":
 		return "Slipway alerts work"
+	case a.Rule == RuleUpdate:
+		return "Slipway " + a.Subject
 	case a.Firing:
 		return "🔴 " + ruleName(a.Rule) + ": " + a.Subject
 	default:
@@ -106,11 +108,12 @@ func alertTime(a state.Alert) time.Time {
 
 const alertTimeFormat = "2006-01-02 15:04 UTC"
 
-// pick returns the value for a test, a firing or a resolved alert.
-func pick[T any](a state.Alert, test, firing, resolved T) T {
+// pick returns the value for a test or other news, a firing or a resolved
+// alert.
+func pick[T any](a state.Alert, news, firing, resolved T) T {
 	switch {
-	case a.Rule == "test":
-		return test
+	case a.Rule == "test" || a.Rule == RuleUpdate:
+		return news
 	case a.Firing:
 		return firing
 	default:

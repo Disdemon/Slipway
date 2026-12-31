@@ -24,6 +24,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/agent"
 	"github.com/Disdemon/Slipway/internal/backup"
+	"github.com/Disdemon/Slipway/internal/beside"
 	"github.com/Disdemon/Slipway/internal/build"
 	"github.com/Disdemon/Slipway/internal/cronjob"
 	"github.com/Disdemon/Slipway/internal/docker"
@@ -147,6 +148,8 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	buildkitImage := fs.String("buildkit-image", build.DefaultImage, "image of the BuildKit daemon, on builders")
 	dashDomain := fs.String("dashboard-domain", os.Getenv("SLIP_AGENT_DASHBOARD_DOMAIN"),
 		"on the control plane's own server: serve slipd's dashboard at this domain through the edge proxy (env SLIP_AGENT_DASHBOARD_DOMAIN)")
+	besidePlatform := fs.String("beside", os.Getenv("SLIP_AGENT_BESIDE"),
+		"share this server with another platform whose proxy has ports 80 and 443: dokploy or coolify (env SLIP_AGENT_BESIDE)")
 	dashSocket := fs.String("dashboard-socket", envOr("SLIP_AGENT_DASHBOARD_SOCKET", "/var/lib/slipd/run/slipd.sock"),
 		"slipd's Unix socket, from slipd --socket (env SLIP_AGENT_DASHBOARD_SOCKET)")
 	edgeAddress := fs.String("edge-address", os.Getenv("SLIP_AGENT_EDGE_ADDRESS"),
@@ -274,6 +277,14 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if d := dashboardRoute(*dashDomain, *dashSocket); d != nil {
 		a.Dashboard = d.Domain
 	}
+	// The platform this server is shared with, if any.
+	var neighbour *beside.Manager
+	if *besidePlatform != "" {
+		neighbour, err = beside.New(*besidePlatform, dockerClient, a.NodeID(), filepath.Join(*dataDir, "beside.json"), logger)
+		if err != nil {
+			return err
+		}
+	}
 	edge := &reconcile.Proxy{
 		Sleep:       sleeper,
 		Runtime:     dockerClient,
@@ -285,6 +296,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Addresses:   edgeAddresses,
 		Serving:     workloads.Serving,
 		Dashboard:   dashboardRoute(*dashDomain, *dashSocket),
+		Beside:      neighbour,
 		OnStatus:    status.setProxy,
 		Log:         logger,
 		PullTimeout: 15 * time.Minute,
@@ -368,6 +380,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	scanner := &scan.Scanner{Docker: dockerClient, Dir: scanDir, Ensure: workloads.EnsureImage, Log: logger,
 		Disk: func() (uint64, uint64) { return observe.DiskUsage(*dataDir) }}
 
+	oldApps := &oldApps{manager: neighbour, containers: workloads, backups: backups}
 	// slipd asks for a workload's recent logs when a user or the AI
 	// diagnosis needs them, and for an image cleanup when a user asks.
 	up := &upgrader{agent: a, dataDir: *dataDir, log: logger, exit: exitSelf}
@@ -387,6 +400,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 				return &agentv1.ReplyRequest{Error: err.Error()}
 			}
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_ScanImage{ScanImage: out}}
+		}
+		if req.GetTakePorts() != nil || req.GetOldApp() != nil {
+			return oldApps.handle(ctx, req)
 		}
 		if req.GetPrune() != nil {
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Prune{Prune: pruner.Prune(ctx, prune.TriggerRequest)}}
@@ -464,6 +480,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}()
 	workloads.Wake = poke
 	meshes.Wake = poke
+	if neighbour != nil {
+		neighbour.Wake = poke
+	}
 	if sleeper != nil {
 		sleeper.Wake = poke
 		go sleeper.Run(ctx)

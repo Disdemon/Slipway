@@ -112,6 +112,10 @@ type Container struct {
 	Mounts []struct {
 		Type string `json:"Type"`
 		Name string `json:"Name"`
+		// Source is where it is on the server, and Destination in the
+		// container.
+		Source      string `json:"Source"`
+		Destination string `json:"Destination"`
 	} `json:"Mounts"`
 }
 
@@ -397,6 +401,9 @@ type ContainerDetails struct {
 	Config       struct {
 		Labels map[string]string `json:"Labels"`
 	} `json:"Config"`
+	HostConfig struct {
+		RestartPolicy RestartPolicy `json:"RestartPolicy"`
+	} `json:"HostConfig"`
 	NetworkSettings struct {
 		Networks map[string]struct {
 			IPAddress string `json:"IPAddress"`

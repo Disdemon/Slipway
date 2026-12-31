@@ -1,12 +1,61 @@
 # Changelog
 
 Each release has a section here, which becomes its release notes: the release
-workflow fails for a tag without one.
+workflow fails for a tag without one. A release that fixes a security problem has a
+"### Security" section, and only such a release: Slipway's update message looks for it.
 
 ## Unreleased
 
-### Added
+- **Move from Dokploy or Coolify on the server you have.** Install Slipway beside it with
+  `--beside dokploy` or `--beside coolify`. The old proxy keeps ports 80 and 443 and hands
+  Slipway its visitors, so nothing goes offline. Recreate your apps, copy databases and files with
+  one press each, and switch one domain at a time, without touching your DNS. Every switch can be
+  undone. When everything is over, Slipway takes the ports together with the certificates. Also as
+  `slip nodes beside`. See
+  [On the same server](https://disdemon.github.io/Slipway/guides/moving-in/#on-the-same-server).
+- **Look after a database without a console.** Its **Database** tab has four new things,
+  also as `slip db password`, `login`, `upgrade` and `pool`:
+  - **Change password** sets a new one in the database and in every service that takes it
+    from the variables, and tells you who has the old one typed in.
+  - **Look-only logins** for a colleague or a reporting tool, which see all the data and can
+    change nothing.
+  - **New version** moves PostgreSQL, MySQL, MariaDB or Redis to a newer major version. You
+    practise first: that shows whether it works and how long apps cannot write. The
+    old data stays until you delete it, so you can go back.
+  - **Connection pool** has many apps and replicas share a few connections to PostgreSQL.
 
+  See [Databases](https://disdemon.github.io/Slipway/guides/databases/#move-to-a-newer-version).
+- **The AI can fix your code.** When a diagnosis finds the cause in your app's code, choose
+  **Write the fix**. Claude reads the repository and writes the change, you read it in the
+  dashboard, and approving it opens a pull request. Slipway does not run the code; if
+  you have tests that run on pull requests, they do. Nothing is pushed before you approve,
+  and nothing is deployed until you merge. It works with GitHub, GitLab, Gitea, Forgejo and
+  Bitbucket. An existing GitHub App needs one more permission first: the dashboard says
+  which, with a link. Also as `slip ai fix`. See
+  [Fixes of your code](https://disdemon.github.io/Slipway/guides/ai/#fixes-of-your-code).
+- **Slipway on your phone.** Install the dashboard from your browser and turn on
+  notifications: your phone or computer tells you when an app stops, a deploy fails or a
+  fix from the AI waits for your approval, and a tap opens it. Each person chooses for each device, under
+  **Settings → Your devices**. The messages are encrypted, so the browser maker's service
+  that carries them cannot read them. On a phone the dashboard now has a bar at the bottom,
+  within reach of a thumb. See
+  [Slipway on your phone](https://disdemon.github.io/Slipway/guides/on-your-phone/).
+- **Move in from Railway.** Give Slipway a Railway token, and it recreates your projects,
+  apps, variables, databases and domains on your own server, while everything keeps
+  running there. The databases start empty, and you copy their data over with a button.
+  References between services keep working, and a scheduled service becomes a cron job.
+  It lists what cannot come along, such as files and sealed variables, which Railway
+  shows to nobody. Under **New project → Move them in**. See
+  [Move in](https://disdemon.github.io/Slipway/guides/moving-in/).
+- A "Backup failed" message about a database led to an empty page. It now opens the
+  database's own tab.
+- Moving in from Dokploy or Coolify: two apps that name each other in their variables now
+  both come along. Before, neither did.
+- **Your alert channels tell you when a new version of Slipway is out**, by email, Slack,
+  Discord, Telegram or any other you set up, and whether it fixes a security problem. One
+  message for each version. Before, only the dashboard said so. A channel that gets only
+  some rules needs **New version of Slipway** added to them. See
+  [Upgrades](https://disdemon.github.io/Slipway/operations/upgrades/).
 - **Stop the old version before the new one starts.** A deploy normally runs the two side
   by side for a moment, so nobody notices it. A chat bot answers everything twice then.
   Turn the new setting on for such an app under Settings → Deploying, with

@@ -139,7 +139,7 @@ func (s *PostgresStore) EnrollNode(ctx context.Context, tokenID, secret string, 
 	return change, err
 }
 
-const nodeCols = "id, hostname, os, arch, agent_version, enrolled_at, generation, builder, build_cpu_millis, build_memory_bytes"
+const nodeCols = "id, hostname, os, arch, agent_version, enrolled_at, generation, builder, build_cpu_millis, build_memory_bytes, switched"
 
 func scanNode(row pgx.Row) (Node, error) {
 	var n Node
@@ -147,7 +147,7 @@ func scanNode(row pgx.Row) (Node, error) {
 	var builder bool
 	var settings BuilderSettings
 	err := row.Scan(&n.ID, &n.Hostname, &n.OS, &n.Arch, &n.AgentVersion, &n.EnrolledAt, &gen,
-		&builder, &settings.CPUMillis, &settings.MemoryBytes)
+		&builder, &settings.CPUMillis, &settings.MemoryBytes, &n.Switched)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Node{}, ErrNotFound
 	}
@@ -431,7 +431,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	` + waitsColumn + `,
 	` + pathOfColumn + `,
 	s.autoscale, coalesce(s.drain_to, 0), s.drain_at, s.query_stats,
-	` + holesColumn + `, ` + failoverColumn + `
+	` + holesColumn + `, ` + failoverColumn + `, ` + upgradesColumn + `, s.password_changed_at
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
@@ -456,7 +456,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
 	var maintenance, waiting, waits, pathOf, autoscale []byte
-	var holes, secondCopy []byte
+	var holes, secondCopy, upgrades []byte
 	var buildStarted *time.Time
 	var buildLog string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
@@ -469,7 +469,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
 		&svc.SleepAfter, &waiting, &svc.ReviewChanges, &waits, &pathOf,
-		&autoscale, &svc.DrainTo, &svc.DrainAt, &svc.QueryStats, &holes, &secondCopy)
+		&autoscale, &svc.DrainTo, &svc.DrainAt, &svc.QueryStats, &holes, &secondCopy, &upgrades, &svc.PasswordChangedAt)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
@@ -544,6 +544,9 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		return Service{}, fmt.Errorf("service %s moves: %w", svc.ID, err)
 	}
 	svc.Moves = settled(svc.Moves, svc.NodeID)
+	if svc.Upgrades, err = scanUpgrades(upgrades); err != nil {
+		return Service{}, fmt.Errorf("service %s upgrades: %w", svc.ID, err)
+	}
 	if len(svc.Moves) == 0 {
 		svc.Moves = nil
 	}
@@ -721,6 +724,9 @@ type serviceSettings struct {
 	// passwords instead of generated ones. They are left alone for a
 	// service that exists.
 	initialSecrets map[string]string
+	// dataVolume is the volume a database's data is on, when it is not the
+	// one it has.
+	dataVolume string
 }
 
 // carryDigest keeps the version Slipway looked up with the image it was
@@ -801,6 +807,8 @@ type deployMeta struct {
 	// buildFollows is true when the caller queues a build of the service
 	// itself after the change.
 	buildFollows bool
+	// upgrade is true when a database moves to the data of another version.
+	upgrade bool
 }
 
 // putServiceTx creates or replaces a service and places it. It makes a new
@@ -841,7 +849,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		if found && existing.Database == nil {
 			return svc, change, kindError(ErrConflict, fmt.Errorf("%s exists and is not a database; remove it or pick another name", existing.Label()))
 		}
-		if found {
+		if found && !meta.upgrade {
 			if err := checkDatabaseChange(existing.Database, settings.database); err != nil {
 				return svc, change, kindError(ErrInvalid, err)
 			}
@@ -849,11 +857,12 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		// Its data volume: the one it has, or its own when it is new.
 		volume := DatabaseVolumeName(spec.Name)
 		if found && existing.Database != nil {
-			if i := slices.IndexFunc(existing.Spec.Volumes, func(v workload.Volume) bool {
-				return v.Name == DatabaseVolume || v.Name == volume
-			}); i >= 0 {
-				volume = existing.Spec.Volumes[i].Name
+			if v := existing.dataVolume(); v != "" {
+				volume = v
 			}
+		}
+		if settings.dataVolume != "" {
+			volume = settings.dataVolume
 		}
 		if spec, err = databaseSpec(*settings.database, spec, volume); err != nil {
 			return svc, change, kindError(ErrInvalid, err)
@@ -1000,7 +1009,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if unchanged && svc.NodeID != "" {
 		return svc, change, nil // nothing to do
 	}
-	if found && !meta.fromBuild && !meta.automatic {
+	if found && !meta.fromBuild && !meta.automatic && !meta.upgrade {
 		if err := steady(existing); err != nil {
 			return svc, change, err
 		}

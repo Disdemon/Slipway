@@ -187,7 +187,7 @@ func (svc Service) withPITR(w workload.Spec) workload.Spec {
 		return w
 	}
 	w.Volumes = append(slices.Clone(w.Volumes), workload.Volume{
-		Name: environmentPrefix(svc.Project, svc.Environment) + "-" + WALVolumeName(svc.Name), Path: WALSpool,
+		Name: environmentPrefix(svc.Project, svc.Environment) + "-" + walVolume(svc.Name, svc.dataVolume()), Path: WALSpool,
 	})
 	var flags []string
 	for _, f := range pitrFlags() {
@@ -313,6 +313,8 @@ func (s *PostgresStore) SetPITR(ctx context.Context, project, env, name string, 
 		switch {
 		case cur.Database == nil || cur.Database.Engine != EnginePostgres:
 			return kindError(ErrInvalid, fmt.Errorf("%s is not a Postgres database; point-in-time recovery is for Postgres", cur.Label()))
+		case cur.ActiveUpgrade() != nil:
+			return notUpgrading(cur)
 		case cur.Preview && p != nil:
 			return kindError(ErrInvalid, errors.New("a preview's databases are thrown away with it; they do not get point-in-time recovery"))
 		case p != nil && cur.Failover.Active():
@@ -711,7 +713,8 @@ func (s *PostgresStore) CreateRestoredDatabase(ctx context.Context, project, env
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, "UPDATE services SET restored_from = $2 WHERE id = $1", svc.ID, from); err != nil {
+		// Its data has the passwords of its time, which may be older ones.
+		if _, err := tx.Exec(ctx, "UPDATE services SET restored_from = $2, password_due = $3 WHERE id = $1", svc.ID, from, src.PasswordChangedAt != nil); err != nil {
 			return err
 		}
 		var more Change

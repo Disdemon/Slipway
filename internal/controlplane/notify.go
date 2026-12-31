@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/state"
@@ -127,6 +128,10 @@ func checkRules(rules []string) ([]string, error) {
 
 // wants says whether a channel gets alerts of a rule. Tests go everywhere.
 func wants(c state.AlertChannel, rule string) bool {
+	// PagerDuty wakes someone, and nothing would close the incident.
+	if rule == RuleUpdate && c.Kind == state.ChannelPagerDuty {
+		return false
+	}
 	return c.Rules == nil || rule == "test" || slices.Contains(c.Rules, rule)
 }
 
@@ -295,15 +300,18 @@ func (cp *ControlPlane) TestAlertChannel(ctx context.Context, id string) error {
 	return fmt.Errorf("%w: no alert channel %q", state.ErrNotFound, id)
 }
 
-// sendAlert sends an alert that fired or resolved to every channel at once,
-// and waits for them, up to deliverTimeout each.
-func (cp *ControlPlane) sendAlert(ctx context.Context, a state.Alert) {
+// sendAlert sends an alert that fired or resolved to every channel and to the
+// devices of members at once, and waits for them, up to deliverTimeout each.
+// It returns how many got it.
+func (cp *ControlPlane) sendAlert(ctx context.Context, a state.Alert) int {
 	chans, err := cp.store.ListAlertChannels(ctx)
 	if err != nil {
 		cp.log.Warn("list alert channels", "err", err)
-		return
+		return 0
 	}
 	var wg sync.WaitGroup
+	var arrived atomic.Int64
+	wg.Go(func() { arrived.Add(int64(cp.pushAlert(ctx, a))) })
 	for _, c := range chans {
 		if !wants(c, a.Rule) {
 			continue
@@ -314,6 +322,8 @@ func (cp *ControlPlane) sendAlert(ctx context.Context, a state.Alert) {
 			if err != nil {
 				msg = err.Error()
 				cp.log.Warn("send alert", "channel", c.Name, "rule", a.Rule, "err", err)
+			} else {
+				arrived.Add(1)
 			}
 			if err := cp.store.RecordAlertDelivery(ctx, c.ID, cp.now(), msg); err != nil {
 				cp.log.Warn("record alert delivery", "channel", c.Name, "err", err)
@@ -321,6 +331,7 @@ func (cp *ControlPlane) sendAlert(ctx context.Context, a state.Alert) {
 		})
 	}
 	wg.Wait()
+	return int(arrived.Load())
 }
 
 const deliverTimeout = 10 * time.Second
@@ -414,6 +425,8 @@ func eventName(a state.Alert) string {
 	switch {
 	case a.Rule == "test":
 		return "alert.test"
+	case a.Rule == RuleUpdate:
+		return "update.available"
 	case a.Firing:
 		return "alert.firing"
 	default:
@@ -427,21 +440,32 @@ func (cp *ControlPlane) alertLink(a state.Alert) string {
 	if cp.publicURL == "" {
 		return ""
 	}
+	return strings.TrimSuffix(cp.publicURL+cp.alertPath(a), "/")
+}
+
+// alertPath is that page without the address.
+func (cp *ControlPlane) alertPath(a state.Alert) string {
 	if a.Service != "" {
 		env := a.Environment
 		if env == "" {
 			env = state.DefaultEnvironment
 		}
-		link := fmt.Sprintf("%s/projects/%s/%s/services/%s", cp.publicURL, url.PathEscape(a.Project), url.PathEscape(env), url.PathEscape(a.Service))
+		link := fmt.Sprintf("/projects/%s/%s/services/%s", url.PathEscape(a.Project), url.PathEscape(env), url.PathEscape(a.Service))
 		if a.Investigating {
 			link += "/diagnosis"
 		}
 		return link
 	}
 	if a.NodeID != "" {
-		return cp.publicURL + "/servers"
+		return "/servers"
 	}
-	return cp.publicURL
+	if a.Rule == RuleUpdate {
+		return "/settings#updates"
+	}
+	if a.Rule == RuleUptimeDown || a.Rule == RuleCertExpiring {
+		return "/uptime"
+	}
+	return "/"
 }
 
 func ruleName(id string) string {
@@ -506,7 +530,7 @@ func slackEscape(s string) string {
 
 // WebhookEvent is the JSON body a webhook channel receives.
 type WebhookEvent struct {
-	Type  string      `json:"type"` // alert.firing, alert.resolved or alert.test
+	Type  string      `json:"type"` // alert.firing, alert.resolved, alert.test or update.available
 	Alert state.Alert `json:"alert"`
 	Rule  string      `json:"rule_name"`
 	URL   string      `json:"url,omitempty"`

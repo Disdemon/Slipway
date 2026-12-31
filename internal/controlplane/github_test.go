@@ -38,6 +38,9 @@ type fakeGitHub struct {
 	tokens      int // installation tokens made
 	calls       []string
 	deployments []string
+	writes      bool // the app may push
+	// more answers what the rest does not, if it wants to.
+	more func(w http.ResponseWriter, r *http.Request) bool
 }
 
 const (
@@ -103,13 +106,15 @@ func (g *fakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 				"repository_selection": "all"})
 		case r.Method == http.MethodPost && path == "/app/installations/5/access_tokens":
 			g.tokens++
-			reply(http.StatusCreated, map[string]any{"token": testAppToken, "expires_at": time.Now().Add(time.Hour)})
+			reply(http.StatusCreated, map[string]any{"token": testAppToken, "expires_at": time.Now().Add(time.Hour),
+				"permissions": map[string]string{"contents": map[bool]string{true: "write", false: "read"}[g.writes]}})
 		default:
 			reply(http.StatusNotFound, map[string]string{"message": "Not Found"})
 		}
 	case !app:
 		g.t.Errorf("%s %s without the installation token", r.Method, path)
 		reply(http.StatusUnauthorized, nil)
+	case g.more != nil && g.more(w, r):
 	case path == "/installation/repositories":
 		reply(http.StatusOK, map[string]any{"repositories": []map[string]any{
 			{"full_name": "acme/old", "clone_url": "https://github.com/acme/old.git", "default_branch": "master", "pushed_at": "2025-01-01T00:00:00Z"},
@@ -186,7 +191,7 @@ func TestGitHubApp(t *testing.T) {
 	cp := newCP("https://slip.example.com")
 
 	// Making the app.
-	form, err := cp.GitHubManifest(ctx, "https://dash.example.com", "acme")
+	form, err := cp.GitHubManifest(ctx, "https://dash.example.com", "acme", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +203,7 @@ func TestGitHubApp(t *testing.T) {
 		t.Fatalf("manifest form %+v", form)
 	}
 	for _, bad := range []string{"javascript:alert(1)", "https://dash.example.com/x", ""} {
-		if _, err := cp.GitHubManifest(ctx, bad, ""); !errors.Is(err, ErrInvalidArgument) {
+		if _, err := cp.GitHubManifest(ctx, bad, "", false); !errors.Is(err, ErrInvalidArgument) {
 			t.Errorf("origin %q: %v", bad, err)
 		}
 	}
@@ -212,7 +217,7 @@ func TestGitHubApp(t *testing.T) {
 	if _, err := cp.GitHubConnect(ctx, "good", st); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("a state works once: %v", err)
 	}
-	if _, err := cp.GitHubManifest(ctx, "https://dash.example.com", ""); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := cp.GitHubManifest(ctx, "https://dash.example.com", "", false); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("a second app: %v", err)
 	}
 	if b, _ := json.Marshal(info); strings.Contains(string(b), "PRIVATE KEY") || strings.Contains(string(b), webhookSecret) {

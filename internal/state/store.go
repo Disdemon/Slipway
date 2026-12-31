@@ -37,6 +37,9 @@ type Node struct {
 	Generation uint64 `json:"generation"`
 	// Builder is set when the node runs builds.
 	Builder *BuilderSettings `json:"builder,omitempty"`
+	// Switched are the domains that lead to Slipway there although the
+	// platform it shares the server with still has them.
+	Switched []string `json:"-"`
 }
 
 // NodeInfo is what an agent reports about its machine.
@@ -156,6 +159,12 @@ type Service struct {
 	// Moves are the service's newest move to another server, and older ones
 	// that left something there. See docs/adr/0060-moving-a-service.md.
 	Moves []Move `json:"moves,omitempty"`
+	// Upgrades are a database's newest move to a newer version, or practice
+	// of one, and older ones that left data behind. See
+	// docs/adr/0119-database-care.md.
+	Upgrades []Upgrade `json:"upgrades,omitempty"`
+	// PasswordChangedAt is when Slipway last changed a database's password.
+	PasswordChangedAt *time.Time `json:"password_changed_at,omitempty"`
 	// Stack names the Compose stack that made the service, if one did.
 	Stack string `json:"stack,omitempty"`
 	// ReviewChanges is true when changes made to its settings in the
@@ -491,6 +500,13 @@ type Store interface {
 	CacheCleared(ctx context.Context, hosts []CachedHost, now time.Time, again *time.Time) error
 	// ReplaceDNSRecords stores a host's records after all of them changed.
 	ReplaceDNSRecords(ctx context.Context, host string, records []DNSRecord) error
+	// SwitchDomain has a domain lead to Slipway on a server although the
+	// other platform there still has it, or to that one again.
+	SwitchDomain(ctx context.Context, nodeID, host string, here bool) (Change, error)
+	// SetOrigin records what a service was at the other platform on its
+	// server, and OriginOf returns it, or ErrNotFound.
+	SetOrigin(ctx context.Context, serviceID string, o Origin, now time.Time) error
+	OriginOf(ctx context.Context, serviceID string) (Origin, error)
 	Tunnels(ctx context.Context) ([]Tunnel, error)
 	AddTunnel(ctx context.Context, t Tunnel) error
 	RemoveTunnel(ctx context.Context, nodeID string) error
@@ -839,6 +855,22 @@ type Store interface {
 	// ChangePrefs sets the preferences named and leaves the others; null
 	// removes one. It returns all of them.
 	ChangePrefs(ctx context.Context, userID string, change Prefs) (Prefs, error)
+	// ListDevices lists the devices a member gets notifications on, or
+	// everyone's with userID "".
+	ListDevices(ctx context.Context, userID string) ([]Device, error)
+	// SaveDevice adds a device, or what changed about it, in place of the
+	// member's device replaces, if there is one.
+	SaveDevice(ctx context.Context, d Device, replaces string) error
+	// SetDeviceWants sets what a member's device is told of.
+	SetDeviceWants(ctx context.Context, userID, id string, wants []string) error
+	// DeleteDevice removes a member's device.
+	DeleteDevice(ctx context.Context, userID, id string) error
+	// RecordPush records that a device's push service took a message, or why
+	// it did not, and whether the device's address is gone.
+	RecordPush(ctx context.Context, id string, at time.Time, failed string, gone bool) error
+	// PushKey returns the key pair push services know this Slipway by, and
+	// keeps the one it is given by make the first time.
+	PushKey(ctx context.Context, make func() (PushKey, error)) (PushKey, error)
 	// InboxRead returns what a member has read of their inbox.
 	InboxRead(ctx context.Context, userID string) (InboxRead, error)
 	// MarkInboxRead marks items read, and everything up to a time unless it
@@ -925,6 +957,9 @@ type Store interface {
 	GetPlan(ctx context.Context, id int64) (Plan, error)
 	ListPlans(ctx context.Context, f PlanFilter) ([]Plan, error)
 	MovePlan(ctx context.Context, id int64, from []PlanStatus, status PlanStatus, decidedBy string, auto bool, now time.Time) (Plan, error)
+	// FinishWriting ends the writing of a code fix; PlanFiles are its files.
+	FinishWriting(ctx context.Context, p Plan, files []PlanFile, now time.Time) (Plan, error)
+	PlanFiles(ctx context.Context, id int64) ([]PlanFile, error)
 	FinishPlan(ctx context.Context, id int64, status PlanStatus, steps []PlanStep, verification, message string, now time.Time) error
 	ExpirePlans(ctx context.Context, before, stale, now time.Time) error
 	CountAutoPlans(ctx context.Context, project, env string, since time.Time) (int, error)
@@ -1085,6 +1120,41 @@ type Store interface {
 	// CreateRestoredDatabase makes a database beside source that a
 	// point-in-time restore fills before it runs.
 	CreateRestoredDatabase(ctx context.Context, project, env, source string, req RestoreRequest, now time.Time) (Service, Backup, Change, error)
+	// StartUpgrade begins moving a database to a newer version, or a practice
+	// of it, by starting that version beside it.
+	StartUpgrade(ctx context.Context, project, env, name, to string, practice bool, now time.Time) (Service, Change, error)
+	// PractisedVersions are those a move to which was practised from version
+	// from, not too long ago.
+	PractisedVersions(ctx context.Context, serviceID, from string, now time.Time) ([]string, error)
+	// StepUpgrade takes an upgrade from one status to the next, and reports
+	// whether it was still at the first.
+	StepUpgrade(ctx context.Context, serviceID string, number int, from UpgradeStatus, step UpgradeStep, now time.Time) (Change, bool, error)
+	// DropUpgradeHelper removes the service that ran the newer version.
+	DropUpgradeHelper(ctx context.Context, serviceID string, number int) (Change, error)
+	// TakeUpgrade has the database run the newer version on the copied data,
+	// or with back the older one on the data it had.
+	TakeUpgrade(ctx context.Context, serviceID string, number int, back bool, now time.Time) (Service, Change, error)
+	// ReturnUpgrade begins going back to the older version.
+	ReturnUpgrade(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error)
+	// CleanUpgrade has the server delete the data upgrades left behind, and
+	// UpgradeCleaned records that it did, or why it could not.
+	CleanUpgrade(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error)
+	UpgradeCleaned(ctx context.Context, serviceID string, number int, failure string) (Change, error)
+	// Upgrading lists the databases with an upgrade that is not over, or left
+	// something to do on a server; an empty node is every server.
+	Upgrading(ctx context.Context, nodeID string) ([]Service, error)
+	// UpgradeLog lists what the bucket has of a database's log and base
+	// backups, and LogAfresh forgets it and has point-in-time recovery start
+	// again on the new data; with keep only the latter.
+	UpgradeLog(ctx context.Context, serviceID string) ([]string, error)
+	LogAfresh(ctx context.Context, serviceID string, number int, keep bool, now time.Time) (Change, error)
+	// SetDatabasePasswords records the passwords a database has now, and
+	// deploys it and the services that use them.
+	SetDatabasePasswords(ctx context.Context, project, env, name string, secrets map[string]string, now time.Time) (Service, Change, error)
+	// PasswordsDue lists the restored databases whose data has older
+	// passwords than their variables, and PasswordSettled takes one off.
+	PasswordsDue(ctx context.Context) ([]Service, error)
+	PasswordSettled(ctx context.Context, serviceID string) error
 	// SwitchReferences points the services that refer to from at to.
 	SwitchReferences(ctx context.Context, project, env, from, to string, now time.Time) ([]string, Change, error)
 	// SetBuildGitHubDeployment records the GitHub deployment a build

@@ -22,7 +22,7 @@ A project opens on a map of its services, with lines from each to the databases 
 
 What is wrong is named at the top of the map: an app that crashes or did not deploy, and one that runs but fails 5% or more of its requests.
 
-On a phone the map is a list that starts with what is wrong, with buttons to read the logs or restart. To keep Slipway on your home screen, open the browser's menu and choose **Add to Home Screen**.
+On a phone the map is a list that starts with what is wrong, with buttons to read the logs or restart. You can [install Slipway there](/guides/on-your-phone/) and get notifications.
 
 ## An app's Overview
 
@@ -179,7 +179,7 @@ The button next to the logo opens your inbox: what went wrong while you were awa
 - Click an item to go to the page where the trouble is. That marks it read. The dot marks it read without opening it.
 - What still needs attention stays at the top until it is over, read or not.
 
-Press `G` then `I` to open it. The alert rules below decide what reaches it. To hear about trouble without opening the dashboard, add a [channel](#channels).
+Press `G` then `I` to open it. The alert rules below decide what reaches it. To hear about trouble without opening the dashboard, [turn on notifications](/guides/on-your-phone/) on your own devices, or add a [channel](#channels) for the team.
 
 ## Alert rules
 
@@ -199,7 +199,7 @@ These rules are built in and on by default:
 | `error_rate` | more than 10% of a service's requests ended in a server error over 5 minutes, and at least 20 came in | percentage, window |
 | `backup_failed` | a database's newest backup failed | |
 
-Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)), **Critical hole in an image** ([Image scanning](/guides/image-scanning/)), **Secrets out of date** ([Secrets from Infisical](/guides/secret-stores/)), and **Database without its second copy** ([A database that survives a lost server](/guides/database-failover/)). Run `slip alerts rules` for the full list.
+Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)), **Critical hole in an image** ([Image scanning](/guides/image-scanning/)), **Secrets out of date** ([Secrets from Infisical](/guides/secret-stores/)), **Database without its second copy** ([A database that survives a lost server](/guides/database-failover/)), and **New version of Slipway** ([Upgrades](/operations/upgrades/#hear-about-new-versions)). Run `slip alerts rules` for the full list.
 
 Slipway checks every 30 seconds. An alert is sent when it fires and again when it recovers. Switching a rule off resolves its alerts without sending anything.
 
@@ -232,7 +232,7 @@ slip alerts rule memory_high reset --project shop       # inherit again
 
 - Each value is the project's if it has one, else the one for everyone, else the built-in one. Both pages and `slip alerts rules` say which.
 - A project can switch a rule off, not on: a rule that is off for everyone stays off.
-- `disk_full` and `node_offline` are about servers, which projects share, so only Admins change them.
+- `disk_full`, `node_offline` and `update_available` are not about one project, so only Admins change them.
 - A duration is how long the condition must hold before the alert is sent. An alert already firing stays until the condition ends.
 - A restart loop's window is from 2 minutes to 1 hour.
 - An error rate's window is from 1 minute to 1 hour. Its alert resolves at half the percentage. Services in maintenance do not alert.
@@ -273,10 +273,10 @@ slip alerts channel rm 2
 - **Pushover** sends to your phone with an application's token and your user key.
 - **PagerDuty** opens an incident when an alert starts and closes it when it is over. Add the **Events API V2** integration to a service and use its key; `--pagerduty eu` is for accounts in Europe.
 - **Email** goes through one SMTP server that you set once (below). A channel is a list of addresses. A resolved alert replies to the one that fired, so mail apps show them as a thread.
-- **Webhook** gets a JSON body with `type` (`alert.firing`, `alert.resolved` or `alert.test`), `alert`, `rule_name` and `url`. Each request is signed with `X-Slipway-Signature` (an HMAC-SHA256 of the timestamp and body, with a secret Slipway shows once) and carries `X-Slipway-Timestamp`, so a receiver can refuse old requests.
+- **Webhook** gets a JSON body with `type` (`alert.firing`, `alert.resolved`, `alert.test` or `update.available`), `alert`, `rule_name` and `url`. Each request is signed with `X-Slipway-Signature` (an HMAC-SHA256 of the timestamp and body, with a secret Slipway shows once) and carries `X-Slipway-Timestamp`, so a receiver can refuse old requests.
 - Each channel gets every rule unless you pick some with `--rules`. A channel with no list also gets rules added later.
 
-Slipway only sends alerts. There is no digest email.
+Channels get alerts, and a message when a [new version of Slipway](/operations/upgrades/#hear-about-new-versions) is out. There is no digest email.
 
 ### Telegram
 

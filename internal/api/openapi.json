@@ -977,6 +977,31 @@
     },
     "type": "object"
    },
+   "BesideDomain": {
+    "description": "A domain on a server shared with another platform.",
+    "properties": {
+     "here": {
+      "description": "That its visitors come to Slipway.",
+      "type": "boolean"
+     },
+     "host": {
+      "type": "string"
+     },
+     "no_certificate": {
+      "description": "That the other platform has none for it, so browsers warn.",
+      "type": "boolean"
+     },
+     "switched": {
+      "description": "That someone chose that, and can undo it.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "here",
+     "host"
+    ],
+    "type": "object"
+   },
    "BranchList": {
     "description": "The branches of the repository a service is built from.",
     "properties": {
@@ -1340,6 +1365,34 @@
     },
     "type": "object"
    },
+   "ChangedFile": {
+    "description": "One file of a CodeChange.",
+    "properties": {
+     "added": {
+      "type": "integer"
+     },
+     "created": {
+      "type": "boolean"
+     },
+     "diff": {
+      "description": "The change as a unified diff.",
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "removed": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "added",
+     "diff",
+     "path",
+     "removed"
+    ],
+    "type": "object"
+   },
    "ChangesCopied": {
     "description": "What copying changes to an environment did.",
     "properties": {
@@ -1666,6 +1719,71 @@
      "size",
      "status",
      "updated_at"
+    ],
+    "type": "object"
+   },
+   "CodeChange": {
+    "description": "What a fix changes, as people read it before they approve.",
+    "properties": {
+     "body": {
+      "type": "string"
+     },
+     "branch": {
+      "description": "The branch the pull request asks to change, and `commit` the commit of it the AI read.",
+      "type": "string"
+     },
+     "commit": {
+      "type": "string"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/ChangedFile"
+      },
+      "type": "array"
+     },
+     "read": {
+      "description": "The files the AI saw, or saw lines of.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "repository": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "body",
+     "branch",
+     "commit",
+     "files",
+     "repository",
+     "title"
+    ],
+    "type": "object"
+   },
+   "CodeFixAccess": {
+    "description": "Says whether the AI can fix a service's code, and if not, what is missing.",
+    "properties": {
+     "available": {
+      "type": "boolean"
+     },
+     "link": {
+      "type": "string"
+     },
+     "link_text": {
+      "type": "string"
+     },
+     "why": {
+      "description": "Says what is missing, and `link` where it is put right: a path of the dashboard or an address at the git host.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "available"
     ],
     "type": "object"
    },
@@ -2478,7 +2596,11 @@
       "type": "string"
      },
      "message": {
-      "description": "Says why it failed.",
+      "description": "Says why it failed, or what did not come along.",
+      "type": "string"
+     },
+     "old": {
+      "description": "The platform on the service's own server that its data can be copied from without an address.",
       "type": "string"
      },
      "started_at": {
@@ -4904,7 +5026,8 @@
        "running",
        "succeeded",
        "undoing",
-       "undone"
+       "undone",
+       "writing"
       ],
       "type": "string"
      },
@@ -5160,7 +5283,7 @@
     "type": "object"
    },
    "Item": {
-    "description": "An app, a database or a Compose file.",
+    "description": "An app, a database, a Compose file or a storage bucket.",
     "properties": {
      "apart": {
       "description": "The project it goes to instead, when its services have the names of others.",
@@ -5209,11 +5332,22 @@
       },
       "type": "array"
      },
+     "open_at": {
+      "description": "The server that port is on, when it is not the survey's host.",
+      "type": "string"
+     },
      "port": {
       "type": "integer"
      },
      "problem": {
       "type": "string"
+     },
+     "sealed": {
+      "description": "The variables the old place shows to nobody: someone has to type them in here.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      },
      "service": {
       "description": "The name it gets here: of a service, or of a stack.",
@@ -5505,6 +5639,42 @@
      "max_mb",
      "retention_days",
      "servers"
+    ],
+    "type": "object"
+   },
+   "Login": {
+    "description": "Somebody who can sign in to a database, besides the app and the database's own administrators.",
+    "properties": {
+     "look_only": {
+      "description": "Set for one that Slipway made, which cannot change data.",
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "look_only",
+     "name"
+    ],
+    "type": "object"
+   },
+   "Logins": {
+    "description": "Who can sign in to a database besides its app.",
+    "properties": {
+     "cannot": {
+      "description": "Says why no look-only login can be made; empty when one can.",
+      "type": "string"
+     },
+     "logins": {
+      "items": {
+       "$ref": "#/components/schemas/Login"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "logins"
     ],
     "type": "object"
    },
@@ -5863,8 +6033,12 @@
      "key": {
       "type": "string"
      },
+     "node": {
+      "description": "The server Slipway shares with the platform, to read that one. Its data is then copied on the server itself. `platform` may be left out, and on the server the dashboard runs on so may `address`.",
+      "type": "string"
+     },
      "platform": {
-      "description": "Dokploy or coolify.",
+      "description": "Dokploy, coolify or railway, which needs no address.",
       "type": "string"
      }
     },
@@ -5888,6 +6062,13 @@
      },
      "environment": {
       "type": "string"
+     },
+     "files": {
+      "description": "The services of a Compose file whose files can be copied from the other platform on the server.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      },
      "id": {
       "type": "string"
@@ -5934,6 +6115,10 @@
      },
      "id": {
       "description": "What to make it by, for an hour.",
+      "type": "string"
+     },
+     "node": {
+      "description": "The server Slipway shares with the platform, if it does.",
       "type": "string"
      },
      "platform": {
@@ -6031,6 +6216,30 @@
      "here",
      "id",
      "name"
+    ],
+    "type": "object"
+   },
+   "NewLogin": {
+    "description": "A login just made. Its password is in no other place.",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "password": {
+      "type": "string"
+     },
+     "public_url": {
+      "type": "string"
+     },
+     "url": {
+      "description": "How to connect inside the environment, and `public_url` from outside, if the database has a public port.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "password",
+     "url"
     ],
     "type": "object"
    },
@@ -6171,6 +6380,55 @@
     ],
     "type": "object"
    },
+   "NodeBeside": {
+    "description": "The other platform on a node.",
+    "properties": {
+     "domains": {
+      "description": "Those of Slipway's on this server while the other one has the ports.",
+      "items": {
+       "$ref": "#/components/schemas/BesideDomain"
+      },
+      "type": "array"
+     },
+     "failed": {
+      "type": "string"
+     },
+     "message": {
+      "description": "Why visitors do not reach Slipway, if they do not.",
+      "type": "string"
+     },
+     "moving": {
+      "description": "Set while the ports change hands, and `failed` says why the last time did not work.",
+      "type": "boolean"
+     },
+     "others": {
+      "description": "The domains only the other platform has: nobody reaches them once Slipway has the ports.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "platform": {
+      "description": "Dokploy or coolify, and `title` its name.",
+      "type": "string"
+     },
+     "ports": {
+      "description": "Set when Slipway has ports 80 and 443, and the other platform's proxy is stopped.",
+      "type": "boolean"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "domains",
+     "others",
+     "platform",
+     "ports",
+     "title"
+    ],
+    "type": "object"
+   },
    "NodeCapacity": {
     "description": "What a node has, and how much of it its services may use.",
     "properties": {
@@ -6287,6 +6545,17 @@
      },
      "arch": {
       "type": "string"
+     },
+     "beside": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NodeBeside"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The other platform on the server, if it is shared."
      },
      "builder": {
       "anyOf": [
@@ -7045,6 +7314,30 @@
     },
     "type": "object"
    },
+   "PasswordUse": {
+    "description": "Who uses a database's password.",
+    "properties": {
+     "services": {
+      "description": "`services` take it from the database's variables: they get a new one by themselves.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "typed": {
+      "description": "`typed` have it typed in, and would keep the old one.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "services",
+     "typed"
+    ],
+    "type": "object"
+   },
    "PathOf": {
     "description": "A path of another service's domain that leads to a service.",
     "properties": {
@@ -7098,6 +7391,13 @@
       "description": "Says a policy approved it, not a person.",
       "type": "boolean"
      },
+     "code": {
+      "description": "Says it is a fix of the app's code, and `code_fix` that the AI found the cause there, so one can be asked for.",
+      "type": "boolean"
+     },
+     "code_fix": {
+      "type": "boolean"
+     },
      "created_at": {
       "format": "date-time",
       "type": "string"
@@ -7114,6 +7414,10 @@
      },
      "diagnosis_number": {
       "type": "integer"
+     },
+     "doing": {
+      "description": "What the AI is at while it writes one.",
+      "type": "string"
      },
      "environment": {
       "type": "string"
@@ -7151,7 +7455,8 @@
        "running",
        "succeeded",
        "undoing",
-       "undone"
+       "undone",
+       "writing"
       ],
       "type": "string"
      },
@@ -7191,8 +7496,15 @@
      "deploy": {
       "type": "integer"
      },
+     "head": {
+      "type": "string"
+     },
      "key": {
       "type": "string"
+     },
+     "pull": {
+      "description": "`pull` and `head` are the pull request to close, and its branch.",
+      "type": "integer"
      },
      "replicas": {
       "type": "integer"
@@ -7216,6 +7528,17 @@
    "PlanStep": {
     "description": "One step of a plan: its tool call, why, what the policies decided for it, and once run, how it went and how to undo it.",
     "properties": {
+     "change": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CodeChange"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the step changes in the code, and `url` the pull request it opened."
+     },
      "decision": {
       "description": "The policy mode that applied: auto, approve or off.",
       "type": "string"
@@ -7230,6 +7553,9 @@
      "description": {
       "type": "string"
      },
+     "head": {
+      "type": "string"
+     },
      "key": {
       "type": "string"
      },
@@ -7238,6 +7564,10 @@
      },
      "policy": {
       "description": "The policy that decided, or 0 for Slipway's default.",
+      "type": "integer"
+     },
+     "pull": {
+      "description": "`pull` and `head` are the pull request to close, and its branch.",
       "type": "integer"
      },
      "reason": {
@@ -7266,6 +7596,9 @@
       ],
       "description": "The call that undoes the step; null if there is nothing to undo, as after a restart."
      },
+     "url": {
+      "type": "string"
+     },
      "value": {
       "type": "string"
      },
@@ -7278,6 +7611,70 @@
      "description",
      "service",
      "tool"
+    ],
+    "type": "object"
+   },
+   "PoolApp": {
+    "description": "A service that connects to a database.",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "pooled": {
+      "description": "Set when it goes through the pool, and `waits` when it will once its changes are deployed.",
+      "type": "boolean"
+     },
+     "waits": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "pooled"
+    ],
+    "type": "object"
+   },
+   "PoolResult": {
+    "description": "What became of a database's connection pool.",
+    "properties": {
+     "pool": {
+      "type": "string"
+     },
+     "switched": {
+      "description": "The services that go through it now, or no longer do.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "pool",
+     "switched"
+    ],
+    "type": "object"
+   },
+   "PoolStatus": {
+    "description": "Whether a database has a connection pool, and who uses it.",
+    "properties": {
+     "apps": {
+      "description": "`apps` take the database's address from its variables, so they can be switched.",
+      "items": {
+       "$ref": "#/components/schemas/PoolApp"
+      },
+      "type": "array"
+     },
+     "on": {
+      "type": "boolean"
+     },
+     "pool": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "apps",
+     "on",
+     "pool"
     ],
     "type": "object"
    },
@@ -8157,6 +8554,14 @@
     "properties": {
      "published": {
       "format": "date-time",
+      "type": "string"
+     },
+     "security": {
+      "description": "Says that it, or a release between it and the running one, fixes a security problem.",
+      "type": "boolean"
+     },
+     "summary": {
+      "description": "How its notes begin, as plain text.",
       "type": "string"
      },
      "url": {
@@ -9340,6 +9745,14 @@
       },
       "type": "array"
      },
+     "password_changed_at": {
+      "description": "When Slipway last changed a database's password.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "path_of": {
       "description": "The paths of other services' domains that lead to it.",
       "items": {
@@ -9450,6 +9863,13 @@
      "updated_at": {
       "format": "date-time",
       "type": "string"
+     },
+     "upgrades": {
+      "description": "A database's newest move to a newer version, or practice of one, and older ones that left data behind.",
+      "items": {
+       "$ref": "#/components/schemas/Upgrade"
+      },
+      "type": "array"
      },
      "volume_backup": {
       "anyOf": [
@@ -10491,6 +10911,19 @@
     },
     "type": "object"
    },
+   "SwitchDomainRequest": {
+    "description": "Says who answers a domain on a shared server.",
+    "properties": {
+     "here": {
+      "description": "True for Slipway, and false for the other platform.",
+      "type": "boolean"
+     },
+     "host": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "SwitchResponse": {
     "description": "Names the services a switch pointed at the database.",
     "properties": {
@@ -10605,6 +11038,16 @@
      "kind",
      "name"
     ],
+    "type": "object"
+   },
+   "TakePortsRequest": {
+    "description": "Says who has ports 80 and 443 of a shared server.",
+    "properties": {
+     "take": {
+      "description": "True for Slipway, and false for the other platform.",
+      "type": "boolean"
+     }
+    },
     "type": "object"
    },
    "TeamSettings": {
@@ -11316,6 +11759,116 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "Upgrade": {
+    "description": "One move of a database to a newer version, or a practice of it.",
+    "properties": {
+     "cleanup": {
+      "description": "The state of the data that is left over, CopyKept or CopyDeleting: the old data after an upgrade, the newer after going back.",
+      "type": "string"
+     },
+     "cleanup_error": {
+      "type": "string"
+     },
+     "copied_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "copying_at": {
+      "description": "When the copying began, which unless this is a practice is when the database stopped taking writes, and `copied_at` when the data was all there.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "finished_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "from": {
+      "type": "string"
+     },
+     "message": {
+      "description": "Says why it failed.",
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "objects": {
+      "description": "`objects` and `rows` are what the copy was found to have.",
+      "type": "integer"
+     },
+     "practice": {
+      "type": "boolean"
+     },
+     "rows": {
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "copying",
+       "failed",
+       "returned",
+       "returning",
+       "starting",
+       "succeeded",
+       "switching",
+       "undoing"
+      ],
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "created_at",
+     "from",
+     "number",
+     "status",
+     "to"
+    ],
+    "type": "object"
+   },
+   "UpgradeChoice": {
+    "description": "What a database can be moved to.",
+    "properties": {
+     "cannot": {
+      "description": "Says why it cannot move now; empty when it can.",
+      "type": "string"
+     },
+     "practised": {
+      "description": "The versions whose practice counts still.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "versions": {
+      "description": "The newer ones, the newest first. Empty when there are none, or Docker Hub does not say.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "practised",
+     "versions"
+    ],
     "type": "object"
    },
    "UpgradeInfo": {
@@ -15970,7 +16523,7 @@
   },
   "/api/v1/move-in": {
    "post": {
-    "description": "What runs on a Dokploy or Coolify server, and what Slipway would make of it. The key is used for this and not kept; what was read stays for an hour.",
+    "description": "What runs on a Dokploy or Coolify server or at Railway, which needs no `address`, and what Slipway would make of it. The key is used for this and not kept; what was read stays for an hour.",
     "operationId": "readAnotherPlatformServer",
     "requestBody": {
      "content": {
@@ -16159,6 +16712,121 @@
      }
     },
     "summary": "Remove a server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/nodes/{id}/beside/domains": {
+   "post": {
+    "description": "For a server Slipway shares with Dokploy or Coolify: whether the visitors of a domain both have come to Slipway.",
+    "operationId": "switchDomainOnSharedServer",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "host": "shop.example.com",
+        "here": true
+       },
+       "schema": {
+        "$ref": "#/components/schemas/SwitchDomainRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NodeStatus"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Switch a domain on a shared server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/nodes/{id}/beside/ports": {
+   "post": {
+    "description": "Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering. It answers before that begins, as the request may come through that proxy: the server has `moving` until it is done, and `failed` if it did not work.",
+    "operationId": "takeOverPorts80And443OfSharedServer",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "take": true
+       },
+       "schema": {
+        "$ref": "#/components/schemas/TakePortsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NodeStatus"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Take over ports 80 and 443 of a shared server",
     "tags": [
      "Servers"
     ],
@@ -20095,8 +20763,70 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/code-fix": {
+   "get": {
+    "description": "Whether AI can write a fix of this service's code, and what is missing if not.",
+    "operationId": "checkForCodeFixes",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CodeFixAccess"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Check for code fixes",
+    "tags": [
+     "AI"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/copy-from": {
    "get": {
+    "description": "`old` is set when the data can be copied from the other platform on the service's own server.",
     "operationId": "seeHowLastCopyWent",
     "parameters": [
      {
@@ -20222,6 +20952,67 @@
      }
     },
     "summary": "Copy a database from another server",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/copy-old": {
+   "post": {
+    "description": "Replaces the data of a service that moved in on a server Slipway shares: a database with the database's own tools, another service's volumes as files. The service is stopped while files are copied.",
+    "operationId": "copyServiceDataFromOtherPlatformOnItsServer",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DataCopy"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Copy a service's data from the other platform on its server",
     "tags": [
      "Databases, files and backups"
     ],
@@ -21606,6 +22397,76 @@
      "AI"
     ],
     "x-role": "Viewer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/diagnoses/{number}/fix": {
+   "post": {
+    "description": "AI reads the repository and writes the change as a plan. Approving that plan opens a pull request.",
+    "operationId": "writeCodeFix",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The diagnosis's number.",
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Plan"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Write a code fix",
+    "tags": [
+     "AI"
+    ],
+    "x-role": "Developer"
    }
   },
   "/api/v1/projects/{project}/services/{name}/domains/{host}": {
@@ -23072,6 +23933,206 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/logins": {
+   "get": {
+    "description": "Besides its app. cannot says why no look-only login can be made here.",
+    "operationId": "listWhoCanSignInToDatabase",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Logins"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List who can sign in to a database",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "post": {
+    "description": "It reads all the data of the app's database and changes none. The password is in this answer and in no other place.",
+    "operationId": "makeLookOnlyLogin",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "who": "anna"
+       },
+       "schema": {
+        "properties": {
+         "who": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NewLogin"
+        }
+       }
+      },
+      "description": "It was made."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Make a look-only login",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/logins/{login}": {
+   "delete": {
+    "operationId": "removeLookOnlyLogin",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The login's name, which ends in _readonly.",
+      "in": "path",
+      "name": "login",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "It worked. The answer is empty."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Remove a look-only login",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/logs": {
    "get": {
     "operationId": "readServiceNewestLogLines",
@@ -23840,6 +24901,126 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/password": {
+   "get": {
+    "description": "services take it from the database's variables and get a new one by themselves; typed have it typed in, and would keep the old one.",
+    "operationId": "seeWhoUsesDatabasePassword",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasswordUse"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "See who uses a database's password",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "post": {
+    "description": "Inside the database and in its variables. It and the services that take the password from its variables start again.",
+    "operationId": "giveDatabaseNewPasswords",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Give a database new passwords",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/pitr": {
    "get": {
     "operationId": "showWhichMomentsDatabaseCanGoBackTo",
@@ -24040,6 +25221,215 @@
      }
     },
     "summary": "Restore a database to a moment",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/pool": {
+   "delete": {
+    "description": "The apps connect to the database itself again.",
+    "operationId": "removeDatabaseConnectionPool",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PoolResult"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Remove a database's connection pool",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "get": {
+    "operationId": "showDatabaseConnectionPool",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PoolStatus"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show a database's connection pool",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "put": {
+    "description": "For Postgres. It is a service of its own, and the apps you name connect through it.",
+    "operationId": "putConnectionPoolInFrontOfDatabase",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Set to auto to hold the change for review, in environments that review changes. Default: it deploys at once.",
+      "in": "query",
+      "name": "review",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "apps": [
+         "web"
+        ]
+       },
+       "schema": {
+        "properties": {
+         "apps": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PoolResult"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Put a connection pool in front of a database",
     "tags": [
      "Databases, files and backups"
     ],
@@ -25166,6 +26556,327 @@
      "Logs, metrics and alerts"
     ],
     "x-role": "Viewer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/upgrade": {
+   "delete": {
+    "description": "Until the data is copied. The database goes on as it was.",
+    "operationId": "cancelMoveToNewerVersion",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Cancel a move to a newer version",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "get": {
+    "operationId": "listNewerVersionsDatabaseCanMoveTo",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UpgradeChoice"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the newer versions a database can move to",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "post": {
+    "description": "With practice, the data is copied into the newer version and thrown away again, while everything goes on. A move needs a practice of the last seven days. During a move the database takes no writes while its data is copied. How it goes is in upgrades of the service.",
+    "operationId": "moveDatabaseToNewerVersion",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "to": "18",
+        "practice": true
+       },
+       "schema": {
+        "properties": {
+         "practice": {
+          "type": "boolean"
+         },
+         "to": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Move a database to a newer version",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/upgrade/back": {
+   "post": {
+    "description": "With the data as it was before the move: what was written since is not in it.",
+    "operationId": "goBackToOlderVersion",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Go back to the older version",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/upgrade/left": {
+   "delete": {
+    "operationId": "deleteDataMoveLeftBehind",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Delete the data a move left behind",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
    }
   },
   "/api/v1/projects/{project}/services/{name}/usage": {
@@ -28669,12 +30380,26 @@
     "setBackupsOfServiceFolders",
     "copyDatabaseFromAnotherServer",
     "seeHowLastCopyWent",
+    "copyServiceDataFromOtherPlatformOnItsServer",
     "testRestoreNow",
     "setRestoreTests",
     "keepSecondCopyOfDatabaseOnAnotherServer",
     "goBackToOneCopy",
     "makeSecondCopyMainOne",
     "giveLostServerPartToAnotherServer",
+    "seeWhoUsesDatabasePassword",
+    "giveDatabaseNewPasswords",
+    "listWhoCanSignInToDatabase",
+    "makeLookOnlyLogin",
+    "removeLookOnlyLogin",
+    "listNewerVersionsDatabaseCanMoveTo",
+    "moveDatabaseToNewerVersion",
+    "cancelMoveToNewerVersion",
+    "goBackToOlderVersion",
+    "deleteDataMoveLeftBehind",
+    "showDatabaseConnectionPool",
+    "putConnectionPoolInFrontOfDatabase",
+    "removeDatabaseConnectionPool",
     "showWhichMomentsDatabaseCanGoBackTo",
     "turnPointInTimeRestoreOnOrOff",
     "restoreDatabaseToMoment",
@@ -28780,6 +30505,8 @@
     "listDiagnoses",
     "diagnoseService",
     "showDiagnosis",
+    "checkForCodeFixes",
+    "writeCodeFix",
     "askQuestionOrForChange",
     "listActionsAiCanTake",
     "listPlansOfEveryProject",
@@ -28809,6 +30536,8 @@
     "stopServerRunningBuilds",
     "letVisitorsInThroughCloudflareTunnel",
     "turnServerTunnelOff",
+    "switchDomainOnSharedServer",
+    "takeOverPorts80And443OfSharedServer",
     "cleanUpServerOldImages",
     "showServerSystemAndItsUpdates",
     "lookForSystemUpdates",

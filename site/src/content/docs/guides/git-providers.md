@@ -25,7 +25,7 @@ slip github          # the app and its installations
 slip github repos    # the repositories it reaches
 ```
 
-Each Slipway makes its own app, so its keys stay on your server. The app asks only for read access to contents, metadata and checks, and write access to commit statuses, deployments and pull requests.
+Each Slipway makes its own app, so its keys stay on your server. The app asks only for read access to contents, metadata and checks, and write access to commit statuses, deployments and pull requests. Tick **Let Slipway open pull requests** if you want [fixes the AI writes](/guides/ai/#fixes-of-your-code) to open as pull requests: the app then also asks for write access to contents.
 
 With the app:
 - pushes and pull requests arrive without a webhook per repository;

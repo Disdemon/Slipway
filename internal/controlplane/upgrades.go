@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/version"
 )
@@ -260,12 +261,60 @@ func (cp *ControlPlane) checkReleases(ctx context.Context) {
 			u.setLatest(nil, err.Error(), cp.now())
 			continue
 		}
+		newer := upgrade.Newer(rel.Version, version.Version)
+		if newer && !rel.Security {
+			// One that was skipped may have fixed something.
+			since, err := u.cfg.Source.SecuritySince(ctx, version.Version)
+			if err != nil {
+				cp.log.Warn("look through the releases since this one", "err", err)
+			}
+			rel.Security = since
+		}
 		u.setLatest(&rel, "", cp.now())
-		if upgrade.Newer(rel.Version, version.Version) {
-			cp.log.Info("a new release is available", "version", rel.Version, "running", version.Version)
+		if newer {
+			cp.log.Info("a new release is available", "version", rel.Version, "running", version.Version, "security", rel.Security)
 			cp.emit(EventSettings, "", "", "")
+			if err := cp.tellOfRelease(ctx, rel); err != nil {
+				cp.log.Warn("tell the alert channels of a new release", "version", rel.Version, "err", err)
+			}
 		}
 	}
+}
+
+// tellOfRelease tells the alert channels of a newer release, once: see
+// docs/adr/0113-update-messages.md. If it reaches none of them, the next look
+// for a release tries again.
+func (cp *ControlPlane) tellOfRelease(ctx context.Context, rel upgrade.Release) error {
+	told, err := upgrade.ReadTold(cp.upgrades.dataDir)
+	if err != nil {
+		// A file that cannot be read is written anew below.
+		cp.log.Warn("read which release was told of", "err", err)
+	}
+	if told == rel.Version {
+		return nil
+	}
+	book, err := cp.ruleBook(ctx, "")
+	if err != nil {
+		return err
+	}
+	if !book.rule(RuleUpdate, "").Enabled {
+		return nil
+	}
+	a := state.Alert{Rule: RuleUpdate, Subject: rel.Version + " is out", Firing: true, StartedAt: cp.now()}
+	if rel.Security {
+		a.Subject += ", with a security fix"
+	}
+	if rel.Summary != "" {
+		a.Message = rel.Summary + "\n\n"
+	}
+	a.Message += "You have " + version.Version + ". Nothing is installed until you start it, in Settings → Updates."
+	if rel.URL != "" {
+		a.Message += "\nWhat's new: " + rel.URL
+	}
+	if cp.sendAlert(ctx, a) == 0 {
+		return nil
+	}
+	return upgrade.WriteTold(cp.upgrades.dataDir, rel.Version)
 }
 
 // resumeUpgrade picks up an upgrade when slipd starts: it records how the

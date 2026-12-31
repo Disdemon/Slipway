@@ -62,6 +62,9 @@ type Route struct {
 	// tunnel, for the requests that come through a tunnel, is the network it
 	// is on.
 	tunnel []string
+	// beside is that this network is another platform's, whose proxy names
+	// who connected to it, and not Cloudflare's.
+	beside bool
 	// visitor, if set, is the placeholder with the address the upstreams are
 	// told instead of the connection's.
 	visitor string
@@ -96,6 +99,10 @@ type Options struct {
 	// Tunnel is the network, such as 172.19.0.0/16, that the server's tunnel
 	// is on; empty without one.
 	Tunnel []string
+	// Beside is set while another platform's proxy has the server's ports and
+	// hands requests on. No other visitor can reach this one then, so it asks
+	// for no certificates.
+	Beside *Beside
 }
 
 // accessLogger is the name of the request log's logger.
@@ -152,7 +159,7 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 			"handle":   handlers(r, opts.Resolver),
 			"terminal": true,
 		})
-		if isInternalName(r.Domain) {
+		if Internal(r.Domain) {
 			continue
 		}
 		if covered(opts.Certificates, r.Domain) {
@@ -206,6 +213,17 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		main["logs"] = map[string]any{"logger_names": logged, "skip_unmapped_hosts": true}
 	}
 	servers := map[string]any{"slipway": main}
+	if b := opts.Beside; b != nil {
+		servers, relayRoutes, public, relayed = map[string]any{}, nil, nil, nil
+		// Until the other proxy's network is known, it believes nobody.
+		if len(b.From) > 0 {
+			s := besideServer(routes, *b, opts.Resolver)
+			if logs, ok := main["logs"]; ok {
+				s["logs"] = logs
+			}
+			servers[besideName] = s
+		}
+	}
 	if len(opts.Tunnel) > 0 {
 		t := tunnelled(routes, opts.Tunnel, opts.Resolver)
 		if logs, ok := main["logs"]; ok {
@@ -413,9 +431,9 @@ func notFound(body string) map[string]any {
 	return map[string]any{"handler": "static_response", "status_code": 404, "body": body}
 }
 
-// isInternalName reports whether a public CA cannot issue a certificate for
+// Internal reports whether a public CA cannot issue a certificate for
 // the name, so Caddy uses its own CA.
-func isInternalName(domain string) bool {
+func Internal(domain string) bool {
 	return domain == "localhost" || strings.HasSuffix(domain, ".localhost") ||
 		strings.HasSuffix(domain, ".local") || strings.HasSuffix(domain, ".internal")
 }
