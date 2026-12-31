@@ -93,9 +93,13 @@ goes_on() { # that a row is saved now, not one from before
 	[ -n "$after" ] && [ "$after" != "$before" ]
 }
 query() { docker exec "$(writer)" sh -c 'psql -X -v ON_ERROR_STOP=1 -Atqc "$1" "$DATABASE_URL"' sh "$1"; }
+rows() { query 'SELECT n FROM kept' >/tmp/rows; }
 all_there() { # WHEN
 	saved | sort >/tmp/saved
-	query 'SELECT n FROM kept' | sort >/tmp/there || fail "read the rows $1"
+	# Not into sort at once: that hides that the database did not answer, and
+	# then every row seems gone.
+	retry 30 "the database answers $1" rows
+	sort /tmp/rows >/tmp/there
 	missing="$(comm -23 /tmp/saved /tmp/there | wc -l)"
 	[ "$missing" = 0 ] || fail "$missing rows are gone $1, which the database had said were saved"
 	log "all $(wc -l </tmp/saved) rows are there $1"
@@ -173,7 +177,9 @@ all_there "with the new second copy"
 
 log "--- one copy again"
 api DELETE "$db/failover" >/dev/null || fail "turn it off"
-off() { api GET "$db" | jq -e '.failover.stage == "off" and .deploy.status == "succeeded"'; }
+# Its container is then replaced by an ordinary one: until that runs, rows are
+# still saved in the old one, and for a few seconds in none.
+off() { api GET "$db" | jq -e '.failover.stage == "off" and .deploy.status == "succeeded" and .status.state == "running" and .status.current'; }
 retry 600 "the database runs alone" off
 retry 120 "the app saves rows" goes_on
 all_there "at the end"
