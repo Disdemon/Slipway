@@ -36,7 +36,7 @@ const (
 	ToolSettings = "change_settings"
 	// ToolOpenPull opens a pull request with a fix of the code, which the
 	// model wrote when a person asked for it: see
-	// docs/adr/0116-code-fixes.md. ToolClosePull undoes it, and is no tool
+	// docs/adr/0118-code-fixes.md. ToolClosePull undoes it, and is no tool
 	// anyone may ask for.
 	ToolOpenPull  = "open_pull_request"
 	ToolClosePull = "close_pull_request"

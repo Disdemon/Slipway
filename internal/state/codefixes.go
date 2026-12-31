@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Fixes of an app's code: see docs/adr/0116-code-fixes.md.
+// Fixes of an app's code: see docs/adr/0118-code-fixes.md.
 
 // CodeChange is what a fix changes, as people read it before they approve.
 type CodeChange struct {

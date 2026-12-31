@@ -767,7 +767,7 @@ export type PolicyMode = 'auto' | 'approve' | 'off'
 export type PlanStatus = 'writing' | 'no_action' | 'proposed' | 'blocked' | 'running' | 'succeeded' | 'failed' | 'denied' | 'expired' | 'undoing' | 'undone'
 export type PlanAction = Narrow<S['PlanAction'], { tool: AIToolName }>
 export type PlanStep = Narrow<S['PlanStep'], { tool: AIToolName; decision: PolicyMode; status?: 'done' | 'failed' | 'skipped' | 'undone'; undo?: PlanAction; change?: CodeChange }>
-// Code fixes: see docs/adr/0116-code-fixes.md.
+// Code fixes: see docs/adr/0118-code-fixes.md.
 export type CodeChange = S['CodeChange']
 export type CodeFixAccess = S['CodeFixAccess']
 export type Plan = {

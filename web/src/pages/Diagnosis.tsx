@@ -256,7 +256,7 @@ export function DiagnosisTab({ s, start, onStarted }: {
 const repoOf = (s: Service) => `${s.git!.repository.replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '')} (${s.git!.branch})`
 
 // CodeFix has the AI write a fix of the app's code, and shows the one it
-// wrote (ADR-116).
+// wrote (ADR-118).
 function CodeFix({ s, d, blamed, fix, first }: { s: Service; d: Diagnosis; blamed: boolean; fix?: Plan; first?: Plan }) {
   const me = useMe()
   const role = me ?? { role: 'viewer' as const }

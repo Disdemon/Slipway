@@ -1,4 +1,4 @@
-# ADR-116: Fixes of the code, as pull requests
+# ADR-118: Fixes of the code, as pull requests
 
 **Status:** Accepted
 

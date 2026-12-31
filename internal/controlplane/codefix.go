@@ -20,7 +20,7 @@ import (
 // Code fixes: when the cause of a failure is in the app's code, someone can
 // have the AI write the fix. It reads the repository, changes a copy in
 // memory, and the change waits as a plan like any other. Approving it opens
-// a pull request; nothing is pushed before. See docs/adr/0116-code-fixes.md.
+// a pull request; nothing is pushed before. See docs/adr/0118-code-fixes.md.
 
 // WritingTimeout is how long the AI may take to write a fix. It is well
 // under PlanStale, past which a plan counts as lost.

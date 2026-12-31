@@ -16,7 +16,7 @@ import (
 )
 
 // The files of a repository at one commit, for the AI that writes a fix: see
-// docs/adr/0116-code-fixes.md.
+// docs/adr/0118-code-fixes.md.
 
 const (
 	// MaxTextFile bounds a file whose text a snapshot keeps.

@@ -1,5 +1,5 @@
 -- Fixes of an app's code, which the AI writes when asked and which become a
--- pull request once approved. See docs/adr/0116-code-fixes.md.
+-- pull request once approved. See docs/adr/0118-code-fixes.md.
 ALTER TABLE ai_plans DROP CONSTRAINT ai_plans_status_check;
 ALTER TABLE ai_plans ADD CONSTRAINT ai_plans_status_check
     CHECK (status IN ('no_action', 'writing', 'proposed', 'blocked', 'running', 'succeeded',

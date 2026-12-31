@@ -180,7 +180,7 @@ func aiPlans(c *client, args []string, stdout, stderr io.Writer) error {
 }
 
 // aiFix has the AI write a fix of a service's code, waits for it and shows
-// it. See docs/adr/0116-code-fixes.md.
+// it. See docs/adr/0118-code-fixes.md.
 func aiFix(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("ai fix", flag.ContinueOnError)
 	fs.SetOutput(stderr)

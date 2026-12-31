@@ -15,7 +15,7 @@ import (
 )
 
 // Pull and merge requests that Slipway opens, each with one commit on a
-// branch of its own. See docs/adr/0116-code-fixes.md.
+// branch of its own. See docs/adr/0118-code-fixes.md.
 
 // PullFile is a file as the pull request leaves it.
 type PullFile struct {

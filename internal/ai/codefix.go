@@ -19,7 +19,7 @@ import (
 // Code fixes: when a diagnosis finds the cause in the code, the model reads
 // the repository and changes a copy of it held in memory. A person reads the
 // change before Slipway opens a pull request with it. See
-// docs/adr/0116-code-fixes.md.
+// docs/adr/0118-code-fixes.md.
 
 const (
 	// FixRounds is how many times the model may use tools for one fix.
