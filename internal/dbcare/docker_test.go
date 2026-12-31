@@ -35,10 +35,11 @@ func TestCareInDocker(t *testing.T) {
 		write, read string
 	}{{
 		engine: state.EnginePostgres, from: "15-alpine", to: "18",
-		client: `PGPASSWORD="$P" psql -h 127.0.0.1 -U "$U" -d app -v ON_ERROR_STOP=1 -Atc `, ready: `'SELECT 1'`,
+		// Postgres asks for no password on 127.0.0.1.
+		client: `PGPASSWORD="$P" psql -h "$(hostname)" -U "$U" -d app -v ON_ERROR_STOP=1 -Atc `, ready: `'SELECT 1'`,
 		make: `"CREATE TABLE pets (id serial PRIMARY KEY, name text); INSERT INTO pets (name) VALUES ('rex'), ('tom');
 			CREATE ROLE clerk LOGIN PASSWORD 'clerk'; ALTER TABLE pets OWNER TO clerk; CREATE EXTENSION pg_trgm; ALTER DATABASE app SET timezone = 'Asia/Tokyo'"
-PGPASSWORD="$P" psql -h 127.0.0.1 -U "$U" -d app -Atc 'CREATE DATABASE "Second one"'`,
+PGPASSWORD="$P" psql -h "$(hostname)" -U "$U" -d app -Atc 'CREATE DATABASE "Second one"'`,
 		write: `"INSERT INTO pets (name) VALUES ('late')"`, read: `"SELECT string_agg(name, ',' ORDER BY id) FROM pets"`,
 	}, {
 		engine: state.EngineMySQL, from: "8.0", to: "8.4",
