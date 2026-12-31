@@ -27,6 +27,7 @@ import (
 
 type fakeControlPlane struct {
 	failovers    [][]string
+	cared        []string
 	gotStore     controlplane.SetSecretStore
 	scanSettings state.ScanSettings
 	accepted     controlplane.AcceptHoles

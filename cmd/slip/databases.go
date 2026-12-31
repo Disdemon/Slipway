@@ -20,8 +20,14 @@ func dbCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "public" {
 		return dbPublic(c, args[1:], stdout, stderr)
 	}
+	if len(args) > 0 {
+		switch args[0] {
+		case "password", "login", "upgrade", "pool":
+			return dbCare(c, args, stdout, stderr)
+		}
+	}
 	if len(args) == 0 || args[0] != "create" {
-		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis|garage] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>")
+		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis|garage] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>\n       slip db public [on|off] <name>\n" + strings.TrimSuffix(strings.Replace(dbCareUsage, "Usage:", "      ", 1), " Flags:\n"))
 	}
 	fs := flag.NewFlagSet("db create", flag.ContinueOnError)
 	fs.SetOutput(stderr)

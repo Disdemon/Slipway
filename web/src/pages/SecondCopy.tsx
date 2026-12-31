@@ -14,7 +14,7 @@ const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 tex
 // copied reports whether a database has a second copy, or one on its way.
 export const copied = (s: Service) => !!s.failover && s.failover.stage !== 'off'
 
-const sentence = (t?: string) => (!t ? '' : /[.!?]$/.test(t) ? t : `${t}.`)
+export const sentence = (t?: string) => (!t ? '' : /[.!?]$/.test(t) ? t : `${t}.`)
 
 // One of the servers, with what it has of the database.
 type Part = { id: string; copy?: CopyStatus; vote?: CopyStatus; main: boolean }
@@ -220,11 +220,11 @@ export function SecondCopySection({ s, onChanged }: { s: Service; onChanged: () 
   )
 }
 
-const point = (icon: Parameters<typeof Icon>[0]['name'], text: ReactNode) => (
+export const point = (icon: Parameters<typeof Icon>[0]['name'], text: ReactNode) => (
   <li className="flex gap-2.5"><Icon name={icon} className="mt-0.5 size-3.5 shrink-0 text-zinc-500" /><span>{text}</span></li>
 )
 
-function useRun(f: () => Promise<unknown>, done: () => void) {
+export function useRun(f: () => Promise<unknown>, done: () => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const run = async () => {

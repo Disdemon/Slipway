@@ -1,6 +1,6 @@
 ---
 title: Databases
-description: Run PostgreSQL, MySQL, MariaDB, MongoDB and Redis, connect services to them, browse and change their data, and open a public port.
+description: Run PostgreSQL, MySQL, MariaDB, MongoDB and Redis, connect services to them, browse and change their data, change passwords, and move to a newer version.
 sidebar: { order: 10 }
 ---
 
@@ -21,10 +21,10 @@ What Slipway sets up for you:
 
 - A data volume, and a TCP health check, so a deploy waits until the database takes connections.
 - The user and database name as plain variables (`app`), which you can change.
-- Passwords as secrets: 32 random letters and digits. They are never shown by the API and cannot be removed.
+- Passwords as secrets: 32 random letters and digits. They are never shown by the API and cannot be removed. To change them, see [Logins](#logins).
 - A connection URL variable built from references to those secrets.
 
-A database's engine cannot change, and neither can PostgreSQL's major version.
+A database's engine cannot change. Its version can: see [Move to a newer version](#move-to-a-newer-version).
 
 ### Engines
 
@@ -75,9 +75,69 @@ Viewers see the backups and the address. The rest is for Developers and Admins.
 A database's **Database** tab in the Control Center shows:
 
 - the services that use it, and those you can connect;
+- whether it is open to the internet, and its connection pool;
+- who can sign in, and a button for a new password;
 - its backup schedule and its backups, with restore and download;
 - when a restore was last verified;
-- the Public access section.
+- the newer versions it can move to.
+
+## Logins
+
+**Change password** on the **Database** tab gives the database a new one, inside it and in its variables. The database starts again, and so do the services that take the password from its variables. Slipway names those that have it typed in instead, as they would keep the old one: connect them with the variable first.
+
+**Add a look-only login** makes one for a colleague or a reporting tool. It sees all the data of the app's database, also what is added later, and can change nothing. Copy its address when it is shown: Slipway does not keep the password. If it gets lost, remove the login and add it anew. To use it from a computer, [open a public port](#open-a-public-port).
+
+```sh
+slip db password --yes db          # new passwords
+slip db login add db anna          # makes anna_readonly, and shows its address once
+slip db login ls db
+slip db login rm db anna_readonly
+```
+
+Look-only logins need PostgreSQL 15 or newer. Redis has none, as it forgets them when it starts again. A login is part of the data: restoring the database to an earlier point in time brings back the logins of that time.
+
+## Move to a newer version
+
+Under **New version** on the **Database** tab, choose a version. This works for PostgreSQL, MySQL, MariaDB and Redis.
+
+1. **Practise the move.** The newer version starts beside the database and gets a copy of all the data. Slipway counts it and throws the copy away. The database runs as always. You see whether the move works, and how long the copying takes.
+2. **Move.** The database can be read but not written while the data is copied again, for about as long as the practice took. Slipway switches only if everything arrived and nothing was written meanwhile. Then the database starts again on the newer version, with the same address, passwords and logins.
+3. **Keep the old data, or delete it.** It stays on the server until you choose **Delete the old data**. Until then **Go back** returns to the older version, with the data as it was when the move began. What was written since is not in it.
+
+```sh
+slip db upgrade db                    # the versions it can move to
+slip db upgrade --to 18 db            # practise
+slip db upgrade --to 18 --move db     # move
+slip db upgrade back --yes db         # go back
+slip db upgrade clean --yes db        # delete the data that is left over
+```
+
+If anything goes wrong before the switch, the database goes on as it was. If the newer version does not start after it, Slipway goes back by itself.
+
+Before you move:
+
+- Pick a quiet moment. An app that cannot write may show errors for that time.
+- The server needs free disk space for a second copy of the data. Slipway checks this first.
+- A practice counts for 7 days. After that, practise again.
+- Settings you made by hand inside the database, such as `ALTER SYSTEM`, do not come along. Users, their rights and all databases do.
+- [Point-in-time recovery](/guides/backups-and-restores/) starts afresh: you cannot restore to a moment before the move. Backups stay, but one made by the newer version may not restore into the older.
+- A [second copy on another server](/guides/database-failover/) has to be removed first, and can be added again after.
+
+MongoDB cannot move this way. Create a new database of the newer version, and [copy the data](#copy-one-from-another-server) into it.
+
+## Share connections with a pool
+
+PostgreSQL allows a limited number of connections, 100 unless you changed it, and each uses memory. Many replicas, or an app that opens a connection for each request, can use them up: its log then says “too many clients”.
+
+**Turn on the pool** on the **Database** tab adds PgBouncer as a service named after the database, such as `db-pool`. Up to 1,000 connections from apps share 20 to the database. Choose which apps use it: Slipway changes the variable that has the database's address, and they deploy again.
+
+```sh
+slip db pool on db web       # make the pool, and have web use it
+slip db pool status db
+slip db pool off db          # apps connect to the database itself again
+```
+
+Each transaction may get another connection. What needs the same one for longer does not work through the pool: `LISTEN` and `NOTIFY`, session settings, session locks, and some tools that change tables. Let those connect to the database itself. If an app has its own pool and few replicas, it needs no other.
 
 ## Keep a second copy on another server
 
@@ -136,3 +196,4 @@ Slipway uses the tools of this database's version, so choose one that is as new 
 - [ADR-026: MongoDB and MariaDB](/adr/0026-mongodb-and-mariadb/)
 - [ADR-036: Public database access](/adr/0036-public-databases/)
 - [ADR-032: Container shell](/adr/0032-container-shell/)
+- [ADR-119: Looking after a database](/adr/0119-database-care/)

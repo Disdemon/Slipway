@@ -130,11 +130,27 @@ func (s Service) Forwarders() []string {
 
 // steady refuses a change to a service that is being moved.
 func steady(svc Service) error {
+	if err := notUpgrading(svc); err != nil {
+		return err
+	}
 	m := svc.ActiveMove()
 	if m == nil {
 		return nil
 	}
 	return kindError(ErrConflict, fmt.Errorf("%s is being moved to another server; wait until that is done, or cancel it", svc.Label()))
+}
+
+// notUpgrading refuses a change to a database that moves to another version: it
+// would start again in the middle of it.
+func notUpgrading(svc Service) error {
+	u := svc.ActiveUpgrade()
+	switch {
+	case u == nil:
+		return nil
+	case u.Practice:
+		return kindError(ErrConflict, fmt.Errorf("the move of %s to version %s is being practised; wait until that is done, or cancel it", svc.Label(), u.To))
+	}
+	return kindError(ErrConflict, fmt.Errorf("%s is being moved to another version; wait until that is done, or cancel it", svc.Label()))
 }
 
 // movesColumn is a service's moves that still matter, and its newest one.

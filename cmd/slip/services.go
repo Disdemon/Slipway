@@ -338,6 +338,9 @@ type serviceView struct {
 	// Moves are its newest move to another server, and older ones that left
 	// something there.
 	Moves []moveView `json:"moves"`
+	// Upgrades are a database's newest move to a newer version, and older
+	// ones that left data behind.
+	Upgrades []upgradeView `json:"upgrades"`
 	// Failover is a database's second copy on another server.
 	Failover       *failoverView   `json:"failover"`
 	FailoverStatus *failoverStatus `json:"failover_status"`

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type Service, type VolumeBackup } from '../api'
 import { dayClock, exact } from '../clock'
+import { Contents } from '../Contents'
 import { isStorage, references } from '../cluster'
 import { staged } from '../held'
 import { EngineMark, ServiceTile } from '../logos'
@@ -8,8 +9,9 @@ import { useResource } from '../live'
 import { copied, SecondCopySection } from './SecondCopy'
 import { useCan } from '../me'
 import { Link, navigate, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, toast, type Tone, Loading, Switch, Section } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot, Time, duration, toast, type Tone, Loading, Switch, Section } from '../ui'
 import { CopyDialog, CopyNote, useCopy } from './CopyData'
+import { LoginsSection, PoolSection, VersionSection } from './DatabaseCare'
 
 // Databases Slipway runs: see docs/adr/0012-databases.md.
 
@@ -204,8 +206,17 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
   })
   const changed = schedule !== (d.backup ?? '') || (schedule !== '' && Number(keep) !== (d.keep || 7))
 
+  // A part of the page, which its contents list jumps to.
+  const group = 'scroll-mt-14 space-y-6 empty:hidden @3xl:scroll-mt-6'
+  const contents: [string, string][] = [['db-connect', 'Connect'], ...(deploy && s.node_id ? [['db-logins', 'Logins'] as [string, string]] : []), ['db-backups', 'Backups'],
+    ...(deploy && s.node_id && !s.preview ? [['db-version', 'New version'] as [string, string]] : []), ...(d.engine === 'postgres' && !s.preview ? [['db-copy', 'Second copy'] as [string, string]] : []), ['db-move-in', 'Copy data']]
+
   return (
-    <div className="space-y-6 p-6">
+    <div className="p-4 pt-0 sm:px-6 @3xl:flex @3xl:gap-8 @3xl:pt-6">
+      {!files && <Contents of="rows" label="Parts of this page" groups={contents} />}
+      <div className="min-w-0 flex-1 space-y-6 @max-3xl:pt-5">
+      {s.restored_from && <RestoredSection s={s} onChanged={onChanged} />}
+      <div id="db-connect" className={group}>
       <Section title="Connect" hint={`${files ? 'Garage' : d.engine} ${d.version ?? ''}`}>
         <div className="space-y-3 rounded-xl border border-line p-4">
           {users.length > 0 && (
@@ -244,50 +255,64 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
           ) : (
             <p className="text-xs text-zinc-500">
               {s.public ? 'Services in ' + env + ' connect privately, without TLS.' : `Only services in ${env} can reach it.`} Its passwords
-              are secrets on the Variables tab; changing one there does not change the password inside the database.
+              are secrets on the Variables tab. To change one, use Change password below: it changes it inside the database too.
             </p>
           )}
         </div>
       </Section>
 
+      {!files && <PublicAccessSection s={s} onChanged={onChanged} />}
+      {deploy && s.node_id && d.engine === 'postgres' && !s.preview && <PoolSection s={s} siblings={siblings} onChanged={onChanged} />}
+      </div>
+
       {files ? <VolumeBackupsTab s={s} onChanged={onChanged} inside /> : <>
 
-      {s.restored_from && <RestoredSection s={s} onChanged={onChanged} />}
+      <div id="db-logins" className={group}>
+        {deploy && s.node_id && <LoginsSection s={s} onChanged={onChanged} />}
+      </div>
 
-      {d.engine === 'postgres' && !s.preview && <SecondCopySection s={s} onChanged={onChanged} />}
+      <div id="db-backups" className={group}>
+        <Section title="Backups" hint={configured ? `to ${storage.data?.bucket}` : undefined} actions={
+          <Button size="sm" busy={busy && !restore} disabled={!configured || !!active || !s.node_id} onClick={() => run(() => api.backupNow(project, env, name))}>
+            <Icon name="disk" className="size-3.5" /> Back up now
+          </Button>
+        }>
+          {storage.data && !configured && (
+            <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
+              {d.backup ? 'This database is not backed up: its backups have nowhere to go.' : 'Backups need an S3-compatible bucket.'}{' '}
+              <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link>{d.backup && <>, and it is backed up {schedules.find((x) => x.id === d.backup)?.label.toLowerCase()}</>}.
+            </div>
+          )}
+          {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
+          {(configured || !storage.data) && <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
+            <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={setSchedule} options={schedules} /></Field></div>
+            {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>}
+            <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={saveSchedule}>Save</Button>
+            {d.backup && <span className="pb-2 text-xs text-zinc-500">Older scheduled backups are removed from the bucket.</span>}
+          </div>}
+          <BackupRows list={list} active={!!active} onDownload={download} onRestore={setRestore} />
+        </Section>
 
-      <PublicAccessSection s={s} onChanged={onChanged} />
+        <DrillSection s={s} list={all} configured={!!configured} onChanged={onChanged} reload={backups.reload} />
 
-      <Section title="Copy from another server" actions={
-        <Button size="sm" disabled={!s.node_id || copy.data?.status === 'running'} onClick={() => setCopying(true)}><Icon name="download" className="size-3.5" /> Copy data</Button>}>
-        {copy.data?.status ? <CopyNote copy={copy.data} />
-          : <p className="text-sm text-zinc-400">Slipway reads a {engines.find((e) => e.id === d.engine)?.label} database that runs somewhere else, and puts its data in this one.</p>}
-      </Section>
+        {d.engine === 'postgres' && !s.preview && <PITRSection s={s} configured={!!configured} onChanged={onChanged} />}
+      </div>
 
-      <Section title="Backups" hint={configured ? `to ${storage.data?.bucket}` : undefined} actions={
-        <Button size="sm" busy={busy && !restore} disabled={!configured || !!active || !s.node_id} onClick={() => run(() => api.backupNow(project, env, name))}>
-          <Icon name="disk" className="size-3.5" /> Back up now
-        </Button>
-      }>
-        {storage.data && !configured && (
-          <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
-            {d.backup ? 'This database is not backed up: its backups have nowhere to go.' : 'Backups need an S3-compatible bucket.'}{' '}
-            <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link>{d.backup && <>, and it is backed up {schedules.find((x) => x.id === d.backup)?.label.toLowerCase()}</>}.
-          </div>
-        )}
-        {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
-        {(configured || !storage.data) && <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
-          <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={setSchedule} options={schedules} /></Field></div>
-          {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>}
-          <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={saveSchedule}>Save</Button>
-          {d.backup && <span className="pb-2 text-xs text-zinc-500">Older scheduled backups are removed from the bucket.</span>}
-        </div>}
-        <BackupRows list={list} active={!!active} onDownload={download} onRestore={setRestore} />
-      </Section>
+      <div id="db-version" className={group}>
+        {deploy && s.node_id && !s.preview && <VersionSection s={s} onChanged={onChanged} />}
+      </div>
 
-      <DrillSection s={s} list={all} configured={!!configured} onChanged={onChanged} reload={backups.reload} />
+      <div id="db-copy" className={group}>
+        {d.engine === 'postgres' && !s.preview && <SecondCopySection s={s} onChanged={onChanged} />}
+      </div>
 
-      {d.engine === 'postgres' && !s.preview && <PITRSection s={s} configured={!!configured} onChanged={onChanged} />}
+      <div id="db-move-in" className={group}>
+        <Section title="Copy from another server" actions={
+          <Button size="sm" disabled={!s.node_id || copy.data?.status === 'running'} onClick={() => setCopying(true)}><Icon name="download" className="size-3.5" /> Copy data</Button>}>
+          {copy.data?.status ? <CopyNote copy={copy.data} />
+            : <p className="text-sm text-zinc-400">Slipway reads a {engines.find((e) => e.id === d.engine)?.label} database that runs somewhere else, and puts its data in this one.</p>}
+        </Section>
+      </div>
       </>}
 
       {copying && <CopyDialog at={{ project, env, name }} engine={d.engine} onClose={() => setCopying(false)} onStarted={copy.reload} />}
@@ -313,6 +338,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
           }}
           onClose={() => setRestore(null)} />
       )}
+      </div>
     </div>
   )
 }
@@ -404,16 +430,16 @@ function DrillSection({ s, list, configured, onChanged, reload }: {
         : (
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
             {drills.map((b) => (
-              <li key={b.number} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+              <li key={b.number} className="flex items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm max-sm:flex-wrap">
                 <span className="w-9 font-mono text-xs text-zinc-500">#{b.number}</span>
                 <Status tone={statusTone[b.status]}>Drill of #{b.restore_of}</Status>
-                <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={b.message}>
+                <span className="min-w-0 flex-1 truncate text-xs text-zinc-500 max-sm:order-1 max-sm:basis-full" title={b.message}>
                   {b.status === 'failed' ? <span className="text-rose-300">{b.message}</span>
                     : b.status === 'succeeded' ? `${counted(b)}${duration(b.created_at, b.finished_at)}`
                     : b.status}
                 </span>
-                {b.trigger === 'schedule' && <Pill>scheduled</Pill>}
-                <span className="shrink-0 text-xs text-zinc-500"><Time iso={b.created_at} /></span>
+                {b.trigger === 'schedule' && <Pill className="max-sm:hidden">scheduled</Pill>}
+                <span className="shrink-0 text-xs text-zinc-500 max-sm:ml-auto"><Time iso={b.created_at} /></span>
               </li>
             ))}
           </ul>
@@ -482,9 +508,9 @@ function PITRSection({ s, configured, onChanged }: { s: Service; configured: boo
         <div className="space-y-3">
           <div className="space-y-1.5 rounded-xl border border-line px-4 py-3 text-sm">
             {v.from && v.until
-              ? <Status tone={v.error ? 'warn' : 'ok'}>
+              ? <p className={`flex items-baseline gap-2 ${v.error ? 'text-amber-300' : 'text-emerald-300'}`}><StatusDot tone={v.error ? 'warn' : 'ok'} />
                   Can restore to any time from {dayClock(v.from)} to {dayClock(v.until)}
-                </Status>
+                </p>
               : <Status tone="busy">Waiting for the first base backup and log</Status>}
             <p className="text-xs text-zinc-500">
               {v.segments} segments shipped, {formatSize(v.bytes)}{v.last_shipped && <>; the newest <Time iso={v.last_shipped} /></>}.

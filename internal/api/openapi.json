@@ -5613,6 +5613,42 @@
     ],
     "type": "object"
    },
+   "Login": {
+    "description": "Somebody who can sign in to a database, besides the app and the database's own administrators.",
+    "properties": {
+     "look_only": {
+      "description": "Set for one that Slipway made, which cannot change data.",
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "look_only",
+     "name"
+    ],
+    "type": "object"
+   },
+   "Logins": {
+    "description": "Who can sign in to a database besides its app.",
+    "properties": {
+     "cannot": {
+      "description": "Says why no look-only login can be made; empty when one can.",
+      "type": "string"
+     },
+     "logins": {
+      "items": {
+       "$ref": "#/components/schemas/Login"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "logins"
+    ],
+    "type": "object"
+   },
    "Maintenance": {
     "description": "A service's maintenance mode: its domains answer with a page saying so instead of reaching the service.",
     "properties": {
@@ -6136,6 +6172,30 @@
      "here",
      "id",
      "name"
+    ],
+    "type": "object"
+   },
+   "NewLogin": {
+    "description": "A login just made. Its password is in no other place.",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "password": {
+      "type": "string"
+     },
+     "public_url": {
+      "type": "string"
+     },
+     "url": {
+      "description": "How to connect inside the environment, and `public_url` from outside, if the database has a public port.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "password",
+     "url"
     ],
     "type": "object"
    },
@@ -7150,6 +7210,30 @@
     },
     "type": "object"
    },
+   "PasswordUse": {
+    "description": "Who uses a database's password.",
+    "properties": {
+     "services": {
+      "description": "`services` take it from the database's variables: they get a new one by themselves.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "typed": {
+      "description": "`typed` have it typed in, and would keep the old one.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "services",
+     "typed"
+    ],
+    "type": "object"
+   },
    "PathOf": {
     "description": "A path of another service's domain that leads to a service.",
     "properties": {
@@ -7423,6 +7507,70 @@
      "description",
      "service",
      "tool"
+    ],
+    "type": "object"
+   },
+   "PoolApp": {
+    "description": "A service that connects to a database.",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "pooled": {
+      "description": "Set when it goes through the pool, and `waits` when it will once its changes are deployed.",
+      "type": "boolean"
+     },
+     "waits": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "pooled"
+    ],
+    "type": "object"
+   },
+   "PoolResult": {
+    "description": "What became of a database's connection pool.",
+    "properties": {
+     "pool": {
+      "type": "string"
+     },
+     "switched": {
+      "description": "The services that go through it now, or no longer do.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "pool",
+     "switched"
+    ],
+    "type": "object"
+   },
+   "PoolStatus": {
+    "description": "Whether a database has a connection pool, and who uses it.",
+    "properties": {
+     "apps": {
+      "description": "`apps` take the database's address from its variables, so they can be switched.",
+      "items": {
+       "$ref": "#/components/schemas/PoolApp"
+      },
+      "type": "array"
+     },
+     "on": {
+      "type": "boolean"
+     },
+     "pool": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "apps",
+     "on",
+     "pool"
     ],
     "type": "object"
    },
@@ -9489,6 +9637,14 @@
       },
       "type": "array"
      },
+     "password_changed_at": {
+      "description": "When Slipway last changed a database's password.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "path_of": {
       "description": "The paths of other services' domains that lead to it.",
       "items": {
@@ -9599,6 +9755,13 @@
      "updated_at": {
       "format": "date-time",
       "type": "string"
+     },
+     "upgrades": {
+      "description": "A database's newest move to a newer version, or practice of one, and older ones that left data behind.",
+      "items": {
+       "$ref": "#/components/schemas/Upgrade"
+      },
+      "type": "array"
      },
      "volume_backup": {
       "anyOf": [
@@ -11454,6 +11617,116 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "Upgrade": {
+    "description": "One move of a database to a newer version, or a practice of it.",
+    "properties": {
+     "cleanup": {
+      "description": "The state of the data that is left over, CopyKept or CopyDeleting: the old data after an upgrade, the newer after going back.",
+      "type": "string"
+     },
+     "cleanup_error": {
+      "type": "string"
+     },
+     "copied_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "copying_at": {
+      "description": "When the copying began, which unless this is a practice is when the database stopped taking writes, and `copied_at` when the data was all there.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "finished_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "from": {
+      "type": "string"
+     },
+     "message": {
+      "description": "Says why it failed.",
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "objects": {
+      "description": "`objects` and `rows` are what the copy was found to have.",
+      "type": "integer"
+     },
+     "practice": {
+      "type": "boolean"
+     },
+     "rows": {
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "copying",
+       "failed",
+       "returned",
+       "returning",
+       "starting",
+       "succeeded",
+       "switching",
+       "undoing"
+      ],
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "created_at",
+     "from",
+     "number",
+     "status",
+     "to"
+    ],
+    "type": "object"
+   },
+   "UpgradeChoice": {
+    "description": "What a database can be moved to.",
+    "properties": {
+     "cannot": {
+      "description": "Says why it cannot move now; empty when it can.",
+      "type": "string"
+     },
+     "practised": {
+      "description": "The versions whose practice counts still.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "versions": {
+      "description": "The newer ones, the newest first. Empty when there are none, or Docker Hub does not say.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "practised",
+     "versions"
+    ],
     "type": "object"
    },
    "UpgradeInfo": {
@@ -23341,6 +23614,206 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/logins": {
+   "get": {
+    "description": "Besides its app. cannot says why no look-only login can be made here.",
+    "operationId": "listWhoCanSignInToDatabase",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Logins"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List who can sign in to a database",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "post": {
+    "description": "It reads all the data of the app's database and changes none. The password is in this answer and in no other place.",
+    "operationId": "makeLookOnlyLogin",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "who": "anna"
+       },
+       "schema": {
+        "properties": {
+         "who": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NewLogin"
+        }
+       }
+      },
+      "description": "It was made."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Make a look-only login",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/logins/{login}": {
+   "delete": {
+    "operationId": "removeLookOnlyLogin",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The login's name, which ends in _readonly.",
+      "in": "path",
+      "name": "login",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "It worked. The answer is empty."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Remove a look-only login",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/logs": {
    "get": {
     "operationId": "readServiceNewestLogLines",
@@ -24109,6 +24582,126 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/password": {
+   "get": {
+    "description": "services take it from the database's variables and get a new one by themselves; typed have it typed in, and would keep the old one.",
+    "operationId": "seeWhoUsesDatabasePassword",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasswordUse"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "See who uses a database's password",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "post": {
+    "description": "Inside the database and in its variables. It and the services that take the password from its variables start again.",
+    "operationId": "giveDatabaseNewPasswords",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Give a database new passwords",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/pitr": {
    "get": {
     "operationId": "showWhichMomentsDatabaseCanGoBackTo",
@@ -24309,6 +24902,215 @@
      }
     },
     "summary": "Restore a database to a moment",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/pool": {
+   "delete": {
+    "description": "The apps connect to the database itself again.",
+    "operationId": "removeDatabaseConnectionPool",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PoolResult"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Remove a database's connection pool",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "get": {
+    "operationId": "showDatabaseConnectionPool",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PoolStatus"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show a database's connection pool",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "put": {
+    "description": "For Postgres. It is a service of its own, and the apps you name connect through it.",
+    "operationId": "putConnectionPoolInFrontOfDatabase",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Set to auto to hold the change for review, in environments that review changes. Default: it deploys at once.",
+      "in": "query",
+      "name": "review",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "apps": [
+         "web"
+        ]
+       },
+       "schema": {
+        "properties": {
+         "apps": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PoolResult"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Put a connection pool in front of a database",
     "tags": [
      "Databases, files and backups"
     ],
@@ -25435,6 +26237,327 @@
      "Logs, metrics and alerts"
     ],
     "x-role": "Viewer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/upgrade": {
+   "delete": {
+    "description": "Until the data is copied. The database goes on as it was.",
+    "operationId": "cancelMoveToNewerVersion",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Cancel a move to a newer version",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "get": {
+    "operationId": "listNewerVersionsDatabaseCanMoveTo",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UpgradeChoice"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the newer versions a database can move to",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "post": {
+    "description": "With practice, the data is copied into the newer version and thrown away again, while everything goes on. A move needs a practice of the last seven days. During a move the database takes no writes while its data is copied. How it goes is in upgrades of the service.",
+    "operationId": "moveDatabaseToNewerVersion",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "to": "18",
+        "practice": true
+       },
+       "schema": {
+        "properties": {
+         "practice": {
+          "type": "boolean"
+         },
+         "to": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Move a database to a newer version",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/upgrade/back": {
+   "post": {
+    "description": "With the data as it was before the move: what was written since is not in it.",
+    "operationId": "goBackToOlderVersion",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Go back to the older version",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/upgrade/left": {
+   "delete": {
+    "operationId": "deleteDataMoveLeftBehind",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Delete the data a move left behind",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
    }
   },
   "/api/v1/projects/{project}/services/{name}/usage": {
@@ -28944,6 +30067,19 @@
     "goBackToOneCopy",
     "makeSecondCopyMainOne",
     "giveLostServerPartToAnotherServer",
+    "seeWhoUsesDatabasePassword",
+    "giveDatabaseNewPasswords",
+    "listWhoCanSignInToDatabase",
+    "makeLookOnlyLogin",
+    "removeLookOnlyLogin",
+    "listNewerVersionsDatabaseCanMoveTo",
+    "moveDatabaseToNewerVersion",
+    "cancelMoveToNewerVersion",
+    "goBackToOlderVersion",
+    "deleteDataMoveLeftBehind",
+    "showDatabaseConnectionPool",
+    "putConnectionPoolInFrontOfDatabase",
+    "removeDatabaseConnectionPool",
     "showWhichMomentsDatabaseCanGoBackTo",
     "turnPointInTimeRestoreOnOrOff",
     "restoreDatabaseToMoment",

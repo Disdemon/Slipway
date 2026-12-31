@@ -149,6 +149,7 @@ type ControlPlane struct {
 	copies   dataCopies
 	restics  restics
 	seconds  copyMemory
+	care     careMemory
 	reports  *reports
 	links    linkCounting
 	events   *Broker

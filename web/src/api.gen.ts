@@ -2900,6 +2900,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/logins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who can sign in to a database
+         * @description Besides its app. cannot says why no look-only login can be made here.
+         */
+        get: operations["listWhoCanSignInToDatabase"];
+        put?: never;
+        /**
+         * Make a look-only login
+         * @description It reads all the data of the app's database and changes none. The password is in this answer and in no other place.
+         */
+        post: operations["makeLookOnlyLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/logins/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a look-only login */
+        delete: operations["removeLookOnlyLogin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/logs": {
         parameters: {
             query?: never;
@@ -3059,6 +3100,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See who uses a database's password
+         * @description services take it from the database's variables and get a new one by themselves; typed have it typed in, and would keep the old one.
+         */
+        get: operations["seeWhoUsesDatabasePassword"];
+        put?: never;
+        /**
+         * Give a database new passwords
+         * @description Inside the database and in its variables. It and the services that take the password from its variables start again.
+         */
+        post: operations["giveDatabaseNewPasswords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/pitr": {
         parameters: {
             query?: never;
@@ -3092,6 +3157,31 @@ export interface paths {
          */
         post: operations["restoreDatabaseToMoment"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show a database's connection pool */
+        get: operations["showDatabaseConnectionPool"];
+        /**
+         * Put a connection pool in front of a database
+         * @description For Postgres. It is a service of its own, and the apps you name connect through it.
+         */
+        put: operations["putConnectionPoolInFrontOfDatabase"];
+        post?: never;
+        /**
+         * Remove a database's connection pool
+         * @description The apps connect to the database itself again.
+         */
+        delete: operations["removeDatabaseConnectionPool"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3355,6 +3445,68 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the newer versions a database can move to */
+        get: operations["listNewerVersionsDatabaseCanMoveTo"];
+        put?: never;
+        /**
+         * Move a database to a newer version
+         * @description With practice, the data is copied into the newer version and thrown away again, while everything goes on. A move needs a practice of the last seven days. During a move the database takes no writes while its data is copied. How it goes is in upgrades of the service.
+         */
+        post: operations["moveDatabaseToNewerVersion"];
+        /**
+         * Cancel a move to a newer version
+         * @description Until the data is copied. The database goes on as it was.
+         */
+        delete: operations["cancelMoveToNewerVersion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/upgrade/back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go back to the older version
+         * @description With the data as it was before the move: what was written since is not in it.
+         */
+        post: operations["goBackToOlderVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/upgrade/left": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete the data a move left behind */
+        delete: operations["deleteDataMoveLeftBehind"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6126,6 +6278,18 @@ export interface components {
             retention_days: number;
             servers: components["schemas"]["ServerLogs"][];
         };
+        /** @description Somebody who can sign in to a database, besides the app and the database's own administrators. */
+        Login: {
+            /** @description Set for one that Slipway made, which cannot change data. */
+            look_only: boolean;
+            name: string;
+        };
+        /** @description Who can sign in to a database besides its app. */
+        Logins: {
+            /** @description Says why no look-only login can be made; empty when one can. */
+            cannot?: string;
+            logins: components["schemas"]["Login"][];
+        };
         /** @description A service's maintenance mode: its domains answer with a page saying so instead of reaching the service. */
         Maintenance: {
             /** @description The addresses and CIDR ranges that still reach the service. */
@@ -6290,6 +6454,14 @@ export interface components {
             here: string;
             id: string;
             name: string;
+        };
+        /** @description A login just made. Its password is in no other place. */
+        NewLogin: {
+            name: string;
+            password: string;
+            public_url?: string;
+            /** @description How to connect inside the environment, and `public_url` from outside, if the database has a public port. */
+            url: string;
         };
         /** @description What an Admin gives to add a member. */
         NewMember: {
@@ -6609,6 +6781,13 @@ export interface components {
             name?: string;
             password?: string;
         };
+        /** @description Who uses a database's password. */
+        PasswordUse: {
+            /** @description `services` take it from the database's variables: they get a new one by themselves. */
+            services: string[];
+            /** @description `typed` have it typed in, and would keep the old one. */
+            typed: string[];
+        };
         /** @description A path of another service's domain that leads to a service. */
         PathOf: {
             host: string;
@@ -6697,6 +6876,26 @@ export interface components {
             url?: string;
             value?: string;
             why?: string;
+        };
+        /** @description A service that connects to a database. */
+        PoolApp: {
+            name: string;
+            /** @description Set when it goes through the pool, and `waits` when it will once its changes are deployed. */
+            pooled: boolean;
+            waits?: boolean;
+        };
+        /** @description What became of a database's connection pool. */
+        PoolResult: {
+            pool: string;
+            /** @description The services that go through it now, or no longer do. */
+            switched: string[];
+        };
+        /** @description Whether a database has a connection pool, and who uses it. */
+        PoolStatus: {
+            /** @description `apps` take the database's address from its variables, so they can be switched. */
+            apps: components["schemas"]["PoolApp"][];
+            on: boolean;
+            pool: string;
         };
         /** @description Publishes a container port on the host. */
         Port: {
@@ -7373,6 +7572,11 @@ export interface components {
             node_id?: string;
             /** @description `notes`, in the answer to a change, say what it did not do. */
             notes?: string[];
+            /**
+             * Format: date-time
+             * @description When Slipway last changed a database's password.
+             */
+            password_changed_at?: string | null;
             /** @description The paths of other services' domains that lead to it. */
             path_of?: components["schemas"]["PathOf"][];
             /** @description The node the operator chose, or empty. */
@@ -7408,6 +7612,8 @@ export interface components {
             status?: components["schemas"]["WorkloadStatus"] | null;
             /** Format: date-time */
             updated_at: string;
+            /** @description A database's newest move to a newer version, or practice of one, and older ones that left data behind. */
+            upgrades?: components["schemas"]["Upgrade"][];
             /** @description How a service's volumes are backed up, if set. */
             volume_backup?: components["schemas"]["VolumeBackup"] | null;
             /** @description The services whose deploys the pending one waits for. */
@@ -7990,6 +8196,43 @@ export interface components {
             };
             /** @description That of the update as it was shown. */
             revision?: string;
+        };
+        /** @description One move of a database to a newer version, or a practice of it. */
+        Upgrade: {
+            /** @description The state of the data that is left over, CopyKept or CopyDeleting: the old data after an upgrade, the newer after going back. */
+            cleanup?: string;
+            cleanup_error?: string;
+            /** Format: date-time */
+            copied_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the copying began, which unless this is a practice is when the database stopped taking writes, and `copied_at` when the data was all there.
+             */
+            copying_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+            from: string;
+            /** @description Says why it failed. */
+            message?: string;
+            number: number;
+            /** @description `objects` and `rows` are what the copy was found to have. */
+            objects?: number;
+            practice?: boolean;
+            rows?: number;
+            /** @enum {string} */
+            status: "copying" | "failed" | "returned" | "returning" | "starting" | "succeeded" | "switching" | "undoing";
+            to: string;
+        };
+        /** @description What a database can be moved to. */
+        UpgradeChoice: {
+            /** @description Says why it cannot move now; empty when it can. */
+            cannot?: string;
+            /** @description The versions whose practice counts still. */
+            practised: string[];
+            /** @description The newer ones, the newest first. Empty when there are none, or Docker Hub does not say. */
+            versions: string[];
         };
         /** @description What slipd knows of versions and upgrades. */
         UpgradeInfo: {
@@ -15688,6 +15931,128 @@ export interface operations {
             };
         };
     };
+    listWhoCanSignInToDatabase: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Logins"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    makeLookOnlyLogin: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "who": "anna"
+                 *     }
+                 */
+                "application/json": {
+                    who?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It was made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewLogin"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeLookOnlyLogin: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+                /** @description The login's name, which ends in _readonly. */
+                login: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. The answer is empty. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     readServiceNewestLogLines: {
         parameters: {
             query?: {
@@ -16089,6 +16454,80 @@ export interface operations {
             };
         };
     };
+    seeWhoUsesDatabasePassword: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordUse"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    giveDatabaseNewPasswords: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     showWhichMomentsDatabaseCanGoBackTo: {
         parameters: {
             query?: {
@@ -16206,6 +16645,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showDatabaseConnectionPool: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoolStatus"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    putConnectionPoolInFrontOfDatabase: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description Set to auto to hold the change for review, in environments that review changes. Default: it deploys at once. */
+                review?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "apps": [
+                 *         "web"
+                 *       ]
+                 *     }
+                 */
+                "application/json": {
+                    apps?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoolResult"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeDatabaseConnectionPool: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoolResult"];
                 };
             };
             /** @description What is wrong. */
@@ -16867,6 +17432,204 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrafficPages"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listNewerVersionsDatabaseCanMoveTo: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeChoice"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    moveDatabaseToNewerVersion: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "to": "18",
+                 *       "practice": true
+                 *     }
+                 */
+                "application/json": {
+                    practice?: boolean;
+                    to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelMoveToNewerVersion: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    goBackToOlderVersion: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteDataMoveLeftBehind: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
                 };
             };
             /** @description What is wrong. */

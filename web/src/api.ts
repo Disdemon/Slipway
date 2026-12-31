@@ -244,6 +244,10 @@ export type Service = {
   // (ADR-109), and failover_status how it does now.
   failover?: Failover
   failover_status?: FailoverStatus
+  // upgrades are a database's newest move to a newer version, or practice of
+  // one, and older ones that left data behind; the newest is last (ADR-119).
+  upgrades?: Upgrade[]
+  password_changed_at?: string
   // query_stats is set while a Postgres or MariaDB database counts its queries.
   query_stats?: boolean
   // restored_from is set on a database a point-in-time restore made.
@@ -269,6 +273,8 @@ export type Service = {
 }
 
 export type Failover = S['Failover']
+export type Upgrade = S['Upgrade']
+export type NewLogin = S['NewLogin']
 export type FailoverStatus = S['FailoverStatus']
 export type CopyStatus = S['CopyStatus']
 
@@ -1430,6 +1436,19 @@ export const api = {
   removeFailover: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/failover')),
   switchFailover: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/failover/switch')),
   replaceFailover: (project: string, env: string, name: string, lost: string, to: string) => call<Service>('POST', svc(project, env, name, '/failover/replace'), { lost, to }),
+  dbPasswordUse: (project: string, env: string, name: string) => call<S['PasswordUse']>('GET', svc(project, env, name, '/password')),
+  changeDbPassword: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/password')),
+  dbLogins: (project: string, env: string, name: string) => call<S['Logins']>('GET', svc(project, env, name, '/logins')),
+  addDbLogin: (project: string, env: string, name: string, who: string) => call<NewLogin>('POST', svc(project, env, name, '/logins'), { who }),
+  removeDbLogin: (project: string, env: string, name: string, login: string) => call<void>('DELETE', svc(project, env, name, `/logins/${encodeURIComponent(login)}`)),
+  dbUpgradeChoice: (project: string, env: string, name: string) => call<S['UpgradeChoice']>('GET', svc(project, env, name, '/upgrade')),
+  upgradeDb: (project: string, env: string, name: string, to: string, practice: boolean) => call<Service>('POST', svc(project, env, name, '/upgrade'), { to, practice }),
+  cancelDbUpgrade: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/upgrade')),
+  upgradeDbBack: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/upgrade/back')),
+  cleanDbUpgrade: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/upgrade/left')),
+  dbPool: (project: string, env: string, name: string) => call<S['PoolStatus']>('GET', svc(project, env, name, '/pool')),
+  setDbPool: (project: string, env: string, name: string, apps: string[]) => call<S['PoolResult']>('PUT', held(svc(project, env, name, '/pool')), { apps }),
+  removeDbPool: (project: string, env: string, name: string) => call<S['PoolResult']>('DELETE', svc(project, env, name, '/pool')),
   cancelMove: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cancel'), { force }),
   cleanUpMoves: (project: string, env: string, name: string, seen: string[]) => call<Service>('POST', svc(project, env, name, '/move/cleanup'), { force: seen.length > 0, seen }),
   moveDNS: (project: string, env: string, name: string) => call<MoveDNS>('GET', svc(project, env, name, '/move/dns')),

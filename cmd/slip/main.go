@@ -129,6 +129,10 @@ Commands:
   registry [login|logout]              Sign in to registries, to pull private images
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
   db public [on|off] <name>            Show, open or close a database's public port
+  db password --yes <name>             Give a database new passwords
+  db login add|rm|ls <name>            Logins that can look at the data and change nothing
+  db upgrade [--to V] [--move] <name>  Practise or make the move to a newer version
+  db pool on|off|status <name>         Share a few connections among many (PostgreSQL)
   backups [--project P] <name>         List a database's or a service's volume backups
   backups now|restore|download|schedule|storage ...
                                        Back up, restore, schedule volume backups, and set where backups go

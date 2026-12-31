@@ -162,6 +162,31 @@ func (r *Runner) count(ctx context.Context, id, engineName string) (*agentv1.Bac
 	return parseCounts(out.String())
 }
 
+// CountCommand is what counts a running database's objects and rows, run in
+// its container, and what goes to its standard input.
+func CountCommand(engineName string) (command []string, input string, ok bool) {
+	e, ok := drillEngines[engineName]
+	if !ok || e.sql == "" {
+		return e.count, "", ok
+	}
+	// A terminal session takes no variables, so the query comes this way.
+	return []string{"sh", "-c", "SLIPWAY_SQL=$(cat); export SLIPWAY_SQL; " + e.count[2]}, e.sql, true
+}
+
+// SameCounts compares what a copy has with what it was made from. Exact is for
+// one nobody wrote to meanwhile; else the rows may be a little apart.
+func SameCounts(engineName string, from, to *agentv1.BackupCounts, exact bool) error {
+	e := drillEngines[engineName]
+	if exact && (from.GetObjects() != to.GetObjects() || from.GetRows() != to.GetRows()) {
+		return fmt.Errorf("the copy has %d %s with %d %s, and the database %d with %d",
+			to.GetObjects(), e.objects, to.GetRows(), e.rows, from.GetObjects(), from.GetRows())
+	}
+	return verdict(engineName, from, to)
+}
+
+// ParseCounts reads what CountCommand printed.
+func ParseCounts(s string) (*agentv1.BackupCounts, error) { return parseCounts(s) }
+
 // parseCounts reads the last line a count printed: "objects rows".
 func parseCounts(s string) (*agentv1.BackupCounts, error) {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
