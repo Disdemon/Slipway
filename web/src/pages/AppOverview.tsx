@@ -151,7 +151,7 @@ function Doing({ s, since, again, go }: { s: Service; since?: string; again: num
   const grid = 'grid grid-cols-2 gap-3 @2xl:grid-cols-4'
   const title = <Heading title="The last 24 hours"><Button size="sm" variant="ghost" onClick={() => go('metrics')}>All metrics</Button></Heading>
   if ((!t && !traffic.error) || (!use.data && !use.error)) {
-    return <section>{title}<div className={grid} aria-label="Loading">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div></section>
+    return <section>{title}<div role="status" className={grid} aria-label="Loading">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div></section>
   }
   const none = <span className="text-zinc-500">–</span>
   const limit = c.last?.memory_total || s.spec.memory_bytes || 0
