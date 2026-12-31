@@ -220,11 +220,11 @@ func (cp *ControlPlane) WriteFix(ctx context.Context, project, env, name string,
 	cp.writers.start(plan.ID, cancel)
 	cp.planChanged(plan)
 	cp.statusWG.Add(1)
-	go func() {
+	go func(plan state.Plan) {
 		defer cp.statusWG.Done()
 		defer cancel()
 		cp.finishFix(wctx, settings, svc, d, plan)
-	}()
+	}(plan)
 	plan.Doing = cp.writers.doing(plan.ID)
 	return plan, nil
 }
