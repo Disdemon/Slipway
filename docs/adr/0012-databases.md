@@ -134,7 +134,7 @@ so the bucket can be browsed and restored by hand without Slipway.
   credentials.
 - A dump is held on the node's disk, under the agent's data directory, while
   it is uploaded or loaded, so a backup needs that much free disk. A large
-  one is uploaded in parts ([ADR-114](0114-backups-in-parts.md)); streaming
+  one is uploaded in parts ([ADR-117](0117-backups-in-parts.md)); streaming
   can come later.
 - Dumps are logical, not continuous: a restore loses what changed since the
   backup. Point-in-time recovery (WAL archiving) is a later step.

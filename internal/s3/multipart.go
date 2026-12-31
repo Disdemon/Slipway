@@ -13,7 +13,7 @@ import (
 
 // Multipart uploads: a large object goes up in parts, each of which can be
 // sent again on its own, and one request then makes the object of them. See
-// docs/adr/0114-backups-in-parts.md.
+// docs/adr/0117-backups-in-parts.md.
 
 // MaxPut is the most a single PUT takes, be it an object or a part of one.
 // Cloudflare's R2 stops a little below the 5 GiB of the others.

@@ -1,4 +1,4 @@
-# ADR-113: A service can ask that two versions of it never run at once
+# ADR-116: A service can ask that two versions of it never run at once
 
 **Status:** Accepted
 

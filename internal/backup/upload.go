@@ -14,7 +14,7 @@ import (
 )
 
 // Uploads: a small backup goes up in one request, a large one in parts. See
-// docs/adr/0114-backups-in-parts.md.
+// docs/adr/0117-backups-in-parts.md.
 
 // partRetries are the waits before a part that failed is sent again.
 var partRetries = []time.Duration{2 * time.Second, 15 * time.Second, time.Minute}

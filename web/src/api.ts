@@ -107,7 +107,7 @@ export type Spec = {
   once?: Once
   wait_for?: string[]
   // stop_first has the old version stop before a new one starts, so that two
-  // never run at once (ADR-113).
+  // never run at once (ADR-116).
   stop_first?: boolean
   // files are written into the container; variable names what holds the
   // content, a variable or a secret.

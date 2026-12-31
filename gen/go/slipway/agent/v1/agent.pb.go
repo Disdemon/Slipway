@@ -8327,7 +8327,7 @@ type Workload struct {
 	Copy bool `protobuf:"varint,31,opt,name=copy,proto3" json:"copy,omitempty"`
 	// Stop the old container before the new one starts, so that two never run
 	// at once. Without it only a workload with host ports or volumes does so.
-	// See docs/adr/0113-stop-first-services.md.
+	// See docs/adr/0116-stop-first-services.md.
 	StopFirst     bool `protobuf:"varint,32,opt,name=stop_first,json=stopFirst,proto3" json:"stop_first,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

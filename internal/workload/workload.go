@@ -63,7 +63,7 @@ type Spec struct {
 	WaitFor []string `json:"wait_for,omitempty"`
 	// StopFirst has the old container stop before the new one starts, for a
 	// program of which two must never run at once. StopsFirst says whether
-	// that is so. See docs/adr/0113-stop-first-services.md.
+	// that is so. See docs/adr/0116-stop-first-services.md.
 	StopFirst bool `json:"stop_first,omitempty"`
 }
 

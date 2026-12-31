@@ -35,7 +35,7 @@ service AgentService {
   // GetBackupURL returns the presigned URL a backup assigned to the calling
   // node uploads to, or a restore downloads from. See
   // docs/adr/0012-databases.md. A large backup gets one URL for each of its
-  // parts: see docs/adr/0114-backups-in-parts.md.
+  // parts: see docs/adr/0117-backups-in-parts.md.
   rpc GetBackupURL(GetBackupURLRequest) returns (GetBackupURLResponse);
 
   // WatchRequests streams what slipd asks of the node outside its desired
@@ -1373,7 +1373,7 @@ message Workload {
   bool copy = 31;
   // Stop the old container before the new one starts, so that two never run
   // at once. Without it only a workload with host ports or volumes does so.
-  // See docs/adr/0113-stop-first-services.md.
+  // See docs/adr/0116-stop-first-services.md.
   bool stop_first = 32;
 }
 
