@@ -102,7 +102,9 @@ func TestTraceAgainstRealDocker(t *testing.T) {
 			Command: []string{"sh", "-c", `pip install -q --root-user-action=ignore flask && exec python -c "$APP"`}},
 		{Name: name("node"), Image: "node:24-slim", Trace: trace, Env: map[string]string{"NEXT": name("python")}, Health: health("/health", 8080), Command: []string{"node", "-e", nodeApp}},
 		{Name: name("java"), Image: "eclipse-temurin:21-jdk", Trace: trace, Env: map[string]string{"APP": javaApp}, Health: health("/", 8080),
-			Command: []string{"sh", "-c", `echo "$APP" > /tmp/App.java && exec java /tmp/App.java`}},
+			// Compiled first: the agent takes java App.java for a tool of the JDK
+			// and stays off.
+			Command: []string{"sh", "-c", `echo "$APP" > /tmp/App.java && javac -d /tmp /tmp/App.java && exec java -cp /tmp App`}},
 		{Name: name("dotnet"), Image: "mcr.microsoft.com/dotnet/samples:aspnetapp", Trace: trace, Health: health("/", 8080)},
 	}
 	var routes []*agentv1.Route
