@@ -1,0 +1,63 @@
+{
+  "workspaces": {"apiToken": {"workspaces": [{"id": "ws1", "name": "Demo"}]}},
+  "projects": {"projects": {"edges": [{"node": {"id": "p1", "name": "Shop"}}, {"node": {"id": "p0", "name": "Gone", "deletedAt": "2026-01-01T00:00:00Z"}}], "pageInfo": {"hasNextPage": false}}},
+  "project": {"project": {
+    "environments": {"edges": [{"node": {"id": "e1", "name": "production", "canAccess": true}}]},
+    "buckets": {"edges": [{"node": {"id": "b1", "name": "uploads"}}]}
+  }},
+  "environment": {"environment": {
+    "serviceInstances": {"edges": [
+      {"node": {"serviceId": "s-db", "serviceName": "Postgres", "source": {"image": "ghcr.io/railwayapp-templates/postgres-ssl:16"}, "builder": "NIXPACKS", "startCommand": null, "watchPatterns": [], "domains": {"serviceDomains": [], "customDomains": []}}},
+      {"node": {"serviceId": "s-cache", "serviceName": "Redis", "source": {"image": "redis:8.2.1"}, "startCommand": "/bin/sh -c \"docker-entrypoint.sh redis-server --requirepass $REDIS_PASSWORD\"", "domains": {"serviceDomains": [], "customDomains": []}}},
+      {"node": {"serviceId": "s-api", "serviceName": "api", "source": {"repo": "demo-owner/shop"}, "builder": "RAILPACK", "buildCommand": "npm run build", "startCommand": "npm start", "preDeployCommand": ["npm run migrate"], "rootDirectory": "/apps/api", "watchPatterns": ["/apps/api/**", "*.lock", "!/docs/"], "healthcheckPath": "/health", "healthcheckTimeout": 300, "numReplicas": 1, "sleepApplication": true, "domains": {"serviceDomains": [{"domain": "api-production-1a2b.up.railway.app", "targetPort": 3000}], "customDomains": [{"domain": "api.example.com", "targetPort": 3000}]}}},
+      {"node": {"serviceId": "s-web", "serviceName": "Web App", "source": {"repo": "demo-owner/shop"}, "builder": "NIXPACKS", "dockerfilePath": "apps/web/Dockerfile", "watchPatterns": [], "domains": {"serviceDomains": [{"domain": "web-production-3c4d.up.railway.app", "targetPort": null}], "customDomains": []}, "latestDeployment": {"meta": {"serviceManifest": {"deploy": {"startCommand": "node server.js"}}}}}},
+      {"node": {"serviceId": "s-cron", "serviceName": "nightly", "source": {"repo": "demo-owner/jobs"}, "builder": "RAILPACK", "startCommand": "node report.js --all", "cronSchedule": "0 2 * * *", "watchPatterns": [], "domains": {"serviceDomains": [], "customDomains": []}}},
+      {"node": {"serviceId": "s-tool", "serviceName": "uptime", "source": {"image": "louislam/uptime-kuma:1"}, "watchPatterns": [], "domains": {"serviceDomains": [], "customDomains": []}}},
+      {"node": {"serviceId": "s-fn", "serviceName": "hook", "source": {"image": "ghcr.io/railwayapp/function-bun:1.3"}, "startCommand": "./run.sh Y29uc29sZS5sb2coMSk=", "watchPatterns": [], "domains": {"serviceDomains": [], "customDomains": []}}},
+      {"node": {"serviceId": "s-up", "serviceName": "uploaded", "source": null, "watchPatterns": [], "domains": {"serviceDomains": [], "customDomains": []}}},
+      {"node": {"serviceId": "s-ha", "serviceName": "MySQL", "source": {"image": "ghcr.io/railwayapp-templates/mysql-ha/mysql:8.4"}, "watchPatterns": [], "domains": {"serviceDomains": [], "customDomains": []}}},
+      {"node": {"serviceId": "s-edge", "serviceName": "MySQL Proxy", "source": {"image": "ghcr.io/railwayapp-templates/mysql-ha/haproxy:3"}, "watchPatterns": [], "domains": {"serviceDomains": [], "customDomains": []}}},
+      {"node": {"serviceId": "s-old", "serviceName": "removed", "deletedAt": "2026-01-01T00:00:00Z", "source": {"image": "nginx"}, "domains": {}}}
+    ]},
+    "deploymentTriggers": {"edges": [
+      {"node": {"serviceId": "s-api", "repository": "demo-owner/shop", "branch": "release", "checkSuites": true}},
+      {"node": {"serviceId": "s-web", "repository": "demo-owner/shop", "branch": "main", "checkSuites": false}}
+    ]},
+    "volumeInstances": {"edges": [
+      {"node": {"serviceId": "s-db", "mountPath": "/var/lib/postgresql/data", "volume": {"name": "postgres-volume"}}},
+      {"node": {"serviceId": "s-tool", "mountPath": "/app/data", "volume": {"name": "uptime-volume"}}},
+      {"node": {"serviceId": "s-tool", "mountPath": "/gone", "isPendingDeletion": true, "volume": {"name": "gone"}}}
+    ]},
+    "variables": {"edges": [
+      {"node": {"name": "STRIPE_KEY", "serviceId": "s-api", "isSealed": true}},
+      {"node": {"name": "LOG_LEVEL", "serviceId": "s-api", "isSealed": false}},
+      {"node": {"name": "SHARED_SEAL", "serviceId": null, "isSealed": true}}
+    ]}
+  }},
+  "config": {"environment": {"config": {"services": {
+    "s-api": {"deploy": {"multiRegionConfig": {"us-west2": {"numReplicas": 2}, "europe-west4": null}, "limitOverride": {"containers": {"cpu": 0.5, "memoryBytes": 536870912}}}},
+    "s-ha": {"clusterRole": "root"},
+    "s-edge": {"clusterRole": "edge", "parentServiceId": "s-ha"},
+    "s-tool": "not what is expected"
+  }}}},
+  "raw": {
+    "": {"SHARED_REGION": "eu", "SHARED_NAME": "${{shared.SHARED_REGION}}-shop"},
+    "s-db": {"POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "fake-pg-pass", "POSTGRES_DB": "railway", "PGDATA": "/var/lib/postgresql/data/pgdata", "SSL_CERT_DAYS": "820", "PGHOST": "${{RAILWAY_PRIVATE_DOMAIN}}", "PGPORT": "5432", "PGUSER": "${{POSTGRES_USER}}", "PGPASSWORD": "${{POSTGRES_PASSWORD}}", "PGDATABASE": "${{POSTGRES_DB}}", "DATABASE_URL": "postgresql://${{PGUSER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:5432/${{PGDATABASE}}", "DATABASE_PUBLIC_URL": "postgresql://${{PGUSER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_TCP_PROXY_DOMAIN}}:${{RAILWAY_TCP_PROXY_PORT}}/${{PGDATABASE}}"},
+    "s-cache": {"REDISPASSWORD": "fake-redis-pass", "REDIS_PASSWORD": "${{REDISPASSWORD}}", "REDIS_URL": "redis://default:${{REDIS_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:6379"},
+    "s-api": {"DATABASE_URL": "${{Postgres.DATABASE_URL}}", "PUBLIC_DB": "${{Postgres.DATABASE_PUBLIC_URL}}", "CACHE": "${{ Redis.REDIS_URL }}", "REGION": "${{shared.SHARED_REGION}}", "WEB": "https://${{Web App.RAILWAY_PUBLIC_DOMAIN}}", "S3_KEY": "${{uploads.ACCESS_KEY_ID}}", "S3_NAME": "${{uploads.BUCKET}}", "SELF": "${{LOG_LEVEL}}", "LOG_LEVEL": "info", "WRITTEN": "postgres://postgres:fake-pg-pass@postgres.railway.internal:5432/railway", "LEGACY_DB": "${{MySQL Proxy.MYSQL_URL}}", "PAY": "key=${{STRIPE_KEY}}", "LOST": "${{nobody.THING}}", "SEAL": "${{shared.SHARED_SEAL}}"},
+    "s-web": {"API": "http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}", "NEXT_PUBLIC_KEY": "pk_1", "PAY_TOO": "${{api.PAY}}"},
+    "s-cron": {"DATABASE_URL": "${{Postgres.DATABASE_URL}}"},
+    "s-tool": {},
+    "s-ha": {"MYSQL_ROOT_PASSWORD": "fake-mysql-pass", "MYSQL_DATABASE": "railway", "MYSQL_URL": "mysql://root:${{MYSQL_ROOT_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:3306/railway"}
+  },
+  "real": {
+    "": {"SHARED_REGION": "eu", "SHARED_NAME": "eu-shop"},
+    "s-db": {"POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "fake-pg-pass", "POSTGRES_DB": "railway", "DATABASE_URL": "postgresql://postgres:fake-pg-pass@postgres.railway.internal:5432/railway", "RAILWAY_PRIVATE_DOMAIN": "postgres.railway.internal"},
+    "s-cache": {"REDISPASSWORD": "fake-redis-pass", "REDIS_PASSWORD": "fake-redis-pass", "RAILWAY_PRIVATE_DOMAIN": "redis.railway.internal"},
+    "s-api": {"DATABASE_URL": "postgresql://postgres:fake-pg-pass@postgres.railway.internal:5432/railway", "WEB": "https://web-production-3c4d.up.railway.app", "S3_KEY": "fake-bucket-key", "S3_NAME": "uploads-x1", "LOG_LEVEL": "info", "STRIPE_KEY": null, "RAILWAY_PRIVATE_DOMAIN": "api.railway.internal", "RAILWAY_PUBLIC_DOMAIN": "api.example.com"},
+    "s-web": {"API": "http://api.railway.internal:3000", "NEXT_PUBLIC_KEY": "pk_1", "RAILWAY_PUBLIC_DOMAIN": "web-production-3c4d.up.railway.app"},
+    "s-cron": {"DATABASE_URL": "postgresql://postgres:fake-pg-pass@postgres.railway.internal:5432/railway"},
+    "s-ha": {"MYSQL_ROOT_PASSWORD": "fake-mysql-pass", "MYSQL_DATABASE": "railway"}
+  },
+  "tcp": {"s-db": [{"domain": "demo.proxy.rlwy.net", "applicationPort": 5432, "proxyPort": 41234}]}
+}

@@ -53,7 +53,7 @@ export type FreeDomain = S['FreeDomain']
 export type JoinToken = S['IssuedToken']
 
 // Moving in from another platform, and copying a database from another server.
-export type MoveInItem = Narrow<S['Item'], { kind: 'app' | 'database' | 'compose'; engine?: Engine; domains: string[]; data: string[]; notes: string[] }>
+export type MoveInItem = Narrow<S['Item'], { kind: 'app' | 'database' | 'compose' | 'bucket'; engine?: Engine; domains: string[]; data: string[]; notes: string[] }>
 export type MoveInProject = Narrow<S['MoveinProject'], { environments: Narrow<S['MoveinEnvironment'], { items: MoveInItem[] }>[] }>
 export type MoveInSurvey = Narrow<S['MoveInSurvey'], { projects: MoveInProject[] }>
 export type MoveInResult = Narrow<S['MoveInResult'], { status: 'made' | 'exists' | 'failed' }>

@@ -297,7 +297,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       { id: 'p:all-backups', group: 'Go to', label: 'All backups', hint: '', keywords: 'restore', go: () => navigate('/everything/backups') },
       ...saved.map((v) => ({ id: `f:${v.name}`, group: 'Go to' as const, label: v.name, hint: 'saved filter', go: () => navigate(v.to) })),
       { id: 'p:marketplace', group: 'Go to', label: 'Marketplace', hint: 'ready-made apps', keywords: 'templates apps install', go: () => navigate('/marketplace') },
-      { id: 'p:move-in', group: 'Go to', label: 'Move in', hint: 'from Dokploy or Coolify', keywords: 'import migrate switch transfer dokploy coolify', go: () => navigate('/move-in') },
+      { id: 'p:move-in', group: 'Go to', label: 'Move in', hint: 'from Railway, Dokploy or Coolify', keywords: 'import migrate switch transfer dokploy coolify railway', go: () => navigate('/move-in') },
       { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', go: () => navigate('/servers') },
       { id: 'p:uptime', group: 'Go to', label: 'Uptime', hint: 'checks, status pages', go: () => navigate('/uptime') },
       ...(route.page === 'project' ? ([['logs', 'Logs', 'output errors'], ['metrics', 'Metrics', 'cpu memory network'], ['activity', 'Activity', 'changes deploys'], ['settings', 'Project settings', '']] as const).map(([id, name, keywords]) => (
