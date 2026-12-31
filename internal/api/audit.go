@@ -135,6 +135,7 @@ var auditActions = map[string]string{
 	"PUT /api/v1/ai":                                                           "ai.set",
 	"DELETE /api/v1/ai":                                                        "ai.delete",
 	"POST /api/v1/projects/{project}/services/{name}/diagnoses":                "service.diagnose",
+	"POST /api/v1/projects/{project}/services/{name}/diagnoses/{number}/fix":   "ai.fix.write",
 	"POST /api/v1/ai/ask":                                                      "ai.ask",
 	"POST /api/v1/projects/{project}/ai/plans":                                 "ai.plan.propose",
 	"POST /api/v1/projects/{project}/ai/plans/{id}/approve":                    "ai.plan.approve",

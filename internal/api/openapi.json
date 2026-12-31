@@ -1340,6 +1340,34 @@
     },
     "type": "object"
    },
+   "ChangedFile": {
+    "description": "One file of a CodeChange.",
+    "properties": {
+     "added": {
+      "type": "integer"
+     },
+     "created": {
+      "type": "boolean"
+     },
+     "diff": {
+      "description": "The change as a unified diff.",
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "removed": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "added",
+     "diff",
+     "path",
+     "removed"
+    ],
+    "type": "object"
+   },
    "ChangesCopied": {
     "description": "What copying changes to an environment did.",
     "properties": {
@@ -1666,6 +1694,71 @@
      "size",
      "status",
      "updated_at"
+    ],
+    "type": "object"
+   },
+   "CodeChange": {
+    "description": "What a fix changes, as people read it before they approve.",
+    "properties": {
+     "body": {
+      "type": "string"
+     },
+     "branch": {
+      "description": "The branch the pull request asks to change, and `commit` the commit of it the AI read.",
+      "type": "string"
+     },
+     "commit": {
+      "type": "string"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/ChangedFile"
+      },
+      "type": "array"
+     },
+     "read": {
+      "description": "The files the AI saw, or saw lines of.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "repository": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "body",
+     "branch",
+     "commit",
+     "files",
+     "repository",
+     "title"
+    ],
+    "type": "object"
+   },
+   "CodeFixAccess": {
+    "description": "Says whether the AI can fix a service's code, and if not, what is missing.",
+    "properties": {
+     "available": {
+      "type": "boolean"
+     },
+     "link": {
+      "type": "string"
+     },
+     "link_text": {
+      "type": "string"
+     },
+     "why": {
+      "description": "Says what is missing, and `link` where it is put right: a path of the dashboard or an address at the git host.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "available"
     ],
     "type": "object"
    },
@@ -4904,7 +4997,8 @@
        "running",
        "succeeded",
        "undoing",
-       "undone"
+       "undone",
+       "writing"
       ],
       "type": "string"
      },
@@ -7109,6 +7203,13 @@
       "description": "Says a policy approved it, not a person.",
       "type": "boolean"
      },
+     "code": {
+      "description": "Says it is a fix of the app's code, and `code_fix` that the AI found the cause there, so one can be asked for.",
+      "type": "boolean"
+     },
+     "code_fix": {
+      "type": "boolean"
+     },
      "created_at": {
       "format": "date-time",
       "type": "string"
@@ -7125,6 +7226,10 @@
      },
      "diagnosis_number": {
       "type": "integer"
+     },
+     "doing": {
+      "description": "What the AI is at while it writes one.",
+      "type": "string"
      },
      "environment": {
       "type": "string"
@@ -7162,7 +7267,8 @@
        "running",
        "succeeded",
        "undoing",
-       "undone"
+       "undone",
+       "writing"
       ],
       "type": "string"
      },
@@ -7202,8 +7308,15 @@
      "deploy": {
       "type": "integer"
      },
+     "head": {
+      "type": "string"
+     },
      "key": {
       "type": "string"
+     },
+     "pull": {
+      "description": "`pull` and `head` are the pull request to close, and its branch.",
+      "type": "integer"
      },
      "replicas": {
       "type": "integer"
@@ -7227,6 +7340,17 @@
    "PlanStep": {
     "description": "One step of a plan: its tool call, why, what the policies decided for it, and once run, how it went and how to undo it.",
     "properties": {
+     "change": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CodeChange"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the step changes in the code, and `url` the pull request it opened."
+     },
      "decision": {
       "description": "The policy mode that applied: auto, approve or off.",
       "type": "string"
@@ -7241,6 +7365,9 @@
      "description": {
       "type": "string"
      },
+     "head": {
+      "type": "string"
+     },
      "key": {
       "type": "string"
      },
@@ -7249,6 +7376,10 @@
      },
      "policy": {
       "description": "The policy that decided, or 0 for Slipway's default.",
+      "type": "integer"
+     },
+     "pull": {
+      "description": "`pull` and `head` are the pull request to close, and its branch.",
       "type": "integer"
      },
      "reason": {
@@ -7276,6 +7407,9 @@
        }
       ],
       "description": "The call that undoes the step; null if there is nothing to undo, as after a restart."
+     },
+     "url": {
+      "type": "string"
      },
      "value": {
       "type": "string"
@@ -20099,6 +20233,67 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/code-fix": {
+   "get": {
+    "description": "Whether AI can write a fix of this service's code, and what is missing if not.",
+    "operationId": "checkForCodeFixes",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CodeFixAccess"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Check for code fixes",
+    "tags": [
+     "AI"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/copy-from": {
    "get": {
     "operationId": "seeHowLastCopyWent",
@@ -21610,6 +21805,76 @@
      "AI"
     ],
     "x-role": "Viewer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/diagnoses/{number}/fix": {
+   "post": {
+    "description": "AI reads the repository and writes the change as a plan. Approving that plan opens a pull request.",
+    "operationId": "writeCodeFix",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The diagnosis's number.",
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Plan"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Write a code fix",
+    "tags": [
+     "AI"
+    ],
+    "x-role": "Developer"
    }
   },
   "/api/v1/projects/{project}/services/{name}/domains/{host}": {
@@ -28784,6 +29049,8 @@
     "listDiagnoses",
     "diagnoseService",
     "showDiagnosis",
+    "checkForCodeFixes",
+    "writeCodeFix",
     "askQuestionOrForChange",
     "listActionsAiCanTake",
     "listPlansOfEveryProject",

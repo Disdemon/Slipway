@@ -941,6 +941,9 @@ type Store interface {
 	GetPlan(ctx context.Context, id int64) (Plan, error)
 	ListPlans(ctx context.Context, f PlanFilter) ([]Plan, error)
 	MovePlan(ctx context.Context, id int64, from []PlanStatus, status PlanStatus, decidedBy string, auto bool, now time.Time) (Plan, error)
+	// FinishWriting ends the writing of a code fix; PlanFiles are its files.
+	FinishWriting(ctx context.Context, p Plan, files []PlanFile, now time.Time) (Plan, error)
+	PlanFiles(ctx context.Context, id int64) ([]PlanFile, error)
 	FinishPlan(ctx context.Context, id int64, status PlanStatus, steps []PlanStep, verification, message string, now time.Time) error
 	ExpirePlans(ctx context.Context, before, stale, now time.Time) error
 	CountAutoPlans(ctx context.Context, project, env string, since time.Time) (int, error)

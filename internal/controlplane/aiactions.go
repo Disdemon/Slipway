@@ -53,7 +53,8 @@ type Decision struct {
 // time. The most specific policy in force wins (project and environment,
 // then project, then environment, then any; naming the tool beats naming
 // none), and of equally specific ones the strictest. With none, the AI
-// acts on its own outside production and asks in production.
+// acts on its own outside production and asks in production. Code it wrote
+// waits for a person whatever they say.
 func DecidePolicy(policies []state.AIPolicy, project, env, tool string, now time.Time) Decision {
 	env = cmp.Or(env, state.DefaultEnvironment)
 	best, bestScore := (*state.AIPolicy)(nil), -1
@@ -77,6 +78,9 @@ func DecidePolicy(policies []state.AIPolicy, project, env, tool string, now time
 		if score > bestScore || (score == bestScore && strict[p.Mode] > strict[best.Mode]) {
 			best, bestScore = p, score
 		}
+	}
+	if tool == ai.ToolOpenPull && (best == nil || best.Mode != state.PolicyOff) {
+		return Decision{Mode: state.PolicyApprove, Reason: "Code always waits for someone to read it."}
 	}
 	if best != nil {
 		verb := map[string]string{state.PolicyAuto: "lets the AI do this without approval",
@@ -197,6 +201,7 @@ func (cp *ControlPlane) proposePlan(ctx context.Context, settings state.AISettin
 		return
 	}
 	plan.Summary = proposed.Summary
+	plan.CodeFix = proposed.CodeFix && svc.Git != nil && !svc.Preview
 	policies, err := cp.store.AIPolicies(ctx)
 	if err != nil {
 		cp.log.Warn("propose plan", "service", svc.Label(), "err", err)
@@ -318,7 +323,11 @@ func (cp *ControlPlane) checkStep(ctx context.Context, s ai.Step, services map[s
 
 // ListPlans lists plans, newest first.
 func (cp *ControlPlane) ListPlans(ctx context.Context, f state.PlanFilter) ([]state.Plan, error) {
-	return cp.store.ListPlans(ctx, f)
+	list, err := cp.store.ListPlans(ctx, f)
+	for i := range list {
+		list[i].Doing = cp.writers.doing(list[i].ID)
+	}
+	return list, err
 }
 
 // GetPlan returns a plan of a project.
@@ -330,6 +339,7 @@ func (cp *ControlPlane) GetPlan(ctx context.Context, project string, id int64) (
 	if p.Project != project {
 		return state.Plan{}, fmt.Errorf("%w: no plan #%d in project %s", ErrNotFound, id, project)
 	}
+	p.Doing = cp.writers.doing(id)
 	return p, nil
 }
 
@@ -348,6 +358,8 @@ func (cp *ControlPlane) ApprovePlan(ctx context.Context, project string, id int6
 	}
 	switch p.Status {
 	case state.PlanProposed:
+	case state.PlanWriting:
+		return p, fmt.Errorf("%w: the AI is still writing plan #%d", ErrConflict, id)
 	case state.PlanBlocked:
 		return p, &invalidArgError{errors.New("a policy does not let the AI take a step of this plan, so it cannot be approved; do the steps by hand, or change the policy and diagnose again")}
 	default:
@@ -356,15 +368,16 @@ func (cp *ControlPlane) ApprovePlan(ctx context.Context, project string, id int6
 	return cp.startPlan(ctx, p, by, by, false)
 }
 
-// DenyPlan turns a plan down.
+// DenyPlan turns a plan down, or stops the AI writing one.
 func (cp *ControlPlane) DenyPlan(ctx context.Context, project string, id int64, by string) (state.Plan, error) {
 	if _, err := cp.GetPlan(ctx, project, id); err != nil {
 		return state.Plan{}, err
 	}
-	p, err := cp.store.MovePlan(ctx, id, []state.PlanStatus{state.PlanProposed, state.PlanBlocked}, state.PlanDenied, by, false, cp.now())
+	p, err := cp.store.MovePlan(ctx, id, []state.PlanStatus{state.PlanProposed, state.PlanBlocked, state.PlanWriting}, state.PlanDenied, by, false, cp.now())
 	if err != nil {
 		return p, storeErr(err)
 	}
+	cp.writers.stop(id)
 	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
 	return p, nil
 }
@@ -412,7 +425,14 @@ func (cp *ControlPlane) runPlan(ctx context.Context, p state.Plan, by string) {
 			s.Status = state.StepSkipped
 			continue
 		}
-		undo, deploy, err := cp.runAction(ctx, p.Project, p.Environment, s.PlanAction)
+		var undo *state.PlanAction
+		var deploy int
+		var err error
+		if s.Tool == ai.ToolOpenPull {
+			undo, s.URL, err = cp.openPull(ctx, p, s)
+		} else {
+			undo, deploy, err = cp.runAction(ctx, p.Project, p.Environment, s.PlanAction)
+		}
 		cp.RecordAudit(ctx, state.AuditEntry{ActorKind: state.ActorAI, Actor: "ai:" + by, Action: "ai." + s.Tool,
 			Project: p.Project, Environment: p.Environment, Target: s.Service,
 			Details: auditDetails(map[string]any{"plan": p.ID, "step": i + 1, "action": s.Description, "error": errText(err)})})
@@ -430,6 +450,14 @@ func (cp *ControlPlane) runPlan(ctx context.Context, p state.Plan, by string) {
 		status, msg = state.PlanFailed, "Step “"+failed+"” failed; the steps after it did not run."
 	case status == state.PlanFailed:
 		msg = "A deploy the plan made failed. Undo puts back what the plan changed."
+	}
+	if p.Code && failed != "" {
+		// The fix is still good: a host that was down is asked again.
+		status, msg, verification = state.PlanProposed, "The pull request could not be opened. "+sentence(errors.New(steps[0].Message))+" You can approve it again.", ""
+		steps[0].Status, steps[0].Message = "", ""
+	}
+	if p.Code {
+		p.Message = "" // of an earlier try
 	}
 	msg = strings.TrimSpace(p.Message + " " + msg)
 	if err := cp.store.FinishPlan(context.Background(), p.ID, status, steps, verification, msg, cp.now()); err != nil {
@@ -545,7 +573,14 @@ func (cp *ControlPlane) verifyPlan(ctx context.Context, p state.Plan, steps []st
 		}
 	}
 	if len(waits) == 0 {
-		lines = append(lines, "No deploy to check.")
+		switch {
+		case !p.Code:
+			lines = append(lines, "No deploy to check.")
+		case p.Status == state.PlanUndoing:
+			lines = append(lines, "The pull request is closed and its branch deleted.")
+		case slices.ContainsFunc(steps, func(s state.PlanStep) bool { return s.Status == state.StepDone }):
+			lines = append(lines, "The pull request is open. Nothing is deployed until you merge it.")
+		}
 	}
 	return status, strings.Join(lines, "\n")
 }
@@ -610,7 +645,13 @@ func (cp *ControlPlane) runUndo(ctx context.Context, p state.Plan, by string) {
 		if s.Status != state.StepDone || s.Undo == nil {
 			continue
 		}
-		_, deploy, err := cp.runAction(ctx, p.Project, p.Environment, *s.Undo)
+		var deploy int
+		var err error
+		if s.Undo.Tool == ai.ToolClosePull {
+			err = cp.closePull(ctx, p, *s.Undo)
+		} else {
+			_, deploy, err = cp.runAction(ctx, p.Project, p.Environment, *s.Undo)
+		}
 		cp.RecordAudit(ctx, state.AuditEntry{ActorKind: state.ActorUser, Actor: by, Action: "ai.undo." + s.Undo.Tool,
 			Project: p.Project, Environment: p.Environment, Target: s.Service,
 			Details: auditDetails(map[string]any{"plan": p.ID, "step": i + 1, "undoes": s.Description, "error": errText(err)})})

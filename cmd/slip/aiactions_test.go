@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testPlan = `{"id":3,"project":"shop","environment":"","service":"web","diagnosis_number":2,"alert_id":9,
@@ -83,6 +84,42 @@ func TestAIActionCommands(t *testing.T) {
 	}
 	if out, code = runCLI(t, srv, "ai", "policies", "rm", "2"); code != 0 || !strings.Contains(out, "removed") {
 		t.Fatalf("rm: %d %s", code, out)
+	}
+}
+
+func TestAIFix(t *testing.T) {
+	defer func(d time.Duration) { pollInterval = d }(pollInterval)
+	pollInterval = time.Millisecond
+	const plan = `{"id":4,"project":"shop","environment":"production","service":"worker","diagnosis_number":2,"code":true,"status":"%s","doing":"%s","summary":"Smaller batches.","steps":[%s]}`
+	const step = `{"tool":"open_pull_request","description":"Open a pull request: Smaller batches","decision":"approve","reason":"Code always waits.","url":"%s",
+		"change":{"repository":"https://github.com/acme/shop","branch":"main","title":"Smaller batches","body":"Why","files":[{"path":"a.js","diff":"--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-5000\n+50\u001b[2J\n"}]}}`
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		answer := ""
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/projects/shop/services/worker/diagnoses":
+			answer = `[{"number":2,"status":"succeeded"},{"number":1,"status":"failed"}]`
+		case "POST /api/v1/projects/shop/services/worker/diagnoses/2/fix":
+			answer = fill(plan, "writing", "Fetching the code", "")
+		case "POST /api/v1/projects/shop/ai/plans/4/approve":
+			answer = fill(plan, "running", "", fill(step, ""))
+		case "GET /api/v1/projects/shop/ai/plans/4":
+			asked++
+			answer = []string{"", fill(plan, "writing", "Reading a.js", ""), fill(plan, "proposed", "", fill(step, "")), fill(plan, "succeeded", "", fill(step, "https://github.com/acme/shop/pull/12"))}[asked]
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+		_, _ = io.WriteString(w, answer)
+	}))
+	defer srv.Close()
+	out, code := runCLI(t, srv, "ai", "fix", "--project", "shop", "worker")
+	for _, want := range []string{"diagnosis #2 (plan #4)", "Reading a.js", "acme/shop, into main", "-5000\n+50[2J\n", "has not run this code", "slip ai approve --project shop 4"} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Fatalf("fix lacks %q: %d %s", want, code, out)
+		}
+	}
+	if out, code = runCLI(t, srv, "ai", "approve", "--project", "shop", "4"); code != 0 || !strings.Contains(out, "https://github.com/acme/shop/pull/12") {
+		t.Fatalf("approve: %d %s", code, out)
 	}
 }
 

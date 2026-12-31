@@ -51,6 +51,17 @@ func (f *fakeControlPlane) Diagnose(_ context.Context, project, env, name string
 	return state.Diagnosis{Number: 1, Subject: state.SubjectDeploy, SubjectNumber: 3, Status: state.DiagnosisRunning, RequestedBy: req.By}, nil
 }
 
+func (f *fakeControlPlane) CodeFixAccess(context.Context, string, string, string) (controlplane.CodeFixAccess, error) {
+	return controlplane.CodeFixAccess{Why: "Slipway needs access", Link: "/settings#git"}, nil
+}
+
+func (f *fakeControlPlane) WriteFix(_ context.Context, project, env, name string, number int, by, _ string) (state.Plan, error) {
+	if number != 1 {
+		return state.Plan{}, controlplane.ErrNotFound
+	}
+	return state.Plan{ID: 9, Project: project, Environment: env, Service: name, DiagnosisNumber: number, RequestedBy: by, Status: state.PlanWriting, Code: true}, nil
+}
+
 func (f *fakeControlPlane) ListDiagnoses(context.Context, string, string, string) ([]state.Diagnosis, error) {
 	return []state.Diagnosis{{Number: 1, Status: state.DiagnosisSucceeded, Result: "**Summary**: x"}}, nil
 }

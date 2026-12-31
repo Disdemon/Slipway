@@ -42,6 +42,7 @@ type githubApp struct {
 type appToken struct {
 	token   string
 	expires time.Time
+	writes  bool // it may push
 }
 
 // errNoApp means Slipway has no GitHub App, or it is not installed where
@@ -98,8 +99,9 @@ type GitHubManifestForm struct {
 
 // GitHubManifest makes the manifest of Slipway's GitHub App. origin is the
 // dashboard's address, where GitHub sends the browser back; org, if not
-// empty, is the organization to make the app under.
-func (cp *ControlPlane) GitHubManifest(ctx context.Context, origin, org string) (GitHubManifestForm, error) {
+// empty, is the organization to make the app under. With writes, it may push
+// the branches of the AI's code fixes.
+func (cp *ControlPlane) GitHubManifest(ctx context.Context, origin, org string, writes bool) (GitHubManifestForm, error) {
 	info, err := cp.GitHub(ctx)
 	switch {
 	case err != nil:
@@ -122,7 +124,7 @@ func (cp *ControlPlane) GitHubManifest(ctx context.Context, origin, org string) 
 	if r := []rune(name); len(r) > 34 {
 		name = string(r[:34]) // GitHub's limit; the name can be changed on GitHub's page
 	}
-	m := gitsource.NewAppManifest(name, home, cp.publicURL+AppHookPath, home+"/settings/github")
+	m := gitsource.NewAppManifest(name, home, cp.publicURL+AppHookPath, home+"/settings/github", writes)
 	body, err := json.Marshal(m)
 	if err != nil {
 		return GitHubManifestForm{}, err
@@ -341,14 +343,14 @@ func (cp *ControlPlane) installationToken(ctx context.Context, id int64) (string
 	if ok && cp.now().Add(5*time.Minute).Before(t.expires) {
 		return t.token, nil
 	}
-	token, expires, err := cp.github.InstallationToken(ctx, jwt, id)
+	made, err := cp.github.InstallationToken(ctx, jwt, id)
 	if err != nil {
 		return "", err
 	}
 	cp.gh.mu.Lock()
-	cp.gh.tokens[id] = appToken{token: token, expires: expires}
+	cp.gh.tokens[id] = appToken{token: made.Token, expires: made.ExpiresAt, writes: made.Permissions["contents"] == "write"}
 	cp.gh.mu.Unlock()
-	return token, nil
+	return made.Token, nil
 }
 
 func (cp *ControlPlane) forgetToken(id int64) {

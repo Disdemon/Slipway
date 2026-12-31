@@ -6,6 +6,14 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## Unreleased
 
+- **The AI can fix your code.** When a diagnosis finds the cause in your app's code, choose
+  **Write the fix**. Claude reads the repository and writes the change, you read it in the
+  dashboard, and approving it opens a pull request. Slipway does not run the code; if
+  you have tests that run on pull requests, they do. Nothing is pushed before you approve,
+  and nothing is deployed until you merge. It works with GitHub, GitLab, Gitea, Forgejo and
+  Bitbucket. An existing GitHub App needs one more permission first: the dashboard says
+  which, with a link. Also as `slip ai fix`. See
+  [Fixes of your code](https://disdemon.github.io/Slipway/guides/ai/#fixes-of-your-code).
 - **Slipway on your phone.** Install the dashboard from your browser and turn on
   notifications: your phone or computer tells you when an app stops, a deploy fails or a
   fix from the AI waits for your approval, and a tap opens it. Each person chooses for each device, under

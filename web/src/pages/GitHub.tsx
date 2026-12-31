@@ -91,6 +91,7 @@ export function GitHubCard() {
 function Connect({ info, onError }: { info: GitHubInfo; onError: (e: string) => void }) {
   const [owner, setOwner] = useState<'me' | 'org'>('me')
   const [org, setOrg] = useState('')
+  const [writes, setWrites] = useState(false)
   const [busy, setBusy] = useState(false)
 
   // GitHub makes the app from a manifest posted by the browser, then sends
@@ -99,7 +100,7 @@ function Connect({ info, onError }: { info: GitHubInfo; onError: (e: string) => 
     setBusy(true)
     onError('')
     try {
-      const form = await api.githubManifest(window.location.origin, owner === 'org' ? org.trim() : '')
+      const form = await api.githubManifest(window.location.origin, owner === 'org' ? org.trim() : '', writes)
       const f = document.createElement('form')
       f.method = 'post'
       f.action = form.url
@@ -127,7 +128,7 @@ function Connect({ info, onError }: { info: GitHubInfo; onError: (e: string) => 
         GitHub App that belongs to you; nothing goes through a third party.
       </p>
       <ul className="grid gap-1.5 text-xs text-zinc-500 sm:grid-cols-2">
-        <li className="flex items-center gap-2"><Icon name="check" className="size-3.5 text-emerald-400" />Reads code, never writes it</li>
+        <li className="flex items-center gap-2"><Icon name="check" className="size-3.5 text-emerald-400" />{writes ? 'Writes code only in fixes you approve' : 'Reads code, never writes it'}</li>
         <li className="flex items-center gap-2"><Icon name="check" className="size-3.5 text-emerald-400" />Commit statuses and deployments</li>
         <li className="flex items-center gap-2"><Icon name="check" className="size-3.5 text-emerald-400" />One comment per pull request preview</li>
         <li className="flex items-center gap-2"><Icon name="check" className="size-3.5 text-emerald-400" />Checks fork authors before previews</li>
@@ -142,6 +143,12 @@ function Connect({ info, onError }: { info: GitHubInfo; onError: (e: string) => 
             <label className="flex items-center gap-2"><input type="radio" checked={owner === 'org'} onChange={() => setOwner('org')} className="accent-accent" />An organization</label>
             {owner === 'org' && <Input mono value={org} onChange={(e) => setOrg(e.target.value)} placeholder="acme" aria-label="Organization" className="w-44" />}
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={writes} onChange={(e) => setWrites(e.target.checked)} className="mt-0.5 accent-accent" />
+            <span>Let Slipway open pull requests
+              <span className="block text-xs text-zinc-500">For fixes of your code that the AI writes and someone approves. This lets the app push branches to your repositories. You can allow it later on GitHub instead.</span>
+            </span>
+          </label>
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-zinc-500">GitHub asks you to confirm, then sends you back here to install it.</span>
             <Button variant="accent" busy={busy} disabled={owner === 'org' && !org.trim()} onClick={create}>

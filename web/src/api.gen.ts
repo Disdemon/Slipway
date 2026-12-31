@@ -2286,6 +2286,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/code-fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check for code fixes
+         * @description Whether AI can write a fix of this service's code, and what is missing if not.
+         */
+        get: operations["checkForCodeFixes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/copy-from": {
         parameters: {
             query?: never;
@@ -2567,6 +2587,26 @@ export interface paths {
         get: operations["showDiagnosis"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/diagnoses/{number}/fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write a code fix
+         * @description AI reads the repository and writes the change as a plan. Approving that plan opens a pull request.
+         */
+        post: operations["writeCodeFix"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4654,6 +4694,15 @@ export interface components {
                 [key: string]: string | null;
             };
         };
+        /** @description One file of a CodeChange. */
+        ChangedFile: {
+            added: number;
+            created?: boolean;
+            /** @description The change as a unified diff. */
+            diff: string;
+            path: string;
+            removed: number;
+        };
         /** @description What copying changes to an environment did. */
         ChangesCopied: {
             building?: string[];
@@ -4748,6 +4797,26 @@ export interface components {
             status: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description What a fix changes, as people read it before they approve. */
+        CodeChange: {
+            body: string;
+            /** @description The branch the pull request asks to change, and `commit` the commit of it the AI read. */
+            branch: string;
+            commit: string;
+            files: components["schemas"]["ChangedFile"][];
+            /** @description The files the AI saw, or saw lines of. */
+            read?: string[];
+            repository: string;
+            title: string;
+        };
+        /** @description Says whether the AI can fix a service's code, and if not, what is missing. */
+        CodeFixAccess: {
+            available: boolean;
+            link?: string;
+            link_text?: string;
+            /** @description Says what is missing, and `link` where it is put right: a path of the dashboard or an address at the git host. */
+            why?: string;
         };
         /** @description A column of a table. */
         Column: {
@@ -5856,7 +5925,7 @@ export interface components {
              * @description What became of a proposed fix.
              * @enum {string}
              */
-            plan_status?: "blocked" | "denied" | "expired" | "failed" | "no_action" | "proposed" | "running" | "succeeded" | "undoing" | "undone";
+            plan_status?: "blocked" | "denied" | "expired" | "failed" | "no_action" | "proposed" | "running" | "succeeded" | "undoing" | "undone" | "writing";
             project?: string;
             read: boolean;
             /** @description An alert's rule. */
@@ -6563,12 +6632,17 @@ export interface components {
             alert_id?: number;
             /** @description Says a policy approved it, not a person. */
             auto: boolean;
+            /** @description Says it is a fix of the app's code, and `code_fix` that the AI found the cause there, so one can be asked for. */
+            code?: boolean;
+            code_fix?: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             decided_at?: string | null;
             decided_by?: string;
             diagnosis_number: number;
+            /** @description What the AI is at while it writes one. */
+            doing?: string;
             environment: string;
             /** Format: date-time */
             finished_at?: string | null;
@@ -6578,7 +6652,7 @@ export interface components {
             requested_by?: string;
             service: string;
             /** @enum {string} */
-            status: "blocked" | "denied" | "expired" | "failed" | "no_action" | "proposed" | "running" | "succeeded" | "undoing" | "undone";
+            status: "blocked" | "denied" | "expired" | "failed" | "no_action" | "proposed" | "running" | "succeeded" | "undoing" | "undone" | "writing";
             steps: components["schemas"]["PlanStep"][];
             summary: string;
             undone_by?: string;
@@ -6587,7 +6661,10 @@ export interface components {
         /** @description One tool call. */
         PlanAction: {
             deploy?: number;
+            head?: string;
             key?: string;
+            /** @description `pull` and `head` are the pull request to close, and its branch. */
+            pull?: number;
             replicas?: number;
             service: string;
             tool: string;
@@ -6595,16 +6672,21 @@ export interface components {
         };
         /** @description One step of a plan: its tool call, why, what the policies decided for it, and once run, how it went and how to undo it. */
         PlanStep: {
+            /** @description What the step changes in the code, and `url` the pull request it opened. */
+            change?: components["schemas"]["CodeChange"] | null;
             /** @description The policy mode that applied: auto, approve or off. */
             decision: string;
             deploy?: number;
             /** @description The deploy the step made. */
             deploy_number?: number;
             description: string;
+            head?: string;
             key?: string;
             message?: string;
             /** @description The policy that decided, or 0 for Slipway's default. */
             policy?: number;
+            /** @description `pull` and `head` are the pull request to close, and its branch. */
+            pull?: number;
             reason?: string;
             replicas?: number;
             service: string;
@@ -6612,6 +6694,7 @@ export interface components {
             tool: string;
             /** @description The call that undoes the step; null if there is nothing to undo, as after a restart. */
             undo?: components["schemas"]["PlanAction"] | null;
+            url?: string;
             value?: string;
             why?: string;
         };
@@ -13782,6 +13865,43 @@ export interface operations {
             };
         };
     };
+    checkForCodeFixes: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeFixAccess"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     seeHowLastCopyWent: {
         parameters: {
             query?: {
@@ -14656,6 +14776,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Diagnosis"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    writeCodeFix: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+                /** @description The diagnosis's number. */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
                 };
             };
             /** @description What is wrong. */

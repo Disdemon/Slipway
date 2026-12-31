@@ -202,14 +202,15 @@ func (cp *ControlPlane) pushAlert(ctx context.Context, a state.Alert) int {
 }
 
 // pushPlan tells the devices of everyone who may approve a plan that it
-// waits, except those of who asked for it. It does not wait for them.
+// waits, except those of who asked for it: unless it is a fix of the code,
+// which takes minutes to write. It does not wait for them.
 func (cp *ControlPlane) pushPlan(ctx context.Context, p state.Plan) {
 	label := state.Service{Project: p.Project, Environment: p.Environment, Name: p.Service}.Label()
 	m := PushMessage{Title: "Needs your approval: " + label, Body: p.Summary, Path: "/approvals#plan-" + strconv.FormatInt(p.ID, 10), Item: "plan:" + strconv.FormatInt(p.ID, 10)}
 	ctx = context.WithoutCancel(ctx)
 	go cp.pushTo(ctx, m, webpush.UrgencyHigh, func(d state.Device, u state.User) bool {
 		return d.Wanted(state.WantApprovals) && state.RoleRank(u.Role) >= state.RoleRank(state.RoleDeveloper) && u.CanReach(p.Project) &&
-			!strings.EqualFold(u.Email, p.RequestedBy)
+			(p.Code || !strings.EqualFold(u.Email, p.RequestedBy))
 	})
 }
 

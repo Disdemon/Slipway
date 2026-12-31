@@ -124,6 +124,19 @@ const tries = {
     await page.getByRole('heading', { name: 'All is well' }).waitFor({ timeout: 15_000 })
     await look(page, 'try-fixed')
   },
+  async 'fix the code'(page) {
+    await go(page, `${shop}/services/worker/diagnosis`)
+    await page.getByRole('button', { name: 'Write the fix' }).click()
+    await page.getByRole('button', { name: 'Stop' }).waitFor()
+    await look(page, 'try-code-writing')
+    await page.getByRole('button', { name: 'Open pull request' }).waitFor({ timeout: 15_000 })
+    await look(page, 'try-code')
+    await page.getByRole('button', { name: 'Open pull request' }).click()
+    await page.getByRole('button', { name: 'Close pull request' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Close it' }).click()
+    await page.getByText('Pull request closed', { exact: true }).waitFor()
+    await look(page, 'try-code-closed')
+  },
   async 'watch a push go live'(page) {
     await page.getByRole('button', { name: 'Things to try' }).click()
     await page.getByRole('button', { name: /Watch a push go live/ }).click()

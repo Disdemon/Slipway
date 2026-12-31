@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode"
 )
 
 // slip ai plans, show, approve, deny, undo and policies; see
@@ -35,6 +37,16 @@ type planStepView struct {
 	Message      string      `json:"message"`
 	DeployNumber int         `json:"deploy_number"`
 	Undo         *planAction `json:"undo"`
+	URL          string      `json:"url"`
+	Change       *struct {
+		Repository string `json:"repository"`
+		Branch     string `json:"branch"`
+		Title      string `json:"title"`
+		Body       string `json:"body"`
+		Files      []struct {
+			Diff string `json:"diff"`
+		} `json:"files"`
+	} `json:"change"`
 }
 
 type planView struct {
@@ -54,6 +66,9 @@ type planView struct {
 	Verification    string         `json:"verification"`
 	Message         string         `json:"message"`
 	CreatedAt       time.Time      `json:"created_at"`
+	Code            bool           `json:"code"`
+	CodeFix         bool           `json:"code_fix"`
+	Doing           string         `json:"doing"`
 }
 
 func (p planView) where() string {
@@ -85,6 +100,8 @@ const aiActionsUsage = `
                                    Let the AI take a plan's steps, as you
   slip ai deny [--project P] <id>  Turn a plan down
   slip ai undo [--project P] <id>  Put back what a plan changed
+  slip ai fix [--project P] [--environment E] [--diagnosis N] <name>
+                                   Write a fix of a service's code after a diagnosis; approving it opens a pull request
   slip ai policies                 List the policies on what the AI may do without approval
   slip ai policies add --mode auto|approve|off [--project P] [--environment E] [--tools T,...]
                        [--days mon-fri] [--from 09:00 --to 18:00] [--time-zone Europe/Berlin]
@@ -101,6 +118,8 @@ func aiActionsCommand(c *client, args []string, stdout, stderr io.Writer) (bool,
 		return true, aiPlans(c, args[1:], stdout, stderr)
 	case "show", "approve", "deny", "undo":
 		return true, aiPlan(c, args[0], args[1:], stdout, stderr)
+	case "fix":
+		return true, aiFix(c, args[1:], stdout, stderr)
 	case "policies":
 		return true, aiPolicies(c, args[1:], stdout, stderr)
 	}
@@ -121,7 +140,7 @@ func aiPlans(c *client, args []string, stdout, stderr io.Writer) error {
 	}
 	q := url.Values{"limit": {"50"}}
 	if !*all {
-		q.Set("status", "proposed,blocked")
+		q.Set("status", "proposed,blocked,writing")
 	}
 	path := "/api/v1/ai/plans"
 	if *project != "" {
@@ -160,6 +179,77 @@ func aiPlans(c *client, args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
+// aiFix has the AI write a fix of a service's code, waits for it and shows
+// it. See docs/adr/0116-code-fixes.md.
+func aiFix(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("ai fix", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	scope := addScopeFlags(fs)
+	number := fs.Int("diagnosis", 0, "the diagnosis to work from (default the newest)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("usage: slip ai fix [--project P] [--environment E] [--diagnosis N] <name>")
+	}
+	ref := scope.ref(fs.Arg(0))
+	if *number == 0 {
+		var ds []diagnosisView
+		if err := c.do(http.MethodGet, ref.path("/diagnoses"), nil, &ds); err != nil {
+			return err
+		}
+		if len(ds) == 0 {
+			return fmt.Errorf("%s has no diagnosis yet; make one with: slip diagnose%s %s", ref, ref.flags(), ref.name)
+		}
+		*number = ds[0].Number
+	}
+	var p planView
+	if err := c.do(http.MethodPost, ref.path(fmt.Sprintf("/diagnoses/%d/fix", *number)), nil, &p); err != nil {
+		return err
+	}
+	fmt.Fprintf(stderr, "The AI is writing a fix for %s from diagnosis #%d (plan #%d). This takes a few minutes.\n", ref, *number, p.ID)
+	if err := waitForPlan(c, &p, "writing", stderr); err != nil {
+		return err
+	}
+	printPlan(stdout, p)
+	if p.Status != "proposed" {
+		return fmt.Errorf("no fix was written")
+	}
+	return nil
+}
+
+// waitForPlan asks for a plan until it is past a status, and says what the
+// AI is at.
+func waitForPlan(c *client, p *planView, status string, stderr io.Writer) error {
+	at := ""
+	for deadline := time.Now().Add(15 * time.Minute); p.Status == status; {
+		if p.Doing != "" && p.Doing != at {
+			at = p.Doing
+			fmt.Fprintf(stderr, "  %s\n", visible(at))
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("it takes longer than usual; see it later with: slip ai show --project %s %d", p.Project, p.ID)
+		}
+		time.Sleep(pollInterval)
+		path := fmt.Sprintf("%s/ai/plans/%d", projectPath(p.Project), p.ID)
+		*p = planView{}
+		if err := c.do(http.MethodGet, path, nil, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// visible is a text the AI wrote without what a terminal would act on.
+func visible(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 func firstLine(s string, n int) string {
 	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
 	if len(s) > n {
@@ -194,6 +284,18 @@ func aiPlan(c *client, verb string, args []string, stdout, stderr io.Writer) err
 	if err := c.do(http.MethodPost, path+"/"+verb, nil, &p); err != nil {
 		return err
 	}
+	if p.Code && verb == "approve" {
+		if err := waitForPlan(c, &p, "running", stderr); err != nil {
+			return err
+		}
+		if p.Status != "succeeded" {
+			return errors.New(p.Message)
+		}
+		for _, s := range p.Steps {
+			fmt.Fprintf(stdout, "The pull request is open: %s\nNothing is deployed until you merge it.\n", s.URL)
+		}
+		return nil
+	}
 	switch verb {
 	case "approve":
 		fmt.Fprintf(stdout, "Plan #%d approved: the AI is taking its %d steps on %s. Follow it with: slip ai show --project %s %d\n",
@@ -212,7 +314,10 @@ func printPlan(w io.Writer, p planView) {
 	if p.AlertID > 0 {
 		from += fmt.Sprintf(", started by alert #%d", p.AlertID)
 	}
-	fmt.Fprintf(w, "From %s, asked by %s.\n", from, p.RequestedBy)
+	if p.RequestedBy != "" {
+		from += ", asked by " + p.RequestedBy
+	}
+	fmt.Fprintf(w, "From %s.\n", from)
 	if p.DecidedBy != "" {
 		how := "Approved by "
 		if p.Status == "denied" {
@@ -225,7 +330,10 @@ func printPlan(w io.Writer, p planView) {
 	if p.UndoneBy != "" {
 		fmt.Fprintln(w, "Undone by "+p.UndoneBy+".")
 	}
-	fmt.Fprintf(w, "\n%s\n", strings.TrimSpace(p.Summary))
+	fmt.Fprintf(w, "\n%s\n", strings.TrimSpace(visible(p.Summary)))
+	if p.Doing != "" {
+		fmt.Fprintf(w, "Now: %s\n", visible(p.Doing))
+	}
 	if len(p.Steps) > 0 {
 		fmt.Fprintln(w)
 	}
@@ -243,11 +351,28 @@ func printPlan(w io.Writer, p planView) {
 			fmt.Fprintf(w, "   %s\n", s.Message)
 		}
 	}
+	for _, s := range p.Steps {
+		if s.Change == nil {
+			continue
+		}
+		fmt.Fprintf(w, "\n%s, into %s:\n\n  %s\n\n%s\n", s.Change.Repository, s.Change.Branch, visible(s.Change.Title), visible(s.Change.Body))
+		for _, f := range s.Change.Files {
+			fmt.Fprintf(w, "\n%s", visible(f.Diff))
+		}
+		if s.URL != "" {
+			fmt.Fprintf(w, "\nPull request: %s\n", s.URL)
+		} else {
+			fmt.Fprintln(w, "\nSlipway has not run this code. Approving it opens a pull request.")
+		}
+	}
 	if p.Message != "" {
 		fmt.Fprintf(w, "\n%s\n", p.Message)
 	}
 	if p.Verification != "" {
 		fmt.Fprintf(w, "\nChecked:\n%s\n", p.Verification)
+	}
+	if p.CodeFix && !p.Code {
+		fmt.Fprintf(w, "\nThe cause is in the code. Have a fix written with: slip ai fix --project %s --environment %s --diagnosis %d %s\n", p.Project, cmp.Or(p.Environment, defaultEnvironment), p.DiagnosisNumber, p.Service)
 	}
 	switch p.Status {
 	case "proposed":

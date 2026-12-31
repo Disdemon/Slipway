@@ -10,7 +10,7 @@ import { copies as dataCopies, oldProject, oldServer, still } from './movein'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
-import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline } from './sim'
+import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline, writeFix } from './sim'
 import { DAY, GiB, HOUR, MIN, MiB, ago, clone, dice, hex, iso, now } from './time'
 import { PROD, YOU, actors, builds, copies, databaseSpec, deploys, engineSpecs, key, keyOf, loads, nodes, projects, services, type Load } from './world'
 
@@ -201,7 +201,7 @@ const read = new Set<string>()
 function inbox(): InboxItem[] {
   const items: InboxItem[] = [
     ...alerts.filter((a) => Date.parse(a.started_at) > Date.now() - 30 * DAY).map((a): InboxItem => ({ id: `alert:${a.id}`, kind: 'alert', at: a.started_at, ended_at: a.resolved_at, open: a.firing, message: a.message, project: a.project, environment: a.environment, service: a.service, rule: a.rule, subject: a.subject, read: false })),
-    ...plans.filter((p) => p.status !== 'expired' && p.status !== 'no_action').map((p): InboxItem => ({ id: `plan:${p.id}`, kind: 'approval', at: p.created_at, open: p.status === 'proposed', plan_status: p.status, message: p.summary, subject: `${p.project}/${p.environment === PRODUCTION ? '' : `${p.environment}/`}${p.service}`, project: p.project, environment: p.environment, service: p.service, auto: p.auto, read: false })),
+    ...plans.filter((p) => p.status !== 'expired' && p.status !== 'no_action' && p.status !== 'writing').map((p): InboxItem => ({ id: `plan:${p.id}`, kind: 'approval', at: p.created_at, open: p.status === 'proposed', plan_status: p.status, message: p.summary, subject: `${p.project}/${p.environment === PRODUCTION ? '' : `${p.environment}/`}${p.service}`, project: p.project, environment: p.environment, service: p.service, auto: p.auto, read: false })),
   ]
   const old = Date.now() - 2 * HOUR
   return items.map((i) => ({ ...i, read: read.has(i.id) || (!i.open && Date.parse(i.at) < old) })).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
@@ -745,6 +745,11 @@ export const demo: Demo = {
   incidents: () => incidents,
   aiSettings: () => ({ configured: true, provider: 'anthropic', model: 'claude-opus-5-6', api_key_set: true, updated_at: ago(110 * DAY) }),
   plans: (project, q = {}) => plans.filter((p) => (!project || p.project === project) && (!q.environment || p.environment === q.environment) && (!q.service || p.service === q.service) && (!q.diagnosis || p.diagnosis_number === q.diagnosis) && (!q.status?.length || q.status.includes(p.status))).slice(0, q.limit ?? 50),
+  codeFixAccess: (p, e, n) => {
+    const s = find(p, e, n)
+    return s.git ? { available: true } : { available: false, why: `${s.name} is not built from a repository, so Slipway does not have its code` }
+  },
+  writeFix: (p, e, n, number) => { wrote('ai.fix.write', p, e, n); return writeFix(find(p, e, n), number) },
   plan: (_, id) => plans.find((p) => p.id === id) ?? refuse('there is no such plan'),
   decidePlan: (_, id, verb) => { wrote(`ai.plan.${verb}`, 'storefront', PROD, `#${id}`); return decide(id, verb) },
   aiTools: (project, env) => tools.map((t) => {

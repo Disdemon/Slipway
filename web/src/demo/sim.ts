@@ -258,7 +258,7 @@ const answer = `**The worker runs out of memory because it now makes 5,000 mails
 - The worker keeps a whole batch in memory. Its output stops after 2,300 mails, at 249 MiB of its 256 MiB limit.
 - Before that deploy it ran for days with about 118 MiB.
 
-**What to do:** set \`${BATCH}\` back to 50. Batches of 500 would fit too, with about 145 MiB, but 5,000 need a limit of 512 MiB.`
+**What to do:** set \`${BATCH}\` back to 50. Batches of 500 would fit too, with about 145 MiB, but 5,000 need a limit of 512 MiB. For good, change \`src/mails.js\`: it makes a whole batch before it sends the first mail.`
 
 const quietAnswer = (s: Service) => `**Nothing looks wrong with \`${s.name}\`.** Deploy #${s.deploy.number} is healthy, it has not restarted, and its last output has no errors.
 
@@ -270,7 +270,7 @@ export const diagnoses = new Map<string, Diagnosis[]>([['storefront/production/w
 }]]])
 
 const mend = (id: number, diagnosis: number, at: number, alert?: number): Plan => ({
-  id, project: 'storefront', environment: PROD, service: 'worker', diagnosis_number: diagnosis, alert_id: alert, summary: `Put the batch size back to what worked, so that the worker stays within its memory.`, status: 'proposed', created_at: iso(at), requested_by: alert ? undefined : YOU,
+  id, project: 'storefront', environment: PROD, service: 'worker', diagnosis_number: diagnosis, alert_id: alert, code_fix: true, summary: `Put the batch size back to what worked, so that the worker stays within its memory.`, status: 'proposed', created_at: iso(at), requested_by: alert ? undefined : YOU,
   steps: [{ tool: 'set_env_var', service: 'worker', key: BATCH, value: '50', description: `Set ${BATCH}=50 on worker`, why: 'The worker ran for days with 50. Deploy #19 raised it to 5000.', decision: 'approve', reason: 'Production needs approval, by Slipway’s default policy.' }],
 })
 export const plans: Plan[] = [
@@ -290,16 +290,96 @@ export function diagnose(s: Service, subject: Diagnosis['subject'] = 'service', 
     const ill = tooMuch(s)
     Object.assign(d, { status: 'succeeded', finished_at: now(), result: ill ? answer : quietAnswer(s), prompt: '' })
     if (!ill) return
-    for (const p of plans) if (p.status === 'proposed' && p.service === s.name) p.status = 'expired'
+    for (const p of plans) if (p.status === 'proposed' && p.service === s.name && !p.code) p.status = 'expired'
     plans.unshift(mend(plans[0].id + 1, d.number, Date.now()))
   })
   return d
+}
+
+// The fix of the worker's code, written for the demo.
+const mails = `--- a/src/mails.js
++++ b/src/mails.js
+@@ -2,18 +2,22 @@
+ import { ordersToMail } from './orders.js'
+ import { render } from './render.js'
+ import { send } from './smtp.js'
+ 
+-// sendBatch makes the mails of a batch, then sends them.
++// How many mails are in memory at a time, however large a batch is.
++const AT_ONCE = 50
++
++// sendBatch makes and sends the mails of a batch, a few at a time.
+ export async function sendBatch(size) {
+   const orders = await ordersToMail(size)
+   log.info('making mails', { size: orders.length })
+ 
+-  const mails = []
+-  for (const order of orders) {
+-    mails.push(await render(order))
++  let sent = 0
++  for (let i = 0; i < orders.length; i += AT_ONCE) {
++    const mails = await Promise.all(orders.slice(i, i + AT_ONCE).map((order) => render(order)))
++    await Promise.all(mails.map((mail) => send(mail)))
++    sent += mails.length
+   }
+-  await Promise.all(mails.map((mail) => send(mail)))
+ 
+-  log.info('batch sent', { sent: mails.length })
+-  return mails.length
++  log.info('batch sent', { sent })
++  return sent
+ }
+`
+const mailsTest = `--- /dev/null
++++ b/test/mails.test.js
+@@ -0,0 +1,11 @@
++import { test } from 'node:test'
++import assert from 'node:assert'
++import { sendBatch } from '../src/mails.js'
++import { inMemory, makeOrders } from './fakes.js'
++
++test('a large batch never holds more than 50 mails', async () => {
++  makeOrders(5000)
++
++  assert.equal(await sendBatch(5000), 5000)
++  assert.ok(inMemory.most <= 50)
++})
+`
+
+export function writeFix(s: Service, diagnosis: number): Plan {
+  if (!tooMuch(s) && !plans.some((p) => p.service === s.name && p.diagnosis_number === diagnosis && p.code_fix)) throw new APIError('The demo has a code fix only for the worker of the shop.', 400)
+  const p: Plan = { id: Math.max(...plans.map((x) => x.id)) + 1, project: s.project, environment: s.environment, service: s.name, diagnosis_number: diagnosis, code: true, status: 'writing', doing: 'Fetching the code', summary: '', steps: [], requested_by: YOU, created_at: now() }
+  plans.unshift(p)
+  const steps = ['Reading the diagnosis', `Searching for “${BATCH}”`, 'Reading src/mails.js', 'Reading test/fakes.js', 'Changing src/mails.js', 'Writing test/mails.test.js']
+  steps.forEach((doing, i) => later(900 + i * 900, () => { if (p.status === 'writing') p.doing = doing }))
+  later(900 + steps.length * 900, () => {
+    if (p.status !== 'writing') return
+    Object.assign(p, {
+      status: 'proposed', doing: undefined, summary: 'The worker makes and sends 50 mails at a time, so that it never holds a whole batch of them.',
+      steps: [{
+        tool: 'open_pull_request', service: s.name, description: 'Open a pull request: Keep at most 50 mails in memory', decision: 'approve', reason: 'Code always waits for someone to read it.',
+        change: {
+          repository: 'https://github.com/acme/shop-worker', branch: 'main', commit: '91ab3c7d', title: 'Keep at most 50 mails in memory',
+          body: `The worker ran out of memory after \`${BATCH}\` went from 50 to 5000: \`sendBatch\` made every mail of a batch before it sent the first one.\n\nIt now makes and sends 50 at a time, and keeps no mail it has sent. All orders of a batch are still loaded at once.\n\n**Please check:** if a mail cannot be made, the groups of 50 before it are sent already. Until now, none were.`,
+          read: ['src/mails.js', 'src/orders.js', 'test/fakes.js'],
+          files: [{ path: 'src/mails.js', added: 11, removed: 7, diff: mails }, { path: 'test/mails.test.js', created: true, added: 11, removed: 0, diff: mailsTest }],
+        },
+      }],
+    } satisfies Partial<Plan>)
+  })
+  return p
 }
 
 export function decide(id: number, verb: 'approve' | 'deny' | 'undo'): Plan {
   const p = plans.find((p) => p.id === id)
   if (!p) throw new APIError('there is no such plan', 404)
   if (verb === 'deny') return Object.assign(p, { status: 'denied', decided_by: YOU, decided_at: now() })
+  if (p.code) {
+    const [step] = p.steps
+    if (verb === 'undo') { step.status = 'undone'; return Object.assign(p, { status: 'undone', undone_by: YOU, finished_at: now(), verification: undefined }) }
+    Object.assign(step, { status: 'done', undo: { tool: 'close_pull_request', service: p.service } })
+    return Object.assign(p, { status: 'succeeded', decided_by: YOU, decided_at: now(), finished_at: now(), verification: 'This is the demo, so no pull request was opened. On a real server it would be open now, with a link to it here.' })
+  }
   const s = find(p.project, p.environment, p.service)
   const [step] = p.steps
   const value = verb === 'undo' ? step.undo?.value : step.value

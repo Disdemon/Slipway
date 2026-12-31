@@ -24,6 +24,9 @@ type GitHubManifestRequest struct {
 	// Organization, if not empty, owns the app; otherwise the person
 	// signed in to GitHub does.
 	Organization string `json:"organization,omitempty"`
+	// Writes lets the app push branches, for the pull requests that the AI's
+	// code fixes come in.
+	Writes bool `json:"writes,omitempty"`
 }
 
 func (s *server) githubManifest(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +34,7 @@ func (s *server) githubManifest(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 4<<10) {
 		return
 	}
-	form, err := s.cp.GitHubManifest(r.Context(), req.Origin, req.Organization)
+	form, err := s.cp.GitHubManifest(r.Context(), req.Origin, req.Organization, req.Writes)
 	if err != nil {
 		s.fail(w, err)
 		return

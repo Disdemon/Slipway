@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -41,6 +42,10 @@ type Conversation struct {
 	// Text is called with each piece of what the model writes. Before it uses
 	// a tool, that is what it is about to do.
 	Text func(piece string)
+	// Rounds is how many times the model may use tools; 0 is MaxRounds.
+	Rounds int
+	// Hard asks for more thought than a question in the search box needs.
+	Hard bool
 }
 
 // MaxRounds is how many times the model may use tools for one question.
@@ -73,19 +78,23 @@ func (a *Anthropic) Converse(ctx context.Context, conv Conversation) (Reply, err
 			anthropic.BetaMessageParam{OfAssistant: &anthropic.BetaAssistantMessageParam{Content: []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock(t.Answer)}}})
 	}
 	messages = append(messages, anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(conv.Question)))
+	effort := anthropic.BetaOutputConfigEffortMedium
+	if conv.Hard {
+		effort = anthropic.BetaOutputConfigEffortHigh
+	}
 	runner := c.Beta.Messages.NewToolRunnerStreaming(tools, anthropic.BetaToolRunnerParams{
 		BetaMessageNewParams: anthropic.BetaMessageNewParams{
 			Model:        anthropic.Model(a.Model),
 			MaxTokens:    maxOutputTokens,
 			System:       []anthropic.BetaTextBlockParam{{Text: conv.System}},
 			Messages:     messages,
-			OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortMedium},
+			OutputConfig: anthropic.BetaOutputConfigParam{Effort: effort},
 			// Each round sends the ones before it again: from the cache.
 			CacheControl: anthropic.NewBetaCacheControlEphemeralParam(),
 			Betas:        []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
 			Fallbacks:    anthropic.BetaFallbacksParamOfDefault(),
 		},
-		MaxIterations: MaxRounds,
+		MaxIterations: cmp.Or(conv.Rounds, MaxRounds),
 		// Nothing of the conversation is kept at Anthropic's.
 		DisableThread: true,
 	})

@@ -121,6 +121,7 @@ later record supersedes an earlier one instead.
 | [113](0113-update-messages.md) | The alert channels tell of a new version of Slipway | Accepted |
 | [114](0114-moving-in-from-railway.md) | Moving in from Railway | Accepted |
 | [115](0115-on-your-phone.md) | Slipway on your phone | Accepted |
+| [116](0116-code-fixes.md) | Fixes of the code, as pull requests | Accepted |
 
 ## Template
 
