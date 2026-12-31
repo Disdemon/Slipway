@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { api, type Diagnosis, type Plan, type Service } from '../api'
+import { api, can, type Diagnosis, type Plan, type Service } from '../api'
 import { useResource } from '../live'
 import { askOf, localTime, usualAsk, type Ask, type LogPlace } from '../logs'
+import { Markdown } from '../Markdown'
+import { useMe } from '../me'
 import { Link, servicePath } from '../router'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Status, Time, duration, type Tone, Loading } from '../ui'
 import { LastHour } from './LogBars'
@@ -240,7 +242,8 @@ export function DiagnosisTab({ s, start, onStarted }: {
                   <Icon name="chevron" className={`size-3.5 transition-transform ${shown === d.number ? 'rotate-180' : ''}`} />
                 </span>
               </button>
-              {shown === d.number && <DiagnosisBody s={s} d={d} plan={plans.data?.find((p) => p.diagnosis_number === d.number)} />}
+              {shown === d.number && <DiagnosisBody s={s} d={d} plan={plans.data?.find((p) => p.diagnosis_number === d.number && !p.code)}
+                fix={plans.data?.find((p) => p.diagnosis_number === d.number && p.code)} />}
             </li>
           ))}
         </ul>
@@ -249,7 +252,61 @@ export function DiagnosisTab({ s, start, onStarted }: {
   )
 }
 
-function DiagnosisBody({ s, d, plan }: { s: Service; d: Diagnosis; plan?: Plan }) {
+// repoOf is a service's repository and branch, without the host.
+const repoOf = (s: Service) => `${s.git!.repository.replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '')} (${s.git!.branch})`
+
+// CodeFix has the AI write a fix of the app's code, and shows the one it
+// wrote (ADR-118).
+function CodeFix({ s, d, blamed, fix, first }: { s: Service; d: Diagnosis; blamed: boolean; fix?: Plan; first?: Plan }) {
+  const me = useMe()
+  const role = me ?? { role: 'viewer' as const }
+  const over = !fix || ['no_action', 'denied', 'expired', 'undone'].includes(fix.status) || (fix.status === 'failed' && !fix.steps.some((x) => x.status === 'done'))
+  const offer = over && !!s.git && !s.preview && can(role, 'developer')
+  const access = useResource(['code-fix', s.project, s.environment, s.name, offer], async () => (offer ? api.codeFixAccess(s.project, s.environment, s.name) : undefined))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const write = async () => {
+    setError('')
+    setBusy(true)
+    try {
+      await api.writeFix(s.project, s.environment, s.name, d.number)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const a = access.data
+  return (
+    <>
+      {fix && <PlanCard plan={fix} first={first} />}
+      {offer && a && (blamed || a.available) && (
+        <div className="space-y-2 rounded-xl border border-line bg-canvas/60 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="min-w-0 flex-1 basis-64">
+              <p className="text-sm font-medium text-zinc-200">{blamed ? 'A lasting fix needs a change of the code' : 'Should the code change?'}</p>
+              <p className="text-xs text-zinc-400">
+                {a.available
+                  ? <>Claude reads {repoOf(s)} and writes it. You read the change, and a pull request opens only if you approve it. It takes a few minutes and more API credit than a diagnosis. The files it reads go to Anthropic, with secrets taken out.</>
+                  : <>{a.why}. {a.link && (a.link.startsWith('/')
+                    ? can(role, 'admin') ? <Link to={a.link} className="text-accent-strong underline underline-offset-2">{a.link_text}</Link> : 'An admin can connect it in Settings.'
+                    : <a href={a.link} target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">{a.link_text}</a>)}</>}
+              </p>
+            </div>
+            {a.available && (
+              <Button size="sm" variant={blamed && !fix ? 'accent' : 'secondary'} busy={busy} onClick={() => void write()}>
+                <Icon name="sparkle" className="size-3.5" /> {fix ? 'Write it again' : 'Write the fix'}
+              </Button>
+            )}
+          </div>
+          {error && <ErrorNote>{error}</ErrorNote>}
+        </div>
+      )}
+    </>
+  )
+}
+
+function DiagnosisBody({ s, d, plan, fix }: { s: Service; d: Diagnosis; plan?: Plan; fix?: Plan }) {
   const [prompt, setPrompt] = useState<string | null>(null)
   const [error, setError] = useState('')
   const showPrompt = async () => {
@@ -269,6 +326,7 @@ function DiagnosisBody({ s, d, plan }: { s: Service; d: Diagnosis; plan?: Plan }
       {d.status === 'succeeded' && plan?.status === 'no_action' && plan.summary && (
         <p className="rounded-lg border border-line bg-canvas/60 px-3 py-2 text-xs text-zinc-400"><Icon name="sparkle" className="mr-1.5 inline size-3 text-accent-strong" />{plan.summary}</p>
       )}
+      {d.status === 'succeeded' && <CodeFix s={s} d={d} blamed={!!plan?.code_fix} fix={fix} first={plan?.status === 'proposed' ? plan : undefined} />}
       {d.status !== 'running' && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
           {d.model && <span>{d.model}</span>}
@@ -283,71 +341,6 @@ function DiagnosisBody({ s, d, plan }: { s: Service; d: Diagnosis; plan?: Plan }
       )}
     </div>
   )
-}
-
-// Markdown renders the subset a diagnosis uses (paragraphs, bullet and
-// numbered lists, bold, inline code and code blocks) as elements, never as
-// HTML: the text comes from a model that read the service's logs.
-export function Markdown({ text }: { text: string }) {
-  const blocks: ReactNode[] = []
-  const lines = text.replace(/\r\n/g, '\n').split('\n')
-  let i = 0
-  while (i < lines.length) {
-    const line = lines[i]
-    if (line.trim() === '') {
-      i++
-      continue
-    }
-    if (line.trimStart().startsWith('```')) {
-      const body: string[] = []
-      i++
-      while (i < lines.length && !lines[i].trimStart().startsWith('```')) body.push(lines[i++])
-      i++
-      blocks.push(<pre key={blocks.length} className="overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-xs text-zinc-300">{body.join('\n')}</pre>)
-      continue
-    }
-    const bullet = /^\s*[-*]\s+/
-    const numbered = /^\s*\d+[.)]\s+/
-    if (bullet.test(line) || numbered.test(line)) {
-      const re = bullet.test(line) ? bullet : numbered
-      const items: string[] = []
-      while (i < lines.length && (re.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length > 0))) {
-        if (re.test(lines[i])) items.push(lines[i].replace(re, ''))
-        else items[items.length - 1] += ' ' + lines[i].trim()
-        i++
-      }
-      const List = re === bullet ? 'ul' : 'ol'
-      blocks.push(
-        <List key={blocks.length} className={`space-y-1 pl-5 ${List === 'ul' ? 'list-disc' : 'list-decimal'} marker:text-zinc-600`}>
-          {items.map((t, j) => <li key={j}>{inline(t)}</li>)}
-        </List>,
-      )
-      continue
-    }
-    const para: string[] = []
-    while (i < lines.length && lines[i].trim() !== '' && !bullet.test(lines[i]) && !numbered.test(lines[i]) && !lines[i].trimStart().startsWith('```')) {
-      para.push(lines[i++].replace(/^#+\s*/, ''))
-    }
-    blocks.push(<p key={blocks.length}>{inline(para.join(' '))}</p>)
-  }
-  return <div className="space-y-2.5 text-sm leading-relaxed text-zinc-300">{blocks}</div>
-}
-
-// inline renders **bold** and `code` within a line.
-function inline(text: string): ReactNode[] {
-  const out: ReactNode[] = []
-  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g
-  let last = 0
-  for (const m of text.matchAll(re)) {
-    if (m.index > last) out.push(text.slice(last, m.index))
-    const t = m[0]
-    out.push(t.startsWith('**')
-      ? <strong key={m.index} className="font-semibold text-zinc-100">{inline(t.slice(2, -2))}</strong>
-      : <code key={m.index} className="rounded bg-raised px-1 py-0.5 font-mono text-[0.85em] text-zinc-200">{t.slice(1, -1)}</code>)
-    last = m.index + t.length
-  }
-  if (last < text.length) out.push(text.slice(last))
-  return out
 }
 
 const models = [

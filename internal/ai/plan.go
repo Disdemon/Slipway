@@ -34,6 +34,12 @@ const (
 	// ToolSettings is offered to what people ask in the search box, whose
 	// changes wait in the review: see docs/adr/0103-ask-or-change.md.
 	ToolSettings = "change_settings"
+	// ToolOpenPull opens a pull request with a fix of the code, which the
+	// model wrote when a person asked for it: see
+	// docs/adr/0118-code-fixes.md. ToolClosePull undoes it, and is no tool
+	// anyone may ask for.
+	ToolOpenPull  = "open_pull_request"
+	ToolClosePull = "close_pull_request"
 )
 
 // Tool is an action a plan may take.
@@ -58,6 +64,7 @@ var Tools = []Tool{
 	{ToolUnsetEnv, "Remove variable", "Remove a plain (not secret) variable, and deploy the change (key).", TierReversible, false},
 	{ToolDeployImage, "Deploy image", "Deploy another image, such as a new tag, to a service that runs an image (value: the image reference). Rolling back undoes it.", TierReversible, true},
 	{ToolSettings, "Change settings", "Change a service's memory or CPU limit, command or health check, when someone asks for it in the search box. It waits in the review of its environment.", TierReversible, true},
+	{ToolOpenPull, "Open a pull request", "Write a fix of the service's code after a diagnosis, when someone asks for it, and open a pull request with it once someone approves the change.", TierReversible, true},
 }
 
 // ModelTools are the tools a plan after a diagnosis may use.
@@ -136,6 +143,8 @@ func (s Step) Check() error {
 	switch s.Tool {
 	case ToolSettings:
 		return errors.New("settings are changed from the search box, not by a plan")
+	case ToolOpenPull:
+		return errors.New("ask for a code fix on a diagnosis of the service instead")
 	case ToolRollback:
 		if s.Deploy < 0 {
 			return errors.New("a rollback's deploy is a deploy number, or 0 for the previous good one")
@@ -168,6 +177,9 @@ type Plan struct {
 	// would help.
 	Summary string `json:"summary"`
 	Steps   []Step `json:"steps"`
+	// CodeFix says the cause is in the app's code, so a change there would
+	// fix it for good.
+	CodeFix bool `json:"code_fix"`
 }
 
 // PlanSchema is the JSON schema the model's plan follows.
@@ -180,9 +192,10 @@ func PlanSchema() json.RawMessage {
 	return json.RawMessage(`{
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "steps"],
+  "required": ["summary", "steps", "code_fix"],
   "properties": {
     "summary": {"type": "string"},
+    "code_fix": {"type": "boolean"},
     "steps": {
       "type": "array",
       "items": {
@@ -221,6 +234,7 @@ Rules:
 - Never set a variable to a value you were not shown, or that you would have to guess. Never touch secrets: their values are withheld from you.
 - Services are named as in the evidence, without the project or environment. Use at most %d steps, in the order they should run.
 - Fill every field: deploy and replicas 0, key, value and why "" where a tool does not read them; why is one sentence for each step.
+- code_fix is true only when the evidence shows that the cause is in the app's own source code or its Dockerfile, and the service is built from git. It may be true beside steps that help until then, such as a rollback.
 - summary is one sentence.`, MaxPlanSteps)
 	return b.String()
 }

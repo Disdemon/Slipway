@@ -90,7 +90,7 @@ type ControlPlane interface {
 	DeleteGitConnection(ctx context.Context, id string) error
 	GitConnectionRepositories(ctx context.Context, id string) ([]controlplane.GitHubRepository, error)
 	GitHub(ctx context.Context) (controlplane.GitHubInfo, error)
-	GitHubManifest(ctx context.Context, origin, org string) (controlplane.GitHubManifestForm, error)
+	GitHubManifest(ctx context.Context, origin, org string, writes bool) (controlplane.GitHubManifestForm, error)
 	GitHubConnect(ctx context.Context, code, state string) (controlplane.GitHubInfo, error)
 	GitHubInstalled(ctx context.Context, id int64) (controlplane.GitHubInfo, error)
 	GitHubDisconnect(ctx context.Context) error
@@ -127,6 +127,8 @@ type ControlPlane interface {
 	ChangeFiles(ctx context.Context, project, env, name string, c controlplane.FileChange) error
 	Diagnose(ctx context.Context, project, env, name string, req controlplane.DiagnoseRequest) (state.Diagnosis, error)
 	ListDiagnoses(ctx context.Context, project, env, name string) ([]state.Diagnosis, error)
+	CodeFixAccess(ctx context.Context, project, env, name string) (controlplane.CodeFixAccess, error)
+	WriteFix(ctx context.Context, project, env, name string, number int, by, token string) (state.Plan, error)
 	GetDiagnosis(ctx context.Context, project, env, name string, number int) (state.Diagnosis, error)
 	ServiceMetrics(ctx context.Context, project, env, name, rng string) (controlplane.Metrics, error)
 	EnvironmentMetrics(ctx context.Context, project, env, rng string) (controlplane.EnvMetrics, error)
@@ -584,6 +586,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/ai/policies", admin(s.addAIPolicy))
 	mux.HandleFunc("DELETE /api/v1/ai/policies/{id}", admin(s.deleteAIPolicy))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/diagnoses/{number}", view(s.getDiagnosis))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/code-fix", view(s.codeFixAccess))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/diagnoses/{number}/fix", deploy(s.writeFix))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/metrics", view(s.serviceMetrics))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/usage", view(s.serviceUsage))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/metrics", view(s.nodeMetrics))

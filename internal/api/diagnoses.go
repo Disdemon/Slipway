@@ -122,6 +122,33 @@ func (s *server) getDiagnosis(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
+// codeFixAccess answers GET .../code-fix: whether the AI can fix the
+// service's code, and what is missing if not.
+func (s *server) codeFixAccess(w http.ResponseWriter, r *http.Request) {
+	a, err := s.cp.CodeFixAccess(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+// writeFix answers POST .../diagnoses/{number}/fix: the AI starts to write a
+// fix of the code, as a plan.
+func (s *server) writeFix(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.PathValue("number"))
+	if err != nil || n < 1 {
+		writeError(w, http.StatusBadRequest, "a diagnosis is a positive number")
+		return
+	}
+	p, err := s.cp.WriteFix(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), n, requester(r), tokenID(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, p)
+}
+
 // requester names who made a request, for the record.
 func requester(r *http.Request) string {
 	p := principalFrom(r.Context())

@@ -762,11 +762,14 @@ export type Diagnosis = {
   finished_at?: string
 }
 // AI actions: see docs/adr/0039-ai-actions.md.
-export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var' | 'deploy_image' | 'change_settings'
+export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var' | 'deploy_image' | 'change_settings' | 'open_pull_request' | 'close_pull_request'
 export type PolicyMode = 'auto' | 'approve' | 'off'
-export type PlanStatus = 'no_action' | 'proposed' | 'blocked' | 'running' | 'succeeded' | 'failed' | 'denied' | 'expired' | 'undoing' | 'undone'
+export type PlanStatus = 'writing' | 'no_action' | 'proposed' | 'blocked' | 'running' | 'succeeded' | 'failed' | 'denied' | 'expired' | 'undoing' | 'undone'
 export type PlanAction = Narrow<S['PlanAction'], { tool: AIToolName }>
-export type PlanStep = Narrow<S['PlanStep'], { tool: AIToolName; decision: PolicyMode; status?: 'done' | 'failed' | 'skipped' | 'undone'; undo?: PlanAction }>
+export type PlanStep = Narrow<S['PlanStep'], { tool: AIToolName; decision: PolicyMode; status?: 'done' | 'failed' | 'skipped' | 'undone'; undo?: PlanAction; change?: CodeChange }>
+// Code fixes: see docs/adr/0118-code-fixes.md.
+export type CodeChange = S['CodeChange']
+export type CodeFixAccess = S['CodeFixAccess']
 export type Plan = {
   id: number
   project: string
@@ -786,6 +789,11 @@ export type Plan = {
   message?: string
   created_at: string
   finished_at?: string
+  // code says it changes the app's code, and code_fix that the cause is there;
+  // doing is what the AI is at while it writes such a fix.
+  code?: boolean
+  code_fix?: boolean
+  doing?: string
 }
 export type AIPolicy = Narrow<S['AIPolicy'], { tools?: AIToolName[]; mode: PolicyMode }>
 export type AIPolicyInput = Omit<AIPolicy, 'id' | 'created_by' | 'created_at'>
@@ -1474,8 +1482,8 @@ export const api = {
   revokeToken: (id: string) => call<void>('DELETE', `/api/v1/tokens/${encodeURIComponent(id)}`),
 
   github: () => call<GitHubInfo>('GET', '/api/v1/github'),
-  githubManifest: (origin: string, organization: string) =>
-    call<{ url: string; manifest: string }>('POST', '/api/v1/github/manifest', { origin, organization: organization || undefined }),
+  githubManifest: (origin: string, organization: string, writes: boolean) =>
+    call<{ url: string; manifest: string }>('POST', '/api/v1/github/manifest', { origin, organization: organization || undefined, writes: writes || undefined }),
   githubConnect: (code: string, state: string) => call<GitHubInfo>('POST', '/api/v1/github/connect', { code, state }),
   githubInstalled: (id: number) => call<GitHubInfo>('POST', '/api/v1/github/installations', { installation_id: id }),
   githubDisconnect: () => call<void>('DELETE', '/api/v1/github'),
@@ -1583,6 +1591,8 @@ export const api = {
       for (const l of lines) if (l) heard(JSON.parse(l) as AskEvent)
     }
   },
+  codeFixAccess: (project: string, env: string, name: string) => call<CodeFixAccess>('GET', svc(project, env, name, '/code-fix')),
+  writeFix: (project: string, env: string, name: string, diagnosis: number) => call<Plan>('POST', svc(project, env, name, `/diagnoses/${diagnosis}/fix`)),
   plan: (project: string, id: number) => call<Plan>('GET', `${proj(project)}/ai/plans/${id}`),
   decidePlan: (project: string, id: number, verb: 'approve' | 'deny' | 'undo') => call<Plan>('POST', `${proj(project)}/ai/plans/${id}/${verb}`),
   aiTools: (project?: string, env?: string) =>

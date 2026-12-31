@@ -248,6 +248,8 @@ var groups = []group{
 		{"GET " + service + "/diagnoses", "List diagnoses", "", ""},
 		{"POST " + service + "/diagnoses", "Diagnose a service", "", ""},
 		{"GET " + service + "/diagnoses/{number}", "Show a diagnosis", "", ""},
+		{"GET " + service + "/code-fix", "Check for code fixes", "Whether AI can write a fix of this service's code, and what is missing if not.", ""},
+		{"POST " + service + "/diagnoses/{number}/fix", "Write a code fix", "AI reads the repository and writes the change as a plan. Approving that plan opens a pull request.", ""},
 		{"POST /ai/ask", "Ask a question, or for a change", "Answers with a line of JSON for each step while it works, and the answer last. What it changes waits: settings and variables in the review of their environment, and restarts, rollbacks and replicas for approval.", ""},
 		{"GET /ai/tools", "List the actions AI can take", "", ""},
 		{"GET /ai/plans", "List the plans of every project", "A plan is a change that AI proposes.", ""},

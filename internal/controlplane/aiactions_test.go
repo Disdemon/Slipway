@@ -46,6 +46,8 @@ func TestDecidePolicy(t *testing.T) {
 		{"not today", []state.AIPolicy{{ID: 8, Mode: state.PolicyAuto, Days: []int{0, 6}}}, "shop", "", ai.ToolRestart, state.PolicyApprove, 0},
 		{"overnight", []state.AIPolicy{{ID: 9, Mode: state.PolicyOff, Start: "22:00", End: "11:00", TimeZone: "Europe/Berlin"}},
 			"shop", "staging", ai.ToolRestart, state.PolicyOff, 9},
+		{"code always waits", []state.AIPolicy{{ID: 10, Mode: state.PolicyAuto}}, "shop", "staging", ai.ToolOpenPull, state.PolicyApprove, 0},
+		{"code can be off", []state.AIPolicy{{ID: 11, Mode: state.PolicyOff}}, "shop", "staging", ai.ToolOpenPull, state.PolicyOff, 11},
 	}
 	for _, c := range cases {
 		d := DecidePolicy(c.policies, c.project, c.env, c.tool, now)

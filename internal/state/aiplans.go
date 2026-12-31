@@ -21,6 +21,8 @@ type PlanStatus string
 const (
 	// PlanNoAction: the AI found nothing it could do.
 	PlanNoAction PlanStatus = "no_action"
+	// PlanWriting: the AI is writing a fix of the code.
+	PlanWriting PlanStatus = "writing"
 	// PlanProposed waits for a person to approve or deny it.
 	PlanProposed PlanStatus = "proposed"
 	// PlanBlocked has a step a policy forbids, so it cannot run.
@@ -58,6 +60,9 @@ type PlanAction struct {
 	Replicas int    `json:"replicas,omitempty"`
 	Key      string `json:"key,omitempty"`
 	Value    string `json:"value,omitempty"`
+	// Pull and Head are the pull request to close, and its branch.
+	Pull int    `json:"pull,omitempty"`
+	Head string `json:"head,omitempty"`
 }
 
 // PlanStep is one step of a plan: its tool call, why, what the policies
@@ -79,6 +84,10 @@ type PlanStep struct {
 	// Undo is the call that undoes the step; nil if there is nothing to
 	// undo, as after a restart.
 	Undo *PlanAction `json:"undo,omitempty"`
+	// Change is what the step changes in the code, and URL the pull request
+	// it opened.
+	Change *CodeChange `json:"change,omitempty"`
+	URL    string      `json:"url,omitempty"`
 }
 
 // Plan is a set of actions the AI proposed after a diagnosis.
@@ -105,6 +114,12 @@ type Plan struct {
 	Message      string     `json:"message,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 	FinishedAt   *time.Time `json:"finished_at,omitempty"`
+	// Code says it is a fix of the app's code, and CodeFix that the AI found
+	// the cause there, so one can be asked for.
+	Code    bool `json:"code,omitempty"`
+	CodeFix bool `json:"code_fix,omitempty"`
+	// Doing is what the AI is at while it writes one.
+	Doing string `json:"doing,omitempty"`
 }
 
 // PlanFilter picks plans. Zero fields match all.
@@ -117,7 +132,7 @@ type PlanFilter struct {
 }
 
 const planColumns = `p.id, pr.name, e.name, p.service, p.diagnosis_number, coalesce(p.alert_id, 0), p.summary, p.steps, p.status,
-	p.requested_by, p.requested_token, p.decided_by, p.decided_at, p.auto, p.undone_by, p.verification, p.message, p.created_at, p.finished_at`
+	p.requested_by, p.requested_token, p.decided_by, p.decided_at, p.auto, p.undone_by, p.verification, p.message, p.created_at, p.finished_at, p.code, p.code_fix`
 
 const planFrom = ` FROM ai_plans p JOIN environments e ON e.id = p.environment_id JOIN projects pr ON pr.id = e.project_id`
 
@@ -125,7 +140,7 @@ func scanPlan(row pgx.Row) (Plan, error) {
 	var p Plan
 	var steps []byte
 	err := row.Scan(&p.ID, &p.Project, &p.Environment, &p.Service, &p.DiagnosisNumber, &p.AlertID, &p.Summary, &steps, &p.Status,
-		&p.RequestedBy, &p.RequestedToken, &p.DecidedBy, &p.DecidedAt, &p.Auto, &p.UndoneBy, &p.Verification, &p.Message, &p.CreatedAt, &p.FinishedAt)
+		&p.RequestedBy, &p.RequestedToken, &p.DecidedBy, &p.DecidedAt, &p.Auto, &p.UndoneBy, &p.Verification, &p.Message, &p.CreatedAt, &p.FinishedAt, &p.Code, &p.CodeFix)
 	if err != nil {
 		return p, err
 	}
@@ -134,7 +149,7 @@ func scanPlan(row pgx.Row) (Plan, error) {
 }
 
 // CreatePlan implements Store. A plan after a diagnosis replaces the
-// service's earlier diagnosis plans still waiting, which expire; an
+// service's earlier diagnosis plans of its kind still waiting, which expire; an
 // agent's plans stand side by side.
 func (s *PostgresStore) CreatePlan(ctx context.Context, p Plan, now time.Time) (Plan, error) {
 	steps, err := json.Marshal(p.Steps)
@@ -150,7 +165,7 @@ func (s *PostgresStore) CreatePlan(ctx context.Context, p Plan, now time.Time) (
 		if p.DiagnosisNumber > 0 {
 			if _, err := tx.Exec(ctx,
 				`UPDATE ai_plans SET status = 'expired', message = 'A newer plan replaced it.', finished_at = $3
-				 WHERE environment_id = $1 AND service = $2 AND diagnosis_number > 0 AND status IN ('proposed', 'blocked')`, envID, p.Service, now); err != nil {
+				 WHERE environment_id = $1 AND service = $2 AND diagnosis_number > 0 AND code = $4 AND status IN ('proposed', 'blocked')`, envID, p.Service, now, p.Code); err != nil {
 				return err
 			}
 		}
@@ -159,9 +174,9 @@ func (s *PostgresStore) CreatePlan(ctx context.Context, p Plan, now time.Time) (
 			alert = p.AlertID
 		}
 		return tx.QueryRow(ctx,
-			`INSERT INTO ai_plans (environment_id, service, diagnosis_number, alert_id, summary, steps, status, requested_by, requested_token, message, created_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-			envID, p.Service, p.DiagnosisNumber, alert, clip(p.Summary, 1000), steps, p.Status, p.RequestedBy, p.RequestedToken, clip(p.Message, 2000), now).Scan(&id)
+			`INSERT INTO ai_plans (environment_id, service, diagnosis_number, alert_id, summary, steps, status, requested_by, requested_token, message, created_at, code, code_fix)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+			envID, p.Service, p.DiagnosisNumber, alert, clip(p.Summary, 1000), steps, p.Status, p.RequestedBy, p.RequestedToken, clip(p.Message, 2000), now, p.Code, p.CodeFix).Scan(&id)
 	})
 	if err != nil {
 		return p, err
@@ -269,6 +284,15 @@ func (s *PostgresStore) ExpirePlans(ctx context.Context, before, stale, now time
 	if _, err := s.pool.Exec(ctx,
 		`UPDATE ai_plans SET status = 'expired', message = 'No one approved it in time.', finished_at = $2
 		 WHERE status IN ('proposed', 'blocked') AND created_at < $1`, before, now); err != nil {
+		return err
+	}
+	if _, err := s.pool.Exec(ctx,
+		`UPDATE ai_plans SET status = 'failed', message = 'Slipway restarted while the AI was writing. Ask again.', finished_at = $2
+		 WHERE status = 'writing' AND created_at < $1`, stale, now); err != nil {
+		return err
+	}
+	if _, err := s.pool.Exec(ctx,
+		`DELETE FROM ai_plan_files f USING ai_plans p WHERE p.id = f.plan_id AND p.status NOT IN ('proposed', 'running')`); err != nil {
 		return err
 	}
 	_, err := s.pool.Exec(ctx,

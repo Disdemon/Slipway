@@ -954,6 +954,8 @@ usage:
                                    Let the AI take a plan's steps, as you
   slip ai deny [--project P] <id>  Turn a plan down
   slip ai undo [--project P] <id>  Put back what a plan changed
+  slip ai fix [--project P] [--environment E] [--diagnosis N] <name>
+                                   Write a fix of a service's code after a diagnosis; approving it opens a pull request
   slip ai policies                 List the policies on what the AI may do without approval
   slip ai policies add --mode auto|approve|off [--project P] [--environment E] [--tools T,...]
                        [--days mon-fri] [--from 09:00 --to 18:00] [--time-zone Europe/Berlin]

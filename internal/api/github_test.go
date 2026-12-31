@@ -17,7 +17,7 @@ func (f *fakeControlPlane) GitHub(context.Context) (controlplane.GitHubInfo, err
 	return controlplane.GitHubInfo{Connected: f.ghConnected, Installations: []state.Installation{}}, nil
 }
 
-func (f *fakeControlPlane) GitHubManifest(_ context.Context, origin, org string) (controlplane.GitHubManifestForm, error) {
+func (f *fakeControlPlane) GitHubManifest(_ context.Context, origin, org string, _ bool) (controlplane.GitHubManifestForm, error) {
 	f.ghOrigin, f.ghOrg = origin, org
 	return controlplane.GitHubManifestForm{URL: "https://github.com/settings/apps/new?state=s", Manifest: "{}"}, nil
 }

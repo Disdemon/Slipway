@@ -217,7 +217,9 @@ type ControlPlane struct {
 	// investigated counts the investigations alerts started this hour;
 	// planPollEvery, if set, is how often a plan's deploys are checked, for
 	// tests.
-	investigated  investigations
+	investigated investigations
+	// writers are the code fixes the AI is writing.
+	writers       writers
 	planPollEvery time.Duration
 	// statusWG tracks commit statuses and comments being sent, for tests.
 	statusWG sync.WaitGroup

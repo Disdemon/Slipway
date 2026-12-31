@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, can, type AIPolicy, type AIToolName, type Plan, type PlanStatus, type PlanStep, type PolicyMode } from '../api'
+import { api, can, type AIPolicy, type AIToolName, type CodeChange, type Plan, type PlanStatus, type PlanStep, type PolicyMode } from '../api'
 import { useCluster } from '../cluster'
 import { useResource } from '../live'
+import { Markdown } from '../Markdown'
 import { useMe } from '../me'
 import { Link, label, servicePath } from '../router'
 import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Pill, Status, Time, type Tone, Page } from '../ui'
@@ -13,6 +14,7 @@ import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Pill, Stat
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export const planStatus: Record<PlanStatus, { tone: Tone; text: string }> = {
+  writing: { tone: 'busy', text: 'Being written' },
   no_action: { tone: 'idle', text: 'Nothing to do' },
   proposed: { tone: 'warn', text: 'Waiting for approval' },
   blocked: { tone: 'idle', text: 'Blocked by a policy' },
@@ -23,6 +25,15 @@ export const planStatus: Record<PlanStatus, { tone: Tone; text: string }> = {
   expired: { tone: 'idle', text: 'Expired' },
   undoing: { tone: 'busy', text: 'Undoing' },
   undone: { tone: 'idle', text: 'Undone' },
+}
+
+// What became of a code fix, in its own words.
+const codeStatus: Partial<Record<PlanStatus, Partial<{ tone: Tone; text: string }>>> = {
+  no_action: { text: 'Nothing to change' },
+  running: { text: 'Opening the pull request' },
+  succeeded: { text: 'Pull request opened' },
+  undoing: { text: 'Closing the pull request' },
+  undone: { text: 'Pull request closed' },
 }
 
 const modeText: Record<PolicyMode, string> = { auto: 'No approval', approve: 'Needs approval', off: 'Not allowed' }
@@ -38,13 +49,16 @@ export const toolTitles: Record<AIToolName, string> = {
   unset_env_var: 'Remove a variable',
   deploy_image: 'Deploy an image',
   change_settings: 'Change limits, command or health check (search box)',
+  open_pull_request: 'Open a pull request with a code fix',
+  close_pull_request: 'Close a pull request',
 }
 
 const canUndo = (p: Plan) => (p.status === 'succeeded' || p.status === 'failed') && p.steps.some((s) => s.status === 'done' && s.undo)
 
 // PlanCard shows a plan's steps, what the policies decided for each, how it
-// went, and the buttons that move it on.
-export function PlanCard({ plan: p, showService, marked }: { plan: Plan; showService?: boolean; marked?: boolean }) {
+// went, and the buttons that move it on. first is a fix that helps sooner than
+// this one, if one waits too.
+export function PlanCard({ plan: p, showService, marked, first }: { plan: Plan; showService?: boolean; marked?: boolean; first?: Plan }) {
   const me = useMe()
   const [busy, setBusy] = useState<'approve' | 'deny' | null>(null)
   const [undo, setUndo] = useState(false)
@@ -61,12 +75,13 @@ export function PlanCard({ plan: p, showService, marked }: { plan: Plan; showSer
       setBusy(null)
     }
   }
-  const st = planStatus[p.status]
+  const st = { ...planStatus[p.status], ...(p.code && codeStatus[p.status]) }
+  const change = p.steps[0]?.change
   return (
     <section id={`plan-${p.id}`} tabIndex={-1} className={`scroll-m-4 rounded-xl border bg-canvas/60 outline-none ${marked ? 'border-accent' : 'border-line'}`} aria-label={`Plan #${p.id}`}>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
         <Icon name="sparkle" className="size-3.5 text-accent-strong" />
-        <span className="text-sm font-medium text-zinc-200">{p.diagnosis_number ? 'Proposed fix' : 'Requested change'}</span>
+        <span className="text-sm font-medium text-zinc-200">{p.code ? 'Code fix' : p.diagnosis_number ? 'Proposed fix' : 'Requested change'}</span>
         <span className="text-xs text-zinc-500">plan #{p.id}</span>
         {showService && (
           <Link to={servicePath(p.project, p.environment, p.service, 'diagnosis')} className="text-xs text-zinc-300 hover:underline">
@@ -76,8 +91,18 @@ export function PlanCard({ plan: p, showService, marked }: { plan: Plan; showSer
         <span className="ml-auto text-sm"><Status tone={st.tone}>{st.text}</Status></span>
       </div>
       <div className="space-y-3 px-4 py-3">
-        <p className="text-sm text-zinc-300">{p.summary}</p>
-        {p.steps.length > 0 && (
+        {p.status === 'writing' ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-zinc-300">
+            <span className="size-3 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{p.doing || 'Writing a fix'}…</span>
+          </p>
+        ) : p.summary && !change && <p className="text-sm text-zinc-300">{p.summary}</p>}
+        {change && p.verification && <p className="text-sm text-zinc-300">{p.verification}</p>}
+        {change && first && (p.status === 'proposed' || p.status === 'succeeded') && (
+          <p className="text-sm text-zinc-300">{p.status === 'proposed' && 'This helps only after you merge and deploy it. '}To get the app going now, approve plan #{first.id} above.{p.status === 'proposed' && ' You can do both.'}</p>
+        )}
+        {p.status === 'writing' && <p className="text-xs text-zinc-500">This takes a few minutes. You can leave this page: the fix waits for you under Approvals.</p>}
+        {change ? <Change c={change} url={p.steps[0].status === 'done' ? p.steps[0].url : undefined} opened={['succeeded', 'undoing', 'undone'].includes(p.status)} ended={closed.includes(p.status)} /> : p.steps.length > 0 && (
           <ol className="space-y-2">
             {p.steps.map((s, i) => (
               <li key={i} className="rounded-lg border border-line bg-raised/40 px-3 py-2 text-sm">
@@ -100,10 +125,12 @@ export function PlanCard({ plan: p, showService, marked }: { plan: Plan; showSer
           </ol>
         )}
         {p.message && <p className="text-xs text-zinc-400">{p.message}</p>}
-        {p.verification && (
+        {p.verification && !change && (
           <pre className="rounded-lg border border-line bg-canvas p-2.5 font-mono text-xs whitespace-pre-wrap text-zinc-400">{p.verification}</pre>
         )}
-        {act && p.status === 'proposed' && <p className="text-xs text-zinc-400">Once approved it runs at once. You see here how it went{p.steps.some((s) => s.tool !== 'restart_service') && ', and can undo it'}.</p>}
+        {act && p.status === 'proposed' && (change
+          ? <p className="text-xs text-zinc-400">Slipway has not run or tested this code: your own tests run on the pull request, if you have any. Nothing is deployed until you merge it.</p>
+          : <p className="text-xs text-zinc-400">Once approved it runs at once. You see here how it went{p.steps.some((s) => s.tool !== 'restart_service') && ', and can undo it'}.</p>)}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500">
           <Time iso={p.created_at} />
@@ -117,26 +144,114 @@ export function PlanCard({ plan: p, showService, marked }: { plan: Plan; showSer
               <>
                 <Button size="sm" variant="ghost" busy={busy === 'deny'} disabled={busy !== null} onClick={() => void decide('deny')}>Deny</Button>
                 <Button size="sm" variant="accent" busy={busy === 'approve'} disabled={busy !== null} onClick={() => void decide('approve')}>
-                  <Icon name="check" className="size-3.5" /> Approve and run
+                  <Icon name="check" className="size-3.5" /> {change ? 'Open pull request' : 'Approve and run'}
                 </Button>
               </>
+            )}
+            {act && p.status === 'writing' && (
+              <Button size="sm" variant="ghost" busy={busy === 'deny'} onClick={() => void decide('deny')}>Stop</Button>
             )}
             {act && p.status === 'blocked' && (
               <Button size="sm" variant="ghost" busy={busy === 'deny'} onClick={() => void decide('deny')}>Dismiss</Button>
             )}
             {act && canUndo(p) && (
-              <Button size="sm" onClick={() => setUndo(true)}><Icon name="undo" className="size-3.5" /> Undo</Button>
+              <Button size="sm" onClick={() => setUndo(true)}>{change ? 'Close pull request' : <><Icon name="undo" className="size-3.5" /> Undo</>}</Button>
             )}
           </span>
         </div>
       </div>
       {undo && (
-        <Confirm title={`Undo plan #${p.id}?`} confirm="Undo"
-          body={<>Slipway puts back what the plan changed, newest step first: {p.steps.filter((s) => s.status === 'done' && s.undo).map((s) => s.description.toLowerCase()).join('; ')}.</>}
+        <Confirm title={change ? 'Close the pull request?' : `Undo plan #${p.id}?`} confirm={change ? 'Close it' : 'Undo'}
+          body={change ? <>Slipway closes it and deletes the branch it made for it. What you merged already stays.</> : <>Slipway puts back what the plan changed, newest step first: {p.steps.filter((s) => s.status === 'done' && s.undo).map((s) => s.description.toLowerCase()).join('; ')}.</>}
           onConfirm={async () => { await api.decidePlan(p.project, p.id, 'undo') }}
           onClose={() => setUndo(false)} />
       )}
     </section>
+  )
+}
+
+const closed: PlanStatus[] = ['denied', 'expired', 'undone']
+
+// Change is a change of the code, to read before it is approved: what the
+// pull request will say, and each file.
+function Change({ c, url, opened, ended }: { c: CodeChange; url?: string; opened: boolean; ended: boolean }) {
+  const lines = c.files.reduce((n, f) => n + f.added + f.removed, 0)
+  const repo = c.repository.replace(/^https?:\/\/[^/]+\//, '')
+  return (
+    <div className="overflow-hidden rounded-lg border border-line bg-raised/40 max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:first:-mt-3 max-sm:first:border-t-0">
+      <div className="space-y-2 px-3 py-2.5 max-sm:px-4">
+        <p className="text-xs text-zinc-500">{opened ? 'What the pull request says' : ended ? 'What it would have said' : 'What the pull request will say'}</p>
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+          <h3 className="min-w-0 flex-1 text-sm font-medium text-zinc-100 [overflow-wrap:anywhere]">{c.title}</h3>
+          {url && (
+            <a href={url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1.5 text-sm text-accent-strong hover:underline">
+              See the pull request <Icon name="external" className="size-3.5" />
+            </a>
+          )}
+        </div>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
+          <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><Icon name="pr" className="size-3.5 shrink-0" />{repo}, into {c.branch}</span>
+          <span>{c.files.length === 1 ? '1 file' : `${c.files.length} files`}</span>
+          <Counts added={c.files.reduce((n, f) => n + f.added, 0)} removed={c.files.reduce((n, f) => n + f.removed, 0)} />
+        </p>
+        {c.body && <Markdown text={c.body} />}
+        {!!c.read?.length && (
+          <details className="text-xs text-zinc-400">
+            <summary className="cursor-pointer hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-accent">Claude read {c.read.length === 1 ? '1 file' : `${c.read.length} files`} for this</summary>
+            <ul className="mt-1.5 max-h-48 space-y-0.5 overflow-auto pl-4 font-mono">{c.read.map((f) => <li key={f} className="[overflow-wrap:anywhere]">{f}</li>)}</ul>
+          </details>
+        )}
+      </div>
+      {c.files.map((f) => (
+        <details key={f.path} open={!ended && lines <= 200} className="group border-t border-line">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+            <Icon name="chevron" className="size-3.5 shrink-0 -rotate-90 text-zinc-500 transition-transform group-open:rotate-0" />
+            <span className="min-w-0 truncate font-mono text-zinc-200">{f.path}</span>
+            {f.created && <Pill>new</Pill>}
+            <span className="ml-auto shrink-0"><Counts added={f.added} removed={f.removed} /></span>
+          </summary>
+          <Diff text={f.diff} path={f.path} />
+        </details>
+      ))}
+    </div>
+  )
+}
+
+const Counts = ({ added, removed }: { added: number; removed: number }) => (
+  <span className="tabular-nums">{added > 0 && <span className="text-emerald-300">+{added}</span>}{added > 0 && removed > 0 && ' '}{removed > 0 && <span className="text-rose-300">−{removed}</span>}</span>
+)
+
+// Diff shows a unified diff with the line numbers of both sides.
+function Diff({ text, path }: { text: string; path: string }) {
+  let from = 0, to = 0
+  const rows = text.replace(/\n$/, '').split('\n').flatMap((l, i) => {
+    if (l.startsWith('--- ') && !from && !to) return []
+    if (l.startsWith('+++ ') && !from && !to) return []
+    const at = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l)
+    if (at) {
+      const first = !from && !to
+      from = Number(at[1]) || 1
+      to = Number(at[2]) || 1
+      return first ? [] : [<tr key={i} className="bg-raised text-zinc-500"><td className="max-sm:hidden" /><td /><td /><td>⋯</td></tr>]
+    }
+    if (l.startsWith('\\')) return []
+    const kind = l[0]
+    const [a, b] = [kind === '+' ? '' : from++, kind === '-' ? '' : to++]
+    return [(
+      <tr key={i} className={kind === '+' ? 'bg-emerald-400/10' : kind === '-' ? 'bg-rose-400/10' : ''}>
+        <td className="w-px px-1.5 text-right align-top text-zinc-500 select-none max-sm:hidden">{a}</td>
+        <td className="w-px px-1.5 text-right align-top text-zinc-500 select-none">{b || <span className="sm:hidden">{a}</span>}</td>
+        <td className={`w-px pr-2 pl-1 align-top select-none ${kind === '+' ? 'text-emerald-200' : 'text-rose-200'}`}>{kind === '+' ? '+' : kind === '-' ? '−' : ''}</td>
+        <td className={`pr-2 whitespace-pre-wrap [overflow-wrap:anywhere] ${kind === '+' ? 'text-emerald-200' : kind === '-' ? 'text-rose-200' : 'text-zinc-300'}`}>
+          {l.slice(1)}
+        </td>
+      </tr>
+    )]
+  })
+  return (
+    <div tabIndex={0} role="region" aria-label={`Changes in ${path}`} className={`${rows.length > 80 ? 'max-h-[36rem]' : ''} overflow-auto border-t border-line bg-canvas outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent`}>
+      <table className="w-full border-collapse font-mono text-xs leading-5 max-sm:text-2xs max-sm:leading-[1.15rem]"><tbody>{rows}</tbody></table>
+    </div>
   )
 }
 
@@ -157,7 +272,7 @@ function usePlanHash() {
 
 // ApprovalsPage is the inbox: plans waiting for someone, then recent ones.
 export function ApprovalsPage() {
-  const waiting = useResource(['plans', '', { status: ['proposed', 'blocked'], limit: 50 }], () => api.plans(undefined, { status: ['proposed', 'blocked'], limit: 50 }))
+  const waiting = useResource(['plans', '', { status: ['writing', 'proposed', 'blocked'], limit: 50 }], () => api.plans(undefined, { status: ['writing', 'proposed', 'blocked'], limit: 50 }))
   const recent = useResource(['plans', '', { limit: 30 }], () => api.plans(undefined, { limit: 30 }))
   // A notification leads to one plan: #plan-12.
   const asked = usePlanHash()
@@ -170,7 +285,7 @@ export function ApprovalsPage() {
     e?.scrollIntoView({ block: 'start' })
     e?.focus({ preventScroll: true })
   }, [there, asked])
-  const done = (recent.data ?? []).filter((p) => p.status !== 'proposed' && p.status !== 'blocked' && p.status !== 'no_action')
+  const done = (recent.data ?? []).filter((p) => p.status !== 'proposed' && p.status !== 'blocked' && p.status !== 'writing' && (p.status !== 'no_action' || !!p.code))
   return (
     <Page title="Approvals" about={<>Fixes the AI proposed after a diagnosis, and changes asked for in the search box or by AI agents over MCP. What the search box prepares always waits here. The rest
           runs without asking outside production, and in production a person approves, unless an Admin's policy in <Link to="/settings#ai" className="text-accent-strong underline underline-offset-2">Settings</Link> says otherwise.
@@ -191,7 +306,8 @@ export function ApprovalsPage() {
 }
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const tools = Object.keys(toolTitles) as AIToolName[]
+// Closing a pull request is only how opening one is undone.
+const tools = (Object.keys(toolTitles) as AIToolName[]).filter((t) => t !== 'close_pull_request')
 
 function policyScope(p: AIPolicy): string {
   if (p.project && p.environment) return `${p.project}/${p.environment}`
@@ -216,7 +332,7 @@ export function AIPoliciesCard() {
   return (
     <Card title="AI actions" actions={!adding && <Button size="sm" variant="ghost" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add policy</Button>}>
       <p className="border-b border-line px-5 py-3 text-sm text-zinc-400">
-        After a diagnosis, the AI can propose restarting, rolling back, scaling or changing a plain variable; agents over MCP can also deploy a new image, and the search box can prepare new limits, a command or a health check. None of them ever deletes anything or touches secrets.
+        After a diagnosis, the AI can propose restarting, rolling back, scaling or changing a plain variable; agents over MCP can also deploy a new image, and the search box can prepare new limits, a command or a health check. When you ask for it, it writes a fix of an app’s code, which opens as a pull request once someone has read and approved it, whatever the policies say; only “may not act” changes that. None of them ever deletes anything or touches secrets.
         Without a policy it acts on its own outside production and asks for approval in production; what somebody asks for in the search box always waits. The most specific policy wins; of equal ones, the strictest.
       </p>
       {res.error && <div className="px-5 py-3"><ErrorNote>{res.error}</ErrorNote></div>}

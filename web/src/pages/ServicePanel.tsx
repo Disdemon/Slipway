@@ -61,8 +61,9 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   // shows first: they are made again when the service turns out to differ.
   const renewed = useRenewed(res, ({ service: s }) => [s.spec, s.domains, s.git, s.held, s.database, s.volume_backup, s.pitr, s.secret_keys, s.build_vars, s.autoscale, s.replicas, s.review_changes])
   // A fix that waits for someone's yes stands before every other way out.
-  const plans = useResource(['plans', project, env, name, 'proposed'], () => api.plans(project, { environment: env, service: name, status: ['proposed'], limit: 1 }).catch(() => []), { again: res.data?.service.status?.state })
-  const plan = plans.data?.[0]
+  const plans = useResource(['plans', project, env, name, 'proposed'], () => api.plans(project, { environment: env, service: name, status: ['proposed'], limit: 5 }).catch(() => []), { again: res.data?.service.status?.state })
+  // What gets the app going again comes before a fix of its code.
+  const plan = plans.data?.find((p) => !p.code) ?? plans.data?.[0]
   const [action, setAction] = useState<Action | null>(null)
   const [duplicating, setDuplicating] = useState(false)
   // The open deployment; undefined until someone opens or closes one.

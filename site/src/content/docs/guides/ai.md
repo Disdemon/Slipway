@@ -78,11 +78,43 @@ After a diagnosis, Slipway asks the model for the smallest plan that fixes the p
 | set a plain variable | setting the old value, or removing it |
 | remove a plain variable | setting the old value |
 
-The AI never deletes anything, opens a shell, or touches secrets or `SLIPWAY_` variables. Steps that fail a check, such as scaling a database, are dropped and the plan says why. A plan proposed but not approved expires after 24 hours.
+These steps never delete anything, open a shell, or touch secrets or `SLIPWAY_` variables. Steps that fail a check, such as scaling a database, are dropped and the plan says why. A plan proposed but not approved expires after 24 hours.
+
+### Fixes of your code
+
+Some failures have their cause in the app's code. When a service is built from a repository, the diagnosis then has a **Write the fix** button:
+
+1. Claude reads the newest commit of the branch the service deploys, and changes a copy of it. You see what it is looking at, can stop it, and find the files it read listed with the change. It takes up to 12 minutes.
+2. The change waits like any other fix, under the diagnosis and under **Approvals**. Read it there, line by line.
+3. **Open pull request** pushes it to a branch of its own and opens a pull request (a merge request on GitLab). Tests you run on pull requests run there as for any other.
+4. You merge it, or not. Slipway deploys it when you do, if the service deploys on push.
+
+```sh
+slip ai fix --project shop worker      # from the newest diagnosis; shows the change
+slip ai approve --project shop 13      # opens the pull request
+slip ai undo --project shop 13         # closes it, and deletes its branch
+```
+
+**Slipway does not run or test the code** the AI wrote. The only checks are on which files change: at most 10, no CI files, no lock files, no files that hold secrets such as `.env`, and nothing outside the repository.
+
+- Nobody but a person can approve it, in any environment and whatever the [policies](#policies) allow. A policy with `--mode off --tools open_pull_request` turns it off.
+- Developers and above can ask for a fix. An unapproved one expires after 24 hours.
+- The files Claude opens are sent to Anthropic, with secrets taken out as [described above](#what-is-redacted). A fix uses more of your API credit than a diagnosis, as it reads many files.
+- The pull request names no member and does not link to your dashboard, as the repository may be public. Its description is Claude's, so read that before you approve too.
+
+**Slipway needs to be allowed to push.** The dashboard says so when something is missing:
+
+| Connection | What it needs |
+|---|---|
+| GitHub App | the repository permission **Contents: Read and write**. Tick **Let Slipway open pull requests** when you create the app. For one you have, change it on GitHub, then accept the change where the app is installed |
+| GitHub, a service's own token | write access to contents and pull requests |
+| GitLab | a token with the `api` scope, of someone who may push |
+| Gitea, Forgejo | a token that can write to repositories |
+| Bitbucket | a token that can write to repositories and pull requests |
 
 ### Approval
 
-- Outside production, the fix runs on its own.
+- Outside production, a proposed fix runs on its own. A [fix of your code](#fixes-of-your-code) never does.
 - In production, someone approves it, unless an Admin's policy says otherwise.
 - At most 6 plans may run without approval per environment per hour.
 
