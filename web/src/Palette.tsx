@@ -305,6 +305,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       )) : []),
       { id: 'p:inbox', group: 'Go to', label: 'Inbox', hint: 'what happened', keywords: 'notifications unread news', go: openInbox },
       { id: 'p:alerts', group: 'Go to', label: 'Alerts', hint: '', go: () => navigate('/alerts') },
+      { id: 'p:devices', group: 'Go to', label: 'Your devices', keywords: 'phone install app notifications push mobile', hint: '', go: () => navigate('/settings#devices') },
       { id: 'p:appearance', group: 'Go to', label: 'Appearance', keywords: 'theme dark light color accent text size spacing clock', hint: '', go: () => navigate('/settings#appearance') },
       { id: 'p:settings', group: 'Go to', label: 'Settings and API tokens', hint: '', go: () => navigate('/settings') },
       { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', go: onSignOut },
@@ -494,9 +495,10 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
                 className="shrink-0 rounded-md bg-raised px-2 py-0.5 text-xs text-zinc-300 ring-1 ring-line hover:bg-hover">{label(scoped)} ×</button>
             )}
             <input ref={input} value={query} onKeyDown={onKeyDown} onChange={(e) => { setQuery(e.target.value); setActive(0) }}
-              placeholder={scoped ? (deploy ? 'Pick an action, or ask…' : 'Search…') : deploy ? 'Find anything, or ask in your own words…' : 'Find a service, server or domain…'} aria-label="Search" role="combobox"
+              placeholder={scoped ? (deploy ? 'Pick an action, or ask…' : 'Search…') : deploy ? (window.innerWidth < 640 ? 'Find or ask anything…' : 'Find anything, or ask in your own words…') : 'Find a service, server or domain…'} aria-label="Search" role="combobox"
               aria-expanded aria-controls="palette-results" aria-activedescendant={results[active]?.id}
               className="w-full bg-transparent py-3.5 text-base placeholder:text-zinc-500 focus:outline-none" />
+            <button type="button" aria-label="Close" onClick={close} className="-mr-2 grid size-10 shrink-0 place-items-center rounded-lg text-zinc-400 hover:text-zinc-100 md:hidden"><Icon name="x" /></button>
           </div>
           {deploy && data.loaded && data.ai && !query && (
             <div className="flex flex-wrap gap-1.5 border-b border-line px-4 py-2.5" aria-label="Questions to ask">
@@ -531,7 +533,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
               </li>
             ))}
           </ul>
-          <div className="flex gap-4 border-t border-line px-4 py-2 text-xs text-zinc-500">
+          <div className="flex gap-4 max-md:hidden border-t border-line px-4 py-2 text-xs text-zinc-500">
             <span><kbd className="font-sans">↑↓</kbd> move</span>
             <span><kbd className="font-sans">↵</kbd> {results[active]?.ask ? 'ask' : results[active]?.act ? 'run' : 'open'}</span>
             {!scope && results[active]?.service && <span><kbd className="font-sans">tab</kbd> actions</span>}

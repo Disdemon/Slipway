@@ -52,6 +52,10 @@ const (
 	labelDrainHeaders     = "log_drains.headers"
 
 	labelRepositoryPassword = "backup_repositories.password"
+
+	labelDeviceEndpoint = "devices.endpoint"
+	labelDeviceKeys     = "devices.keys"
+	labelPushKey        = "push_key.private_key"
 )
 
 // settingsScope is the data key of what belongs to no project.
@@ -268,6 +272,9 @@ var settingsColumns = []settingsColumn{
 	{"log_drains", "id", "url", labelDrainURL},
 	{"log_drains", "id", "headers", labelDrainHeaders},
 	{"backup_repositories", "service_id", "password", labelRepositoryPassword},
+	{"devices", "id", "endpoint", labelDeviceEndpoint},
+	{"devices", "id", "keys", labelDeviceKeys},
+	{"push_key", "singleton", "private_key", labelPushKey},
 }
 
 // MasterKeyID returns the ID of the master key the database's data keys

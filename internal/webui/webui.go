@@ -59,6 +59,9 @@ func handler(files fs.FS, formTargets ...string) http.Handler {
 				if strings.HasPrefix(name, "assets/") {
 					// Vite puts a hash of the content in every asset's name.
 					h.Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					// The rest keeps its name, and may change with an upgrade.
+					h.Set("Cache-Control", "no-cache")
 				}
 				if zipped.serve(w, r, name) {
 					return

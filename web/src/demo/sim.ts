@@ -271,7 +271,7 @@ export const diagnoses = new Map<string, Diagnosis[]>([['storefront/production/w
 
 const mend = (id: number, diagnosis: number, at: number, alert?: number): Plan => ({
   id, project: 'storefront', environment: PROD, service: 'worker', diagnosis_number: diagnosis, alert_id: alert, summary: `Put the batch size back to what worked, so that the worker stays within its memory.`, status: 'proposed', created_at: iso(at), requested_by: alert ? undefined : YOU,
-  steps: [{ tool: 'set_env_var', service: 'worker', key: BATCH, value: '50', description: `Set ${BATCH}=50 on worker`, why: 'It was 50 until deploy #19 made it 5000, and the worker ran for days with it.', decision: 'approve', reason: 'Production needs approval, by Slipway’s default policy.' }],
+  steps: [{ tool: 'set_env_var', service: 'worker', key: BATCH, value: '50', description: `Set ${BATCH}=50 on worker`, why: 'The worker ran for days with 50. Deploy #19 raised it to 5000.', decision: 'approve', reason: 'Production needs approval, by Slipway’s default policy.' }],
 })
 export const plans: Plan[] = [
   mend(7, 1, BROKE_AT + 6 * MIN + 21_000, 31),

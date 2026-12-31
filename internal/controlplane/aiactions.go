@@ -240,10 +240,14 @@ func (cp *ControlPlane) proposePlan(ctx context.Context, settings state.AISettin
 	}
 	cp.log.Info("AI plan proposed", "service", svc.Label(), "plan", saved.ID, "steps", len(saved.Steps), "status", saved.Status)
 	cp.events.Publish(Event{Kind: EventPlan, Project: svc.Project, Environment: svc.Environment, Service: svc.Name})
+	if !auto && saved.Status == state.PlanProposed {
+		cp.pushPlan(ctx, saved)
+	}
 	if auto {
 		n, err := cp.store.CountAutoPlans(ctx, svc.Project, svc.Environment, cp.now().Add(-time.Hour))
 		if err != nil || n >= AutoPlansPerHour {
 			cp.log.Warn("AI plan left for approval: too many ran on their own this hour", "plan", saved.ID, "env", svc.Environment)
+			cp.pushPlan(ctx, saved)
 			return
 		}
 		by := "Slipway's default policy"
@@ -779,10 +783,14 @@ func (cp *ControlPlane) ProposePlan(ctx context.Context, project string, req Pro
 	cp.log.Info("agent plan proposed", "plan", saved.ID, "project", project, "env", env, "by", req.By, "status", saved.Status)
 	cp.events.Publish(Event{Kind: EventPlan, Project: project, Environment: env, Service: saved.Service})
 	if !auto {
+		if saved.Status == state.PlanProposed {
+			cp.pushPlan(ctx, saved)
+		}
 		return saved, nil
 	}
 	if n, err := cp.store.CountAutoPlans(ctx, project, env, cp.now().Add(-time.Hour)); err != nil || n >= AutoPlansPerHour {
 		saved.Message = fmt.Sprintf("More than %d plans ran without approval in this environment in the last hour, so this one waits for a person.", AutoPlansPerHour)
+		cp.pushPlan(ctx, saved)
 		return saved, nil
 	}
 	decided := "Slipway's default policy"

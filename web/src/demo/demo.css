@@ -1,3 +1,4 @@
 /* The strip takes its height from the dashboard, which fills the window. */
-.demo-bar ~ .h-screen, .demo-bar ~ main.min-h-screen { height: calc(100dvh - 2.5rem); min-height: 0; }
-[role="dialog"][aria-label="Inbox"] { margin-top: 2.5rem; max-height: min(52rem, calc(100dvh - 7rem)); }
+.demo-bar ~ .h-dvh, .demo-bar ~ main.min-h-screen { height: calc(100dvh - 2.5rem); min-height: 0; padding-top: 0; }
+@media (min-width: 768px) { [role="dialog"][aria-label="Inbox"] { margin-top: 2.5rem; max-height: min(52rem, calc(100dvh - 4rem)); } }
+@media (max-width: 767.9px) { .demo-bar ~ .h-dvh > aside { top: 2.5rem; } [role="dialog"][aria-label="Inbox"] { max-height: calc(100dvh - var(--bar) - 3.5rem); } }

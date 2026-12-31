@@ -1,5 +1,5 @@
 import {
-  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Engine, type Failover, type FailoverStatus, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
+  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Device, type Engine, type Failover, type FailoverStatus, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
   type SecretStore, type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
 } from '../api'
 import { answer } from './ask'
@@ -21,6 +21,10 @@ type API = typeof api
 export type Demo = { [K in keyof API]?: (...a: Parameters<API[K]>) => Awaited<ReturnType<API[K]>> | Promise<Awaited<ReturnType<API[K]>>> }
 
 const brand: Brand = {}
+const devices: Device[] = [
+  { id: 'dev_phone', name: 'iPhone', wants: ['alerts', 'approvals', 'updates'], created_at: ago(41 * DAY), sent_at: ago(26 * MIN) },
+  { id: 'dev_android', name: 'Chrome on Android', wants: ['alerts'], created_at: ago(90 * DAY), sent_at: ago(9 * DAY), gone: true },
+]
 let teamHome: Awaited<ReturnType<typeof api.home>>['panels']
 export const refuse = (what = 'This is left out of the demo. On your own server it works.') => { throw new APIError(what, 403) }
 const recordOf = (s: Service) => ({ service_id: s.id, project: s.project, environment: s.environment, service: s.name })
@@ -253,6 +257,9 @@ export const demo: Demo = {
   team: () => team,
   setTeam: (t) => Object.assign(team, t, { updated_at: now() }),
   sso: () => ({ providers: [], callback_base: 'https://slipway.example.com', require_sso: false }),
+  devices: () => devices,
+  deviceKey: () => refuse('The demo sends no notifications. On your own server, this device gets them from here on.'),
+  removeDevice: (id) => { devices.splice(devices.findIndex((d) => d.id === id), 1) },
   passkeys: () => ({ passkeys: [{ id: 'pk_1', name: 'MacBook', created_at: ago(70 * DAY), last_used_at: ago(3 * HOUR) }], available: true, dashboard_url: 'https://slipway.example.com' }),
   totpStatus: () => ({ enabled: true, recovery_codes: 8 }),
   tokens: () => tokens,

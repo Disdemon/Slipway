@@ -41,6 +41,9 @@ export type SSOProviderInput = Omit<SSOProvider, 'id' | 'has_secret' | 'callback
 // PasskeyChallenge's options go to navigator.credentials (see webauthn.ts).
 export type PasskeyChallenge = { challenge: string; options: { publicKey: Record<string, unknown> } }
 export type PasskeyAnswer = { challenge: string; credential: unknown }
+// Device is a browser that gets the member's notifications (ADR 0115).
+export type Want = 'alerts' | 'approvals' | 'updates'
+export type Device = { id: string; name: string; wants: Want[]; created_at: string; sent_at?: string; error?: string; gone?: boolean }
 export type Passkey = { id: string; name: string; created_at: string; last_used_at?: string | null }
 
 // TOTPSetup is a secret to add to an authenticator app (ADR-022); qr is an
@@ -1284,6 +1287,12 @@ export const api = {
   passkeyRegisterBegin: () => call<PasskeyChallenge>('POST', '/api/v1/passkeys/begin'),
   addPasskey: (a: PasskeyAnswer, name: string) => call<Passkey>('POST', '/api/v1/passkeys', { ...a, name }),
   removePasskey: (id: string) => call<void>('DELETE', `/api/v1/passkeys/${encodeURIComponent(id)}`),
+  devices: () => call<Device[]>('GET', '/api/v1/devices'),
+  deviceKey: () => call<{ key: string }>('GET', '/api/v1/devices/key'),
+  addDevice: (d: { name: string; url: string; keys: { p256dh: string; auth: string }; wants: Want[]; replaces?: string }) => call<Device>('POST', '/api/v1/devices', d),
+  setDeviceWants: (id: string, wants: Want[]) => call<void>('PATCH', `/api/v1/devices/${encodeURIComponent(id)}`, { wants }),
+  removeDevice: (id: string) => call<void>('DELETE', `/api/v1/devices/${encodeURIComponent(id)}`),
+  testDevice: (id: string) => call<void>('POST', `/api/v1/devices/${encodeURIComponent(id)}/test`),
   sso: () => call<SSOSettings>('GET', '/api/v1/sso'),
   saveSSOProvider: (id: SSOProviderID, p: SSOProviderInput) => call<SSOProvider>('PUT', `/api/v1/sso/${id}`, p),
   deleteSSOProvider: (id: SSOProviderID) => call<void>('DELETE', `/api/v1/sso/${id}`),

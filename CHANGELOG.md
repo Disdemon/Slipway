@@ -6,6 +6,13 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## Unreleased
 
+- **Slipway on your phone.** Install the dashboard from your browser and turn on
+  notifications: your phone or computer tells you when an app stops, a deploy fails or a
+  fix from the AI waits for your approval, and a tap opens it. Each person chooses for each device, under
+  **Settings → Your devices**. The messages are encrypted, so the browser maker's service
+  that carries them cannot read them. On a phone the dashboard now has a bar at the bottom,
+  within reach of a thumb. See
+  [Slipway on your phone](https://disdemon.github.io/Slipway/guides/on-your-phone/).
 - **Move in from Railway.** Give Slipway a Railway token, and it recreates your projects,
   apps, variables, databases and domains on your own server, while everything keeps
   running there. The databases start empty, and you copy their data over with a button.
@@ -13,6 +20,8 @@ workflow fails for a tag without one. A release that fixes a security problem ha
   It lists what cannot come along, such as files and sealed variables, which Railway
   shows to nobody. Under **New project → Move them in**. See
   [Move in](https://disdemon.github.io/Slipway/guides/moving-in/).
+- A "Backup failed" message about a database led to an empty page. It now opens the
+  database's own tab.
 - Moving in from Dokploy or Coolify: two apps that name each other in their variables now
   both come along. Before, neither did.
 - **Your alert channels tell you when a new version of Slipway is out**, by email, Slack,

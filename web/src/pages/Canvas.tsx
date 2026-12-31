@@ -276,6 +276,8 @@ function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps
   const shown = menu && list.find((s) => s.name === menu.name)
   const [restart, setRestart] = useState<Service | null>(null)
   const deploy = useCan('developer')
+  const plans = useResource(['plans', '', { status: ['proposed'], limit: 100 }], () => api.plans(undefined, { status: ['proposed'], limit: 100 })).data ?? []
+  const fixOf = (s: Service) => deploy ? plans.find((x) => x.project === p.name && x.environment === env.name && x.service === s.name) : undefined
   const health = list.map((s) => ({ s, h: stateOf(s, nodes, visitors[s.name]) }))
   const wrong = health.some((x) => x.h.tone === 'bad' || x.h.tone === 'warn'), busy = underWay(health)
   const order = (t: string) => (t === 'bad' ? 0 : t === 'warn' ? 1 : 2)
@@ -287,7 +289,7 @@ function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps
       {!env.preview && <StackList project={p.name} env={env.name} phone />}
       <ul className="space-y-3">
         {health.sort((a, b) => order(a.h.tone) - order(b.h.tone)).map(({ s, h }) => (
-          <li key={s.id} className="relative">
+          <li key={s.id} className={`relative ${h.tone === 'bad' ? 'pb-3' : ''}`}>
             <button type="button" className="block w-full text-left" onClick={() => navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })}>
               <ServiceCard service={s} nodes={nodes} selected={selected === s.name} visitors={visitors[s.name]} menu foot={h.tone === 'bad' && h.detail} />
             </button>
@@ -298,7 +300,8 @@ function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps
               <Icon name="dots" />
             </button>
             {h.tone === 'bad' && (
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                {fixOf(s) && <Button variant="accent" className="col-span-2 h-11" onClick={() => navigate(`/approvals#plan-${fixOf(s)!.id}`)}><Icon name="sparkle" /> Review the proposed fix</Button>}
                 <Button className="h-11" onClick={() => navigate(servicePath(p.name, env.name, s.name, 'logs'), { keepScroll: true })}><Icon name="list" /> Logs</Button>
                 {deploy && canRestart(s) && <Button className="h-11" onClick={() => setRestart(s)}><Icon name="refresh" /> {s.spec.once ? 'Run again' : 'Restart'}</Button>}
               </div>
