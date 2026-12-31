@@ -2,7 +2,8 @@ import { api, type Service } from '../api'
 import { leftOut } from '../held'
 import { Confirm, toast } from '../ui'
 
-export const canRestart = (s: Service) => !!s.spec.image && !s.moves?.some((m) => !m.finished_at)
+// A website without a container has nothing to restart.
+export const canRestart = (s: Service) => !!s.spec.image && !s.spec.site && !s.moves?.some((m) => !m.finished_at)
 
 // Restart is a redeploy, under the name people look for.
 export function Restart({ s, onClose }: { s: Service; onClose: () => void }) {

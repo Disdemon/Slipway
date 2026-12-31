@@ -188,6 +188,15 @@ func writeService(b *strings.Builder, s state.Service) {
 			fmt.Fprintf(b, "run_once_retries = %d\n", o.Retries)
 		}
 	}
+	if site := s.Spec.Site; site != nil {
+		b.WriteString("site = true\n")
+		if site.Folder != "" {
+			fmt.Fprintf(b, "site_folder = %s\n", quote(site.Folder))
+		}
+		if site.Fallback != "" {
+			fmt.Fprintf(b, "site_fallback = %s\n", quote(site.Fallback))
+		}
+	}
 	if s.Spec.StopFirst {
 		b.WriteString("stop_first = true\n")
 	}

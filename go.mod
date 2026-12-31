@@ -21,6 +21,7 @@ require (
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.36.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	golang.zx2c4.com/wireguard/wgctrl v0.0.0-20241231184526-a9ab2273dd10
 	google.golang.org/grpc v1.85.1
@@ -127,7 +128,6 @@ require (
 	golang.org/x/crypto/openpgp v0.1.0-deprecated // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	golang.zx2c4.com/wireguard v0.0.0-20231211153847-12269c276173 // indirect

@@ -93,7 +93,8 @@ func (cp *ControlPlane) releasePreDeploys(ctx context.Context, now time.Time) {
 // refuseOldAgents fails the pending deploys that need something the agent of
 // one of their servers cannot do, and would silently leave out: a pre-deploy
 // command, config files, reserved memory and CPU, an entrypoint and user,
-// container settings, stopping the old version first, or running once.
+// container settings, stopping the old version first, websites without a
+// container, or running once.
 // It reports whether it failed any.
 func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Service) (refused bool) {
 	for _, svc := range services {
@@ -117,6 +118,8 @@ func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Se
 				node, what = p.NodeID, "container settings of the service's own"
 			case asksStopFirst(svc) && cp.hub.lacksStopFirst(p.NodeID):
 				node, what = p.NodeID, "stopping the old version before the new one starts"
+			case isSite(svc) && cp.hub.lacksSites(p.NodeID):
+				node, what = p.NodeID, "websites without a container"
 			case (svc.Spec.Once != nil || len(svc.Waits) > 0) && cp.hub.lacksOnce(p.NodeID):
 				node, what = p.NodeID, "services that run once or wait for others"
 			}
@@ -149,6 +152,8 @@ func ownContainer(svc state.Service) bool { return svc.Spec.Container != nil }
 func asksStopFirst(svc state.Service) bool {
 	return svc.Spec.StopFirst && len(svc.Spec.Ports) == 0 && len(svc.Spec.Volumes) == 0
 }
+
+func isSite(svc state.Service) bool { return svc.Spec.Site != nil }
 
 func onceOrWaits(svc state.Service) bool {
 	return svc.Spec.Once != nil || svc.WaitingFor() != "" || svc.StoppedByScan()
@@ -200,6 +205,11 @@ func (cp *ControlPlane) placedState(ctx context.Context, node state.Node, servic
 	if cp.hub.lacksStopFirst(node.ID) {
 		var more []string
 		services, more = cp.holdBack(ctx, services, asksStopFirst)
+		held = append(held, more...)
+	}
+	if cp.hub.lacksSites(node.ID) {
+		var more []string
+		services, more = cp.holdBack(ctx, services, isSite)
 		held = append(held, more...)
 	}
 	if cp.hub.lacksOnce(node.ID) {

@@ -80,7 +80,7 @@ export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; si
             <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3">
               <a href={`https://${d.host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-zinc-200 hover:underline">
                 <Icon name="globe" className="size-3.5 text-zinc-500" /><span className="min-w-0"><Host name={d.host} /></span>
-                <span className="shrink-0 whitespace-nowrap text-zinc-500">→ :{d.port || 80}</span>
+                {!s.spec.site && <span className="shrink-0 whitespace-nowrap text-zinc-500">→ :{d.port || 80}</span>}
               </a>
               {st && <Pill tone={st.state === 'managed' ? 'ok' : st.state === 'error' ? 'bad' : st.state === 'conflict' || st.state === 'no_address' ? 'warn' : 'idle'}>DNS: {dnsLabel[st.state]}</Pill>}
               {canEdit && <DomainActions key={d.port} s={s} host={d.host} port={d.port || 80} onChanged={added} />}
@@ -95,7 +95,7 @@ export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; si
           </section>
         )
       })}
-      <SleepCard s={s} canEdit={canEdit} onChanged={onChanged} />
+      {!s.spec.site && <SleepCard s={s} canEdit={canEdit} onChanged={onChanged} />}
       <MaintenanceCard key={maintenanceKey(s)} s={s} canEdit={canEdit} onChanged={onChanged} through={through} />
     </div>
   )
@@ -224,7 +224,7 @@ function DomainActions({ s, host, port, onChanged }: { s: Service; host: string;
   if (!open) {
     return (
       <span className="ml-auto flex gap-1">
-        <Button size="sm" variant="ghost" aria-label={`Change port of ${host}`} onClick={() => setOpen('port')}>Change port</Button>
+        {!s.spec.site && <Button size="sm" variant="ghost" aria-label={`Change port of ${host}`} onClick={() => setOpen('port')}>Change port</Button>}
         <Button size="sm" variant="ghost" aria-label={`Remove ${host}`} onClick={() => setOpen('remove')}>Remove</Button>
       </span>
     )
@@ -397,7 +397,8 @@ function RulesEditor({ s, siblings, host, rules, canEdit, onSaved }: {
   const { paths, redirects, users, headers } = draft
   // Who may answer a path: what keeps running and speaks HTTP.
   const apps = [s, ...siblings.filter((o) => o.name !== s.name && !o.database && !o.spec.once).sort((a, b) => a.name.localeCompare(b.name))]
-  const portOf = (name: string) => String(apps.find((o) => o.name === name)?.domains[0]?.port ?? apps.find((o) => o.name === name)?.spec.health?.port ?? '')
+  const isSite = (name: string) => !!apps.find((o) => o.name === name)?.spec.site
+  const portOf = (name: string) => isSite(name) ? '80' : String(apps.find((o) => o.name === name)?.domains[0]?.port ?? apps.find((o) => o.name === name)?.spec.health?.port ?? '')
 
   const edit = <K extends 'paths' | 'redirects' | 'users' | 'headers'>(key: K, i: number, patch: Partial<(typeof draft)[K][number]>) =>
     setDraft((d) => ({ ...d, [key]: d[key].map((row, j) => (j === i ? { ...row, ...patch } : row)) }))
@@ -439,7 +440,7 @@ function RulesEditor({ s, siblings, host, rules, canEdit, onSaved }: {
           hint={<>{s.name} answers everything else. If two paths match, the longer one wins. {paths.some((p) => p.path) && <>A visitor who opens <Code>{example}/users</Code> asks the app for <Code>{shown?.strip ? '' : example}/users</Code>. </>}Saving applies at once, without a deploy.</>}
           onAdd={() => setDraft((d) => {
             const to = apps[1]?.name ?? s.name
-            return { ...d, paths: [...d.paths, { path: '', service: to, port: to === s.name ? '' : portOf(to), strip: false }] }
+            return { ...d, paths: [...d.paths, { path: '', service: to, port: to === s.name && !isSite(to) ? '' : portOf(to), strip: false }] }
           })}>
           {paths.map((p, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2 max-sm:border-b max-sm:border-line max-sm:pb-3">
@@ -449,9 +450,9 @@ function RulesEditor({ s, siblings, host, rules, canEdit, onSaved }: {
                 {!apps.some((o) => o.name === p.service) && <option value={p.service}>{p.service} (no such app)</option>}
                 {apps.map((o) => <option key={o.id} value={o.name}>{o.name}{o.id === s.id ? ' (this app)' : ''}</option>)}
               </select>
-              <label className="flex items-center gap-1.5 text-xs text-zinc-500 max-sm:order-2">port
+              {!isSite(p.service) && <label className="flex items-center gap-1.5 text-xs text-zinc-500 max-sm:order-2">port
                 <span className="w-20"><Input mono aria-label="Port the app listens on" value={p.port} required inputMode="numeric" pattern="[0-9]{1,5}" placeholder="3000" onChange={(e) => edit('paths', i, { port: e.target.value.replace(/\D/g, '') })} /></span>
-              </label>
+              </label>}
               <label className="flex items-center gap-1.5 text-xs text-zinc-400 max-sm:order-2" title="Ask the app for the address without this path in front">
                 <Switch  checked={p.strip} onChange={(e) => edit('paths', i, { strip: e.target.checked })} />Send without {clean(p.path) || 'the path'}
               </label>

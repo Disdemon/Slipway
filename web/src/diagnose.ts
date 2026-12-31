@@ -66,7 +66,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
     return {
       tone: 'busy',
       label: d.rollback_of ? `Rolling back to #${d.rollback_of}` : d.number ? `Deploying #${d.number}` : 'Deploying',
-      detail: d.number === 1 ? 'It is ready once it has started and passes its health check.' : 'The new version takes traffic once it passes its health check.',
+      detail: s.spec.site ? 'It goes online once its files are in place.' : d.number === 1 ? 'It is ready once it has started and passes its health check.' : 'The new version takes traffic once it passes its health check.',
     }
   }
   if (d.status === 'failed') {
@@ -91,7 +91,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
 
   // Running, or asleep until its next visitor. Say so, with anything recent
   // that went wrong.
-  const up = asleep(s) ? 'Asleep' : 'Running'
+  const up = asleep(s) ? 'Asleep' : s.spec.site ? 'Online' : 'Running'
   if (trouble?.ongoing) return { tone: 'bad', label: 'Not answering', detail: trouble.text }
   if (d.automatic && d.rollback_of) {
     const failed = deploys?.find((x) => x.number === d.number - 1 && x.status === 'failed')
@@ -113,7 +113,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
     const since = st.sleep?.asleep_since
     return { tone: 'idle', label: 'Asleep', detail: `Stopped${since ? ` ${ago(since)}` : ''}, as nobody visited it${s.sleep_after_minutes ? ` for ${minutesText(s.sleep_after_minutes)}` : ''}. The next visitor wakes it.` }
   }
-  return { tone: 'ok', label: 'Running', detail: st.message }
+  return { tone: 'ok', label: up, detail: st.message }
 }
 
 // asleep reports whether a service is stopped until its next visitor.

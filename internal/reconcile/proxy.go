@@ -128,6 +128,9 @@ type Proxy struct {
 	// container needs no reload. Without it, routes dial the workload's
 	// network alias.
 	Serving func(workload string) string
+	// Site, if set, gives the website of a workload that no container serves.
+	// See docs/adr/0121-sites-without-a-container.md.
+	Site func(workload string) (proxy.Site, bool)
 	// Lookups takes the addresses Caddy looks routes' upstreams up to; by
 	// default a proxy.Resolver on a socket in Dir.
 	Lookups LookupTable
@@ -563,6 +566,16 @@ func (p *Proxy) upstreams(r *agentv1.Route, addrs map[string]netip.Addr, lookups
 		return proxy.Route{}, false // a path that leads nowhere
 	}
 	names := append([]string{r.GetWorkload()}, r.GetLocalWorkloads()...)
+	// What serves the first of the service's replicas here that is served at
+	// all: files need no more than one.
+	for _, name := range names {
+		if p.Site == nil || p.Serving != nil && p.Serving(name) != "" {
+			break
+		}
+		if s, ok := p.Site(name); ok {
+			return proxy.Route{Domain: r.GetDomain(), ACMEPeers: r.GetAcmePeers(), Site: &s}, true
+		}
+	}
 	if p.Serving != nil {
 		return p.lookupRoute(r, names, addrs, lookups)
 	}

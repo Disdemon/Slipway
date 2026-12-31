@@ -32,6 +32,9 @@ type Route struct {
 	// several static ones: Caddy only learns how many there are when it
 	// looks them up.
 	Balance bool
+	// Site, if set, is a website the proxy answers with itself, instead of
+	// any upstream.
+	Site *Site
 	// ACMEPeers are the addresses of the other proxies serving Domain. DNS
 	// may send the certificate authority to any of them, so an HTTP
 	// challenge this proxy cannot answer is passed to each in turn, and

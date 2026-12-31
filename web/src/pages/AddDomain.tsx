@@ -60,7 +60,9 @@ export function AddDomain({ s, managed, onAdded, onCancel }: { s: Service; manag
   }, [s.project, s.environment, s.name])
   const taken = !!free?.host && s.domains.some((d) => d.host === free.host)
   const host = mode === 'free' ? (taken ? '' : free?.host ?? '') : cleanHost(own)
-  const p = port === '' ? 80 : Number(port)
+  // Slipway serves a website without a container itself, at no port.
+  const site = !!s.spec.site
+  const p = port === '' || site ? 80 : Number(port)
   const valid = host !== '' && p >= 1 && p <= 65535
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -78,7 +80,7 @@ export function AddDomain({ s, managed, onAdded, onCancel }: { s: Service; manag
   return (
     <form onSubmit={submit} aria-label="Add a domain" className="space-y-4 rounded-xl border border-line px-4 pb-4 pt-2">
       <div><Tabs className="-mx-3 h-9" value={mode} onChange={setMode} tabs={[{ id: 'free', label: 'Free address' }, { id: 'own', label: 'Your own domain' }]} /></div>
-      <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
+      <div className={`grid gap-3 ${site ? '' : 'sm:grid-cols-[1fr_7rem]'}`}>
         {mode === 'own' ? (
           <Field label="Domain" hint={<>{managed ? 'In your Cloudflare zones its DNS is set for you. Otherwise point it at' : 'Point its DNS at'} {free?.address ? <>your server, <span className="font-mono text-zinc-300">{free.address}</span></> : 'your server'}. HTTPS is set up for you.</>}>
             <Input mono autoFocus value={own} onChange={(e) => setOwn(e.target.value)} placeholder="app.example.com" />
@@ -94,9 +96,9 @@ export function AddDomain({ s, managed, onAdded, onCancel }: { s: Service; manag
             ) : <p className="text-sm text-zinc-400">{free ? free.message ?? 'There is no free address for it.' : 'Finding one…'}</p>}
           </div>
         )}
-        <Field label="App port" hint="What it listens on">
+        {!site && <Field label="App port" hint="What it listens on">
           <Input mono value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} placeholder="80" inputMode="numeric" />
-        </Field>
+        </Field>}
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex justify-end gap-1.5">

@@ -62,6 +62,7 @@ function voice(s: Service): { every: number; say: (at: number, n: number) => str
     case 'ghost':
       return { every: 5200, say: (at, n) => `[${iso(at).replace('T', ' ').slice(0, 19)}] INFO "${path(n)[0]} ${path(n)[1]}" 200 ${how(n)}ms` }
   }
+  if (s.spec.site) return { every: 24_000, say: () => '' }
   return { every: 24_000, say: (_, n) => (loads.get(key(s))?.requests ? `${path(n)[0]} ${path(n)[1]} 200 ${how(n)}ms` : 'ready') }
 }
 

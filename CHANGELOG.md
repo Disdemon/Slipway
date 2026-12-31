@@ -6,6 +6,13 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## Unreleased
 
+- **Websites without a container.** A landing page, documentation or a single-page app is
+  only files once it is built. Slipway can now serve those itself, so no program of yours
+  runs, uses memory or crashes, and a new version replaces the old one in one step. When a
+  build finds that an app is only files, its page suggests it. You keep builds, history,
+  rollback, previews and domains; there is no console and no private address. Also as `slip run --site` and `site = true` in
+  `slipway.toml`. See
+  [Websites without a container](https://disdemon.github.io/Slipway/guides/deploying/#websites-without-a-container).
 - **Move from Dokploy or Coolify on the server you have.** Install Slipway beside it with
   `--beside dokploy` or `--beside coolify`. The old proxy keeps ports 80 and 443 and hands
   Slipway its visitors, so nothing goes offline. Recreate your apps, copy databases and files with

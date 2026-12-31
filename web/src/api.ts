@@ -50,7 +50,7 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
-export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean } & Partial<Pick<Spec, 'once' | 'wait_for' | 'stop_first' | 'container' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
+export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean; run_container?: boolean } & Partial<Pick<Spec, 'site' | 'once' | 'wait_for' | 'stop_first' | 'container' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
 export type FreeDomain = S['FreeDomain']
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = S['IssuedToken']
@@ -109,6 +109,9 @@ export type Spec = {
   // whose latest deploys must end well before a new version starts (ADR-078).
   once?: Once
   wait_for?: string[]
+  // site has the edge proxy serve it from files, without a container
+  // (ADR-121). found is what its build said, and Slipway's to fill in.
+  site?: { folder?: string; fallback?: string; assets?: string; found?: FoundSite | null }
   // stop_first has the old version stop before a new one starts, so that two
   // never run at once (ADR-116).
   stop_first?: boolean
@@ -156,7 +159,8 @@ export type BuildStatus = 'waiting' | 'queued' | 'running' | 'succeeded' | 'fail
 
 // progress is what a running build does now; step of steps counts within one
 // stage of its Dockerfile, so it is no share of the whole.
-export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string; ci_url?: string
+export type FoundSite = S['FoundSite']
+export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string; ci_url?: string; site?: FoundSite | null
   progress?: { started_at: string; doing?: string; step?: number; steps?: number } }
 
 export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[]; wait_for_ci?: boolean; ci_timeout_seconds?: number; ci_min_wait_seconds?: number }

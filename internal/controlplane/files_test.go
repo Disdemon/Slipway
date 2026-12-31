@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -207,5 +208,47 @@ func TestStopFirstOldAgent(t *testing.T) {
 	cp.hub.stopsFirst("n1", true)
 	if svc := put("worker"); svc.Deploy.Status == state.DeployFailed {
 		t.Errorf("a new agent refused it: %s", svc.Deploy.Message)
+	}
+}
+
+// Nor a website without a container, whose image it would run.
+func TestSiteOldAgent(t *testing.T) {
+	now := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	cp, _ := predeployCluster(t, &now, []string{"n1"})
+	ctx := context.Background()
+	put := func(name string) (state.Service, map[string]*agentv1.Workload) {
+		t.Helper()
+		if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: name, Image: "app:1", Site: &workload.Site{Folder: "/site"}}, state.ServiceOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		got := given(t, cp, "n1")
+		svc, err := cp.store.GetService(ctx, "shop", "", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc, got
+	}
+	cp.hub.servesSites("n1", false)
+	if svc, got := put("old"); svc.Deploy.Status != state.DeployFailed || !strings.Contains(svc.Deploy.Message, "too old for websites without a container") || len(got) != 0 {
+		t.Errorf("the deploy is %s: %s, and the agent gets %v", svc.Deploy.Status, svc.Deploy.Message, got)
+	}
+	cp.hub.servesSites("n1", true)
+	svc, got := put("web")
+	if svc.Deploy.Status == state.DeployFailed || got["shop-web"].GetSite().GetFolder() != "/site" || got["shop-web"].GetSite().GetFallback() != workload.SiteNotFound {
+		t.Errorf("a new agent: %s, %v", svc.Deploy.Message, got)
+	}
+}
+
+func TestFoundSiteFromAnAgent(t *testing.T) {
+	for _, c := range []struct {
+		in   *agentv1.FoundSite
+		want bool
+	}{
+		{nil, false}, {&agentv1.FoundSite{Folder: "/app/dist", Assets: "assets"}, true}, {&agentv1.FoundSite{Folder: "dist"}, false},
+		{&agentv1.FoundSite{Folder: "/"}, false}, {&agentv1.FoundSite{Folder: "/app", Assets: "../x"}, false}, {&agentv1.FoundSite{Folder: "/app", Assets: "{env.HOME}"}, false},
+	} {
+		if got := foundSite(c.in); (got != nil) != c.want {
+			t.Errorf("%v is %+v", c.in, got)
+		}
 	}
 }

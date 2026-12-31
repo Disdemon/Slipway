@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"runtime"
 	"strconv"
 	"strings"
@@ -47,7 +48,9 @@ var railpackReleases = map[string]struct{ target, sha256 string }{
 // and may use it, has Railpack write a build plan for it. Its output is
 // /src, the source, and /plan, with "method" saying which builder to use
 // and, for Railpack, railpack-plan.json. BuildKit caches every step, so the
-// CLI is downloaded once and a commit is planned once. The build variables
+// CLI is downloaded once and a commit is planned once. railpack-info.json says
+// whether it is a website of files only; it is left out where the repository
+// has rules of its own for serving it. The build variables
 // named reach the plan step as secrets, which Railpack reads from its
 // environment: the plan names them without their values.
 func prepareDockerfile(arch string, names []string) (string, error) {
@@ -75,7 +78,8 @@ ARG SLIPWAY_VARIABLES
 COPY --from=src . /app
 RUN ` + mounts.String() + `mkdir /out \
  && if [ "$SLIPWAY_BUILDER" != ` + BuilderRailpack + ` ] && [ -f "/app/$SLIPWAY_DOCKERFILE" ]; then echo ` + BuilderDockerfile + ` > /out/method; \
-    else railpack prepare /app ` + flags.String() + `--plan-out /out/railpack-plan.json --error-missing-start && echo ` + BuilderRailpack + ` > /out/method; fi
+    else railpack prepare /app ` + flags.String() + `--plan-out /out/railpack-plan.json --info-out /out/railpack-info.json --error-missing-start && echo ` + BuilderRailpack + ` > /out/method; fi \
+ && if [ -e /app/Caddyfile ] || [ -e /app/Caddyfile.template ]; then rm -f /out/railpack-info.json; fi
 
 FROM scratch
 COPY --from=plan /out /plan
@@ -146,72 +150,94 @@ func railpackCommand(job *agentv1.Build, work string, vars buildVars) []string {
 
 // prepare fetches and plans a build that may not use its Dockerfile, and
 // says which builder it uses.
-func (r *Runner) prepare(ctx context.Context, daemon string, job *agentv1.Build, work string, vars buildVars, env []string, withToken bool, log *logTail) (string, error) {
+func (r *Runner) prepare(ctx context.Context, daemon string, job *agentv1.Build, work string, vars buildVars, env []string, withToken bool, log *logTail) (string, *agentv1.FoundSite, error) {
 	return r.plan(ctx, daemon, job, work, "", vars, env, withToken, log)
 }
 
 // prepareLocal is prepare for source already in the BuildKit container.
-func (r *Runner) prepareLocal(ctx context.Context, daemon string, job *agentv1.Build, work, local string, vars buildVars, log *logTail) (string, error) {
+func (r *Runner) prepareLocal(ctx context.Context, daemon string, job *agentv1.Build, work, local string, vars buildVars, log *logTail) (string, *agentv1.FoundSite, error) {
 	return r.plan(ctx, daemon, job, work, local, vars, vars.env(), false, log)
 }
 
-func (r *Runner) plan(ctx context.Context, daemon string, job *agentv1.Build, work, local string, vars buildVars, env []string, withToken bool, log *logTail) (string, error) {
+func (r *Runner) plan(ctx context.Context, daemon string, job *agentv1.Build, work, local string, vars buildVars, env []string, withToken bool, log *logTail) (string, *agentv1.FoundSite, error) {
 	var names []string
 	for _, v := range vars.all {
 		names = append(names, v.GetName())
 	}
 	df, err := prepareDockerfile(r.arch(), names)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if err := r.shell(ctx, daemon, `rm -rf "$W" && mkdir -p "$W/prepare" && printf '%s' "$CONTENT" > "$W/prepare/Dockerfile"`,
 		"W="+work, "CONTENT="+df); err != nil {
-		return "", fmt.Errorf("write the plan's Dockerfile: %w", err)
+		return "", nil, fmt.Errorf("write the plan's Dockerfile: %w", err)
 	}
 	fmt.Fprintf(log, "Fetching the source and looking for %s\n", dockerfileName(job))
 	code, err := r.Docker.Exec(ctx, daemon, prepareCommand(job, work, local, vars, withToken), env, io.Discard, log)
 	log.flush()
 	switch {
 	case ctx.Err() != nil:
-		return "", ctx.Err()
+		return "", nil, ctx.Err()
 	case err != nil:
-		return "", fmt.Errorf("run buildctl: %w", err)
+		return "", nil, fmt.Errorf("run buildctl: %w", err)
 	case code != 0:
 		err := failure(log, code)
 		if strings.Contains(err.Error(), "railpack prepare") {
-			return "", errors.New("Railpack found no way to build this repository: see the build log, or add a Dockerfile")
+			return "", nil, errors.New("Railpack found no way to build this repository: see the build log, or add a Dockerfile")
 		}
-		return "", err
+		return "", nil, err
 	}
 	method, err := r.readFile(ctx, daemon, work+"/out/plan/method")
 	if err != nil {
-		return "", fmt.Errorf("read the plan: %w", err)
+		return "", nil, fmt.Errorf("read the plan: %w", err)
 	}
 	switch method = strings.TrimSpace(method); method {
 	case BuilderDockerfile:
-		return method, nil
+		return method, nil, nil
 	case BuilderRailpack:
 	default:
-		return "", fmt.Errorf("the plan names no builder: %q", method)
+		return "", nil, fmt.Errorf("the plan names no builder: %q", method)
 	}
 	if job.GetBuilder() == "" {
 		fmt.Fprintf(log, "\nNo %s here: building with Railpack %s.\n", dockerfileName(job), RailpackVersion)
 	}
 	plan, err := r.readFile(ctx, daemon, work+"/out/plan/railpack-plan.json")
 	if err != nil {
-		return "", fmt.Errorf("read the Railpack plan: %w", err)
+		return "", nil, fmt.Errorf("read the Railpack plan: %w", err)
 	}
 	out, added, err := withPort([]byte(plan), defaultPort)
 	if err != nil {
-		return "", fmt.Errorf("read the Railpack plan: %w", err)
+		return "", nil, fmt.Errorf("read the Railpack plan: %w", err)
 	}
 	if added {
 		if err := r.shell(ctx, daemon, `printf '%s' "$CONTENT" > "$F"`,
 			"F="+work+"/out/plan/railpack-plan.json", "CONTENT="+string(out)); err != nil {
-			return "", fmt.Errorf("write the Railpack plan: %w", err)
+			return "", nil, fmt.Errorf("write the Railpack plan: %w", err)
 		}
 	}
-	return method, nil
+	return method, r.foundSite(ctx, daemon, work), nil
+}
+
+// foundSite reads which website Railpack says a build comes to, or nil if it
+// comes to an app that runs. The build goes on either way.
+func (r *Runner) foundSite(ctx context.Context, daemon, work string) *agentv1.FoundSite {
+	raw, err := r.readFile(ctx, daemon, work+"/out/plan/railpack-info.json")
+	if err != nil {
+		return nil // it has rules of its own for serving it
+	}
+	var info struct {
+		Metadata map[string]string `json:"metadata"`
+	}
+	if err := json.Unmarshal([]byte(raw), &info); err != nil {
+		r.Log.Warn("read what Railpack says about the build", "err", err)
+		return nil
+	}
+	dir := info.Metadata["staticOutputDir"]
+	if !path.IsAbs(dir) || path.Clean(dir) == "/" {
+		return nil
+	}
+	return &agentv1.FoundSite{Folder: path.Clean(dir), Framework: info.Metadata["staticFramework"],
+		Assets: strings.Trim(info.Metadata["staticAssetsDir"], "/"), Index: info.Metadata["staticIndexFallback"] == "true"}
 }
 
 // withPort gives the image a PORT variable when the plan sets none, so apps

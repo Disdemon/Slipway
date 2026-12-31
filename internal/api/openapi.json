@@ -1097,6 +1097,17 @@
       ],
       "description": "Set in a service's view while the build runs."
      },
+     "site": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FoundSite"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The website of files only that the build came to, if it did: the edge proxy can serve it without a container."
+     },
      "source": {
       "$ref": "#/components/schemas/GitSource"
      },
@@ -1195,6 +1206,17 @@
        }
       ],
       "description": "Set in a service's view while the build runs."
+     },
+     "site": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FoundSite"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The website of files only that the build came to, if it did: the edge proxy can serve it without a container."
      },
      "status": {
       "enum": [
@@ -4029,6 +4051,26 @@
     "required": [
      "results"
     ],
+    "type": "object"
+   },
+   "FoundSite": {
+    "description": "A website a build found in what it made.",
+    "properties": {
+     "assets": {
+      "type": "string"
+     },
+     "folder": {
+      "type": "string"
+     },
+     "framework": {
+      "description": "What made it, such as vite; empty for plain files.",
+      "type": "string"
+     },
+     "index": {
+      "description": "Says that index.html answers every address without a file.",
+      "type": "boolean"
+     }
+    },
     "type": "object"
    },
    "FoundString": {
@@ -8280,6 +8322,17 @@
       "description": "A new service's secrets; those of a service that exists are changed with its variables.",
       "type": "object"
      },
+     "site": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Site"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set for a website made of files only, which the edge proxy serves without a container."
+     },
      "stop_first": {
       "description": "Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so.",
       "type": "boolean"
@@ -10091,6 +10144,20 @@
        "null"
       ]
      },
+     "run_container": {
+      "type": "boolean"
+     },
+     "site": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Site"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Has the edge proxy serve the service as a website of files only, without a container; its folder and fallback may be left out for what the build found. `run_container` undoes that."
+     },
      "stop_first": {
       "description": "Has the old version stop before the new one starts, so that two never run at once. It counts from the next deploy on.",
       "type": [
@@ -10187,6 +10254,35 @@
      "secret_keys",
      "used_by"
     ],
+    "type": "object"
+   },
+   "Site": {
+    "description": "Says that the workload is a website made of files only: its image is never run, and the edge proxy serves a folder of it.",
+    "properties": {
+     "assets": {
+      "description": "The folder, below the site's, whose files never change under the same name. Empty means the one the build found, if any.",
+      "type": "string"
+     },
+     "fallback": {
+      "description": "What visitors get for an address without a file: SiteIndex or SiteNotFound. Empty leaves it to what the build found.",
+      "type": "string"
+     },
+     "folder": {
+      "description": "The one in the image that holds the site, from the root, or from the image's working directory. Empty means the one the build found.",
+      "type": "string"
+     },
+     "found": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FoundSite"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the build of the image said about it. Slipway fills it in."
+     }
+    },
     "type": "object"
    },
    "Size": {
@@ -10403,6 +10499,17 @@
        }
       ],
       "description": "A command run before a new version rolls out, such as a database migration. Nil means none."
+     },
+     "site": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Site"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set for a website made of files only, which the edge proxy serves without a container."
      },
      "stop_first": {
       "description": "Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so.",

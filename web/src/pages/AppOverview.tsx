@@ -8,8 +8,9 @@ import { useResource } from '../live'
 import { queryOf, saidOf, searchLogs, usualAsk } from '../logs'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
+import { notNow, offered } from '../website'
 import { Link, serverPath, servicePath, type PanelTab } from '../router'
-import { Button, CopyButton, ErrorNote, Icon, Skeleton, StatusDot, duration } from '../ui'
+import { Button, CopyButton, ErrorNote, Icon, Skeleton, StatusDot, duration, toast } from '../ui'
 import { Heading, Line, Tile } from './DatabaseOverview'
 import { Deployments, openBuild } from './Deployments'
 import { columns } from './Metrics'
@@ -41,6 +42,7 @@ export function AppOverview({ s, siblings, nodes, deploys, builds, health, plan,
     const t = window.setInterval(() => { if (!document.hidden) setMinute((n) => n + 1) }, 60_000)
     return () => window.clearInterval(t)
   }, [])
+  const deploy = useCan('developer')
   const broken = health.tone === 'bad'
   const running = openBuild(builds)
   // What is on its way or went wrong comes before how it did.
@@ -59,6 +61,7 @@ export function AppOverview({ s, siblings, nodes, deploys, builds, health, plan,
       {plan && <PlanCard plan={plan} />}
       {urgent && releases}
       {broken && <LastLines s={s} go={go} />}
+      {!urgent && deploy && <SiteOffer s={s} />}
       {started && <Doing s={s} since={deploys.find((d) => d.number === s.deploy.number && d.status === 'succeeded')?.created_at} again={minute} go={go} />}
       <div className="grid items-start gap-6 [&>*]:min-w-0 @3xl:grid-cols-2 @3xl:gap-4">
         <Reach s={s} nodes={nodes} go={go} />
@@ -70,6 +73,42 @@ export function AppOverview({ s, siblings, nodes, deploys, builds, health, plan,
 }
 
 const card = 'card overflow-hidden rounded-xl border border-line bg-panel'
+
+// SiteOffer suggests to serve an app that is only files without a container
+// (ADR-121). It is made once: "Not now" is remembered.
+function SiteOffer({ s }: { s: Service }) {
+  const [gone, setGone] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (gone || !offered(s)) return null
+  return (
+    <section aria-label="A suggestion" className="rounded-xl border border-accent/40 bg-accent/5 px-4 py-3.5 text-sm">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-raised text-accent-strong ring-1 ring-line max-sm:hidden"><Icon name="file" /></span>
+        <div className="min-w-0 flex-1 basis-72">
+          <h3 className="font-medium text-zinc-100">{s.name} is only files, so it needs no container</h3>
+          <p className="mt-0.5 text-xs text-zinc-400">Slipway can serve them itself, so the container is removed and its memory is free for other apps. Its address and history stay. {s.review_changes ? 'You review the change before it is deployed.' : 'This deploys it now, and the current version stays online until it is ready.'} You can switch back under Settings → Website.</p>
+        </div>
+        <span className="flex shrink-0 flex-wrap gap-1.5">
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { notNow(s); setGone(true) }}>Not now</Button>
+          <Button size="sm" variant="accent" busy={busy} onClick={async () => {
+            setBusy(true)
+            setError('')
+            try {
+              await api.changeSettings(s.project, s.environment, s.name, { site: {} })
+              toast(s.review_changes ? 'Saved. Deploy it when you are ready' : `${s.name} is moving out of its container`)
+              setGone(true)
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e))
+            }
+            setBusy(false)
+          }}>Serve without a container</Button>
+        </span>
+      </div>
+      {error && <div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
+    </section>
+  )
+}
 
 // LastLines is what a broken app said last. It is asked for once: the live
 // lines are in the Logs tab.
@@ -118,6 +157,7 @@ function Doing({ s, since, again, go }: { s: Service; since?: string; again: num
   const limit = c.last?.memory_total || s.spec.memory_bytes || 0
   const full = limit && c.last ? c.last.memory_used / limit : 0
   const step = use.data?.step_seconds ?? 60
+  const age = <Tile label={s.spec.site ? 'Online for' : 'This version'} value={since ? duration(since, new Date().toISOString()) : none} note={s.spec.site ? 'since its last deploy' : 'since it was deployed'} />
   const memory = <Tile label="Memory now" value={c.last ? bytes(c.last.memory_used) : none} note={limit ? `of ${bytes(limit)}` : 'no limit set'} share={limit ? full : undefined} tone={full > 0.9 ? 'bad' : full > 0.75 ? 'warn' : 'ok'} />
   const cpu = <Tile label="CPU now" value={c.last ? percent(c.last.cpu) : none} note="100% is one core" />
   return (
@@ -129,16 +169,18 @@ function Doing({ s, since, again, go }: { s: Service; since?: string; again: num
             <Tile label="Requests" value={number(t.total.requests)} note={`${bytes(t.total.bytes)} sent`} />
             <Tile label="Failed" value={<span className={t.total.server_errors / t.total.requests >= 0.01 ? 'text-rose-300' : ''}>{share(t.total.server_errors, t.total.requests)}</span>} note={t.total.server_errors ? plural(t.total.server_errors, 'server error') : 'no server errors'} />
             <Tile label="Typical response" value={millis(t.total.p50_ms)} note={`1 in 20 took over ${millis(t.total.p95_ms)}`} />
-            {memory}
+            {s.spec.site ? age : memory}
           </dl>
           <RequestBars title={`Requests every ${t.step_seconds / 60} minutes`} t={t} loading={traffic.loading} />
         </div>
+      ) : s.spec.site ? (
+        <dl className={grid}><Tile label="Requests" value="0" note={s.domains.length ? 'nobody has visited it yet' : 'it has no domain yet'} />{age}</dl>
       ) : (
         <div className="space-y-3">
           <dl className={grid}>
             {cpu}{memory}
             <Tile label="Restarts" value={c.last ? (c.last.restarts ?? 0).toLocaleString() : none} note="since the last deploy" />
-            <Tile label="This version" value={since ? duration(since, new Date().toISOString()) : none} note="since it was deployed" />
+            {age}
           </dl>
           {c.times.length > 1 && (
             <div className="grid gap-3 @2xl:grid-cols-2">
@@ -175,9 +217,9 @@ function Reach({ s, nodes, go }: { s: Service; nodes: Node[]; go: (t: PanelTab) 
             Not reachable from outside
           </Line>
         )}
-        <Line label={`Private address, for apps in ${s.environment}`} action={<CopyButton text={address} />}><span className="block truncate font-mono" title={address}>{address}</span></Line>
+        {!s.spec.site && <Line label={`Private address, for apps in ${s.environment}`} action={<CopyButton text={address} />}><span className="block truncate font-mono" title={address}>{address}</span></Line>}
         {on.length > 0 && (
-          <Line label={copies.length > 1 ? `${copies.length} replicas, on` : 'Runs on'}>
+          <Line label={copies.length > 1 ? `${copies.length} replicas, on` : s.spec.site ? 'Served as files, without a container, by' : 'Runs on'}>
             <span className="flex flex-wrap gap-x-3">{on.map((id) => <Link key={id} to={serverPath(id)} className="hover:text-accent-strong">{nodes.find((n) => n.id === id)?.hostname ?? id}</Link>)}</span>
           </Line>
         )}

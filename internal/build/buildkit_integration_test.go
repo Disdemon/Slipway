@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -133,5 +134,42 @@ func TestBuildKitAgainstRealDocker(t *testing.T) {
 	}
 	if ok, err := client.ImageExists(ctx, zero); err != nil || !ok {
 		t.Fatalf("image %s after the Railpack build: %v %v", zero, ok, err)
+	}
+	if found := status(3).GetSite(); found != nil {
+		t.Errorf("an app with a server is taken for a website: %v", found)
+	}
+
+	// Of an app that is only files, the build says where they are, and the
+	// image has them there.
+	for number, c := range map[uint64]struct {
+		context, page string
+		want          *agentv1.FoundSite
+	}{
+		4: {"pages", "only files", &agentv1.FoundSite{}},
+		5: {"vite", "/assets/index-", &agentv1.FoundSite{Framework: "vite", Assets: "assets", Index: true}},
+	} {
+		image := workload.BuiltImage(app, int(number), commit)
+		t.Cleanup(func() { _ = client.RemoveImage(context.Background(), image) })
+		mu.Lock()
+		desired = &agentv1.DesiredState{Builder: desired.Builder, Builds: []*agentv1.Build{{
+			Workload: app, Number: number, Repository: repo, Commit: commit,
+			Dockerfile: "Dockerfile", Context: "internal/build/testdata/" + c.context, Image: image,
+		}}}
+		mu.Unlock()
+		if !r.Pass(ctx) {
+			t.Fatalf("the runner did not take build #%d", number)
+		}
+		s := status(number)
+		if s.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED {
+			t.Fatalf("build #%d is %s: %q\n%s", number, s.GetState(), s.GetMessage(), s.GetLogTail())
+		}
+		found := s.GetSite()
+		if found == nil || found.GetFramework() != c.want.GetFramework() || found.GetAssets() != c.want.GetAssets() || found.GetIndex() != c.want.GetIndex() {
+			t.Fatalf("%s: found %v, want %v in some folder\n%s", c.context, found, c.want, s.GetLogTail())
+		}
+		out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--entrypoint", "cat", image, found.GetFolder()+"/index.html").CombinedOutput()
+		if err != nil || !strings.Contains(string(out), c.page) {
+			t.Errorf("%s: %s/index.html: %v: %s", c.context, found.GetFolder(), err, out)
+		}
 	}
 }

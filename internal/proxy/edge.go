@@ -116,6 +116,11 @@ func handlers(r Route, resolver string) []any {
 		to.Proxied, to.NoCache = false, false
 		to.tunnel, to.beside, to.visitor = r.tunnel, r.beside, r.visitor
 		to.dropPassword = r.Protected
+		if p.Strip && to.Site != nil {
+			// With a slash at its end, so that what the page names beside
+			// itself is found.
+			out = append(out, subroute(redirectRoute([]string{p.Path}, nil, literal(p.Path)+"/{http.request.uri.prefixed_query}", 308)))
+		}
 		handle := handlers(to, resolver)
 		if p.Strip {
 			handle = append([]any{map[string]any{"handler": "rewrite", "strip_path_prefix": p.Path}}, handle...)
@@ -126,6 +131,9 @@ func handlers(r Route, resolver string) []any {
 			"match":  []any{map[string]any{"path": []string{p.Path, p.Path + "/*"}}},
 			"handle": handle,
 		}))
+	}
+	if r.Site != nil {
+		return append(out, siteHandlers(r.Site)...)
 	}
 	if r.Upstream == "" && len(r.More) == 0 && r.Lookup == "" {
 		return append(out, textResponse(503, "Nothing is running here yet.\n"))

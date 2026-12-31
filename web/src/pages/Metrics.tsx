@@ -154,8 +154,8 @@ export function ServiceMetricsTab({ s, services }: { s: Service; services: Servi
       {res.error && <ErrorNote>{res.error}</ErrorNote>}
       {!s.database && <TrafficSection s={s} range={range} fresh={m} marks={marks} table={table} />}
       <Between s={s} services={services} range={range} fresh={m} />
-      {!s.database && m && <h3 className="pt-2 text-sm font-medium text-zinc-200">What it uses <span className="ml-2 text-xs font-normal text-zinc-500">{step / 60}-minute averages</span></h3>}
-      {m && (table ? <MetricsTable m={m} /> : (
+      {!s.database && !s.spec.site && m && <h3 className="pt-2 text-sm font-medium text-zinc-200">What it uses <span className="ml-2 text-xs font-normal text-zinc-500">{step / 60}-minute averages</span></h3>}
+      {!s.spec.site && m && (table ? <MetricsTable m={m} /> : (
         <div className="grid gap-3 @2xl:grid-cols-2 @[100rem]:grid-cols-4">
           <TimeChart more={pin('cpu')} title="CPU (100% is one core)" value={c.last && percent(c.last.cpu)} times={c.times} step={step}
             series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={10} loading={res.loading} marks={marks} />
@@ -175,7 +175,7 @@ export function ServiceMetricsTab({ s, services }: { s: Service; services: Servi
           </section>
         </div>
       ))}
-      <p className="text-xs text-zinc-500">The server's agent samples every 10 seconds and sends one-minute averages. Slipway keeps those 7 days, and an average of each hour for 30 days.
+      <p className="text-xs text-zinc-500">{s.spec.site ? 'It runs in no container, so it uses no memory or CPU of its own.' : "The server's agent samples every 10 seconds and sends one-minute averages. Slipway keeps those 7 days, and an average of each hour for 30 days."}
         Dots above a chart are deploys and changes, red lines are alerts: point at one to see what changed.</p>
     </div>
   )

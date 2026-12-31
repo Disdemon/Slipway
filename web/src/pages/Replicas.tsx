@@ -197,14 +197,15 @@ function ReplicasForm({ s, canEdit, onChanged }: { s: Service; canEdit: boolean;
   const activity = projectPath(s.project, s.environment, '/activity')
   return (
     <form className="px-4 py-3.5" onSubmit={(e) => { e.preventDefault(); if (changed && !wrong && !busy) void save() }}>
-      <div role="radiogroup" aria-label="How many replicas" className="inline-flex rounded-lg border border-line bg-canvas p-0.5">
+      {/* A website without a container uses nothing to scale by. */}
+      {(!s.spec.site || a) && <div role="radiogroup" aria-label="How many replicas" className="inline-flex rounded-lg border border-line bg-canvas p-0.5">
         {([[false, 'Fixed number'], [true, 'Automatic']] as const).map(([auto, label]) => (
           <button key={label} type="button" role="radio" aria-checked={v.auto === auto} disabled={busy} onClick={() => set('auto', auto)}
             className={`h-7 whitespace-nowrap rounded-md px-3 text-xs transition-colors ${v.auto === auto ? 'bg-raised text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
             {label}
           </button>
         ))}
-      </div>
+      </div>}
       {v.auto ? (
         <div className="mt-4 space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-zinc-300">Run {small('min', 'Fewest replicas')} to {small('max', 'Most replicas')} replicas, so that:</div>
@@ -219,9 +220,9 @@ function ReplicasForm({ s, canEdit, onChanged }: { s: Service; canEdit: boolean;
           </p>
         </div>
       ) : (
-        <div className="mt-4">
-          <div className="flex flex-wrap items-center gap-2 text-zinc-300">Always run {small('count', 'Replicas')} {count === 1 ? 'replica' : 'replicas'}</div>
-          <p className="mt-2 text-xs text-zinc-500">With 2 or more, each goes on a different server if you have enough. A deploy updates them one at a time.</p>
+        <div className={s.spec.site ? '' : 'mt-4'}>
+          <div className="flex flex-wrap items-center gap-2 text-zinc-300">{s.spec.site ? 'Always keep' : 'Always run'} {small('count', 'Replicas')} {count === 1 ? 'replica' : 'replicas'}</div>
+          <p className="mt-2 text-xs text-zinc-500">With 2 or more, each goes on a different server if you have enough{s.spec.site ? ', and the website stays online when one of them is down' : ''}. A deploy updates them one at a time.</p>
         </div>
       )}
       {(changed || error) && (

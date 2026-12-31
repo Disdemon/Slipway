@@ -185,12 +185,15 @@ func (s *PostgresStore) SetScanSettings(ctx context.Context, in ScanSettings, no
 
 // scanGateColumn is a new deploy's scan: it waits for a look when one may
 // stop it, unless its image is the one that last ran, or Slipway made it to
-// go back. $1 is the service, $2 the spec, and automatic a parameter.
+// go back. Of a website without a container nothing runs, so none has to be
+// looked at, nor does one say anything about the image. $1 is the service, $2 the spec, and automatic a parameter.
 func scanGateColumn(automatic string) string {
 	return `CASE WHEN NOT ` + automatic + `::boolean AND coalesce($2::jsonb->>'image', '') <> ''
+		AND NOT $2::jsonb ? 'site'
 		AND EXISTS (SELECT 1 FROM image_scan_settings WHERE enabled AND stop_at <> '')
 		AND EXISTS (SELECT 1 FROM services WHERE id = $1 AND database IS NULL)
 		AND NOT EXISTS (SELECT 1 FROM deploys o WHERE o.service_id = $1 AND o.status = 'succeeded'
+		    AND NOT o.spec ? 'site'
 		    AND o.spec->>'image' = $2::jsonb->>'image'
 		    AND o.spec->>'digest' IS NOT DISTINCT FROM $2::jsonb->>'digest')
 		THEN 'waiting' ELSE '' END`
@@ -198,7 +201,7 @@ func scanGateColumn(automatic string) string {
 
 // holesColumn counts the known holes in the image a service runs.
 const holesColumn = `(SELECT i.counts FROM image_scans i JOIN deploys d ON d.service_id = i.service_id AND d.number = i.deploy
-	 WHERE i.service_id = s.id AND d.status = 'succeeded' AND i.scanned_at IS NOT NULL
+	 WHERE i.service_id = s.id AND d.status = 'succeeded' AND i.scanned_at IS NOT NULL AND NOT d.spec ? 'site'
 	   AND EXISTS (SELECT 1 FROM image_scan_settings WHERE enabled)
 	 ORDER BY i.deploy DESC LIMIT 1)`
 
@@ -228,7 +231,7 @@ func (s *PostgresStore) SettleScanGate(ctx context.Context, serviceID string, nu
 // DueScans implements Store: the services that run an image nobody looked at
 // since done, or since failed if that look failed, the longest ago first.
 func (s *PostgresStore) DueScans(ctx context.Context, done, failed time.Time) ([]Service, error) {
-	services, err := s.listServices(ctx, s.pool, `dl.status = 'succeeded' AND coalesce(s.spec->>'image', '') <> ''
+	services, err := s.listServices(ctx, s.pool, `dl.status = 'succeeded' AND coalesce(s.spec->>'image', '') <> '' AND NOT s.spec ? 'site'
 		AND NOT EXISTS (SELECT 1 FROM image_scans i WHERE i.service_id = s.id AND i.deploy = dl.number
 		    AND i.tried_at > CASE WHEN i.error = '' THEN $1::timestamptz ELSE $2::timestamptz END)`, done, failed)
 	if err != nil {

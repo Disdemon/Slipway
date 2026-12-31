@@ -37,6 +37,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/registry"
 	"github.com/Disdemon/Slipway/internal/scan"
+	"github.com/Disdemon/Slipway/internal/sites"
 	"github.com/Disdemon/Slipway/internal/uptime"
 	"github.com/Disdemon/Slipway/internal/version"
 
@@ -249,6 +250,8 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		StopTimeout:   10 * time.Second,
 		PullTimeout:   15 * time.Minute,
 	}
+	// Websites without a container, which the proxy serves from there.
+	workloads.Sites = &sites.Store{Dir: filepath.Join(*dataDir, "proxy", reconcile.SitesDir)}
 	// Apps that may sleep, whose visitors reach them through the agent. If its
 	// socket does not open, none sleeps.
 	proxyDir := filepath.Join(*dataDir, "proxy")
@@ -295,6 +298,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		TunnelImage: *tunnelImage,
 		Addresses:   edgeAddresses,
 		Serving:     workloads.Serving,
+		Site:        workloads.Site,
 		Dashboard:   dashboardRoute(*dashDomain, *dashSocket),
 		Beside:      neighbour,
 		OnStatus:    status.setProxy,

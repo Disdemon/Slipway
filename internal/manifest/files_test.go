@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Disdemon/Slipway/internal/compose"
@@ -92,5 +93,25 @@ func TestStopFirstRoundTrip(t *testing.T) {
 	}
 	if p := plansOf(t, "[services.bot]\nimage = \"app:1\"\nstop_first = false\n")[0]; p.Spec.StopFirst || !p.StartFirst {
 		t.Errorf("turned off: %+v", p)
+	}
+}
+
+func TestSiteRoundTrip(t *testing.T) {
+	out := string(Export("shop", "", []state.Service{{Name: "web", Spec: workload.Spec{Name: "web", Image: "app:1",
+		Site: &workload.Site{Folder: "dist", Fallback: "index", Found: &workload.FoundSite{Folder: "/x"}}}, Replicas: 1}}))
+	if p := plansOf(t, out)[0]; p.Spec.Site == nil || *p.Spec.Site != (workload.Site{Folder: "dist", Fallback: "index"}) || p.RunContainer {
+		t.Errorf("got %+v from\n%s", p.Spec.Site, out)
+	}
+	// Not named, it stays as it is; false turns it off.
+	if p := plansOf(t, "[services.web]\nimage = \"app:1\"\n")[0]; p.Spec.Site != nil || p.RunContainer {
+		t.Errorf("not named: %+v", p)
+	}
+	if p := plansOf(t, "[services.web]\nimage = \"app:1\"\nsite = false\n")[0]; p.Spec.Site != nil || !p.RunContainer {
+		t.Errorf("turned off: %+v", p)
+	}
+	for text, want := range map[string]string{"site_folder = \"dist\"": "go with site = true", "site = true\nsite_fallback = \"home\"": "must be index or not_found"} {
+		if _, err := Load([]byte("[services.web]\nimage = \"app:1\"\n" + text + "\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", text, err)
+		}
 	}
 }

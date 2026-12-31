@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 )
@@ -34,7 +36,7 @@ type fakeDocker struct {
 	files map[string]string
 	// prepared is the builder a prepare step picks; plan is its Railpack
 	// plan.
-	prepared, plan string
+	prepared, plan, info string
 	// prepareFails, if set, is the error the prepare step fails with.
 	prepareFails string
 	// rewrites are the files written over with "> $F".
@@ -170,6 +172,9 @@ func (f *fakeDocker) Exec(ctx context.Context, id string, cmd, env []string, std
 			f.files[dest+"/plan/method"] = f.prepared + "\n"
 			if f.prepared == "railpack" {
 				f.files[dest+"/plan/railpack-plan.json"] = f.plan
+				if f.info != "" {
+					f.files[dest+"/plan/railpack-info.json"] = f.info
+				}
 			}
 			f.mu.Unlock()
 			return 0, ctx.Err()
@@ -662,6 +667,26 @@ func TestBuildWithoutADockerfileUsesRailpack(t *testing.T) {
 	}
 }
 
+func TestBuildSaysWhichWebsiteItFound(t *testing.T) {
+	for info, want := range map[string]*agentv1.FoundSite{
+		`{"success":true,"metadata":{"staticOutputDir":"/app/dist","staticFramework":"vite","staticAssetsDir":"assets","staticIndexFallback":"true"}}`: {
+			Folder: "/app/dist", Framework: "vite", Assets: "assets", Index: true},
+		`{"metadata":{"staticOutputDir":"/app","staticFramework":"","staticAssetsDir":"","staticIndexFallback":"false"}}`: {Folder: "/app"},
+		`{"metadata":{"nodeRuntime":"next"}}`: nil, `{"metadata":{"staticOutputDir":"/"}}`: nil, `{"metadata":{"staticOutputDir":"dist"}}`: nil,
+		"": nil, "not json": nil,
+	} {
+		h := newHarness(t)
+		h.runner.Arch, h.docker.prepared, h.docker.plan, h.docker.info = "amd64", "railpack", `{"deploy":{}}`, info
+		j := autoJob(1)
+		j.Private = false
+		h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{j}})
+		h.runner.Pass(context.Background())
+		if st := h.status(t, 1); st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || !proto.Equal(st.GetSite(), want) {
+			t.Errorf("%s: %v %v", info, st.GetState(), st.GetSite())
+		}
+	}
+}
+
 func TestBuildWithADockerfileStillUsesIt(t *testing.T) {
 	h := newHarness(t)
 	h.runner.Arch = "arm64"
@@ -734,7 +759,7 @@ func TestPrepareDockerfilePinsRailpack(t *testing.T) {
 		"ADD --checksum=sha256:" + railpackReleases["amd64"].sha256 + " " +
 			"https://github.com/railwayapp/railpack/releases/download/v" + RailpackVersion + "/railpack-v" + RailpackVersion + "-x86_64-unknown-linux-musl.tar.gz",
 		"COPY --from=src . /app",
-		"railpack prepare /app --plan-out /out/railpack-plan.json --error-missing-start",
+		"railpack prepare /app --plan-out /out/railpack-plan.json --info-out /out/railpack-info.json --error-missing-start",
 	} {
 		if !strings.Contains(df, want) {
 			t.Errorf("Dockerfile lacks %q:\n%s", want, df)

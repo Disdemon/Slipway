@@ -414,7 +414,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0),
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''), coalesce(bl.ci_url, ''),
-	CASE WHEN bl.status = 'running' THEN bl.started_at END, coalesce(bl.tail, ''),
+	CASE WHEN bl.status = 'running' THEN bl.started_at END, coalesce(bl.tail, ''), bl.site,
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
 	s.secrets, s.resolved_env, s.database, coalesce((SELECT name FROM stacks WHERE id = s.stack_id), ''),
 	s.project_id, s.replicas,
@@ -439,7 +439,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy, scan,
 	                   pre_deploy_node, pre_deploy_replica FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
-	LEFT JOIN LATERAL (SELECT number, status, commit, message, ci_url, started_at,
+	LEFT JOIN LATERAL (SELECT number, status, commit, message, ci_url, started_at, site,
 	                   CASE WHEN status = 'running' THEN right(log, 32768) END AS tail FROM builds
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) bl ON true`
 
@@ -456,7 +456,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
 	var maintenance, waiting, waits, pathOf, autoscale []byte
-	var holes, secondCopy, upgrades []byte
+	var holes, secondCopy, upgrades, site []byte
 	var buildStarted *time.Time
 	var buildLog string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
@@ -464,7 +464,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy, &svc.Deploy.Scan,
 		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica,
 		&git, &svc.GitTokenSet,
-		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &buildStarted, &buildLog, &svc.Preview,
+		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &buildStarted, &buildLog, &site, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
@@ -480,6 +480,11 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		p := &BuildProgress{StartedAt: *buildStarted}
 		p.Doing, p.Step, p.Steps = buildDoing(buildLog)
 		svc.Build.Progress = p
+	}
+	if site != nil {
+		if err := json.Unmarshal(site, &svc.Build.Site); err != nil {
+			return Service{}, fmt.Errorf("service %s website: %w", svc.ID, err)
+		}
 	}
 	if holes != nil {
 		if err := json.Unmarshal(holes, &svc.Holes); err != nil {
@@ -895,6 +900,9 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	} else if found && !meta.exactImage && meta.rollbackOf == 0 {
 		carryDigest(existing.Spec, &spec)
 	}
+	if spec.Site, err = withFound(ctx, tx, spec); err != nil {
+		return svc, change, err
+	}
 	svc.Spec = spec
 	svc.PinnedNode = pinnedNode
 	if settings.database.KeepsFiles() {
@@ -982,6 +990,13 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	}
 	if len(spec.Files) > 0 && settings.database != nil && !settings.database.KeepsFiles() {
 		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no config files"))
+	}
+	if spec.Site != nil {
+		probe := svc
+		probe.Database = settings.database
+		if err := canBeSite(probe); err != nil {
+			return svc, change, kindError(ErrInvalid, err)
+		}
 	}
 	if spec.Once != nil {
 		probe := svc

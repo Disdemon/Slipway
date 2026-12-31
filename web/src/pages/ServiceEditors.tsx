@@ -4,7 +4,8 @@ import { bytes } from '../charts'
 import { listed, minutesText } from '../diagnose'
 import { saveText } from '../held'
 import { useResource } from '../live'
-import { Button, ErrorNote, Field, Icon, Input, Switch } from '../ui'
+import { fallbackText, foundIn, needsContainer } from '../website'
+import { Button, Code, ErrorNote, Field, Icon, Input, Switch } from '../ui'
 import { Editor, languageOf } from '../Editor'
 
 // The editors of how a service's container runs. Each saves its own setting
@@ -175,6 +176,50 @@ export function OnceEditor({ s, onSaved }: { s: Service; onSaved: () => void }) 
         </div>
       )}
       {v.once && !had.once && <p className="text-xs text-amber-300">{s.name} will stop when its command ends, and is not started again until the next deploy. If its command never ends, the deploy fails.</p>}
+    </SettingForm>
+  )
+}
+
+// siteText says how a website is served.
+export const siteText = (s: Service) => (s.spec.site ? `Without a container. Unknown addresses show ${fallbackText(s)}` : 'In a container')
+
+// WebsiteEditor chooses whether the app runs in a container, or is only files
+// that Slipway serves itself (ADR-121).
+export function WebsiteEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
+  const found = foundIn(s)
+  const had = { on: !!s.spec.site, folder: s.spec.site?.folder ?? '', fallback: s.spec.site?.fallback ?? '' }
+  const [v, setV] = useState(had)
+  const { busy, error, save } = useSave(s, onSaved)
+  const inTheWay = needsContainer(s)
+  const folder = v.folder.trim()
+  const changed = v.on !== had.on || (v.on && (folder !== had.folder || v.fallback !== had.fallback))
+  const choice = (on: boolean, title: string, text: string, disabled = false) => (
+    <label className={`flex gap-2.5 rounded-lg border px-3 py-2.5 ${disabled ? 'cursor-not-allowed border-line opacity-60' : `cursor-pointer ${v.on === on ? 'border-accent bg-accent/5' : 'border-line hover:bg-hover'}`}`}>
+      <input type="radio" name="site" className="mt-0.5 size-4 shrink-0" checked={v.on === on} disabled={disabled} onChange={() => setV((x) => ({ ...x, on }))} />
+      <span><span className="block font-medium text-zinc-200">{title}</span><span className="block text-xs text-zinc-400">{text}</span></span>
+    </label>
+  )
+  return (
+    <SettingForm s={s} label="Website" changed={changed} valid={!v.on || !!folder || !!found} busy={busy} error={error} onReset={() => setV(had)}
+      onSave={() => save(v.on ? { site: { folder: folder || undefined, fallback: v.fallback || undefined } } : { run_container: true })}
+      note={v.on && !had.on ? 'If the folder has no index.html, the deploy fails and the current version stays online.' : undefined}>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {choice(false, 'In a container', 'For an app that runs a program, such as a server or an API.')}
+        {choice(true, 'Without a container', 'For a website that is only files. Slipway serves them itself, so there is no program that uses memory or crashes.', !had.on && inTheWay.length > 0)}
+      </div>
+      {!had.on && inTheWay.length > 0 && <p className="text-xs text-zinc-500">To serve it without a container, first remove {listed(inTheWay)}.</p>}
+      {v.on && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Folder of the website" hint={found?.folder ? <>Leave it empty to use <Code>{found.folder}</Code>, which the build found.</> : 'The folder in the built app that has index.html, such as dist or /usr/share/nginx/html.'}>
+            <Input mono value={v.folder} placeholder={found?.folder ? 'Found by the build' : 'dist'} onChange={(e) => setV((x) => ({ ...x, folder: e.target.value }))} /></Field>
+          <Field label="When a page does not exist" hint={(v.fallback || (found?.index ? 'index' : 'not_found')) === 'index' ? 'Unknown addresses open index.html, and its scripts choose what to show. Right for single-page apps.' : 'Unknown addresses show the website’s own 404.html, or a plain message if it has none.'}>
+            <select value={v.fallback} onChange={(e) => setV((x) => ({ ...x, fallback: e.target.value }))} className="h-9 w-full rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-100 focus:border-accent focus:outline-none">
+              <option value="">Automatic: {found?.index ? 'the home page' : 'the error page'}</option>
+              <option value="index">Show the home page (index.html)</option>
+              <option value="not_found">Show the error page (404.html)</option>
+            </select></Field>
+        </div>
+      )}
     </SettingForm>
   )
 }

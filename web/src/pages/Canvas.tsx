@@ -755,6 +755,7 @@ export function ServiceCard({ service: s, nodes, selected, visitors, failing, me
                 : s.stack ? <span title={`Made by the Compose stack ${s.stack}`} className="flex max-w-28 items-center gap-1"><Icon name="layers" className="size-3" /><span className="truncate">{s.stack}</span></span>
                   : visitors ? <span title={visitorsText(visitors)} className="tabular-nums">{rate(visitors.perMinute)} {visitors.perMinute >= 1.5 ? 'requests' : 'request'}/min</span>
                   : h.tone !== 'ok' && h.tone !== 'idle' ? null // what it used says nothing now
+                  : s.spec.site ? <span title="Only files, which Slipway serves itself">No container</span>
                   : s.in_use ? <Usage s={s} /> : <Time iso={s.updated_at} />}
           </span>
         </div>

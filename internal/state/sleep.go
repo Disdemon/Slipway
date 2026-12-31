@@ -36,6 +36,8 @@ func (s Service) CannotSleep() string {
 		return "file storage is used by other services, which Slipway does not see"
 	case s.Database != nil:
 		return "a database is used by other services, which Slipway does not see"
+	case s.Spec.Site != nil:
+		return "it is a website without a container, so nothing of it runs"
 	case len(s.Domains) == 0:
 		return "it has no domain, so nobody could wake it"
 	case len(s.PathOf) > 0:

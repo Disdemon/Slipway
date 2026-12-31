@@ -29,14 +29,16 @@ const MAX_SHOWN = 2000
 // for the lines after the last one shown, or what is stored of it.
 export function LogsTab({ s }: { s: Service }) {
   // A link to some requests, as the Metrics tab has, opens with them.
-  const [start, setStart] = useState(() => askOf(window.location.search))
+  // Nothing of a website without a container writes any but its visitors.
+  const site = !!s.spec.site
+  const [start, setStart] = useState(() => askOf(window.location.search) ?? (site ? { ...usualAsk, source: 'http' as const } : undefined))
   const [view, setView] = useState<'live' | 'history'>(start ? 'history' : 'live')
   const place = useMemo(() => ({ project: s.project, environment: s.environment, service: s.name }), [s.project, s.environment, s.name])
   const onAsk = useCallback((a: Partial<Ask>) => {
     setStart({ ...usualAsk, ...a })
     setView('history')
   }, [])
-  const tabs = <LogSwitch view={view} onChange={(v) => { setStart(undefined); setView(v) }} />
+  const tabs = site ? null : <LogSwitch view={view} onChange={(v) => { setStart(undefined); setView(v) }} />
   return (
     <div className="flex h-full min-h-96 flex-col gap-3 p-4 sm:p-6">
       {start?.title && view === 'history' && (

@@ -1,0 +1,11 @@
+{
+  "name": "vite-site",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "8.4.2"
+  }
+}

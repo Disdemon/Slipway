@@ -104,7 +104,7 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
     const once = !!s.spec.once
     action('r', once ? 'Run again:' : 'Redeploy', 'restart run again', () => ({
       title: once ? `Run ${who} again?` : `Redeploy ${who}?`,
-      body: once ? `It runs again from the start, as deploy #${s.deploy.number + 1}.` : `Fresh containers of the current spec start as deploy #${s.deploy.number + 1}, and take traffic once they pass the health check.`,
+      body: once ? `It runs again from the start, as deploy #${s.deploy.number + 1}.` : s.spec.site ? `Its files are copied out of the current version again, as deploy #${s.deploy.number + 1}.` : `Fresh containers of the current spec start as deploy #${s.deploy.number + 1}, and take traffic once they pass the health check.`,
       confirm: once ? 'Run again' : 'Redeploy',
       run: async () => {
         const n = await api.redeploy(project, env, name)
