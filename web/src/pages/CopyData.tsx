@@ -64,20 +64,20 @@ export function CopyDialog({ at, engine, host = '', port, old, onClose, onStarte
     <Modal title={at.env === PRODUCTION ? `Copy data into ${at.name}` : `Copy data into ${at.name} (${at.env})`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         {old && (
-          <p className="text-sm text-zinc-400">From <b className="font-medium text-zinc-200">{old.what}</b> on the old server, into <Code>{at.name}</Code> in {at.project}, {at.env}.</p>
+          <p className="text-sm text-zinc-400">From <b className="font-medium text-zinc-200">{old.what}</b> {old.platform === 'railway' ? 'at Railway' : 'on the old server'}, into <Code>{at.name}</Code> in {at.project}, {at.env}.</p>
         )}
         <p className="text-sm text-zinc-400">
           {engine === 'redis' ? <>Everything in <Code>{at.name}</Code> is replaced with what the other Redis has.</>
             : <>What the other database has replaces what has the same name in <Code>{at.name}</Code>.</>} The other one is only read.{same && ' Do not do this any more once your visitors are here.'}
         </p>
         <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
-          <Field label="Its server" hint="An IP address, or a name that points straight at it."><Input mono value={form.host} onChange={set('host')} placeholder="203.0.113.10" autoComplete="off" required /></Field>
+          <Field label="Its address" hint={old?.platform === 'railway' ? 'Such as something.proxy.rlwy.net.' : 'The IP address of its server, or a name that points straight at it.'}><Input mono value={form.host} onChange={set('host')} autoComplete="off" required /></Field>
           <Field label="Port"><Input mono value={form.port} onChange={(e) => set('port')({ target: { value: e.target.value.replace(/\D/g, '') } })} inputMode="numeric" required /></Field>
         </div>
         {old && !port && (
           <p className="rounded-xl border border-amber-500/25 bg-amber-400/5 px-3.5 py-2.5 text-xs text-amber-200">
             {old.stack ? <>The old database has to be open to other servers for this. In its Compose file on the old server, give it <Code>ports: [&quot;15432:{ports[engine]}&quot;]</Code> and deploy it again.</>
-              : <>The old database is not open to other servers yet. {old.platform === 'coolify' ? 'In Coolify, open it, set a Public port under Public access and make the access public.' : 'In Dokploy, open it and set a port under Public access.'}</>} Enter that port here{old.stack && ', the first of the two'}, and close it again when the copy is done. In the old server’s firewall, let only your Slipway server in: some databases send everything unencrypted.
+              : <>The old database is not open to other servers yet. {old.platform === 'railway' ? 'In Railway, open its settings and add Public Access under Networking. It then shows an address and a port: enter both here,' : old.platform === 'coolify' ? 'In Coolify, open it, set a Public port under Public access and make the access public.' : 'In Dokploy, open it and set a port under Public access.'}</>} {old.platform === 'railway' ? 'and remove it again when the copy is done. Railway charges for the data that leaves.' : <>Enter that port here{old.stack && ', the first of the two'}, and close it again when the copy is done. In the old server’s firewall, let only your Slipway server in: some databases send everything unencrypted.</>}
           </p>
         )}
         {same && <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400"><input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} />The old database’s user or password changed since it was moved in</label>}

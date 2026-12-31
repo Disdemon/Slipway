@@ -52,9 +52,10 @@ const ready = async (page) => {
   await page.goto(`${origin}${demo}/`)
   await page.getByRole('heading', { level: 1 }).first().waitFor()
 }
+// settled waits until nothing on the screen is a placeholder (Skeleton) any more.
 const settled = async (page) => {
   await page.waitForTimeout(400)
-  await page.waitForFunction(() => !document.querySelector('[aria-label="Loading"], .animate-pulse.rounded-md'), undefined, { timeout: 8000 }).catch(() => {})
+  await page.waitForFunction(() => !document.querySelector('.animate-pulse[class*="bg-raised"]'), undefined, { timeout: 8000 }).catch(() => {})
 }
 const shot = async (page, name) => { if (o.shots) await page.screenshot({ path: join(o.shots, `${name.replace(/[^a-z0-9-]+/gi, '_')}.png`) }) }
 

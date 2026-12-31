@@ -6,7 +6,7 @@ import { answer } from './ask'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { counts, recent, search } from './logs'
-import { copies as dataCopies, oldServer, still } from './movein'
+import { copies as dataCopies, oldProject, oldServer, still } from './movein'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
@@ -562,7 +562,7 @@ export const demo: Demo = {
   },
   readMoveIn: async ({ platform, address }) => { await new Promise((r) => setTimeout(r, 900)); return oldServer(platform ?? '', (address ?? '').replace(/^https?:\/\//, '').split(/[/:]/)[0]) },
   makeMoveIn: async (_, { project, environment, into, items, free_addresses }) => {
-    const p = oldServer('', '').projects.find((x) => x.id === project)!, e = p.environments.find((x) => x.id === environment)!
+    const p = oldProject(project), e = p.environments.find((x) => x.id === environment)!
     const name = into || p.here
     if (!projects.some((x) => x.name === name)) await demo.createProject!(name)
     if (!projectOf(name).environments.some((x) => x.name === e.here)) await demo.createEnvironment!(name, e.here, '')
@@ -578,7 +578,7 @@ export const demo: Demo = {
       for (const d of i.domains) still.add(d)
       const free = free_addresses && i.domains.length ? `${i.service}-${name}.203-0-113-10.sslip.io` : ''
       const git = i.kind === 'app' && i.what.includes(', ') ? { repository: `https://${i.what.split(', ')[0]}`, branch: i.what.split(', ')[1] } : undefined
-      const d = i.engine && { engine: i.engine, version: i.what.split(':')[1], }, db = d && databaseSpec(i.service, d)
+      const d = i.engine && { engine: i.engine, version: i.what.split(':')[1] }, db = d && databaseSpec(i.service, d)
       add({ project: name, name: i.service, ...(git && { git: git as Service['git'] }), ...(d && { database: d, secret_keys: db!.secrets }), domains: [...i.domains, ...(free ? [free] : [])].map((host) => ({ host, port: 3000 })),
         spec: db?.spec ?? { name: i.service, image: git ? '' : i.kind === 'compose' ? 'requarks/wiki:2' : i.what, volumes: i.data.slice(0, 1).map((path) => ({ name: `${i.service}-data`, path })) } }, { env: e.here })
       return { ...at, status: 'made' as const, try: free ? `https://${free}` : undefined, databases: i.databases, domains: Object.fromEntries(i.domains.map((d) => [d, i.service])) }

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/movein"
+	"github.com/Disdemon/Slipway/internal/movein/moveintest"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/state/statetest"
 )
@@ -188,6 +190,74 @@ func TestMoveIn(t *testing.T) {
 			}
 		})
 	}
+	t.Run("railway", func(t *testing.T) {
+		locked = false
+		survey, err := cp.ReadMoveIn(ctx, MoveInRequest{Platform: "railway", Address: moveintest.Railway(t, "../movein/testdata/railway.json", "the-key").URL, Key: "the-key"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown, _ := json.Marshal(survey)
+		for _, secret := range []string{"the-key", "fake-"} {
+			if strings.Contains(string(shown), secret) {
+				t.Errorf("%s is shown: %s", secret, shown)
+			}
+		}
+		p := survey.Projects[0]
+		res, err := cp.MakeMoveIn(ctx, survey.ID, MoveInMake{Project: p.ID, Environment: p.Environments[0].ID, Into: "from-railway", FreeAddresses: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		made := map[string]MoveInResult{}
+		for _, r := range res {
+			if r.Status == MoveInMade {
+				made[r.Service] = r
+			} else if r.Message == "" || r.Service != "" {
+				t.Errorf("%+v", r)
+			}
+		}
+		if len(made) != 7 {
+			t.Errorf("made %v of %+v", made, res)
+		}
+		// One that only had an address at Railway gets one to try too.
+		if !strings.HasPrefix(made["web-app"].Try, "https://") || !strings.HasPrefix(made["api"].Try, "https://") || made["uptime"].Try != "" {
+			t.Errorf("%+v", made)
+		}
+		jobs, err := cp.ListCronJobs(ctx, "from-railway", "production", "nightly")
+		if err != nil || len(jobs) != 1 || jobs[0].Enabled || jobs[0].Command != "node report.js --all" {
+			t.Errorf("jobs %+v %v", jobs, err)
+		}
+	})
+
+	// Two that refer to each other's private name both come along.
+	t.Run("each other", func(t *testing.T) {
+		b, err := os.ReadFile("../movein/testdata/railway.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(t.TempDir(), "railway.json")
+		text := strings.Replace(string(b), `"PAY_TOO": "${{api.PAY}}"},`, `"PAY_TOO": "${{api.PAY}}"}, "s-tool": {"API": "${{api.RAILWAY_PRIVATE_DOMAIN}}"},`, 1)
+		text = strings.Replace(text, `"s-tool": {},`, "", 1)
+		text = strings.Replace(text, `"LOG_LEVEL": "info", "WRITTEN"`, `"LOG_LEVEL": "info", "TOOL": "http://${{uptime.RAILWAY_PRIVATE_DOMAIN}}:3001", "WRITTEN"`, 1)
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		survey, err := cp.ReadMoveIn(ctx, MoveInRequest{Platform: "railway", Address: moveintest.Railway(t, file, "the-key").URL, Key: "the-key"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := survey.Projects[0]
+		if _, err := cp.MakeMoveIn(ctx, survey.ID, MoveInMake{Project: p.ID, Environment: p.Environments[0].ID, Into: "each-other"}); err != nil {
+			t.Fatal(err)
+		}
+		api, err := store.GetService(ctx, "each-other", "production", "api")
+		if err != nil || !strings.HasPrefix(api.Spec.Env["TOOL"], "http://uptime.") || !strings.HasSuffix(api.Spec.Env["TOOL"], ":3001") {
+			t.Errorf("api %v %v", api.Spec.Env, err)
+		}
+		if tool, err := store.GetService(ctx, "each-other", "production", "uptime"); err != nil || tool.Spec.Env["API"] == "" {
+			t.Errorf("uptime %v %v", tool.Spec.Env, err)
+		}
+	})
+
 	now = now.Add(2 * time.Hour)
 	if _, err := cp.MakeMoveIn(ctx, "gone", MoveInMake{}); err == nil || !strings.Contains(err.Error(), "read the old server again") {
 		t.Errorf("%v", err)

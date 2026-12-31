@@ -6,6 +6,15 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## Unreleased
 
+- **Move in from Railway.** Give Slipway a Railway token, and it recreates your projects,
+  apps, variables, databases and domains on your own server, while everything keeps
+  running there. The databases start empty, and you copy their data over with a button.
+  References between services keep working, and a scheduled service becomes a cron job.
+  It lists what cannot come along, such as files and sealed variables, which Railway
+  shows to nobody. Under **New project → Move them in**. See
+  [Move in](https://disdemon.github.io/Slipway/guides/moving-in/).
+- Moving in from Dokploy or Coolify: two apps that name each other in their variables now
+  both come along. Before, neither did.
 - **Your alert channels tell you when a new version of Slipway is out**, by email, Slack,
   Discord, Telegram or any other you set up, and whether it fixes a security problem. One
   message for each version. Before, only the dashboard said so. A channel that gets only

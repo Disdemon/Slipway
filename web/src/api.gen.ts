@@ -1225,7 +1225,7 @@ export interface paths {
         put?: never;
         /**
          * Read another platform's server
-         * @description What runs on a Dokploy or Coolify server, and what Slipway would make of it. The key is used for this and not kept; what was read stays for an hour.
+         * @description What runs on a Dokploy or Coolify server or at Railway, which needs no `address`, and what Slipway would make of it. The key is used for this and not kept; what was read stays for an hour.
          */
         post: operations["readAnotherPlatformServer"];
         delete?: never;
@@ -5937,7 +5937,7 @@ export interface components {
             token: string;
             uses: number;
         };
-        /** @description An app, a database or a Compose file. */
+        /** @description An app, a database, a Compose file or a storage bucket. */
         Item: {
             /** @description The project it goes to instead, when its services have the names of others. */
             apart?: string;
@@ -5954,8 +5954,12 @@ export interface components {
             name: string;
             /** @description `notes` say what is different here, and `problem` why it cannot be made. */
             notes: string[];
+            /** @description The server that port is on, when it is not the survey's host. */
+            open_at?: string;
             port?: number;
             problem?: string;
+            /** @description The variables the old place shows to nobody: someone has to type them in here. */
+            sealed?: string[];
             /** @description The name it gets here: of a service, or of a stack. */
             service: string;
             variables: number;
@@ -6170,7 +6174,7 @@ export interface components {
         MoveInRequest: {
             address?: string;
             key?: string;
-            /** @description Dokploy or coolify. */
+            /** @description Dokploy, coolify or railway, which needs no address. */
             platform?: string;
         };
         /** @description What became of one. */

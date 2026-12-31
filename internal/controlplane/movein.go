@@ -84,9 +84,9 @@ func (m *moveIns) get(id string, now time.Time) *movein.Survey {
 
 // MoveInRequest is where to read from. The key is used for that and not kept.
 type MoveInRequest struct {
-	// Platform is dokploy or coolify.
+	// Platform is dokploy, coolify or railway, which needs no address.
 	Platform string `json:"platform"`
-	Address  string `json:"address"`
+	Address  string `json:"address,omitempty"`
 	Key      string `json:"key"`
 }
 
@@ -389,12 +389,14 @@ func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMak
 		}
 	}
 
-	// One that refers to another made later is tried again.
+	// One that refers to another made later is tried again. When two refer to
+	// each other, they get each other's name written out.
 	left := slices.DeleteFunc(slices.Clone(items), func(m *moving) bool { return m.res.Status != "" })
+	var each []*moving
 	for len(left) > 0 {
 		var again []*moving
 		for _, m := range left {
-			if err := cp.moveInOne(ctx, m, places[m.project], have[m.project]); err != nil {
+			if err := cp.moveInOne(ctx, m, places[m.project], have[m.project], each); err != nil {
 				m.res.Message = err.Error()
 				again = append(again, m)
 			}
@@ -403,6 +405,10 @@ func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMak
 			}
 		}
 		if len(again) == len(left) {
+			if each == nil {
+				each = left
+				continue
+			}
 			for _, m := range again {
 				m.res.Status = MoveInFailed
 			}
@@ -468,8 +474,9 @@ func (cp *ControlPlane) moveInPlace(ctx context.Context, project, env string, sh
 	return err
 }
 
-// moveInOne makes an item without its addresses.
-func (cp *ControlPlane) moveInOne(ctx context.Context, m *moving, places map[string]movein.Place, have map[string]state.Service) error {
+// moveInOne makes an item without its addresses. The private host names of
+// those in each are written out, as they are not there yet.
+func (cp *ControlPlane) moveInOne(ctx context.Context, m *moving, places map[string]movein.Place, have map[string]state.Service, each []*moving) error {
 	it := m.it
 	if it.Compose != nil {
 		return cp.moveInStack(ctx, m, places)
@@ -480,6 +487,18 @@ func (cp *ControlPlane) moveInOne(ctx context.Context, m *moving, places map[str
 		return nil
 	}
 	svc := it.Recreate(places)
+	for _, o := range each {
+		if o.project != m.project || o.it.Compose != nil {
+			continue
+		}
+		ref := "${{" + o.it.Service + "." + state.VarPrivateHost + "}}"
+		host := state.Service{Project: o.project, Environment: o.env, Name: o.it.Service}.PrivateHost()
+		for _, vars := range []map[string]string{svc.Spec.Env, svc.Options.InitialSecrets} {
+			for k, v := range vars {
+				vars[k] = strings.ReplaceAll(v, ref, host)
+			}
+		}
+	}
 	_, err := cp.PutService(ctx, m.project, m.env, svc.Spec, svc.Options)
 	if err != nil && len(svc.Spec.Ports) > 0 {
 		// Another app here may have the port already.
@@ -615,6 +634,18 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 		}
 		return true
 	}
+	try := func(m *moving, service string, a movein.Address) {
+		if f, err := cp.FreeDomain(ctx, m.project, m.env, service); err == nil && f.Host == "" && f.Message != "" {
+			m.note("%s", f.Message)
+		} else if err == nil && add(m, service, movein.Address{Host: f.Host, Port: a.Port, Users: a.Users}) {
+			m.res.Try = "https://" + f.Host
+		}
+	}
+	for _, m := range items {
+		if service := m.serviceOf(""); free && m.res.Status == MoveInMade && m.it.Public && service != "" {
+			try(m, service, movein.Address{Port: cmp.Or(m.it.PublicPort, cp.portOf(ctx, m, service))})
+		}
+	}
 	// Whole domains first, then the paths of them.
 	for _, paths := range []bool{false, true} {
 		for _, m := range items {
@@ -641,11 +672,7 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 						m.res.Domains[a.Host] = service
 					}
 					if free && m.res.Try == "" {
-						if f, err := cp.FreeDomain(ctx, m.project, m.env, service); err == nil && f.Host == "" && f.Message != "" {
-							m.note("%s", f.Message)
-						} else if err == nil && add(m, service, movein.Address{Host: f.Host, Port: a.Port, Users: a.Users}) {
-							m.res.Try = "https://" + f.Host
-						}
+						try(m, service, a)
 					}
 					if !added {
 						continue
