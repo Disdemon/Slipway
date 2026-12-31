@@ -118,6 +118,7 @@ later record supersedes an earlier one instead.
 | [110](0110-app-overview.md) | An app opens on how it is doing | Accepted |
 | [111](0111-metadata-and-registry-writes.md) | Apps do not reach the cloud's metadata, and only a builder writes to its registry | Accepted |
 | [112](0112-every-browser-and-everyone.md) | Every screen is checked for everyone, in three browser engines | Accepted |
+| [113](0113-update-messages.md) | The alert channels tell of a new version of Slipway | Accepted |
 
 ## Template
 

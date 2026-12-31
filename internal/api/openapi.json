@@ -8155,6 +8155,14 @@
       "format": "date-time",
       "type": "string"
      },
+     "security": {
+      "description": "Says that it, or a release between it and the running one, fixes a security problem.",
+      "type": "boolean"
+     },
+     "summary": {
+      "description": "How its notes begin, as plain text.",
+      "type": "string"
+     },
      "url": {
       "type": "string"
      },

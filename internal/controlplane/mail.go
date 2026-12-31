@@ -252,6 +252,9 @@ func (cp *ControlPlane) alertEmail(from *mail.Address, to []string, a state.Aler
 	switch {
 	case a.Rule == "test":
 		subject = "[Slipway] Alerts work"
+	case a.Rule == RuleUpdate:
+		title = alertTitle(a)
+		subject = "[Slipway] " + a.Subject
 	case !a.Firing:
 		subject = "[Slipway] Resolved: " + title
 	}
@@ -261,7 +264,7 @@ func (cp *ControlPlane) alertEmail(from *mail.Address, to []string, a state.Aler
 	}
 	thread := fmt.Sprintf("<alert-%d@%s>", a.ID, domain)
 	id := thread
-	if a.Rule == "test" || !a.Firing {
+	if a.Rule == "test" || a.Rule == RuleUpdate || !a.Firing {
 		b := make([]byte, 12)
 		_, _ = rand.Read(b)
 		id = "<" + hex.EncodeToString(b) + "@" + domain + ">"
@@ -293,6 +296,8 @@ func (cp *ControlPlane) alertEmail(from *mail.Address, to []string, a state.Aler
 	switch {
 	case a.Rule == "test":
 		body.WriteString("Slipway alerts work.\n\n")
+	case a.Rule == RuleUpdate:
+		body.WriteString(title + ".\n\n")
 	case a.Firing:
 		body.WriteString("Firing: " + title + "\n\n")
 	default:
@@ -304,7 +309,9 @@ func (cp *ControlPlane) alertEmail(from *mail.Address, to []string, a state.Aler
 	if link := cp.alertLink(a); link != "" {
 		body.WriteString("Open in Slipway: " + link + "\n")
 	}
-	body.WriteString("Started: " + a.StartedAt.UTC().Format("2006-01-02 15:04 MST") + "\n")
+	if a.Rule != RuleUpdate {
+		body.WriteString("Started: " + a.StartedAt.UTC().Format("2006-01-02 15:04 MST") + "\n")
+	}
 	if a.ResolvedAt != nil {
 		body.WriteString("Resolved: " + a.ResolvedAt.UTC().Format("2006-01-02 15:04 MST") + "\n")
 	}

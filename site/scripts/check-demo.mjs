@@ -61,7 +61,7 @@ const shot = async (page, name) => { if (o.shots) await page.screenshot({ path: 
 // barriers are what axe finds wrong for the WCAG levels A and AA.
 async function barriers(page) {
   if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axe)
-  return page.evaluate(async () => {
+  const measure = () => page.evaluate(async () => {
     // A color halfway through a change is nobody's to read.
     const ends = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))
     await Promise.race([Promise.all(ends), new Promise((done) => setTimeout(done, 600))])
@@ -70,6 +70,12 @@ async function barriers(page) {
     const same = (v, n) => v.id === 'target-size' && n.html.includes('its fields')
     return violations.flatMap((v) => v.nodes.filter((n) => !same(v, n)).map((n) => `${v.id}: ${n.target.join(' ')} ${n.any[0]?.message ?? n.all[0]?.message ?? v.help}`))
   })
+  const found = await measure()
+  // A button that was busy a moment ago may start to change after the wait
+  // above, while axe looks. What is wrong stays wrong, so it is measured again.
+  if (!found.some((f) => f.startsWith('color-contrast'))) return found
+  await page.waitForTimeout(700)
+  return measure()
 }
 
 async function walk(size, where, list) {

@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -47,6 +48,11 @@ type Release struct {
 	Version   string    `json:"version"`
 	URL       string    `json:"url,omitempty"`
 	Published time.Time `json:"published,omitzero"`
+	// Summary is how its notes begin, as plain text.
+	Summary string `json:"summary,omitempty"`
+	// Security says that it, or a release between it and the running one,
+	// fixes a security problem.
+	Security bool `json:"security,omitempty"`
 }
 
 // Source is where releases come from: GitHub, or a folder of binaries
@@ -86,42 +92,93 @@ func (s Source) repo() string {
 	return DefaultRepo
 }
 
-// Latest returns the newest published release.
-func (s Source) Latest(ctx context.Context) (Release, error) {
+// githubRelease is a release as GitHub's API has it.
+type githubRelease struct {
+	Tag        string    `json:"tag_name"`
+	URL        string    `json:"html_url"`
+	Published  time.Time `json:"published_at"`
+	Body       string    `json:"body"`
+	Draft      bool      `json:"draft"`
+	Prerelease bool      `json:"prerelease"`
+}
+
+// github reads path of the repository from GitHub's API.
+func (s Source) github(ctx context.Context, path string, limit int64, into any) error {
 	api := strings.TrimRight(s.API, "/")
 	if api == "" {
 		api = DefaultAPI
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"/repos/"+s.repo()+"/releases/latest", nil)
-	if err != nil {
-		return Release{}, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	res, err := s.client().Do(req.WithContext(ctx))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"/repos/"+s.repo()+path, nil)
 	if err != nil {
-		return Release{}, fmt.Errorf("look up the latest release: %w", err)
+		return err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	res, err := s.client().Do(req)
+	if err != nil {
+		return fmt.Errorf("look up the latest release: %w", err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusNotFound {
-		return Release{}, errors.New("no release has been published yet")
+		return errors.New("no release has been published yet")
 	}
 	if res.StatusCode != http.StatusOK {
-		return Release{}, fmt.Errorf("look up the latest release: GitHub answered %s", res.Status)
+		return fmt.Errorf("look up the latest release: GitHub answered %s", res.Status)
 	}
-	var body struct {
-		Tag       string    `json:"tag_name"`
-		URL       string    `json:"html_url"`
-		Published time.Time `json:"published_at"`
+	if err := json.NewDecoder(io.LimitReader(res.Body, limit)).Decode(into); err != nil {
+		return fmt.Errorf("read the latest release: %w", err)
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body); err != nil {
-		return Release{}, fmt.Errorf("read the latest release: %w", err)
+	return nil
+}
+
+// Latest returns the newest published release.
+func (s Source) Latest(ctx context.Context) (Release, error) {
+	var r githubRelease
+	if err := s.github(ctx, "/releases/latest", 1<<20, &r); err != nil {
+		return Release{}, err
 	}
-	if !ValidVersion(body.Tag) {
-		return Release{}, fmt.Errorf("the latest release has an unexpected name %q", body.Tag)
+	if !ValidVersion(r.Tag) {
+		return Release{}, fmt.Errorf("the latest release has an unexpected name %q", r.Tag)
 	}
-	return Release{Version: body.Tag, URL: body.URL, Published: body.Published}, nil
+	return Release{Version: r.Tag, URL: r.URL, Published: r.Published, Summary: summary(r.Body), Security: fixesSecurity(r.Body)}, nil
+}
+
+// SecuritySince reports whether a release newer than running fixes a security
+// problem, among the last 20.
+func (s Source) SecuritySince(ctx context.Context, running string) (bool, error) {
+	var list []githubRelease
+	// Each release lists its files, so the answer is long.
+	if err := s.github(ctx, "/releases?per_page=20", 16<<20, &list); err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(list, func(r githubRelease) bool {
+		return !r.Draft && !r.Prerelease && Newer(r.Tag, running) && fixesSecurity(r.Body)
+	}), nil
+}
+
+var (
+	securityHeading = regexp.MustCompile(`(?m)^### Security[ \t\r]*$`)
+	markdownLink    = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+)
+
+// fixesSecurity reports whether release notes have a Security section. Ours
+// have one only when a release fixes a security problem.
+func fixesSecurity(notes string) bool { return securityHeading.MatchString(notes) }
+
+// summary returns the paragraph release notes begin with, without its
+// markup, or "" when they begin with something else.
+func summary(notes string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(strings.ReplaceAll(notes, "\r\n", "\n")), "\n\n")
+	if first == "" || strings.ContainsAny(first[:1], "#-*>|`<") {
+		return ""
+	}
+	first = strings.NewReplacer("**", "", "`", "").Replace(markdownLink.ReplaceAllString(first, "$1"))
+	r := []rune(strings.Join(strings.Fields(first), " "))
+	if len(r) > 600 {
+		r = append(r[:599], '…')
+	}
+	return string(r)
 }
 
 var versionRE = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$`)

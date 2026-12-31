@@ -4,7 +4,20 @@ description: Upgrade slipd and your servers from the dashboard or the CLI, and h
 sidebar: { order: 1 }
 ---
 
-Slipway upgrades itself. slipd looks for a new release on GitHub once a day, and shows an Update marker in the sidebar when one is newer. It never upgrades on its own.
+Slipway upgrades itself, when you tell it to. It never upgrades on its own.
+
+## Hear about new versions
+
+slipd looks for a new release on GitHub once a day. When there is one:
+
+- Admins see **Update** in the sidebar, and a message in the inbox and on the home page.
+- Your [alert channels](/guides/logs-metrics-alerts/#channels) get one message, such as an email or a Slack message. It says what the release is about and whether it, or one you skipped, fixes a security problem.
+
+The message is the rule **New version of Slipway** (`update_available`). Switch it off for everyone, or for one channel, like any other rule. A channel that gets only some rules needs it added. PagerDuty never gets it, because it is news and not an incident.
+
+```sh
+slip alerts rule update_available off
+```
 
 ## Start an upgrade
 

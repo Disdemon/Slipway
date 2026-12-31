@@ -1054,7 +1054,7 @@ export interface UpgradeStatus {
 
 export interface UpgradeInfo {
   version: string
-  latest?: { version: string; url?: string; published?: string }
+  latest?: { version: string; url?: string; published?: string; summary?: string; security?: boolean }
   available: boolean
   checked_at?: string
   check_error?: string

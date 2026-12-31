@@ -1,9 +1,16 @@
 # Changelog
 
 Each release has a section here, which becomes its release notes: the release
-workflow fails for a tag without one.
+workflow fails for a tag without one. A release that fixes a security problem has a
+"### Security" section, and only such a release: Slipway's update message looks for it.
 
 ## Unreleased
+
+- **Your alert channels tell you when a new version of Slipway is out**, by email, Slack,
+  Discord, Telegram or any other you set up, and whether it fixes a security problem. One
+  message for each version. Before, only the dashboard said so. A channel that gets only
+  some rules needs **New version of Slipway** added to them. See
+  [Upgrades](https://disdemon.github.io/Slipway/operations/upgrades/).
 
 ## v0.4.1
 

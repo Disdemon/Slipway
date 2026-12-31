@@ -168,6 +168,42 @@ func TestFetch(t *testing.T) {
 	}
 }
 
+func TestReleaseNotes(t *testing.T) {
+	notes := "\r\nThis release closes **two** gaps, see [Security](https://x.example/a) and `slip`.\r\n\r\n### Before you upgrade\r\n\r\nRead this.\r\n\r\n### Security\r\n\r\n- One.\r\n"
+	if got := summary(notes); got != "This release closes two gaps, see Security and slip." {
+		t.Errorf("summary = %q", got)
+	}
+	if !fixesSecurity(notes) || !fixesSecurity("### Security") {
+		t.Error("a Security section was missed")
+	}
+	for _, s := range []string{"", "### New\n\n- A Security page.", "### Security page\n", "Read ### Security", "#### Security"} {
+		if fixesSecurity(s) {
+			t.Errorf("%q fixes a security problem", s)
+		}
+	}
+	for _, s := range []string{"", "\n\n", "### New\n\nText", "- One thing", "<img src=x>"} {
+		if got := summary(s); got != "" {
+			t.Errorf("summary of %q = %q", s, got)
+		}
+	}
+	if got := []rune(summary(strings.Repeat("é", 2000))); len(got) != 600 {
+		t.Errorf("a long summary has %d letters", len(got))
+	}
+
+	// One that was skipped counts, one that runs, a draft or a try-out does not.
+	list := `[{"tag_name":"v2.2.0","body":"All new."},{"tag_name":"v2.1.0","body":"%s"},
+		{"tag_name":"v2.3.0","draft":true,"body":"### Security"},{"tag_name":"v2.3.0-rc.1","prerelease":true,"body":"### Security"},
+		{"tag_name":"v2.0.0","body":"### Security"}]`
+	for body, want := range map[string]bool{"### Security": true, "Nothing": false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintf(w, list, body) }))
+		got, err := Source{API: srv.URL, Repo: "o/r"}.SecuritySince(context.Background(), "v2.0.0")
+		srv.Close()
+		if err != nil || got != want {
+			t.Errorf("security since v2.0.0 with %q = %v, %v", body, got, err)
+		}
+	}
+}
+
 // fakeSystem records what Apply runs and answers as a slipd would.
 type fakeSystem struct {
 	calls []string
