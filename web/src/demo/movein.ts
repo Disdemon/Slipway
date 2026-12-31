@@ -1,12 +1,13 @@
-import type { DataCopy, MoveInItem, MoveInSurvey } from '../api'
+import type { DataCopy, MoveInItem, MoveInSurvey, Node } from '../api'
+import { nodes } from './world'
 
 // What the demo moves in: whatever address or token is typed, this is there.
 
 const item = (kind: MoveInItem['kind'], name: string, what: string, more: Partial<MoveInItem> = {}): MoveInItem => ({ id: `${kind}:${name}`, kind, name, service: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), what, domains: [], variables: 0, cron_jobs: 0, data: [], notes: [], ...more })
 const crons = 'Its scheduled commands come along turned off, so that they do not run in two places.'
 
-export const oldServer = (platform: string, host: string): MoveInSurvey => ({
-  id: 'demo', platform, ...(platform === 'railway' ? { host: 'railway.com', projects: atRailway } : { host, projects: onServer }) })
+export const oldServer = (platform: string, host: string, node?: string): MoveInSurvey => ({
+  id: 'demo', platform, node, ...(platform === 'railway' ? { host: 'railway.com', projects: atRailway } : { host, projects: onServer }) })
 
 const onServer: MoveInSurvey['projects'] = [
   { id: 'p1', name: 'Bakery', here: 'bakery', environments: [
@@ -41,6 +42,21 @@ const atRailway: MoveInSurvey['projects'] = [
 
 // oldProject is one of either.
 export const oldProject = (id?: string) => [...onServer, ...atRailway].find((p) => p.id === id)!
+
+// shareServer has Dokploy on the first server, beside Slipway.
+export const shareServer = () => { nodes[0].beside ??= {
+  platform: 'dokploy', title: 'Dokploy', ports: false, domains: [{ host: 'slip.example.com', here: true }],
+  others: ['dokploy.example.com', ...onServer.flatMap((p) => p.environments.flatMap((e) => e.items.flatMap((i) => i.domains)))].sort(),
+} }
+
+// arrive says that Slipway has these domains now as well.
+export function arrive(node: Node, hosts: string[]) {
+  const b = node.beside!
+  node.beside = { ...b, others: b.others.filter((h) => !hosts.includes(h)), domains: [...b.domains, ...hosts.filter((h) => !b.domains.some((d) => d.host === h)).map((host) => ({ host, here: b.ports }))].sort((x, y) => x.host.localeCompare(y.host)) }
+}
+
+// olds are the services whose old one is on the same server.
+export const olds = new Set<string>()
 
 export const copies = new Map<string, DataCopy>()
 

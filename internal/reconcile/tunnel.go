@@ -62,6 +62,28 @@ func (p *Proxy) joinTunnel(ctx context.Context, id string, t *agentv1.Tunnel) er
 // tunnelNetwork returns the range of addresses of the tunnel's network, as
 // the running proxy is on it; empty while it is not.
 func (p *Proxy) tunnelNetwork(ctx context.Context) ([]string, error) {
+	return p.networkOf(ctx, tunnelNetwork)
+}
+
+// joinBeside puts the edge proxy, container id, on the network of the other
+// platform's proxy while that one has the ports.
+func (p *Proxy) joinBeside(ctx context.Context, id string) error {
+	if !p.plan.Beside || p.plan.Network == "" {
+		return nil
+	}
+	d, err := p.Runtime.InspectContainer(ctx, id)
+	if err != nil {
+		return fmt.Errorf("inspect proxy: %w", err)
+	}
+	if _, joined := d.NetworkSettings.Networks[p.plan.Network]; joined {
+		return nil
+	}
+	return p.Runtime.ConnectNetwork(ctx, p.plan.Network, id, []string{p.plan.Alias})
+}
+
+// networkOf returns the range of addresses of a network, as the running proxy
+// is on it; empty while it is not.
+func (p *Proxy) networkOf(ctx context.Context, name string) ([]string, error) {
 	cs, err := p.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelProxy: p.NodeID})
 	if err != nil {
 		return nil, fmt.Errorf("list containers: %w", err)
@@ -71,7 +93,7 @@ func (p *Proxy) tunnelNetwork(ctx context.Context) ([]string, error) {
 			IPAddress   string
 			IPPrefixLen int
 		}
-		if !c.Running() || json.Unmarshal(c.NetworkSettings.Networks[tunnelNetwork], &ep) != nil {
+		if !c.Running() || json.Unmarshal(c.NetworkSettings.Networks[name], &ep) != nil {
 			continue
 		}
 		a, err := netip.ParseAddr(ep.IPAddress)
@@ -81,7 +103,7 @@ func (p *Proxy) tunnelNetwork(ctx context.Context) ([]string, error) {
 		// Everything in it is believed, so a range Docker would never give a
 		// network is not taken.
 		if ep.IPPrefixLen < 8 || !a.IsPrivate() {
-			return nil, fmt.Errorf("the tunnel's network has the unexpected address %s/%d", ep.IPAddress, ep.IPPrefixLen)
+			return nil, fmt.Errorf("the network %s has the unexpected address %s/%d", name, ep.IPAddress, ep.IPPrefixLen)
 		}
 		network, err := a.Prefix(ep.IPPrefixLen)
 		if err != nil {

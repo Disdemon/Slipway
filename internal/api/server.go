@@ -186,6 +186,9 @@ type ControlPlane interface {
 	CloudOptions(ctx context.Context, provider string) (cloud.Options, error)
 	CloudServers(ctx context.Context) ([]state.CloudServer, error)
 	CopyFrom(ctx context.Context, project, env, name string, src backup.Source) (controlplane.DataCopy, error)
+	CopyOld(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
+	SwitchDomain(ctx context.Context, nodeID, host string, here bool) (controlplane.NodeStatus, error)
+	TakePorts(ctx context.Context, nodeID string, take bool) (controlplane.NodeStatus, error)
 	CopyOf(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
 	ReadMoveIn(ctx context.Context, req controlplane.MoveInRequest) (controlplane.MoveInSurvey, error)
 	MakeMoveIn(ctx context.Context, id string, req controlplane.MoveInMake) ([]controlplane.MoveInResult, error)
@@ -442,6 +445,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", admin(s.unsetBuilder))
 	mux.HandleFunc("PUT /api/v1/nodes/{id}/tunnel", admin(s.enableTunnel))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/tunnel", admin(s.disableTunnel))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/domains", admin(s.switchDomain))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/ports", admin(s.takePorts))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/prune", admin(s.pruneNode))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/system", admin(s.nodeSystem))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/updates/check", admin(s.checkNodeUpdates))
@@ -685,6 +690,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/drills", deploy(s.drillNow))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/copy-from", deploy(s.copyOf))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/copy-from", deploy(s.copyFrom))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/copy-old", deploy(s.copyOld))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/drill", deploy(s.setDrill))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/failover", deploy(s.setFailover))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/failover", deploy(s.removeFailover))
@@ -821,6 +827,10 @@ func (s *server) listNodes(w http.ResponseWriter, r *http.Request) {
 	if u := principalFrom(r.Context()).User; state.RoleRank(u.Role) < state.RoleRank(state.RoleAdmin) {
 		// Whose domains come through a tunnel is not for every member.
 		for i, n := range nodes {
+			if n.Beside != nil {
+				b := *n.Beside
+				b.Domains, b.Others, nodes[i].Beside = []controlplane.BesideDomain{}, []string{}, &b
+			}
 			if n.Tunnel != nil {
 				t := *n.Tunnel
 				t.Domains, nodes[i].Tunnel = []string{}, &t

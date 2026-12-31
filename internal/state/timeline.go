@@ -85,6 +85,8 @@ const MaxTimeline = 500
 // say what the actions that make one changed.
 var timelineActions = map[string]string{
 	"service.delete":         "Removed %s",
+	"service.copy_old":       "Copying the old data into %s started",
+	"service.copy_done":      "Copying the old data into %s ended",
 	"backup.restore":         "Restore of %s started",
 	"backup.volume_settings": "Volume backups of %s changed",
 	"database.public":        "Public access to %s changed",

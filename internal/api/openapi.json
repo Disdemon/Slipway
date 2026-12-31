@@ -977,6 +977,31 @@
     },
     "type": "object"
    },
+   "BesideDomain": {
+    "description": "A domain on a server shared with another platform.",
+    "properties": {
+     "here": {
+      "description": "That its visitors come to Slipway.",
+      "type": "boolean"
+     },
+     "host": {
+      "type": "string"
+     },
+     "no_certificate": {
+      "description": "That the other platform has none for it, so browsers warn.",
+      "type": "boolean"
+     },
+     "switched": {
+      "description": "That someone chose that, and can undo it.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "here",
+     "host"
+    ],
+    "type": "object"
+   },
    "BranchList": {
     "description": "The branches of the repository a service is built from.",
     "properties": {
@@ -2571,7 +2596,11 @@
       "type": "string"
      },
      "message": {
-      "description": "Says why it failed.",
+      "description": "Says why it failed, or what did not come along.",
+      "type": "string"
+     },
+     "old": {
+      "description": "The platform on the service's own server that its data can be copied from without an address.",
       "type": "string"
      },
      "started_at": {
@@ -6004,6 +6033,10 @@
      "key": {
       "type": "string"
      },
+     "node": {
+      "description": "The server Slipway shares with the platform, to read that one. Its data is then copied on the server itself. `platform` may be left out, and on the server the dashboard runs on so may `address`.",
+      "type": "string"
+     },
      "platform": {
       "description": "Dokploy, coolify or railway, which needs no address.",
       "type": "string"
@@ -6029,6 +6062,13 @@
      },
      "environment": {
       "type": "string"
+     },
+     "files": {
+      "description": "The services of a Compose file whose files can be copied from the other platform on the server.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      },
      "id": {
       "type": "string"
@@ -6075,6 +6115,10 @@
      },
      "id": {
       "description": "What to make it by, for an hour.",
+      "type": "string"
+     },
+     "node": {
+      "description": "The server Slipway shares with the platform, if it does.",
       "type": "string"
      },
      "platform": {
@@ -6336,6 +6380,55 @@
     ],
     "type": "object"
    },
+   "NodeBeside": {
+    "description": "The other platform on a node.",
+    "properties": {
+     "domains": {
+      "description": "Those of Slipway's on this server while the other one has the ports.",
+      "items": {
+       "$ref": "#/components/schemas/BesideDomain"
+      },
+      "type": "array"
+     },
+     "failed": {
+      "type": "string"
+     },
+     "message": {
+      "description": "Why visitors do not reach Slipway, if they do not.",
+      "type": "string"
+     },
+     "moving": {
+      "description": "Set while the ports change hands, and `failed` says why the last time did not work.",
+      "type": "boolean"
+     },
+     "others": {
+      "description": "The domains only the other platform has: nobody reaches them once Slipway has the ports.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "platform": {
+      "description": "Dokploy or coolify, and `title` its name.",
+      "type": "string"
+     },
+     "ports": {
+      "description": "Set when Slipway has ports 80 and 443, and the other platform's proxy is stopped.",
+      "type": "boolean"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "domains",
+     "others",
+     "platform",
+     "ports",
+     "title"
+    ],
+    "type": "object"
+   },
    "NodeCapacity": {
     "description": "What a node has, and how much of it its services may use.",
     "properties": {
@@ -6452,6 +6545,17 @@
      },
      "arch": {
       "type": "string"
+     },
+     "beside": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NodeBeside"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The other platform on the server, if it is shared."
      },
      "builder": {
       "anyOf": [
@@ -10792,6 +10896,19 @@
     },
     "type": "object"
    },
+   "SwitchDomainRequest": {
+    "description": "Says who answers a domain on a shared server.",
+    "properties": {
+     "here": {
+      "description": "True for Slipway, and false for the other platform.",
+      "type": "boolean"
+     },
+     "host": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "SwitchResponse": {
     "description": "Names the services a switch pointed at the database.",
     "properties": {
@@ -10906,6 +11023,16 @@
      "kind",
      "name"
     ],
+    "type": "object"
+   },
+   "TakePortsRequest": {
+    "description": "Says who has ports 80 and 443 of a shared server.",
+    "properties": {
+     "take": {
+      "description": "True for Slipway, and false for the other platform.",
+      "type": "boolean"
+     }
+    },
     "type": "object"
    },
    "TeamSettings": {
@@ -16576,6 +16703,121 @@
     "x-role": "Admin"
    }
   },
+  "/api/v1/nodes/{id}/beside/domains": {
+   "post": {
+    "description": "For a server Slipway shares with Dokploy or Coolify: whether the visitors of a domain both have come to Slipway.",
+    "operationId": "switchDomainOnSharedServer",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "host": "shop.example.com",
+        "here": true
+       },
+       "schema": {
+        "$ref": "#/components/schemas/SwitchDomainRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NodeStatus"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Switch a domain on a shared server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/nodes/{id}/beside/ports": {
+   "post": {
+    "description": "Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering. It answers before that begins, as the request may come through that proxy: the server has `moving` until it is done, and `failed` if it did not work.",
+    "operationId": "takeOverPorts80And443OfSharedServer",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "take": true
+       },
+       "schema": {
+        "$ref": "#/components/schemas/TakePortsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NodeStatus"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Take over ports 80 and 443 of a shared server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
   "/api/v1/nodes/{id}/builder": {
    "delete": {
     "operationId": "stopServerRunningBuilds",
@@ -20569,6 +20811,7 @@
   },
   "/api/v1/projects/{project}/services/{name}/copy-from": {
    "get": {
+    "description": "`old` is set when the data can be copied from the other platform on the service's own server.",
     "operationId": "seeHowLastCopyWent",
     "parameters": [
      {
@@ -20694,6 +20937,67 @@
      }
     },
     "summary": "Copy a database from another server",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/copy-old": {
+   "post": {
+    "description": "Replaces the data of a service that moved in on a server Slipway shares: a database with the database's own tools, another service's volumes as files. The service is stopped while files are copied.",
+    "operationId": "copyServiceDataFromOtherPlatformOnItsServer",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DataCopy"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Copy a service's data from the other platform on its server",
     "tags": [
      "Databases, files and backups"
     ],
@@ -30061,6 +30365,7 @@
     "setBackupsOfServiceFolders",
     "copyDatabaseFromAnotherServer",
     "seeHowLastCopyWent",
+    "copyServiceDataFromOtherPlatformOnItsServer",
     "testRestoreNow",
     "setRestoreTests",
     "keepSecondCopyOfDatabaseOnAnotherServer",
@@ -30216,6 +30521,8 @@
     "stopServerRunningBuilds",
     "letVisitorsInThroughCloudflareTunnel",
     "turnServerTunnelOff",
+    "switchDomainOnSharedServer",
+    "takeOverPorts80And443OfSharedServer",
     "cleanUpServerOldImages",
     "showServerSystemAndItsUpdates",
     "lookForSystemUpdates",

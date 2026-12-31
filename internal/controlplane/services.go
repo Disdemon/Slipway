@@ -161,7 +161,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 	doc := &agentv1.DesiredState{
 		NodeId:     node.ID,
 		Generation: node.Generation,
-		Proxy:      &agentv1.ProxySettings{AcmeEmail: acmeEmail},
+		Proxy:      &agentv1.ProxySettings{AcmeEmail: acmeEmail, Switched: node.Switched},
 		Backups:    backupJobs(backups, services),
 	}
 	if node.Builder != nil {

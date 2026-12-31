@@ -37,8 +37,11 @@ type DataCopy struct {
 	From       string     `json:"from,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	// Message says why it failed.
+	// Message says why it failed, or what did not come along.
 	Message string `json:"message,omitempty"`
+	// Old is the platform on the service's own server that its data can be
+	// copied from without an address.
+	Old string `json:"old,omitempty"`
 }
 
 type dataCopies struct {
@@ -55,15 +58,23 @@ func (c *dataCopies) set(id string, d DataCopy) {
 	c.last[id] = d
 }
 
-// CopyOf returns a database's last copy.
+// CopyOf returns the last copy of a service's data.
 func (cp *ControlPlane) CopyOf(ctx context.Context, project, env, name string) (DataCopy, error) {
 	svc, err := cp.store.GetService(ctx, project, env, name)
 	if err != nil {
 		return DataCopy{}, storeErr(err)
 	}
+	o, err := cp.oldApp(ctx, svc)
+	if err != nil {
+		return DataCopy{}, err
+	}
 	cp.copies.mu.Lock()
 	defer cp.copies.mu.Unlock()
-	return cp.copies.last[svc.ID], nil
+	d := cp.copies.last[svc.ID]
+	if o != nil {
+		d.Old = platformTitle(o.Platform)
+	}
+	return d, nil
 }
 
 // CopyFrom replaces a database's data with that of one on another server, of
@@ -80,12 +91,20 @@ func (cp *ControlPlane) CopyFrom(ctx context.Context, project, env, name string,
 	if err != nil {
 		return DataCopy{}, &invalidArgError{err}
 	}
+	return cp.startCopy(ctx, svc, fmt.Sprintf("%s:%d", strings.TrimSpace(src.Host), src.Port), func(ctx context.Context) (string, string) {
+		return cp.copyData(ctx, svc, command, input, src.Password)
+	})
+}
+
+// startCopy runs a copy into a service on the side. It returns how it ended,
+// and why.
+func (cp *ControlPlane) startCopy(ctx context.Context, svc state.Service, from string, run func(ctx context.Context) (status, message string)) (DataCopy, error) {
 	now := cp.now()
-	d := DataCopy{Status: CopyRunning, From: fmt.Sprintf("%s:%d", strings.TrimSpace(src.Host), src.Port), StartedAt: &now}
+	d := DataCopy{Status: CopyRunning, From: from, StartedAt: &now}
 	cp.copies.mu.Lock()
 	if cp.copies.last[svc.ID].Status == CopyRunning {
 		cp.copies.mu.Unlock()
-		return DataCopy{}, fmt.Errorf("%w: a copy into %s is running already", ErrConflict, name)
+		return DataCopy{}, fmt.Errorf("%w: a copy into %s is running already", ErrConflict, svc.Name)
 	}
 	if cp.copies.last == nil {
 		cp.copies.last = map[string]DataCopy{}
@@ -96,12 +115,16 @@ func (cp *ControlPlane) CopyFrom(ctx context.Context, project, env, name string,
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), copyTimeout)
 		defer cancel()
 		end := d
-		end.Status, end.Message = cp.copyData(ctx, svc, command, input, src.Password)
+		end.Status, end.Message = run(ctx)
 		at := cp.now()
 		end.FinishedAt = &at
 		cp.copies.set(svc.ID, end)
-		cp.auditSystem(ctx, "database.copy_done", svc.Project, svc.Environment, svc.Name, map[string]any{"from": d.From, "status": end.Status})
-		cp.log.Info("database copied from another server", "service", svc.Label(), "status", end.Status, "took", at.Sub(now).Round(time.Second))
+		action := "database.copy_done"
+		if svc.Database == nil {
+			action = "service.copy_done"
+		}
+		cp.auditSystem(ctx, action, svc.Project, svc.Environment, svc.Name, map[string]any{"from": d.From, "status": end.Status})
+		cp.log.Info("data copied from elsewhere", "service", svc.Label(), "status", end.Status, "took", at.Sub(now).Round(time.Second))
 	}()
 	return d, nil
 }

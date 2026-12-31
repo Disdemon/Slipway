@@ -6,6 +6,13 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## Unreleased
 
+- **Move from Dokploy or Coolify on the server you have.** Install Slipway beside it with
+  `--beside dokploy` or `--beside coolify`. The old proxy keeps ports 80 and 443 and hands
+  Slipway its visitors, so nothing goes offline. Recreate your apps, copy databases and files with
+  one press each, and switch one domain at a time, without touching your DNS. Every switch can be
+  undone. When everything is over, Slipway takes the ports together with the certificates. Also as
+  `slip nodes beside`. See
+  [On the same server](https://disdemon.github.io/Slipway/guides/moving-in/#on-the-same-server).
 - **Look after a database without a console.** Its **Database** tab has four new things,
   also as `slip db password`, `login`, `upgrade` and `pool`:
   - **Change password** sets a new one in the database and in every service that takes it

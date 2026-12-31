@@ -5,6 +5,7 @@ import { plural } from '../cluster'
 import { Link, servicePath } from '../router'
 import { Button, Code, Empty, ErrorNote, Host, Icon, Input, Pill, Status, Time, toast, Switch } from '../ui'
 import { SleepCard } from './Sleep'
+import { StillThere } from './Beside'
 import { AddDomain } from './AddDomain'
 import { dnsLabel } from './Provisioning'
 
@@ -85,6 +86,7 @@ export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; si
               {canEdit && <DomainActions key={d.port} s={s} host={d.host} port={d.port || 80} onChanged={added} />}
               {st && st.state !== 'managed' && st.message && <span className="w-full text-xs text-zinc-500">{st.message}</span>}
             </header>
+            <StillThere host={d.host} />
             {known && cloudflare}
             <Fold label={known || !cloudflare ? 'Paths, redirects, password and headers' : 'Paths, redirects, password, headers and Cloudflare'} note={rulesNote(d.rules)} open={!!rulesNote(d.rules)}>
             {!known && cloudflare}

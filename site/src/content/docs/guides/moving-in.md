@@ -6,7 +6,41 @@ sidebar: { order: 0 }
 
 Slipway can read what you use now and recreate it on your own server. It only reads: nothing changes there, and your visitors stay where they are until you change your domains.
 
-You need a Slipway server that is ready. Coming from Dokploy or Coolify, a second machine is best: on the old one, the two would want the same ports. If you build from private repositories, [connect your Git host](/guides/git-providers/) first. You have to be an Admin.
+You need a Slipway server that is ready. Coming from Dokploy or Coolify, that can be [the server you have](#on-the-same-server), or another one. If you build from private repositories, [connect your Git host](/guides/git-providers/) first. You have to be an Admin.
+
+## On the same server
+
+Slipway can run beside Dokploy or Coolify. Their proxy, the program that lets visitors in on ports 80 and 443, stays and hands Slipway its own. So nothing goes offline when you install it.
+
+1. **Look before you start.** Back up what matters in Dokploy or Coolify, to a place outside this server. Old and new apps run at the same time for a while, so the server needs room for both: `free -h` shows the free memory and `df -h` the free disk. With little left, move one app at a time and stop its old one before the next.
+2. **Install Slipway beside it.** Use `--beside coolify` for Coolify. Point the domain for Slipway's dashboard at the server first, or leave out `--domain` to get a free one.
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com --beside dokploy
+   ```
+
+3. **Move your apps in.** [Make a key](#1-make-a-key), open **Move in** and choose the one beside Slipway. Then [read it](#2-read-what-is-there) and [recreate](#3-recreate-it) what you want. Visitors still reach the old apps.
+4. **Copy the data.** Press **Copy data** beside a database and **Copy files** beside an app. It is copied on the server, and nothing is opened to the internet. The old ones are only read. Then try the apps, at the address under **Try it**.
+5. **Switch one app after the other.** Stop the old app in Dokploy or Coolify, but leave its database running. Press **Copy again**, then **Switch here** beside its domain. Visitors come to the new one within seconds, and your DNS stays as it is. An app that saves nothing needs no stop and no copy. **Apps that use the same database have to be stopped, copied and switched together**, or they write to two different ones.
+6. **Turn on the cron jobs.** Turn off the schedules of the app there first. Then turn them on here, in its **Cron jobs** tab.
+7. **Let Slipway take the ports.** When everything has moved, open the server's page and press **Take over ports 80 and 443**. The old proxy stops, and Slipway goes on with its certificates. All sites are away for a few seconds. If it does not work, the old proxy gets the ports back.
+
+If something is wrong after a switch, press **Switch back** and start the old app again. What people saved in the new one in the meantime stays there. Never copy again after a switch that should last: it replaces what is new.
+
+Good to know:
+
+- Slipway writes one file on the other side, `slipway.yml` in the folder of its proxy. It changes nothing else until you let it take the ports.
+- Until then the old proxy also gets the certificates, and its limits count. By default it breaks off uploads that take longer than a minute.
+- Once Slipway has the ports, domains that are only at the old platform answer nobody, also the one of its dashboard. The page lists them before. Open Dokploy at port 3000 of the server's IP address then, and Coolify at port 8000. Look before whether that works, as a firewall may be in the way. **Give the ports back** undoes it.
+- Coolify has to use Traefik as its proxy, which is what it installs. With Caddy it does not work.
+- An older Dokploy may run its proxy as a swarm service. Slipway then says which command stops it before it takes the ports.
+- With a Compose file, the old platform stops the database together with the app, and then it cannot be copied. Stop only the app instead, on the server: find its container with `docker ps` and use `docker stop NAME`.
+- Before you remove the old platform, look whether something you need runs only there. Slipway names what could not come along, but it does not know what you left out on purpose. Databases have no domain, so no list of domains shows them.
+- When you have removed the old platform, run the installer once more with `--beside none`.
+
+`slip nodes beside <node-id>` does the switching and the ports from the command line.
+
+The sections below go into more detail. On the same server, leave out "Bring the files over" and "Switch".
 
 ## 1. Make a key
 
@@ -56,7 +90,7 @@ An app that was built with Nixpacks is built with Railpack here. The start and b
 
 Press **Copy data** beside a database. Slipway fetches everything with the database's own tools.
 
-For that, the old database has to be open to other servers for a moment:
+From another server, the old database has to be open to other servers for a moment. On the same server it does not.
 
 - **Railway:** open the database's settings and add **Public Access** under **Networking**. If it was there when Slipway read it, the address and port are filled in already. Railway charges for the data that leaves.
 - **Dokploy:** open the database and set a port under **Public access**.
@@ -71,7 +105,7 @@ The old server's backups did not come along: choose a schedule in the same tab.
 
 ## 5. Bring the files over
 
-Files in volumes are not copied, so an app that keeps uploads or settings in files starts without them. A file that changes until the last moment has to come over again when you switch.
+From another server, files in volumes are not copied, so an app that keeps uploads or settings in files starts without them. A file that changes until the last moment has to come over again when you switch.
 
 1. Download them to your computer. From a server, use `scp` or the file manager of your hosting company. From Railway, use its [command line tool](https://docs.railway.com/cli/volume), linked to the project:
 
@@ -123,6 +157,7 @@ If something is wrong, point the domain back and start the old app again. What p
 
 ## If it does not work
 
+- **On the same server, visitors do not reach Slipway.** The server's page says what is wrong. Mostly the old proxy does not run, or it could not read a file in its folder: look at the log of its container, `dokploy-traefik` or `coolify-proxy`.
 - **It cannot read a repository.** Connect the Git host under **Settings → Git**, then try the rest again.
 - **An app cannot find another one.** Look at its variables for the name of a container on the old server, and use a [reference](/guides/environments-and-variables/) instead.
 - **Railway allows no more requests.** It counts them by the hour, and its cheapest plans allow the fewest. Try again an hour later, or with a token of one workspace.

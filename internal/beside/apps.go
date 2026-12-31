@@ -1,0 +1,166 @@
+package beside
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/Disdemon/Slipway/internal/docker"
+)
+
+// The other platform's apps and databases, whose data Slipway copies on the
+// server itself: nothing has to be opened to the internet for it.
+
+// ErrNotFound is that the other platform runs no such app here.
+var ErrNotFound = errors.New("not on this server")
+
+// App is one of the other platform's: what it calls it, and the service of its
+// Compose file.
+type App struct{ Name, Part string }
+
+func (a App) String() string {
+	if a.Part != "" {
+		return a.Part + " of " + a.Name
+	}
+	return a.Name
+}
+
+// partName is how Slipway names a service of a Compose file, which need not
+// be how the file does.
+func partName(s string) string {
+	return strings.Trim(partRe.ReplaceAllString(strings.ToLower(s), "-"), "-")
+}
+
+var partRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+func (a App) key() string { return a.Name + "/" + a.Part }
+
+// is reports whether a container is the app's.
+func (a App) is(c docker.Container) bool {
+	if service := c.Labels[swarmService]; service != "" {
+		if a.Part == "" {
+			return service == a.Name
+		}
+		part, ok := strings.CutPrefix(service, a.Name+"_")
+		return ok && partName(part) == partName(a.Part)
+	}
+	if project := c.Labels["com.docker.compose.project"]; project == a.Name && a.Part != "" {
+		return partName(c.Labels["com.docker.compose.service"]) == partName(a.Part)
+	}
+	if a.Part != "" {
+		return false
+	}
+	// Coolify adds when it started an app to its name.
+	rest, ok := strings.CutPrefix(c.Name(), a.Name)
+	return ok && (rest == "" || strings.HasPrefix(rest, "-") && strings.Trim(rest, "-0123456789") == "")
+}
+
+// find is the app's newest container, one that runs before one that does not.
+func (m *Manager) find(ctx context.Context, a App) (docker.Container, error) {
+	list, err := m.Docker.ListAllContainers(ctx)
+	if err != nil {
+		return docker.Container{}, err
+	}
+	list = slices.DeleteFunc(list, func(c docker.Container) bool { return !a.is(c) })
+	if a.Name == "" || len(list) == 0 {
+		return docker.Container{}, ErrNotFound
+	}
+	return slices.MinFunc(list, func(x, y docker.Container) int {
+		if x.Running() != y.Running() {
+			if x.Running() {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(y.Created, x.Created)
+	}), nil
+}
+
+// Reach lets a container of Slipway's reach an app of the other platform. It
+// returns the app's address and the network the container was put on, which
+// Leave takes it off again.
+func (m *Manager) Reach(ctx context.Context, a App, container string) (address, network string, err error) {
+	old, err := m.find(ctx, a)
+	if errors.Is(err, ErrNotFound) || err == nil && !old.Running() {
+		return "", "", fmt.Errorf("%s does not run at %s on this server. Start it there, then try again", a, m.Title())
+	}
+	if err != nil {
+		return "", "", err
+	}
+	d, err := m.Docker.InspectContainer(ctx, old.ID)
+	if err != nil {
+		return "", "", err
+	}
+	var names []string
+	for n, ep := range d.NetworkSettings.Networks {
+		if joinable(n) && ep.IPAddress != "" {
+			names = append(names, n)
+		}
+	}
+	if len(names) == 0 {
+		return "", "", fmt.Errorf("%s is on no network at %s that others can join", a, m.Title())
+	}
+	slices.Sort(names)
+	mine, err := m.Docker.InspectContainer(ctx, container)
+	if err != nil {
+		return "", "", err
+	}
+	for _, n := range names {
+		if _, on := mine.NetworkSettings.Networks[n]; !on {
+			if e := m.Docker.ConnectNetwork(ctx, n, container, nil); e != nil {
+				err = errors.Join(err, e)
+				continue
+			}
+		}
+		return d.NetworkSettings.Networks[n].IPAddress, n, nil
+	}
+	return "", "", err
+}
+
+// Leave takes a container of Slipway's off the other platform's network.
+func (m *Manager) Leave(ctx context.Context, container, network string) error {
+	if !joinable(network) || strings.HasPrefix(network, "slipway") {
+		return fmt.Errorf("%s is not a network of %s", network, m.Title())
+	}
+	return m.Docker.DisconnectNetwork(ctx, network, container)
+}
+
+// Folders are where an app's files are, by the paths it has them at. They are
+// remembered: an app that was stopped at the other platform may have no
+// container left, but its files are still there.
+func (m *Manager) Folders(ctx context.Context, a App) (map[string]docker.Mount, error) {
+	c, err := m.find(ctx, a)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err == nil {
+		seen := map[string]docker.Mount{}
+		for _, x := range c.Mounts {
+			switch {
+			case x.Type == "volume" && x.Name != "":
+				seen[x.Destination] = docker.Mount{Type: "volume", Source: x.Name}
+			case x.Type == "bind" && x.Source != "":
+				seen[x.Destination] = docker.Mount{Type: "bind", Source: x.Source}
+			}
+		}
+		if m.state.Folders == nil {
+			m.state.Folders = map[string]map[string]docker.Mount{}
+		}
+		m.state.Folders[a.key()] = seen
+		if err := m.save(); err != nil {
+			return nil, err
+		}
+	}
+	known, ok := m.state.Folders[a.key()]
+	if !ok {
+		return nil, fmt.Errorf("%s has no container at %s on this server, so nothing says where its files are. Start it there once, then try again", a, m.Title())
+	}
+	return maps.Clone(known), nil
+}

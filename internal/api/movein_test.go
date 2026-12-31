@@ -9,6 +9,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/movein"
+	"github.com/Disdemon/Slipway/internal/state"
 )
 
 func (f *fakeControlPlane) ReadMoveIn(_ context.Context, req controlplane.MoveInRequest) (controlplane.MoveInSurvey, error) {
@@ -58,5 +59,37 @@ func TestCopyFrom(t *testing.T) {
 	}
 	if rec := serve(t, f, http.MethodGet, path, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "succeeded") {
 		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func (f *fakeControlPlane) CopyOld(context.Context, string, string, string) (controlplane.DataCopy, error) {
+	return controlplane.DataCopy{Status: controlplane.CopyRunning, From: "Dokploy"}, nil
+}
+
+func (f *fakeControlPlane) SwitchDomain(_ context.Context, id, host string, here bool) (controlplane.NodeStatus, error) {
+	return controlplane.NodeStatus{Node: state.Node{ID: id}, Beside: &controlplane.NodeBeside{Domains: []controlplane.BesideDomain{{Host: host, Here: here}}}}, nil
+}
+
+func (f *fakeControlPlane) TakePorts(_ context.Context, _ string, take bool) (controlplane.NodeStatus, error) {
+	if !take {
+		return controlplane.NodeStatus{}, controlplane.ErrConflict
+	}
+	return controlplane.NodeStatus{Beside: &controlplane.NodeBeside{Moving: true}}, nil
+}
+
+func TestBesideRoutes(t *testing.T) {
+	f := &fakeControlPlane{}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/projects/shop/services/web/copy-old", ""); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"from":"Dokploy"`) {
+		t.Errorf("copy: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/n1/beside/domains", `{"host":"shop.example.com","here":true}`); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"host":"shop.example.com","here":true`) {
+		t.Errorf("switch: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/n1/beside/ports", `{"take":true}`); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"moving":true`) {
+		t.Errorf("take: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/n1/beside/ports", `{"take":false}`); rec.Code != http.StatusConflict {
+		t.Errorf("give back: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -33,6 +33,7 @@ Without `--domain`, the dashboard is at `https://<server-ip>.sslip.io`, a name t
 
 Slipway serves your apps itself, so it needs ports 80 and 443. If a web server or another hosting panel already has them, the installer says which program it is and stops before changing anything. Then either:
 
+- if it is Dokploy or Coolify, add `--beside dokploy` or `--beside coolify`: Slipway runs beside it, and you [move over one app at a time](/guides/moving-in/#on-the-same-server);
 - use a separate server, which is the simplest;
 - stop the other program first; the sites it serves go offline;
 - or, if the server has a second IP address that nothing uses, add `--address THAT_IP`. Slipway then takes the ports on that address only. The other program must leave that address free, which a web server that listens on every address does not.

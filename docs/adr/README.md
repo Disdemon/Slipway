@@ -123,6 +123,7 @@ later record supersedes an earlier one instead.
 | [115](0115-on-your-phone.md) | Slipway on your phone | Accepted |
 | [118](0118-code-fixes.md) | Fixes of the code, as pull requests | Accepted |
 | [119](0119-database-care.md) | Looking after a database | Accepted |
+| [120](0120-beside-another-platform.md) | Beside another platform | Accepted |
 
 ## Template
 

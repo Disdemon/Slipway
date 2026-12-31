@@ -68,10 +68,10 @@ func literal(s string) string {
 func handlers(r Route, resolver string) []any {
 	var out []any
 	switch {
-	case len(r.tunnel) > 0:
+	case len(r.tunnel) > 0 && !(r.beside && r.Proxied):
 		r.visitor = "{http.vars.client_ip}"
 	case r.Proxied:
-		out = visitorOf()
+		out = visitorOf(r.beside)
 		r.visitor = "{http.vars." + visitorVar + "}"
 	}
 	if r.NoCache {
@@ -114,7 +114,7 @@ func handlers(r Route, resolver string) []any {
 		to := p.To
 		to.Redirects, to.Headers, to.Protected, to.Paths = nil, nil, false, nil
 		to.Proxied, to.NoCache = false, false
-		to.tunnel, to.visitor = r.tunnel, r.visitor
+		to.tunnel, to.beside, to.visitor = r.tunnel, r.beside, r.visitor
 		to.dropPassword = r.Protected
 		handle := handlers(to, resolver)
 		if p.Strip {

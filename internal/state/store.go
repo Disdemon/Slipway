@@ -37,6 +37,9 @@ type Node struct {
 	Generation uint64 `json:"generation"`
 	// Builder is set when the node runs builds.
 	Builder *BuilderSettings `json:"builder,omitempty"`
+	// Switched are the domains that lead to Slipway there although the
+	// platform it shares the server with still has them.
+	Switched []string `json:"-"`
 }
 
 // NodeInfo is what an agent reports about its machine.
@@ -497,6 +500,13 @@ type Store interface {
 	CacheCleared(ctx context.Context, hosts []CachedHost, now time.Time, again *time.Time) error
 	// ReplaceDNSRecords stores a host's records after all of them changed.
 	ReplaceDNSRecords(ctx context.Context, host string, records []DNSRecord) error
+	// SwitchDomain has a domain lead to Slipway on a server although the
+	// other platform there still has it, or to that one again.
+	SwitchDomain(ctx context.Context, nodeID, host string, here bool) (Change, error)
+	// SetOrigin records what a service was at the other platform on its
+	// server, and OriginOf returns it, or ErrNotFound.
+	SetOrigin(ctx context.Context, serviceID string, o Origin, now time.Time) error
+	OriginOf(ctx context.Context, serviceID string) (Origin, error)
 	Tunnels(ctx context.Context) ([]Tunnel, error)
 	AddTunnel(ctx context.Context, t Tunnel) error
 	RemoveTunnel(ctx context.Context, nodeID string) error

@@ -18,6 +18,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/movein"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // Moving in from another platform. See docs/adr/0104-moving-in.md.
@@ -34,6 +35,9 @@ const (
 	repoChecks = 6
 )
 
+// besideAddress is where a platform's panel answers on its own server.
+var besideAddress = map[string]string{"dokploy": "http://127.0.0.1:3000", "coolify": "http://127.0.0.1:8000"}
+
 type moveIns struct {
 	mu   sync.Mutex
 	kept []*moveIn
@@ -43,9 +47,11 @@ type moveIn struct {
 	id     string
 	until  time.Time
 	survey *movein.Survey
+	// node is the one the old platform runs on, if Slipway shares it.
+	node string
 }
 
-func (m *moveIns) add(s *movein.Survey, now time.Time) (string, error) {
+func (m *moveIns) add(s *movein.Survey, node string, now time.Time) (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
@@ -57,7 +63,7 @@ func (m *moveIns) add(s *movein.Survey, now time.Time) (string, error) {
 	if len(m.kept) >= maxMoveIns {
 		m.kept = slices.Delete(m.kept, 0, len(m.kept)-maxMoveIns+1)
 	}
-	m.kept = append(m.kept, &moveIn{id: id, until: now.Add(moveInKept), survey: s})
+	m.kept = append(m.kept, &moveIn{id: id, until: now.Add(moveInKept), survey: s, node: node})
 	time.AfterFunc(moveInKept, func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -70,13 +76,13 @@ func (m *moveIns) expire(now time.Time) {
 	m.kept = slices.DeleteFunc(m.kept, func(k *moveIn) bool { return !k.until.After(now) })
 }
 
-func (m *moveIns) get(id string, now time.Time) *movein.Survey {
+func (m *moveIns) get(id string, now time.Time) *moveIn {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.expire(now)
 	for _, k := range m.kept {
 		if k.id == id {
-			return k.survey
+			return k
 		}
 	}
 	return nil
@@ -88,6 +94,10 @@ type MoveInRequest struct {
 	Platform string `json:"platform"`
 	Address  string `json:"address,omitempty"`
 	Key      string `json:"key"`
+	// Node is the server Slipway shares with the platform, to read that one.
+	// Its data is then copied on the server itself. Platform may be left out,
+	// and on the server the dashboard runs on so may Address.
+	Node string `json:"node,omitempty"`
 }
 
 // MoveInSurvey is what runs on another platform's server, and what Slipway
@@ -95,6 +105,8 @@ type MoveInRequest struct {
 type MoveInSurvey struct {
 	// ID is what to make it by, for an hour.
 	ID string `json:"id"`
+	// Node is the server Slipway shares with the platform, if it does.
+	Node string `json:"node,omitempty"`
 	movein.Survey
 }
 
@@ -102,6 +114,19 @@ type MoveInSurvey struct {
 func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (MoveInSurvey, error) {
 	ctx, cancel := context.WithTimeout(ctx, moveInTimeout)
 	defer cancel()
+	if req.Node != "" {
+		n, err := cp.besideNode(ctx, req.Node)
+		if err != nil {
+			return MoveInSurvey{}, err
+		}
+		if req.Platform != "" && req.Platform != n.Beside.Platform {
+			return MoveInSurvey{}, invalidArg("%s runs on this server, not %s", n.Beside.Title, platformTitle(req.Platform))
+		}
+		req.Platform = n.Beside.Platform
+		if req.Address == "" && n.System != nil && n.System.ControlPlane {
+			req.Address = besideAddress[req.Platform]
+		}
+	}
 	s, err := movein.Read(ctx, req.Platform, req.Address, req.Key, nil)
 	if err != nil {
 		var e *movein.Error
@@ -111,7 +136,7 @@ func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (Move
 		return MoveInSurvey{}, err
 	}
 	cp.lookOver(ctx, s)
-	id, err := cp.moveIns.add(s, cp.now())
+	id, err := cp.moveIns.add(s, req.Node, cp.now())
 	if err != nil {
 		return MoveInSurvey{}, err
 	}
@@ -122,7 +147,7 @@ func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (Move
 		}
 	}
 	cp.log.Info("another platform read", "platform", s.Platform, "version", s.Version, "projects", len(s.Projects), "items", items)
-	return MoveInSurvey{ID: id, Survey: *s}, nil
+	return MoveInSurvey{ID: id, Node: req.Node, Survey: *s}, nil
 }
 
 // lookOver finds out ahead what would go wrong: repositories that cannot be
@@ -299,6 +324,9 @@ type MoveInResult struct {
 	// Domains the domains it got, with the service that has each.
 	Databases []movein.StackDatabase `json:"databases,omitempty"`
 	Domains   map[string]string      `json:"domains,omitempty"`
+	// Files are the services of a Compose file whose files can be copied from
+	// the other platform on the server.
+	Files []string `json:"files,omitempty"`
 	// Message says why it failed, and Notes what was left out.
 	Message string   `json:"message,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
@@ -312,15 +340,19 @@ type moving struct {
 	env     string
 	// services are those it made, by the name its addresses know them by.
 	services map[string]string
+	// node is the server the old one is on, if Slipway shares it, and
+	// platform what runs there.
+	node, platform string
 }
 
 // MakeMoveIn makes what was read of one environment. What exists already
 // stays as it is, so that it can be asked again after a failure.
 func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMake) ([]MoveInResult, error) {
-	s := cp.moveIns.get(id, cp.now())
-	if s == nil {
+	kept := cp.moveIns.get(id, cp.now())
+	if kept == nil {
 		return nil, invalidArg("what was read is gone after an hour, or when Slipway restarts: read the old server again")
 	}
+	s := kept.survey
 	ctx, cancel := context.WithTimeout(ctx, moveInTimeout)
 	defer cancel()
 	var env *movein.Environment
@@ -343,7 +375,7 @@ func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMak
 		if len(req.Items) > 0 && !slices.Contains(req.Items, it.ID) {
 			continue
 		}
-		m := &moving{it: it, project: into, env: env.Here, services: map[string]string{}}
+		m := &moving{it: it, project: into, env: env.Here, node: kept.node, platform: s.Platform, services: map[string]string{}}
 		if it.Apart != "" {
 			m.project = it.Apart
 		}
@@ -499,17 +531,23 @@ func (cp *ControlPlane) moveInOne(ctx context.Context, m *moving, places map[str
 			}
 		}
 	}
+	if m.node != "" {
+		// Its data is on that server.
+		if svc.Options.Database != nil || len(svc.Spec.Volumes) > 0 {
+			svc.Options.PinnedNode = m.node
+		}
+		if len(svc.Spec.Ports) > 0 {
+			m.note("its open port %s was left out: the old one has it. Add it once that one is stopped", hostPorts(svc.Spec.Ports))
+			svc.Spec.Ports = nil
+		}
+	}
 	_, err := cp.PutService(ctx, m.project, m.env, svc.Spec, svc.Options)
 	if err != nil && len(svc.Spec.Ports) > 0 {
 		// Another app here may have the port already.
 		open := svc.Spec.Ports
 		svc.Spec.Ports = nil
 		if _, again := cp.PutService(ctx, m.project, m.env, svc.Spec, svc.Options); again == nil {
-			ports := make([]string, len(open))
-			for i, p := range open {
-				ports[i] = fmt.Sprint(p.HostPort)
-			}
-			m.note("its open port %s was left out: %v", strings.Join(ports, ", "), err)
+			m.note("its open port %s was left out: %v", hostPorts(open), err)
 			err = nil
 		}
 	}
@@ -517,6 +555,7 @@ func (cp *ControlPlane) moveInOne(ctx context.Context, m *moving, places map[str
 		return err
 	}
 	m.res.Status = MoveInMade
+	cp.besideOrigin(ctx, m, it.Service, "")
 	if svc.Replicas > 1 {
 		if _, err := cp.ScaleService(ctx, m.project, m.env, it.Service, svc.Replicas); err != nil {
 			m.note("it runs one replica, not %d: %v", svc.Replicas, err)
@@ -524,6 +563,14 @@ func (cp *ControlPlane) moveInOne(ctx context.Context, m *moving, places map[str
 	}
 	cp.moveInJobs(ctx, m)
 	return nil
+}
+
+func hostPorts(ports []workload.Port) string {
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		out[i] = fmt.Sprint(p.HostPort)
+	}
+	return strings.Join(out, ", ")
 }
 
 func (m *moving) note(format string, args ...any) {
@@ -543,16 +590,21 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 		return storeErr(err)
 	}
 	c := it.Stack(places)
-	view, err := cp.PutStack(ctx, m.project, m.env, it.Service, StackRequest{Kind: state.StackCompose, Git: c.Git, Content: c.Content, Variables: c.Variables})
+	view, err := cp.PutStack(ctx, m.project, m.env, it.Service, StackRequest{Kind: state.StackCompose, Git: c.Git, Content: c.Content, Variables: c.Variables, closed: m.node != ""})
 	if err != nil {
 		return err
 	}
 	m.res.Status = MoveInMade
 	for _, name := range view.Services {
 		m.services[name] = name
+		cp.besideOrigin(ctx, m, name, name)
 	}
 	if len(view.Services) > 0 {
 		m.res.Service = view.Services[0]
+	}
+	if m.node != "" {
+		m.res.Files = cp.fileKeepers(ctx, m, view.Services)
+		m.note("ports its file opens on the server were left out, as the old one may have them. Apply the file again once that one is stopped")
 	}
 	m.res.Databases = cp.databasesOf(ctx, m, view.Services)
 	for _, w := range view.Warnings {
@@ -562,6 +614,17 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 	}
 	cp.moveInJobs(ctx, m)
 	return nil
+}
+
+// fileKeepers are those of a stack's services that keep files.
+func (cp *ControlPlane) fileKeepers(ctx context.Context, m *moving, services []string) []string {
+	var out []string
+	for _, name := range services {
+		if svc, err := cp.store.GetService(ctx, m.project, m.env, name); err == nil && svc.Database == nil && len(svc.Spec.Volumes) > 0 {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // databasesOf are those of a stack's services that Slipway runs as databases.
