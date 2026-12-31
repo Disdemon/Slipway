@@ -64,11 +64,22 @@ export function Tile({ label, value, note, share, tone }: { label: string; value
       <dt className="text-xs text-zinc-400">{label}</dt>
       <dd className="mt-1 text-xl font-semibold tabular-nums tracking-tight text-zinc-100">{value}</dd>
       {share !== undefined && (
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden>
+        <dd className="mt-2 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden>
           <div className={`h-full rounded-full ${tone === 'bad' ? 'bg-rose-500' : tone === 'warn' ? 'bg-amber-500' : 'bg-(--chart-1)'}`} style={{ width: `${Math.max(1, Math.min(1, share) * 100)}%` }} />
-        </div>
+        </dd>
       )}
       {note && <dd className="mt-1 text-xs text-zinc-500">{note}</dd>}
+    </div>
+  )
+}
+
+// Line is one fact of a list, with what can be done with it on its right.
+export function Line({ label, children, action }: { label: ReactNode; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3">
+      <dt className="text-xs text-zinc-500">{label}</dt>
+      <dd className="col-start-1 mt-0.5 min-w-0 text-zinc-200">{children}</dd>
+      {action && <dd className="col-start-2 row-span-2 row-start-1">{action}</dd>}
     </div>
   )
 }
@@ -167,36 +178,19 @@ function Address({ s, siblings, go }: { s: Service; siblings: Service[]; go: (t:
     <section>
       <Heading title="Connect" />
       <dl className="card divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel text-sm">
-        <div className="flex items-center gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <dt className="text-xs text-zinc-500">Private address, for apps in {s.environment}</dt>
-            <dd className="mt-0.5 truncate font-mono text-zinc-200" title={address}>{address}</dd>
-          </div>
-          <CopyButton text={address} />
-        </div>
-        <div className="flex items-center gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <dt className="text-xs text-zinc-500">As a variable, with the password</dt>
-            <dd className="mt-0.5 truncate font-mono text-zinc-200" title={reference}>{reference}</dd>
-          </div>
-          <CopyButton text={`${urlVar(engine)}=${reference}`} />
-        </div>
+        <Line label={`Private address, for apps in ${s.environment}`} action={<CopyButton text={address} />}><span className="block truncate font-mono" title={address}>{address}</span></Line>
+        <Line label="As a variable, with the password" action={<CopyButton text={`${urlVar(engine)}=${reference}`} />}><span className="block truncate font-mono" title={reference}>{reference}</span></Line>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
           <dt className="text-xs text-zinc-500">Used by</dt>
           <dd className="flex flex-wrap items-center gap-2">
             {users.map((a) => <AppLink key={a.id} a={a} />)}
             {users.length === 0 && <span className="text-xs text-zinc-300">no app yet</span>}
           </dd>
-          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => go('database')}>{users.length ? 'Connect another' : 'Connect an app'}</Button>
+          <dd className="ml-auto"><Button size="sm" variant="ghost" onClick={() => go('database')}>{users.length ? 'Connect another' : 'Connect an app'}</Button></dd>
         </div>
         {s.public && (
-          <div className="flex items-center gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <dt className="text-xs"><Status tone={s.public.allow?.length ? 'ok' : 'warn'}><span className="text-zinc-500">Open to the internet{s.public.allow?.length ? ', for the addresses you listed' : ', for everyone'}</span></Status></dt>
-              <dd className="mt-0.5 truncate font-mono text-zinc-200">{s.public.host ?? '…'}:{s.public.port}</dd>
-            </div>
-            <CopyButton text={`${s.public.host}:${s.public.port}`} />
-          </div>
+          <Line label={<Status tone={s.public.allow?.length ? 'ok' : 'warn'}><span className="text-zinc-500">Open to the internet{s.public.allow?.length ? ', for the addresses you listed' : ', for everyone'}</span></Status>}
+            action={<CopyButton text={`${s.public.host}:${s.public.port}`} />}><span className="block truncate font-mono">{s.public.host ?? '…'}:{s.public.port}</span></Line>
         )}
       </dl>
     </section>

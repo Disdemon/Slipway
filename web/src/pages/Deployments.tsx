@@ -212,7 +212,7 @@ function Details({ e, service: s }: { e: Entry; service: Service }) {
             {b.status === 'waiting' ? 'It is built once every check passes.' : 'It was not built. The service keeps running what it ran before.'} <RunLink url={b.ci_url} />
           </span>
         ))}
-        {d?.scan && d.scan !== 'waiting' && line('Image scan', d.scan === 'skipped' ? 'It could not run, so the deployment went ahead.' : <Link to={securityPath(s, d.number)} className="text-accent-strong hover:underline">{d.scan === 'passed' ? 'Nothing that stops it' : 'Stopped it'}</Link>)}
+        {d?.scan && d.scan !== 'waiting' && line('Image scan', d.scan === 'skipped' ? 'It could not run, so the deployment went ahead.' : <Link to={securityPath(s, d.number)} className="text-accent-strong underline underline-offset-2">{d.scan === 'passed' ? 'Nothing that stops it' : 'Stopped it'}</Link>)}
         {d?.spec.pre_deploy && <PreDeployResult d={d} service={s} />}
       </dl>
       {b && !heldByCI(b) && <BuildLog project={s.project} env={s.environment} name={s.name} number={b.number} />}

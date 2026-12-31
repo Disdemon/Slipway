@@ -126,7 +126,7 @@ export function SecondCopySection({ s, onChanged }: { s: Service; onChanged: () 
       : s.pitr ? ['It does not go together with point-in-time recovery yet. Turn that off first.']
         : s.public ? ['It does not go together with a public port yet. Close the port first.']
           : !s.node_id ? ['The database does not run yet.']
-            : nodes.data && others.length < 2 ? [`It needs three connected servers, and you have ${up.length}.`, <Link key="add" to="/servers" className="text-accent-strong hover:underline">Add a server</Link>] : ['']
+            : nodes.data && others.length < 2 ? [`It needs three connected servers, and you have ${up.length}.`, <Link key="add" to="/servers" className="text-accent-strong underline underline-offset-2">Add a server</Link>] : ['']
     return (
       <Section title="Second copy" hint="off">
         {f?.message && (

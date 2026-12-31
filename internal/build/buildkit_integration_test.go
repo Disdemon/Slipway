@@ -70,6 +70,7 @@ func TestBuildKitAgainstRealDocker(t *testing.T) {
 	never := make(chan struct{})
 	r := &Runner{
 		Docker: client, NodeID: nodeID, Name: name, Volume: name,
+		ConfigDir: t.TempDir(), hubMirror: "mirror.gcr.io",
 		Current: func() *agentv1.DesiredState { mu.Lock(); defer mu.Unlock(); return desired },
 		Changed: func() <-chan struct{} { return never },
 		Log:     slog.New(slog.NewTextHandler(os.Stderr, nil)),

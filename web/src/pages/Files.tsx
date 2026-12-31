@@ -316,7 +316,7 @@ function Crumbs({ path, onGo }: { path: string; onGo: (path: string) => void }) 
   const cls = 'rounded-md px-1.5 py-1 hover:bg-hover hover:text-zinc-100'
   return (
     <nav aria-label="Folder" className="flex min-w-0 flex-wrap items-center font-mono text-xs text-zinc-400">
-      <button type="button" aria-label="The top folder" onClick={() => onGo('/')} className={cls}>/</button>
+      <button type="button" aria-label="The top folder" onClick={() => onGo('/')} className={`${cls} min-w-6`}>/</button>
       {parts.map((p, i) => (
         <span key={i} className="flex min-w-0 items-center">
           {i > 0 && <span className="text-zinc-600">/</span>}

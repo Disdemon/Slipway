@@ -94,7 +94,7 @@ function readable(c: string, on: string[], least: number, end: string) {
 // The colours of states, as index.css has them, by the names pages use.
 const states: Record<Mode, Record<string, string>> = {
   dark: { 'emerald-300': '#7bf1a8', 'sky-300': '#74d4ff', 'amber-300': '#ffd230', 'rose-300': '#ffa1ad', 'red-300': '#ffa2a2', 'red-400': '#ff6467' },
-  light: { 'emerald-300': '#008236', 'sky-300': '#0069a8', 'amber-300': '#bb4d00', 'rose-300': '#c70036', 'red-300': '#c10007', 'red-400': '#e7000b' },
+  light: { 'emerald-300': '#007b32', 'sky-300': '#0069a8', 'amber-300': '#b04800', 'rose-300': '#c70036', 'red-300': '#c10007', 'red-400': '#e7000b' },
 }
 
 // The colours of apps in logs, as index.css has them.

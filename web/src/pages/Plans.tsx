@@ -144,7 +144,7 @@ export function ApprovalsPage() {
   const done = (recent.data ?? []).filter((p) => p.status !== 'proposed' && p.status !== 'blocked' && p.status !== 'no_action')
   return (
     <Page title="Approvals" about={<>Fixes the AI proposed after a diagnosis, and changes asked for in the search box or by AI agents over MCP. What the search box prepares always waits here. The rest
-          runs without asking outside production, and in production a person approves, unless an Admin's policy in <Link to="/settings#ai" className="text-accent-strong hover:underline">Settings</Link> says otherwise.
+          runs without asking outside production, and in production a person approves, unless an Admin's policy in <Link to="/settings#ai" className="text-accent-strong underline underline-offset-2">Settings</Link> says otherwise.
           Everything it does is in the audit log and can be undone.</>}>
       {(waiting.error || recent.error) && <ErrorNote>{waiting.error || recent.error}</ErrorNote>}
       <div className="grid items-start gap-6 [&>*]:min-w-0 3xl:grid-cols-2">

@@ -513,7 +513,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
           {labels.map(({ from, to, mid, stem }) => stem && <path key={`${from.name}>${to.name}`} d={`M ${mid.x} ${mid.y} L ${stem.x} ${stem.y}`} strokeWidth={1.5} strokeDasharray="2 4" className="stroke-accent/60" />)}
         </svg>
         {labels.map(({ from, to, flow, mid, lit }) => (
-          <button key={`${from.name}>${to.name}`} type="button" title={flowText(flow!)} aria-label={flowText(flow!)} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
+          <button key={`${from.name}>${to.name}`} type="button" title={flowText(flow!)} aria-label={`${perMinute(flow!.sent + flow!.received)}: ${flowText(flow!)}`} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
             onClick={() => navigate(servicePath(p.name, env.name, flow!.from, 'metrics'), { keepScroll: true })}
             className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer whitespace-nowrap rounded-full border bg-panel px-2 py-0.5 text-xs tabular-nums transition-colors hover:border-zinc-600 hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-accent ${lit ? 'z-10 border-accent/60 text-zinc-100' : 'border-line-strong text-zinc-400'}`}
             style={{ left: mid.x, top: mid.y }}>{perMinute(flow!.sent + flow!.received)}</button>
@@ -522,10 +522,9 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
           <Arriving key={s.id} v={visitors[s.name]} at={{ x: positions[s.name].x + beside(s), y: positions[s.name].y }} onOpen={() => navigate(servicePath(p.name, env.name, s.name, 'metrics'), { keepScroll: true })} />
         ))}
         {services.map((s) => (
-          <div key={s.id} role="button" tabIndex={0} aria-label={`${s.name}: ${stateOf(s, nodes, visitors[s.name]).label}`}
-            className="group/card absolute select-none rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          <div key={s.id} className="group/card absolute select-none rounded-xl"
             style={{ left: positions[s.name].x, top: positions[s.name].y, width: CARD_W }}
-            onPointerEnter={() => setOver(s.name)} onPointerLeave={() => setOver('')} onBlur={() => setOver('')}
+            onPointerEnter={() => setOver(s.name)} onPointerLeave={() => setOver('')}
             onPointerDown={(e) => down(e, s.name)} onPointerMove={(e) => { e.stopPropagation(); moving(e) }} onPointerUp={(e) => { e.stopPropagation(); up(e) }}
             onContextMenu={(e) => {
               e.preventDefault()
@@ -535,15 +534,11 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
               drag.current = null
               setMenu({ name: s.name, ...at })
             }}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' && e.key !== ' ') return
-              e.preventDefault()
-              navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })
-            }}
+            onBlur={() => setOver('')}
             onFocus={(e) => {
               setOver(s.name)
               // Tab brings a card outside the view into it.
-              if (!e.currentTarget.matches(':focus-visible')) return
+              if (!e.target.matches(':focus-visible')) return
               const { w, h } = room()
               const v = reveal(view, { ...positions[s.name], h: heightOf(s) }, w, h)
               if (v.x === view.x && v.y === view.y) return
@@ -551,17 +546,20 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
               setOwn(true)
               setView(v)
             }}>
+            {/* For the keyboard and screen readers. The pointer goes through it to the card, which it also drags. */}
+            <button type="button" aria-label={`${s.name}: ${stateOf(s, nodes, visitors[s.name]).label}`} onClick={() => navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })}
+              className="pointer-events-none absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
             <ServiceCard service={s} nodes={nodes} selected={selected === s.name || picked.ids.has(s.id)} failing={visitors[s.name]}
               trend={(bad) => <Trend v={visitors[s.name]} cpu={cpu[s.name]} bad={bad} />} />
             {picked.ids.has(s.id) && <span className="absolute -left-2 -top-2 grid size-5 place-items-center rounded-full bg-accent text-accent-ink"><Icon name="check" className="size-3" /></span>}
-            <button type="button" tabIndex={-1} aria-label={`Actions of ${s.name}`} title="Actions"
+            <button type="button" aria-label={`Actions of ${s.name}`} title="Actions"
               onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
                 const r = e.currentTarget.getBoundingClientRect()
                 setMenu({ name: s.name, x: r.left, y: r.bottom + 4 })
               }}
-              className="absolute right-2 top-2 grid size-7 place-items-center rounded-md bg-panel text-zinc-500 opacity-0 transition-opacity hover:bg-hover hover:text-zinc-100 group-hover/card:opacity-100 pointer-coarse:opacity-100">
+              className="absolute right-2 top-2 grid size-7 place-items-center rounded-md bg-panel text-zinc-500 opacity-0 transition-opacity hover:bg-hover hover:text-zinc-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent group-hover/card:opacity-100 pointer-coarse:opacity-100">
               <Icon name="dots" />
             </button>
           </div>

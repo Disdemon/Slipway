@@ -162,7 +162,7 @@ export function PreviewForm({ project: p, onClose, onSaved, next, values }: { pr
             <Icon name="plus" className="size-3.5" /> Give previews variables of their own
           </button>
         )}
-        {!values && <p className="text-xs text-zinc-500">Previews start with empty databases and files, and never get secrets. To follow pull requests and pushes, <Link to="/settings#git" className="text-accent-strong hover:underline">connect your git host</Link>.</p>}
+        {!values && <p className="text-xs text-zinc-500">Previews start with empty databases and files, and never get secrets. To follow pull requests and pushes, <Link to="/settings#git" className="text-accent-strong underline underline-offset-2">connect your git host</Link>.</p>}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

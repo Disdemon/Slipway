@@ -251,7 +251,7 @@ function CheckDetail({ check, onClose, onChanged }: { check: UptimeCheck; onClos
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <Status tone={c.enabled ? statusTone[c.status] : 'idle'}>{c.enabled ? statusText[c.status] : 'Off'}</Status>
           {c.enabled && c.status_since && <span className="text-zinc-500">for {duration(c.status_since, new Date().toISOString())}</span>}
-          {c.service && <Link to={servicePath(c.project, c.environment ?? '', c.service)} className="text-accent-strong hover:underline">{c.project}/{c.service}</Link>}
+          {c.service && <Link to={servicePath(c.project, c.environment ?? '', c.service)} className="text-accent-strong underline underline-offset-2">{c.project}/{c.service}</Link>}
           {c.cert_expires_at && <span className="text-zinc-500">Certificate expires <Time iso={c.cert_expires_at} /></span>}
         </div>
         {c.enabled && c.status === 'down' && c.last_error && <ErrorNote>{c.last_error}</ErrorNote>}
@@ -350,7 +350,7 @@ function PagesTab({ checks }: { checks: UptimeCheck[] }) {
                       <span className="text-xs text-zinc-500">{ids.length} component{ids.length === 1 ? '' : 's'}</span>
                     </div>
                     <div className="mt-0.5 flex flex-wrap gap-x-3 pl-4 text-xs">
-                      {p.domain && <a href={`https://${p.domain}`} target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">{p.domain}</a>}
+                      {p.domain && <a href={`https://${p.domain}`} target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">{p.domain}</a>}
                       <a href={preview} target="_blank" rel="noreferrer" className="text-zinc-400 hover:text-zinc-200 hover:underline">/status/{p.slug}</a>
                     </div>
                   </div>

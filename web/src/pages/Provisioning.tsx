@@ -117,7 +117,7 @@ export function DNSCard() {
               without open ports. Slipway never changes a record it did not create.
             </p>
             <TokenForm label="Cloudflare API token"
-              help={<>Create one at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">Cloudflare → My Profile → API Tokens</a>.
+              help={<>Create one at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">Cloudflare → My Profile → API Tokens</a>.
                 Needed: <b>Zone:Read</b> and <b>DNS:Edit</b>. Optional: <b>Cache Purge:Purge</b> to clear stored files after a deploy, and <b>Cloudflare Tunnel:Edit</b> for tunnels.</>}
               save={api.setDNSToken} onDone={() => { setEditing(false); res.reload() }} onCancel={st.configured ? () => setEditing(false) : undefined} />
           </>

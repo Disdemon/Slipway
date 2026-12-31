@@ -53,14 +53,54 @@ jobs:
         run: node scripts/check-links.mjs
       - name: Open every screen of the demo
         run: node scripts/check-demo.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site/dist
+          retention-days: 1
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site/dist
 
+  # The same check in the engines of Firefox and Safari (docs/adr/0112-every-browser-and-everyone.md).
+  browsers:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site/dist
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - run: node scripts/check-demo.mjs --browser ${{ matrix.browser }} --shots shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.browser }}
+          path: site/shots
+          retention-days: 7
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, browsers]
     runs-on: ubuntu-latest
     permissions:
       pages: write

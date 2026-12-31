@@ -210,6 +210,6 @@ export function PullsAs({ image }: { image: string }) {
   const host = repositoryOf(name).split('/')[0]
   const where = nameOf(host) ?? host
   if (!admin) return <p className="text-xs text-zinc-500">If it is private, ask an admin to sign in to {where} in Settings → Registries first.</p>
-  if (open !== host) return <p className="text-xs text-zinc-500">Is it private? <button type="button" onClick={() => setOpen(host)} className="text-accent-strong hover:underline">Sign in to {where}</button></p>
+  if (open !== host) return <p className="text-xs text-zinc-500">Is it private? <button type="button" onClick={() => setOpen(host)} className="text-accent-strong underline underline-offset-2">Sign in to {where}</button></p>
   return <SignIn key={host} address={host} onCancel={() => setOpen('')} onSaved={() => { setOpen(''); saved.reload() }} />
 }

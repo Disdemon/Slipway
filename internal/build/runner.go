@@ -99,6 +99,9 @@ type Runner struct {
 	// ConfigDir is where the runner writes BuildKit's buildkitd.toml, which
 	// caps its build cache (CacheShare). Empty leaves BuildKit's defaults.
 	ConfigDir string
+	// hubMirror is asked for Docker Hub's images first. Only the tests set it:
+	// CI runners share addresses, and Docker Hub limits each. Needs ConfigDir.
+	hubMirror string
 	// Registry returns the host:port of the node's registry while it
 	// serves, or "". Each image built is pushed there, for other nodes to
 	// pull. See docs/adr/0017-registry.md.
@@ -729,7 +732,7 @@ func (r *Runner) daemonConfig(ctx context.Context, settings *agentv1.BuilderSett
 		if err := os.MkdirAll(r.ConfigDir, 0o755); err != nil {
 			return docker.ContainerConfig{}, fmt.Errorf("make BuildKit's configuration directory: %w", err)
 		}
-		if err := fileutil.WriteAtomic(filepath.Join(r.ConfigDir, "buildkitd.toml"), []byte(daemonTOML), 0o644); err != nil {
+		if err := fileutil.WriteAtomic(filepath.Join(r.ConfigDir, "buildkitd.toml"), []byte(r.daemonTOML()), 0o644); err != nil {
 			return docker.ContainerConfig{}, fmt.Errorf("write BuildKit's configuration: %w", err)
 		}
 		mounts = append(mounts, docker.Mount{Type: "bind", Source: r.ConfigDir, Target: configMount, ReadOnly: true})
@@ -751,11 +754,19 @@ func (r *Runner) daemonConfig(ctx context.Context, settings *agentv1.BuilderSett
 	raw, _ := json.Marshal(cfg)
 	if r.ConfigDir != "" {
 		// A new configuration needs a new daemon: buildkitd reads it once.
-		raw = append(raw, daemonTOML...)
+		raw = append(raw, r.daemonTOML()...)
 	}
 	sum := sha256.Sum256(append([]byte("slipway.buildkit.v1\n"), raw...))
 	cfg.Labels[labelSpecHash] = hex.EncodeToString(sum[:])
 	return cfg, nil
+}
+
+// daemonTOML is what buildkitd.toml says.
+func (r *Runner) daemonTOML() string {
+	if r.hubMirror == "" {
+		return daemonTOML
+	}
+	return daemonTOML + fmt.Sprintf("\n[registry.\"docker.io\"]\n  mirrors = [%q]\n", r.hubMirror)
 }
 
 // stopDaemon removes the BuildKit container on a node that is no longer a

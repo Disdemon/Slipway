@@ -42,14 +42,22 @@ export function keepBrand(b: Brand = {}) {
 // tab puts them on the browser's tab.
 const icon = document.querySelector<HTMLLinkElement>('link[rel=icon]')
 const usual = icon && { href: icon.href, type: icon.type }
+let where = ''
 function tab() {
-  document.title = now.name || 'Slipway'
+  const name = now.name || 'Slipway'
+  document.title = !where ? name : where.endsWith(name) ? where : `${where} · ${name}`
   if (!icon || !usual) return
   const logo = logoOf(now)
   icon.type = logo ? '' : usual.type
   icon.href = logo || usual.href
 }
 tab()
+
+/** nameTab says what the page shows, before the dashboard's name. */
+export function nameTab(page: string) {
+  where = page
+  tab()
+}
 
 export const useBrand = () => useSyncExternalStore(watchBrand, brand)
 

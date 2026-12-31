@@ -1,6 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { APIError, api, type PasskeyChallenge, type SignInOptions, type User } from '../api'
-import { BrandMark, useName } from '../brand'
+import { BrandMark, nameTab, useName } from '../brand'
 import { Button, ErrorNote, Icon } from '../ui'
 import { cancelled, passkeysWork, usePasskey } from '../webauthn'
 
@@ -18,6 +18,10 @@ function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & R
 }
 
 export function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNode; children: ReactNode }) {
+  useEffect(() => {
+    nameTab(title)
+    return () => nameTab('')
+  }, [title])
   const name = useName()
   return (
     <main className="flex min-h-screen items-center justify-center dot-grid p-6 text-zinc-100">

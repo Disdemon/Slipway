@@ -370,9 +370,9 @@ export function ServerPage({ id }: { id: string }) {
             <Fact name="Builds apps from git">{n.builder ? `With up to ${n.builder.cpu_millis ? plural(n.builder.cpu_millis / 1000, 'core') : 'half its cores'} and ${n.builder.memory_bytes ? size(n.builder.memory_bytes) : 'half its memory'}` : 'No'}</Fact>
             <Fact name="Joined"><Time iso={n.enrolled_at} /></Fact>
             <Fact name="ID"><span className="inline-flex max-w-full items-center gap-1"><span className="truncate font-mono text-xs">{n.id}</span><CopyButton text={n.id} /></span></Fact>
-            <div className="border-t border-line pt-3"><Cleanup n={n} /></div>
-            {c?.note && <p className="border-t border-line pt-3 text-xs text-zinc-500">{c.note}</p>}
+            <Cleanup n={n} />
           </dl>
+          {c?.note && <p className="mx-5 mb-4 border-t border-line pt-3 text-xs text-zinc-500">{c.note}</p>}
         </Panel></div>
         </div>
       </div>
@@ -432,7 +432,7 @@ function Cleanup({ n }: { n: Node }) {
     }
   }
   return (
-    <div>
+    <div className="border-t border-line pt-3">
       <dt className="text-xs text-zinc-500">Old images</dt>
       <dd className="flex items-center gap-3">
         <span className="min-w-0 flex-1 text-zinc-300">
@@ -449,7 +449,7 @@ function Cleanup({ n }: { n: Node }) {
           </Button>
         )}
       </dd>
-      {(error || c?.error) && <div className="mt-2"><ErrorNote>{error || (failed ? c?.error : `Some images could not be deleted: ${c?.error}`)}</ErrorNote></div>}
+      {(error || c?.error) && <dd className="mt-2"><ErrorNote>{error || (failed ? c?.error : `Some images could not be deleted: ${c?.error}`)}</ErrorNote></dd>}
     </div>
   )
 }

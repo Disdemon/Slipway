@@ -1,16 +1,21 @@
 // Opens every screen of the built live demo, on a computer and on a phone, and
 // goes through what it tells people to try. It fails on an error in the page,
 // on a call the demo has no answer for, and on any request that leaves the
-// demo (docs/adr/0093-live-demo.md).
+// demo (docs/adr/0093-live-demo.md). On each screen it also runs axe, which
+// finds what keeps people out who use a keyboard, a screen reader or large text
+// (docs/adr/0112-every-browser-and-everyone.md).
 //
 //   node scripts/check-demo.mjs [--dir dist] [--shots folder] [--only text]
-import { mkdirSync } from 'node:fs'
+//                               [--browser chromium|firefox|webkit]
+import { createRequire } from 'node:module'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { chromium } from 'playwright'
+import * as playwright from 'playwright'
 import { base, serve } from './serve.mjs'
 
-const { values: o } = parseArgs({ options: { dir: { type: 'string', default: 'dist' }, shots: { type: 'string' }, only: { type: 'string' } } })
+const { values: o } = parseArgs({ options: { dir: { type: 'string', default: 'dist' }, shots: { type: 'string' }, only: { type: 'string' }, browser: { type: 'string', default: 'chromium' } } })
+const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 const { origin, close } = await serve(o.dir)
 const demo = `${base}/demo`
 
@@ -27,11 +32,12 @@ const screens = [
   '/projects/storefront/staging/services/web', '/projects/blog/production/services/ghost', '/projects/blog/production/services/ghost/backups', '/projects/blog/production/services/ghost-db', '/projects/blog/production/services/ghost-db/data', '/projects/statistics/production/services/umami-db', '/projects/statistics/production/services/umami/settings',
 ].filter((s) => !o.only || s.includes(o.only))
 
-const problems = []
-const browser = await chromium.launch()
+const problems = [], titles = {}
+const browser = await playwright[o.browser].launch()
 
 async function open(size, where) {
-  const context = await browser.newContext(size)
+  // Without movement: axe would measure colors halfway through a change.
+  const context = await browser.newContext({ reducedMotion: 'reduce', ...size })
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
   const at = () => `${where} ${page.url().replace(origin + demo, '') || '/'}`
@@ -52,6 +58,20 @@ const settled = async (page) => {
 }
 const shot = async (page, name) => { if (o.shots) await page.screenshot({ path: join(o.shots, `${name.replace(/[^a-z0-9-]+/gi, '_')}.png`) }) }
 
+// barriers are what axe finds wrong for the WCAG levels A and AA.
+async function barriers(page) {
+  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axe)
+  return page.evaluate(async () => {
+    // A color halfway through a change is nobody's to read.
+    const ends = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))
+    await Promise.race([Promise.all(ends), new Promise((done) => setTimeout(done, 600))])
+    const { violations } = await window.axe.run({ exclude: ['[data-base-ui-focus-guard]'] }, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] })
+    // A click anywhere on a log line does what its small arrow does.
+    const same = (v, n) => v.id === 'target-size' && n.html.includes('its fields')
+    return violations.flatMap((v) => v.nodes.filter((n) => !same(v, n)).map((n) => `${v.id}: ${n.target.join(' ')} ${n.any[0]?.message ?? n.all[0]?.message ?? v.help}`))
+  })
+}
+
 async function walk(size, where, list) {
   const page = await open(size, where)
   await ready(page)
@@ -61,16 +81,27 @@ async function walk(size, where, list) {
     const moved = await page.waitForFunction((old) => document.querySelector('main')?.innerText !== old, before, { timeout: 8000 }).catch(() => false)
     await settled(page)
     const wrong = await page.evaluate(() => [
-      ...[...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim()).filter((t) => t && /demo|slipd|undefined|NaN|cannot|there is no/i.test(t)),
+      ...[...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim()).filter((t) => t && /demo|slipd|undefined|NaN|cannot|there is no/i.test(t) && t !== 'This browser cannot use passkeys.'),
       ...(/There is no such page|\bundefined\b|\bNaN\b|Invalid Date/.exec(document.body.innerText) ?? []),
       ...(document.documentElement.scrollWidth > innerWidth + 1 ? ['wider than the window'] : []),
       ...(document.querySelector('main')?.innerText.trim() ? [] : ['empty']),
+      ...(document.querySelectorAll('h1').length === 1 ? [] : [`has ${document.querySelectorAll('h1').length} main headings`]),
     ])
+    const title = await page.title(), path = s.replace(/[?#].*/, '')
+    if ((titles[title] ??= path) !== path) wrong.push(`has the same tab title as ${titles[title]}: ${title}`)
     if (!moved) wrong.push('looks the same as the screen before it')
+    wrong.push(...await barriers(page))
     for (const w of wrong) problems.push(`${where} ${s}: ${w}`)
     await shot(page, `${where}${s}`)
   }
   await page.context().close()
+}
+
+// look is for what opens on top of a screen: a picture, and what bars people.
+async function look(page, name) {
+  await page.waitForTimeout(300)
+  for (const b of await barriers(page)) problems.push(`${name}: ${b}`)
+  await shot(page, name)
 }
 
 // tries are what the demo invites people to do, and must work.
@@ -84,7 +115,7 @@ const tries = {
     await page.getByRole('button', { name: 'worker: Running' }).waitFor({ timeout: 15_000 })
     await go(page, '/')
     await page.getByRole('heading', { name: 'All is well' }).waitFor({ timeout: 15_000 })
-    await shot(page, 'try-fixed')
+    await look(page, 'try-fixed')
   },
   async 'watch a push go live'(page) {
     await page.getByRole('button', { name: 'Things to try' }).click()
@@ -98,7 +129,7 @@ const tries = {
     await page.getByLabel('Domain').fill('visitors.example.com')
     await page.getByRole('button', { name: 'Deploy Umami' }).click()
     await page.waitForTimeout(1500)
-    await shot(page, 'try-install')
+    await look(page, 'try-install')
     await go(page, '/projects/visitors')
     for (const s of ['umami', 'umami-db']) await page.getByRole('button', { name: `${s}: Running` }).waitFor({ timeout: 15_000 })
   },
@@ -109,7 +140,7 @@ const tries = {
     await page.getByPlaceholder(/value/i).last().fill('60')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByRole('button', { name: /^Review/ }).first().click()
-    await shot(page, 'try-variable')
+    await look(page, 'try-variable')
     await page.getByRole('dialog').getByRole('button', { name: /^Deploy/ }).click()
     await go(page, `${shop}/services/api`)
     await page.getByText('set variable FREE_SHIPPING_FROM').first().waitFor({ timeout: 15_000 })
@@ -124,7 +155,7 @@ const tries = {
     await page.getByLabel('Ask something else').fill('give the worker more memory')
     await page.keyboard.press('Enter')
     await page.getByRole('dialog').getByRole('button', { name: 'Review and deploy' }).click({ timeout: 15_000 })
-    await shot(page, 'try-ask')
+    await look(page, 'try-ask')
     await page.getByRole('dialog').getByRole('button', { name: /^Deploy/ }).click()
     await go(page, `${shop}/services/worker`)
     await page.getByText('memory', { exact: false }).first().waitFor({ timeout: 15_000 })
@@ -133,11 +164,35 @@ const tries = {
     await go(page, shop)
     await page.getByRole('button', { name: /^Environment / }).click()
     await page.getByText('New preview of a branch or image').click()
-    await page.getByRole('option', { name: /spring-sale/ }).getByRole('button').click()
-    await shot(page, 'try-preview')
+    await page.getByRole('button', { name: /^spring-sale/ }).click()
+    await look(page, 'try-preview')
     await page.getByRole('button', { name: 'Create preview' }).click()
     await page.getByRole('button', { name: 'Watch it start' }).click()
     await page.getByText('Branch spring-sale').waitFor()
+  },
+  async 'find your way by keyboard'(page) {
+    const title = (t) => page.waitForFunction((t) => document.title.includes(t), t)
+    await go(page, shop)
+    await title('storefront')
+    await page.getByRole('button', { name: 'web: Running' }).focus()
+    await page.keyboard.press('Enter')
+    await title('web · storefront')
+    await go(page, `${shop}/services/worker/logs`)
+    await title('worker: Keeps crashing · Logs')
+    await page.keyboard.press('Control+k')
+    await look(page, 'try-search')
+    await page.keyboard.press('Escape')
+    await go(page, shop)
+    await page.getByRole('button', { name: 'Actions of api' }).press('Enter')
+    await page.getByRole('menu').waitFor()
+    await look(page, 'try-menu')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Create' }).click()
+    await page.getByRole('dialog').waitFor()
+    await look(page, 'try-create')
+    await go(page, '/settings/audit')
+    await page.getByRole('button', { name: 'service.redeploy' }).first().press('Enter')
+    await page.getByText(/^Entry #/).waitFor()
   },
   async 'a made-up address goes nowhere'(page) {
     await go(page, `${shop}/services/web/domains`)
@@ -174,6 +229,8 @@ close()
 const unique = [...new Set(problems)]
 if (unique.length) {
   console.error(`The demo has ${unique.length} problem${unique.length === 1 ? '' : 's'}:\n${unique.map((p) => `  ${p}`).join('\n')}`)
+  // On GitHub it is then also on the pull request, not only in the log.
+  if (process.env.GITHUB_ACTIONS) console.log(`::error title=The demo in ${o.browser}::${unique.slice(0, 40).join('\n').replace(/%/g, '%25').replace(/\n/g, '%0A')}`)
   process.exit(1)
 }
 console.log(`The demo works: ${screens.length} screens on a computer and a phone${o.only ? '' : `, and ${Object.keys(tries).length} things to try`}.`)

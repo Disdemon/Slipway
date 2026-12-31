@@ -282,7 +282,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
         {git.error && (
           <div className="-mt-1 space-y-1 text-xs text-rose-300" role="alert">
             <p className="break-words">{git.error}</p>
-            <p className="text-zinc-400">If it is private, <Link to="/settings#git" className="text-accent-strong hover:underline">connect your git account</Link> so that Slipway can read it.</p>
+            <p className="text-zinc-400">If it is private, <Link to="/settings#git" className="text-accent-strong underline underline-offset-2">connect your git account</Link> so that Slipway can read it.</p>
           </div>
         )}
 

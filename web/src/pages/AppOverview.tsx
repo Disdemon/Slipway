@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api, type Build, type Deploy, type LogLine, type Node, type Plan, type Service } from '../api'
 import { TimeChart, bytes, percent } from '../charts'
 import { clock, exact } from '../clock'
@@ -10,7 +10,7 @@ import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { Link, serverPath, servicePath, type PanelTab } from '../router'
 import { Button, CopyButton, ErrorNote, Icon, Skeleton, StatusDot, duration } from '../ui'
-import { Heading, Tile } from './DatabaseOverview'
+import { Heading, Line, Tile } from './DatabaseOverview'
 import { Deployments, openBuild } from './Deployments'
 import { columns } from './Metrics'
 import { PlanCard } from './Plans'
@@ -153,18 +153,6 @@ function Doing({ s, since, again, go }: { s: Service; since?: string; again: num
   )
 }
 
-function Line({ label, children, action }: { label: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <dt className="text-xs text-zinc-500">{label}</dt>
-        <dd className="mt-0.5 min-w-0 text-zinc-200">{children}</dd>
-      </div>
-      {action}
-    </div>
-  )
-}
-
 // Reach is where the app is found, from outside and by the others.
 function Reach({ s, nodes, go }: { s: Service; nodes: Node[]; go: (t: PanelTab) => void }) {
   const deploy = useCan('developer')
@@ -181,7 +169,7 @@ function Reach({ s, nodes, go }: { s: Service; nodes: Node[]; go: (t: PanelTab) 
             <a href={`https://${h}`} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 hover:text-accent-strong"><span className="truncate">{h}</span><Icon name="external" className="size-3 shrink-0 text-zinc-500" /></a>
           </Line>
         ))}
-        {hosts.length > 3 && <div className="px-4 py-2 text-xs"><button type="button" onClick={() => go('domains')} className="text-zinc-400 hover:text-zinc-100">{hosts.length - 3} more in Domains</button></div>}
+        {hosts.length > 3 && <Line label="And more"><button type="button" onClick={() => go('domains')} className="hover:text-accent-strong">{hosts.length - 3} more in Domains</button></Line>}
         {!hosts.length && (
           <Line label="On the internet" action={deploy && <Button size="sm" onClick={() => go('domains')}><Icon name="plus" className="size-3.5" />Add a domain</Button>}>
             Not reachable from outside

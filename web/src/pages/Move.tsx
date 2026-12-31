@@ -278,7 +278,7 @@ function DomainsLeft({ s, dns, here, places }: { s: Service; dns?: MoveDNS; here
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="min-w-0 font-mono text-zinc-200"><Host name={h.host} /></span><Pill tone={tone}>{label}</Pill></span>
               {h.points !== 'new' && h.free && (
                 <span className="mt-0.5 block">This free address has {places}’s address in it, so it cannot move along. Give {s.name} a new one under{' '}
-                  <button type="button" className="text-accent-strong hover:underline" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Domains</button>, then remove this one.</span>
+                  <button type="button" className="text-accent-strong underline underline-offset-2" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Domains</button>, then remove this one.</span>
               )}
               {h.points !== 'new' && h.managed && <span className="mt-0.5 block">Slipway changes its record for you. That can take a few minutes to reach everyone.</span>}
               {h.points !== 'new' && !h.free && !h.managed && (

@@ -68,7 +68,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       <header className="flex flex-wrap items-center gap-x-2 border-b border-line bg-panel px-4 @4xl:h-14 @4xl:flex-nowrap">
         <Link to="/" className="hidden text-sm text-zinc-400 hover:text-zinc-100 @5xl:block">Projects</Link>
         <span className="hidden text-zinc-500 @5xl:block">/</span>
-        <span className="min-w-14 truncate text-sm font-semibold" title={project.name}>{project.name}</span>
+        <h1 className="min-w-14 truncate text-sm font-semibold" title={project.name}>{project.name}</h1>
         <span className="text-zinc-500">/</span>
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} onPreview={deploy ? () => setNewPreview(true) : undefined} onCopy={deploy ? () => setCopying(true) : undefined} />
         <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 @4xl:order-none @4xl:mx-0 @4xl:ml-1 @4xl:h-full @4xl:w-auto @5xl:ml-4`} value={route.tab}

@@ -940,7 +940,7 @@ function Webhook({ s }: { s: Service }) {
       </div>
       <div className="text-xs text-zinc-500">
         {guide.fields} Events: {guide.events}{checks && `; also ${checks}, so CI results arrive at once`}.
-        {guide.page && <> Add it at <a href={guide.page} target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">{guide.page}</a>.</>}
+        {guide.page && <> Add it at <a href={guide.page} target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">{guide.page}</a>.</>}
       </div>
     </div>
   )
