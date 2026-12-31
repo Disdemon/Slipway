@@ -282,6 +282,8 @@ Flags:
     	CPU its server keeps for it when others want it too, in cores, such as 0.5
   -reserve-memory string
     	memory its server keeps for it when others want it too, such as 256m
+  -stop-first
+    	stop the old version before the new one starts, for a program that must never run twice; it is down in between
   -user string
     	who the container runs as, USER[:GROUP], instead of the image's user
   -v value

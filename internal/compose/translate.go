@@ -69,6 +69,9 @@ type Plan struct {
 	// KeepRunning is set by a file that says the service does not run once;
 	// one that says nothing of it keeps what the service has.
 	KeepRunning bool
+	// StartFirst is set by a file that says new versions start beside the
+	// old one; one that says nothing of it keeps what the service has.
+	StartFirst bool
 }
 
 // Translate turns a Compose file's services into Slipway services, with a
@@ -106,7 +109,8 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 		}
 		p := Plan{Name: name, From: s.Name, Spec: workload.Spec{Name: name, Command: s.Command,
 			Entrypoint: s.Entrypoint, User: s.User, Container: s.Container, MemoryBytes: s.MemoryBytes, CPUMillis: s.CPUMillis,
-			MemoryReserved: s.MemoryReserved, CPUReserved: s.CPUReserved}}
+			MemoryReserved: s.MemoryReserved, CPUReserved: s.CPUReserved, StopFirst: s.UpdateOrder == StopFirst},
+			StartFirst: s.UpdateOrder == StartFirst}
 		runsOnce(f, s, &p.Spec)
 		if r := s.Restart; p.Spec.Once == nil && (r == "no" || r == "false" || strings.HasPrefix(r, "on-failure")) {
 			warn(s.Name, "restart: %s: Slipway starts a service that stops again. If it is meant to do its work and stop, turn on Run once in its settings", r)
@@ -162,6 +166,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			if db, secrets, why := managedDatabase(s, env); db != nil {
 				p.Database, p.Secrets = db, secrets
 				p.Spec.Image, p.Spec.Command, p.Spec.Container = "", nil, nil
+				p.Spec.StopFirst, p.StartFirst = false, false // its volume has it stop first
 				if db.Engine == state.EngineMariaDB {
 					p.Spec.Env = mariadbNames(p.Spec.Env)
 				}

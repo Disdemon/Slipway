@@ -259,9 +259,9 @@ func (w *Workloads) minUptime() time.Duration {
 }
 
 // rollout replaces a workload's containers with one running spec, which
-// must pass its health check first. Services without host ports or volumes
-// get a new container next to the old one; the others stop the old one
-// first, and start it again if the new one fails.
+// must pass its health check first. The new container starts next to the old
+// one, unless the spec stops the old one first: then that starts again if the
+// new one fails.
 func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string, r route, old []docker.Container) (string, error) {
 	if err := spec.MissingFile(); err != nil {
 		return "", err
@@ -277,7 +277,7 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 	// A first deploy, with nothing serving, may wait out restarts.
 	patient := !slices.ContainsFunc(old, docker.Container.Running)
 	var stopped []docker.Container
-	stopFirst := len(spec.Ports) > 0 || len(spec.Volumes) > 0
+	stopFirst := spec.StopsFirst()
 	if stopFirst {
 		old = slices.Clone(old)
 		for i, c := range old {

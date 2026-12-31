@@ -36,7 +36,7 @@ A `postgres`, `mysql`, `mariadb`, `mongo` or `redis` service with a password bec
 
 Whatever Slipway cannot run is left out with a warning on the stack. Examples are mounted folders of the server, `healthcheck`, `networks` and build secrets read from files. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
 
-`depends_on` works as it does in Compose: with `condition: service_healthy` or `service_completed_successfully` the app [waits](/guides/deploying/#wait-for-other-apps). A service that others wait for to complete [runs once](/guides/deploying/#apps-that-run-once), as does one with `restart: "no"` that has no ports and that nothing depends on. Add `x-slipway-run-once: true` to say so of any other. A service with `deploy.replicas: 0` is left out.
+`depends_on` works as it does in Compose: with `condition: service_healthy` or `service_completed_successfully` the app [waits](/guides/deploying/#wait-for-other-apps). A service that others wait for to complete [runs once](/guides/deploying/#apps-that-run-once), as does one with `restart: "no"` that has no ports and that nothing depends on. Add `x-slipway-run-once: true` to say so of any other. A service with `deploy.replicas: 0` is left out. `deploy.update_config.order: stop-first` has the [old version stop before the new one starts](/guides/deploying/#apps-that-must-never-run-twice).
 
 `build.args` become [build variables](/guides/environments-and-variables/#build-variables-and-build-secrets): build only, unless the service's `environment` has the name too. A `build.secrets` entry whose top-level secret is read from `environment` becomes a build-only secret of the same name, which you set with `slip env set --secret` after the first apply. The build mounts it as before.
 
@@ -110,6 +110,8 @@ A service built from a repository can list `watch = ["services/api/**", "!**/*.m
 With `wait_for_ci = true`, a pushed commit of the repository is built only once its [CI passed](/guides/deploying/#wait-for-ci), waiting at most `ci_timeout` (such as `"30m"`, 1h if left out) and at least `ci_min_wait` after the push (2m if left out). `wait_for_ci = false` turns it off; leaving it out keeps what the service has.
 
 A service's `domain_rules` send [paths of a domain to other services](/guides/domains-and-https/#several-apps-on-one-domain), and give it [redirects, password users and response headers](/guides/domains-and-https/#redirects-passwords-and-headers). Passwords are never in the file.
+
+`stop_first = true` is for [an app that must never run twice](/guides/deploying/#apps-that-must-never-run-twice), such as a chat bot. Leaving it out keeps what the service has, and `false` turns it off.
 
 A few images need another program to start, or another user. `entrypoint = ["/app/start.sh"]` replaces the image's entrypoint, with `command` as its arguments, and `user = "1000:1000"` says who the app runs as.
 

@@ -47,7 +47,7 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
-export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean } & Partial<Pick<Spec, 'once' | 'wait_for' | 'container' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
+export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean } & Partial<Pick<Spec, 'once' | 'wait_for' | 'stop_first' | 'container' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
 export type FreeDomain = S['FreeDomain']
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = S['IssuedToken']
@@ -106,6 +106,9 @@ export type Spec = {
   // whose latest deploys must end well before a new version starts (ADR-078).
   once?: Once
   wait_for?: string[]
+  // stop_first has the old version stop before a new one starts, so that two
+  // never run at once (ADR-113).
+  stop_first?: boolean
   // files are written into the container; variable names what holds the
   // content, a variable or a secret.
   files?: { path: string; variable: string }[]

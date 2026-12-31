@@ -169,6 +169,9 @@ func TestRead(t *testing.T) {
 				if files := plans[0].Spec.Files; len(files) != 1 || files[0].Path != "/etc/app/app.ini" || plans[0].Spec.Env[files[0].Variable] != "price = $5\n" {
 					t.Errorf("files: %+v", plans[0].Spec)
 				}
+				if !api.Spec.StopFirst || web.Spec.StopFirst {
+					t.Errorf("stops first: api %v, web %v", api.Spec.StopFirst, web.Spec.StopFirst)
+				}
 				if api.Replicas != 2 || api.Spec.Env["DB_PASSWORD"] != "${{main-db.POSTGRES_PASSWORD}}" ||
 					api.Spec.Env["CACHE_HOST"] != "${{cache.SLIPWAY_PRIVATE_HOST}}" || api.Options.InitialSecrets["KEY"] != "line one\nline two" {
 					t.Errorf("api: %d %v %v", api.Replicas, api.Spec.Env, api.Options.InitialSecrets)

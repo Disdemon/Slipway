@@ -177,3 +177,35 @@ func TestContainerSettingsOldAgent(t *testing.T) {
 		t.Errorf("a new agent refused it: %s", svc.Deploy.Message)
 	}
 }
+
+// Nor one that asks for its old version to stop first, which the agent would
+// run beside the new one.
+func TestStopFirstOldAgent(t *testing.T) {
+	now := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	cp, _ := predeployCluster(t, &now, []string{"n1"})
+	ctx := context.Background()
+	cp.hub.stopsFirst("n1", false)
+	put := func(name string, volumes ...workload.Volume) state.Service {
+		t.Helper()
+		if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: name, Image: "app:1", StopFirst: true, Volumes: volumes}, state.ServiceOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		_ = given(t, cp, "n1")
+		svc, err := cp.store.GetService(ctx, "shop", "", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	if svc := put("bot"); svc.Deploy.Status != state.DeployFailed || !strings.Contains(svc.Deploy.Message, "too old for stopping the old version") {
+		t.Errorf("the deploy is %s: %s", svc.Deploy.Status, svc.Deploy.Message)
+	}
+	// Every agent stops one with files first.
+	if svc := put("files", workload.Volume{Name: "data", Path: "/data"}); svc.Deploy.Status == state.DeployFailed {
+		t.Errorf("refused for nothing: %s", svc.Deploy.Message)
+	}
+	cp.hub.stopsFirst("n1", true)
+	if svc := put("worker"); svc.Deploy.Status == state.DeployFailed {
+		t.Errorf("a new agent refused it: %s", svc.Deploy.Message)
+	}
+}

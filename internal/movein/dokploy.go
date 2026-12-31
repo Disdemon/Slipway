@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -134,6 +135,9 @@ type dokployApp struct {
 	HealthCheck *struct {
 		Test []string `json:"Test"`
 	} `json:"healthCheckSwarm"`
+	Update *struct {
+		Order string `json:"Order"`
+	} `json:"updateConfigSwarm"`
 	// Compose files:
 	ComposeFile string `json:"composeFile"`
 	ComposePath string `json:"composePath"`
@@ -420,6 +424,7 @@ func (a *dokployApp) application(it *Item, vars func(string) []variable) {
 	x := &app{replicas: a.Replicas, vars: vars(a.Env)}
 	it.app = x
 	it.Variables = len(x.vars)
+	x.spec.StopFirst = a.Update != nil && a.Update.Order == compose.StopFirst
 	if a.SourceType == "docker" {
 		x.spec.Image, it.What = strings.TrimSpace(a.DockerImage), a.DockerImage
 		if x.spec.Image == "" {

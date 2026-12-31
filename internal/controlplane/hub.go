@@ -41,6 +41,9 @@ type hub struct {
 	// noContainer marks those whose agent leaves out a service's container
 	// settings.
 	noContainer map[string]bool
+	// noStopFirst marks those whose agent starts the new container of a
+	// service that asks for the old one to stop first beside it.
+	noStopFirst map[string]bool
 	// noTunnel marks those whose agent runs no tunnel.
 	noTunnel map[string]bool
 	// noCopies marks those whose agent cannot run a copy of a database.
@@ -72,6 +75,7 @@ func newHub() *hub {
 		noOnce:       map[string]bool{},
 		noPaths:      map[string]bool{},
 		noContainer:  map[string]bool{},
+		noStopFirst:  map[string]bool{},
 		noTunnel:     map[string]bool{},
 		noCopies:     map[string]bool{},
 		since:        map[string]time.Time{},
@@ -188,6 +192,22 @@ func (h *hub) lacksCopies(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noCopies[nodeID]
+}
+
+// stopsFirst records whether a node's agent stops the old container of a
+// service that asks for it before it starts the new one.
+func (h *hub) stopsFirst(nodeID string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.noStopFirst[nodeID] = !ok
+}
+
+// lacksStopFirst reports whether a node is connected with an agent that would
+// run the two side by side.
+func (h *hub) lacksStopFirst(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noStopFirst[nodeID]
 }
 
 // runsTunnel records whether a node's agent runs a tunnel.

@@ -80,3 +80,17 @@ func TestContainerSettingsRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestStopFirstRoundTrip(t *testing.T) {
+	out := string(Export("shop", "", []state.Service{{Name: "bot", Spec: workload.Spec{Name: "bot", Image: "app:1", StopFirst: true}, Replicas: 1}}))
+	if p := plansOf(t, out)[0]; !p.Spec.StopFirst || p.StartFirst {
+		t.Errorf("got %+v from\n%s", p, out)
+	}
+	// Not named, it stays as it is; false turns it off.
+	if p := plansOf(t, "[services.bot]\nimage = \"app:1\"\n")[0]; p.Spec.StopFirst || p.StartFirst {
+		t.Errorf("not named: %+v", p)
+	}
+	if p := plansOf(t, "[services.bot]\nimage = \"app:1\"\nstop_first = false\n")[0]; p.Spec.StopFirst || !p.StartFirst {
+		t.Errorf("turned off: %+v", p)
+	}
+}

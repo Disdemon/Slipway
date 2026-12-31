@@ -179,6 +179,41 @@ export function OnceEditor({ s, onSaved }: { s: Service; onSaved: () => void }) 
   )
 }
 
+// replaceText says how a new version takes the place of the old one, which
+// also stops first when the two could not share its files or server ports.
+const sharesNothing = (s: Service) => !s.spec.volumes?.length && !s.spec.ports?.length
+export const replaceText = (s: Service) =>
+  s.spec.stop_first || !sharesNothing(s) ? 'The old version stops, then the new one starts' : 'The new version starts beside the old one'
+
+// StopFirstEditor chooses whether two versions may run side by side for a
+// moment during a deploy.
+export function StopFirstEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
+  const had = !!s.spec.stop_first
+  const [on, setOn] = useState(had)
+  const { busy, error, save } = useSave(s, onSaved)
+  const why = [!!s.spec.volumes?.length && 'files', !!s.spec.ports?.length && 'server ports'].filter((x): x is string => !!x)
+  if (!had && why.length) {
+    return <p className="rounded-xl border border-line px-4 py-3 text-sm text-zinc-500">The old version always stops before the new one starts, as the two cannot share its {listed(why)}. The app is down for that moment.</p>
+  }
+  return (
+    <SettingForm s={s} label="Replacing the old version" saveLabel={s.review_changes ? undefined : 'Save'} changed={on !== had} valid busy={busy} error={error}
+      onReset={() => setOn(had)} onSave={() => save({ stop_first: on })}>
+      <label className="flex items-start gap-2 text-zinc-300">
+        <Switch className="mt-1" checked={on} onChange={(e) => setOn(e.target.checked)} />
+        <span>
+          Stop the old version before the new one starts
+          <span className="block text-xs text-zinc-500">
+            {on
+              ? 'Two never run at once, and the app is down until the new one is up. If the new one fails, the old one starts again.'
+              : 'Turn this on for an app that must never run twice, such as a chat bot. When off, the new version starts beside the old one, and nobody notices a deploy.'}
+          </span>
+        </span>
+      </label>
+      {on && (s.autoscale || s.replicas > 1) && <p className="text-xs text-amber-300">It runs more than one copy, so two still run at once. For one that must never run twice, set its replicas to 1.</p>}
+    </SettingForm>
+  )
+}
+
 // WaitForEditor chooses the services whose deploys must have ended well
 // before a new version of this one starts.
 export function WaitForEditor({ s, siblings, onSaved }: { s: Service; siblings: Service[]; onSaved: () => void }) {

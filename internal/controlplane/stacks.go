@@ -398,7 +398,8 @@ func waitedForFirst(plans []compose.Plan) []compose.Plan {
 // applyPlan makes or changes one of a stack's services. What the file does
 // not say stays as it was: the node it is pinned to, its domains, its
 // health check, its pre-deploy command, its config files, whether it runs
-// once and whom it waits for when the file has none, and its secrets.
+// once or its old version stops first and whom it waits for when the file has
+// none, and its secrets.
 func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose.Plan, existing map[string]state.Service) error {
 	opts := state.ServiceOptions{Git: p.Git, Database: p.Database, InitialSecrets: p.Secrets, StackID: st.ID, Domains: p.Domains,
 		PinnedNode: p.Node, Upload: p.Upload, BuildVars: p.BuildVars}
@@ -424,6 +425,9 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 		}
 		if spec.Once == nil && !p.KeepRunning {
 			spec.Once = ex.Spec.Once
+		}
+		if !spec.StopFirst && !p.StartFirst {
+			spec.StopFirst = ex.Spec.StopFirst
 		}
 		if spec.WaitFor == nil {
 			spec.WaitFor = ex.Spec.WaitFor

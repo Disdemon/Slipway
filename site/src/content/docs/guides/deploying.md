@@ -121,6 +121,16 @@ Without a path, Slipway checks the domain's port (any answer below 500), or conn
 
 `slip run` waits for the outcome. `--detach` returns at once. Running the same spec again retries a failed deploy. A service with host ports or volumes stops the old container first, so it has a short outage. Others start the new container beside the old one.
 
+### Apps that must never run twice
+
+A chat bot that runs twice answers everything twice. For an app like that, turn on **Stop the old version before the new one starts** under Settings → Deploying → Replacing the old version, or use `slip run --stop-first`, or `stop_first = true` in `slipway.toml`. It counts from the next deploy on.
+
+- The app is down from when the old version stops until the new one is up. If the new one fails its health check, the old one starts again.
+- Set its [replicas](/guides/servers-and-scaling/) to 1. With more, each replica stops before its own successor starts, and the others go on running.
+- To change its server, use `slip move`, which waits until the old server has stopped it. Pinning it to another server is refused, as it would run on both for a moment.
+- Its [pre-deploy command](#pre-deploy-command) still runs beside the old version.
+- Every server it runs on needs an agent that knows the setting. Until you upgrade an older one, its deploys fail and say so.
+
 ### When a running app goes wrong
 
 Slipway keeps checking an app that has a health path or a domain, every 30 seconds:

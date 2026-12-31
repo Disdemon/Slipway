@@ -377,6 +377,7 @@ func heldChanges(live, want Service, h *held) []HeldChange {
 		{"container", "Container settings", strings.Join(o.Container.Lines(), ", "), strings.Join(n.Container.Lines(), ", ")},
 		{"once", "Runs once", onceLabel(o), onceLabel(n)},
 		{"wait_for", "Waits for", strings.Join(o.Normalized().WaitFor, ", "), strings.Join(n.Normalized().WaitFor, ", ")},
+		{"stop_first", "Stops the old version first", onLabel(o.StopFirst), onLabel(n.StopFirst)},
 		{"pre_deploy", "Pre-deploy command", pre(o.PreDeploy), pre(n.PreDeploy)},
 		{"health", "Health check", healthLabel(o.Health), healthLabel(n.Health)},
 		{"memory_bytes", "Memory limit", amount(o.MemoryBytes, memoryLabel), amount(n.MemoryBytes, memoryLabel)},
@@ -456,6 +457,13 @@ func heldChanges(live, want Service, h *held) []HeldChange {
 		add(HeldChange{ID: "file:" + path, Kind: "file", Name: path, Action: action(has(live, path), has(want, path))})
 	}
 	return out
+}
+
+func onLabel(on bool) string {
+	if on {
+		return "yes"
+	}
+	return ""
 }
 
 func healthLabel(h *workload.HealthCheck) string {

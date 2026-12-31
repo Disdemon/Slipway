@@ -94,6 +94,7 @@
    "Retries": 3
   },
   "replicas": 2,
+  "updateConfigSwarm": {"Parallelism": 1, "Order": "stop-first"},
   "applicationStatus": "done",
   "buildType": "dockerfile",
   "railpackVersion": "0.15.4",

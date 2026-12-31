@@ -136,6 +136,9 @@ type Service struct {
 	// WaitFor names the services whose deploys must have ended well before
 	// a new version of this one starts. Left out, it keeps what it has.
 	WaitFor []string `toml:"wait_for"`
+	// StopFirst has the old version stop before the new one starts, so that
+	// two never run at once. Left out, it keeps what it has.
+	StopFirst *bool `toml:"stop_first"`
 }
 
 // DomainRules are what the edge proxy does for a domain beyond routing it.

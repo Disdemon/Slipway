@@ -959,6 +959,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		buildInputsChanged(existing, append(slices.Clone(others), existing), svc, append(slices.Clone(others), svc))
 	unchanged := !deploy && found && existing.PinnedNode == pinnedNode && domainsEqual(existing.Domains, domains) &&
 		existing.Spec.Hash() == spec.Hash() && preDeployEqual(existing.Spec, spec) && existing.Spec.LeftAlone() == spec.LeftAlone() &&
+		existing.Spec.StopFirst == spec.StopFirst &&
 		slices.Equal(existing.Spec.Normalized().WaitFor, spec.Normalized().WaitFor) &&
 		maps.Equal(existing.BuildVars, svc.BuildVars) && existing.SleepAfter == svc.SleepAfter &&
 		gitEqual(existing.Git, settings.git) && (spec.Image != "" || existing.Spec.Image == "") &&
@@ -1047,6 +1048,12 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 			return svc, change, kindError(ErrInvalid, fmt.Errorf(
 				"%s keeps files on its server, and the files of %s it would share are on another; move one of them first", svc.Label(), sharers[0].Label()))
 		}
+	}
+	// Two servers do not wait for each other here, so it would run on both.
+	if found && spec.StopFirst && existing.WasPlaced && existing.NodeID != "" && nodeID != "" && nodeID != existing.NodeID &&
+		svc.Replicas <= 1 && svc.Autoscale == nil {
+		return svc, change, kindError(ErrInvalid, fmt.Errorf(
+			"%s must never run twice, and would for a moment if it changed servers this way; move it with: slip move %s <server>", svc.Label(), svc.Name))
 	}
 	svc.NodeID = nodeID
 	svc.WasPlaced = svc.WasPlaced || placed

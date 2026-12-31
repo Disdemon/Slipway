@@ -177,10 +177,13 @@ func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deplo
 }
 
 // restore puts a service back to the spec of an earlier deploy, keeping its
-// domains and pin, as a new deploy.
+// domains, its pin and whether its old version stops first, as a new deploy.
 func (s *PostgresStore) restore(ctx context.Context, tx pgx.Tx, svc Service, target Deploy, meta deployMeta, now time.Time) (Service, Change, error) {
 	spec := target.Spec
 	spec.Name = svc.Name
+	// How versions replace each other is the service's, not the version's:
+	// going back must not have two of it run at once.
+	spec.StopFirst = svc.Spec.StopFirst
 	meta.force = true
 	if target.Scan == ScanStopped {
 		// It never ran, so this goes forward.

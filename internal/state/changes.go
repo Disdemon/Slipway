@@ -155,6 +155,13 @@ func describeChange(old Service, found bool, now Service) []string {
 			add("changed file %s", path)
 		}
 	}
+	if o.StopFirst != n.StopFirst {
+		if n.StopFirst {
+			add("the old version stops before the new one starts")
+		} else {
+			add("the new version starts beside the old one")
+		}
+	}
 	if o.MemoryBytes != n.MemoryBytes {
 		add("memory %s → %s", memoryLabel(o.MemoryBytes), memoryLabel(n.MemoryBytes))
 	}

@@ -5679,8 +5679,11 @@ type WatchDesiredStateRequest struct {
 	// (Workload.copy). slipd gives no such database to an agent that does not
 	// say so.
 	DatabaseCopies bool `protobuf:"varint,18,opt,name=database_copies,json=databaseCopies,proto3" json:"database_copies,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The agent applies Workload.stop_first. slipd gives no new version that
+	// has it to an agent that does not say so, which would run two at once.
+	StopFirst     bool `protobuf:"varint,19,opt,name=stop_first,json=stopFirst,proto3" json:"stop_first,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WatchDesiredStateRequest) Reset() {
@@ -5835,6 +5838,13 @@ func (x *WatchDesiredStateRequest) GetRestic() bool {
 func (x *WatchDesiredStateRequest) GetDatabaseCopies() bool {
 	if x != nil {
 		return x.DatabaseCopies
+	}
+	return false
+}
+
+func (x *WatchDesiredStateRequest) GetStopFirst() bool {
+	if x != nil {
+		return x.StopFirst
 	}
 	return false
 }
@@ -8314,7 +8324,11 @@ type Workload struct {
 	// The workload is one of two copies of a database: say how it does in
 	// WorkloadStatus.copy. Not part of the spec. See
 	// docs/adr/0109-database-failover.md.
-	Copy          bool `protobuf:"varint,31,opt,name=copy,proto3" json:"copy,omitempty"`
+	Copy bool `protobuf:"varint,31,opt,name=copy,proto3" json:"copy,omitempty"`
+	// Stop the old container before the new one starts, so that two never run
+	// at once. Without it only a workload with host ports or volumes does so.
+	// See docs/adr/0113-stop-first-services.md.
+	StopFirst     bool `protobuf:"varint,32,opt,name=stop_first,json=stopFirst,proto3" json:"stop_first,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8562,6 +8576,13 @@ func (x *Workload) GetSubdomains() []string {
 func (x *Workload) GetCopy() bool {
 	if x != nil {
 		return x.Copy
+	}
+	return false
+}
+
+func (x *Workload) GetStopFirst() bool {
+	if x != nil {
+		return x.StopFirst
 	}
 	return false
 }
@@ -11394,7 +11415,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x17RenewCertificateRequest\x12\x17\n" +
 	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"C\n" +
 	"\x18RenewCertificateResponse\x12'\n" +
-	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\xbe\x04\n" +
+	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\xdd\x04\n" +
 	"\x18WatchDesiredStateRequest\x12)\n" +
 	"\x10known_generation\x18\x01 \x01(\x04R\x0fknownGeneration\x12.\n" +
 	"\x04info\x18\x02 \x01(\v2\x1a.slipway.agent.v1.NodeInfoR\x04info\x12\x1d\n" +
@@ -11418,7 +11439,9 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x06tunnel\x18\x0f \x01(\bR\x06tunnel\x12\x1c\n" +
 	"\tdashboard\x18\x10 \x01(\tR\tdashboard\x12\x16\n" +
 	"\x06restic\x18\x11 \x01(\bR\x06restic\x12'\n" +
-	"\x0fdatabase_copies\x18\x12 \x01(\bR\x0edatabaseCopies\"W\n" +
+	"\x0fdatabase_copies\x18\x12 \x01(\bR\x0edatabaseCopies\x12\x1d\n" +
+	"\n" +
+	"stop_first\x18\x13 \x01(\bR\tstopFirst\"W\n" +
 	"\x19WatchDesiredStateResponse\x12:\n" +
 	"\x05state\x18\x01 \x01(\v2$.slipway.agent.v1.SignedDesiredStateR\x05state\"L\n" +
 	"\x12SignedDesiredState\x12\x18\n" +
@@ -11628,7 +11651,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x10ProxyCertificate\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\x12\x19\n" +
 	"\bcert_pem\x18\x02 \x01(\tR\acertPem\x12\x17\n" +
-	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\xdd\t\n" +
+	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\xfc\t\n" +
 	"\bWorkload\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x18\n" +
@@ -11667,7 +11690,9 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"subdomains\x18\x1e \x03(\tR\n" +
 	"subdomains\x12\x12\n" +
-	"\x04copy\x18\x1f \x01(\bR\x04copy\x1a6\n" +
+	"\x04copy\x18\x1f \x01(\bR\x04copy\x12\x1d\n" +
+	"\n" +
+	"stop_first\x18  \x01(\bR\tstopFirst\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf4\x03\n" +

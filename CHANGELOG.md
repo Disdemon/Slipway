@@ -5,6 +5,16 @@ workflow fails for a tag without one.
 
 ## Unreleased
 
+### Added
+
+- **Stop the old version before the new one starts.** A deploy normally runs the two side
+  by side for a moment, so nobody notices it. A chat bot answers everything twice then.
+  Turn the new setting on for such an app under Settings → Deploying, with
+  `slip run --stop-first`, or with `stop_first = true` in `slipway.toml`. The app is down
+  until the new version is up, and the old one starts again if the new one fails. Compose
+  files that say `order: stop-first` and apps moved in from Dokploy with that order get it
+  too. A server whose agent is not upgraded yet refuses such a deploy and says so.
+
 ## v0.4.1
 
 This release closes two security gaps we found while preparing for an outside security
