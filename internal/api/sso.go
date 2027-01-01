@@ -21,9 +21,9 @@ type SSOAuthenticator interface {
 	ListSSOProviders(ctx context.Context, base string) ([]auth.SSOProviderView, error)
 	SaveSSOProvider(ctx context.Context, actor state.User, p state.SSOProvider, base string) (auth.SSOProviderView, error)
 	DeleteSSOProvider(ctx context.Context, actor state.User, id string) error
-	StartSSO(ctx context.Context, id, base, next string) (authURL, flowID string, err error)
+	StartSSO(ctx context.Context, id, base, next string, c auth.Client) (authURL, flowID string, err error)
 	FinishSSO(ctx context.Context, id, base, flowID, cookie, code string, c auth.Client) (auth.NewSession, string, auth.SSOResult, error)
-	BeginPasskeyLogin(base string) (auth.PasskeyChallenge, error)
+	BeginPasskeyLogin(base string, c auth.Client) (auth.PasskeyChallenge, error)
 	FinishPasskeyLogin(ctx context.Context, a auth.PasskeyAnswer, base string, c auth.Client) (auth.NewSession, error)
 	BeginSecondFactorPasskey(ctx context.Context, e *auth.SecondFactorError, base string) (auth.PasskeyChallenge, error)
 	LoginWithPasskey(ctx context.Context, email, password string, a auth.PasskeyAnswer, base string, c auth.Client) (auth.NewSession, error)
@@ -93,7 +93,7 @@ func (s *server) ssoStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("provider")
-	to, flow, err := s.auth.StartSSO(r.Context(), id, s.base(r), r.URL.Query().Get("next"))
+	to, flow, err := s.auth.StartSSO(r.Context(), id, s.base(r), r.URL.Query().Get("next"), clientOf(r))
 	if err != nil {
 		s.ssoPage(w, http.StatusBadRequest, "", ssoMessage(err))
 		return
@@ -203,7 +203,7 @@ func (s *server) passkeyLoginBegin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, errForgery.Error())
 		return
 	}
-	ch, err := s.auth.BeginPasskeyLogin(s.base(r))
+	ch, err := s.auth.BeginPasskeyLogin(s.base(r), clientOf(r))
 	if err != nil {
 		s.passkeyFail(w, err)
 		return

@@ -1,8 +1,9 @@
 package api
 
 import (
-	"io"
 	"net/http"
+
+	"github.com/Disdemon/Slipway/internal/controlplane"
 )
 
 // The GitHub App routes; see docs/adr/0011-github-app.md.
@@ -103,9 +104,8 @@ func (s *server) githubRepositories(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) githubAppHook(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
-	if err != nil {
-		writeError(w, http.StatusRequestEntityTooLarge, "the payload is too large")
+	body, ok := s.hookBody(w, r, controlplane.HookApp, "")
+	if !ok {
 		return
 	}
 	res := s.cp.GitHubAppHook(r.Context(), r.Header.Get("X-GitHub-Event"), r.Header.Get("X-Hub-Signature-256"), body)

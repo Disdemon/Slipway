@@ -135,6 +135,8 @@ func (s *PostgresStore) SaveSSOProvider(ctx context.Context, p SSOProvider) erro
 			}
 		} else if !exists {
 			return fmt.Errorf("%w: give the client secret", ErrInvalid)
+		} else if oldIssuer != p.Issuer && !sameHost(oldIssuer, p.Issuer) {
+			return fmt.Errorf("%w: give the client secret again: the one saved is for the old issuer", ErrInvalid)
 		}
 		if exists && oldIssuer != p.Issuer {
 			if _, err := tx.Exec(ctx, "DELETE FROM user_identities WHERE provider = $1", p.ID); err != nil {

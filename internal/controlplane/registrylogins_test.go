@@ -190,3 +190,50 @@ func TestRegistryLogins(t *testing.T) {
 		t.Fatalf("delete again: %v", err)
 	}
 }
+
+// A saved git token goes to the repository it was given for, and to no other,
+// not even to look whether that one is there.
+func TestGitTokenGoesNowhereElse(t *testing.T) {
+	ctx := t.Context()
+	now := time.Now()
+	store := statetest.Open(t)
+	asked := map[string]string{}
+	cp, err := New(Config{
+		DataDir: t.TempDir(), Hosts: []string{"127.0.0.1"}, AgentEndpoint: "panel.example.com:7443",
+		ResolveBranch: func(_ context.Context, repo, _, token string) (string, error) {
+			asked[repo] = token
+			return strings.Repeat("1", 40), nil
+		},
+		Logger: slog.New(slog.DiscardHandler), Now: func() time.Time { return now },
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: now, ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: "n1", EnrolledAt: now, Hostname: "host-n1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.SetBuilder(ctx, "n1", &state.BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	token := "ghp_x"
+	put := func(repo, branch string, token *string) {
+		t.Helper()
+		if _, err := cp.PutService(ctx, "default", "", workload.Spec{Name: "web"},
+			state.ServiceOptions{Git: &state.GitSource{Repository: repo, Branch: branch}, GitToken: token}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const mine, theirs = "https://git.example.com/acme/web.git", "https://evil.example/acme/web.git"
+	put(mine, "main", &token)
+	put(mine, "dev", nil)
+	if asked[mine] != token {
+		t.Errorf("another branch was asked for with %q", asked[mine])
+	}
+	put(theirs, "main", nil)
+	if got, ok := asked[theirs]; !ok || got != "" {
+		t.Errorf("another server got %q", got)
+	}
+}

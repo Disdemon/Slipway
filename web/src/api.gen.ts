@@ -8101,6 +8101,8 @@ export interface components {
             commit?: string;
             /** @description The file as last applied; `commit` is where it came from. */
             content: string;
+            /** @description True when Content was left out, for a Viewer: people write passwords into these files. */
+            content_hidden?: boolean;
             /** Format: date-time */
             created_at: string;
             environment: string;

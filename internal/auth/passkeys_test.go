@@ -143,7 +143,7 @@ func TestPasskeys(t *testing.T) {
 	}
 
 	// A passkey alone signs in.
-	ch, err = s.BeginPasskeyLogin(testBase)
+	ch, err = s.BeginPasskeyLogin(testBase, Client{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestPasskeys(t *testing.T) {
 	if _, err := s.FinishPasskeyLogin(ctx, answer, testBase, c); !errors.Is(err, ErrBadPasskey) {
 		t.Fatalf("an answer used twice: %v", err)
 	}
-	ch, _ = s.BeginPasskeyLogin(testBase)
+	ch, _ = s.BeginPasskeyLogin(testBase, Client{})
 	if _, err := s.FinishPasskeyLogin(ctx, a.get(ch, "usr_someone_else"), testBase, c); !errors.Is(err, ErrBadPasskey) {
 		t.Fatalf("someone else's user handle: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestPasskeys(t *testing.T) {
 		t.Fatalf("password and passkey %+v %v", two.User, err)
 	}
 	// A passkey whose count goes back may be a copy.
-	ch, _ = s.BeginPasskeyLogin(testBase)
+	ch, _ = s.BeginPasskeyLogin(testBase, Client{})
 	a.count -= 2
 	if _, err := s.FinishPasskeyLogin(ctx, a.get(ch, me.ID), testBase, c); !errors.Is(err, ErrBadPasskey) {
 		t.Fatalf("a cloned passkey: %v", err)

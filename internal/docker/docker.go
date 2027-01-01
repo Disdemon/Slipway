@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -349,6 +350,10 @@ func (c *Client) CreateContainer(ctx context.Context, name string, cfg Container
 	if cfg.HostConfig.LogConfig == nil {
 		cfg.HostConfig.LogConfig = c.limitedLogs(ctx)
 	}
+	var err error
+	if cfg.Labels, err = c.ownLabels(ctx, cfg.Image, cfg.Labels); err != nil {
+		return "", fmt.Errorf("create container %s: %w", name, err)
+	}
 	if err := c.do(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, cfg, &out); err != nil {
 		return "", fmt.Errorf("create container %s: %w", name, err)
 	}
@@ -361,6 +366,39 @@ func (c *Client) CreateContainer(ctx context.Context, name string, cfg Container
 		}
 	}
 	return out.ID, nil
+}
+
+// ownLabelPrefix starts the labels Slipway knows its containers by.
+const ownLabelPrefix = "slipway."
+
+// ownLabels are a new container's labels with those of its image that start
+// like Slipway's own emptied. Docker gives a container every label of its
+// image that the request does not set, and an image is whatever somebody
+// built: one that says it is another project's database would be handed that
+// database's backup to restore.
+func (c *Client) ownLabels(ctx context.Context, image string, labels map[string]string) (map[string]string, error) {
+	var out struct {
+		Config struct {
+			Labels map[string]string `json:"Labels"`
+		} `json:"Config"`
+	}
+	err := c.do(ctx, http.MethodGet, "/images/"+escapeRef(image)+"/json", nil, nil, &out)
+	if errors.Is(err, ErrNotFound) {
+		return labels, nil // creating the container says so
+	}
+	if err != nil {
+		return nil, err
+	}
+	for k := range out.Config.Labels {
+		if _, set := labels[k]; set || !strings.HasPrefix(strings.ToLower(k), ownLabelPrefix) {
+			continue
+		}
+		if labels = maps.Clone(labels); labels == nil {
+			labels = map[string]string{}
+		}
+		labels[k] = ""
+	}
+	return labels, nil
 }
 
 // limitedLogs is the log settings of a new container: a bounded file if the

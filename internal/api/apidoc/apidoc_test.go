@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -77,5 +78,58 @@ func TestDescribe(t *testing.T) {
 	}
 	if got := describe("Patch", "Patch changes a job.", nil); got != "Changes a job." {
 		t.Error(got)
+	}
+}
+
+// A route that nobody has to sign in for is a decision, not something
+// forgotten.
+func TestOnlyTheseAreOpen(t *testing.T) {
+	s, err := load(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes, err := s.routes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var open []string
+	for _, r := range routes {
+		if r.Role == "" {
+			open = append(open, r.Pattern)
+		}
+	}
+	slices.Sort(open)
+	want := []string{
+		"/.well-known/",
+		"/api/",
+		"/hooks/deploy/{id}/{secret}",
+		"GET /.well-known/oauth-authorization-server",
+		"GET /.well-known/oauth-protected-resource/mcp",
+		"GET /api/v1/auth/session",
+		"GET /api/v1/auth/sso/{provider}/callback",
+		"GET /api/v1/auth/sso/{provider}/start",
+		"GET /api/v1/brand",
+		"GET /api/v1/brand/logo",
+		"GET /api/v1/openapi.json",
+		"GET /api/v1/version",
+		"GET /healthz",
+		"GET /status/{slug}",
+		"GET /status/{slug}/status.json",
+		"POST /api/v1/auth/login",
+		"POST /api/v1/auth/logout",
+		"POST /api/v1/auth/passkey/begin",
+		"POST /api/v1/auth/passkey/finish",
+		"POST /api/v1/auth/setup",
+		"POST /api/v1/auth/tokens",
+		"POST /api/v1/uptime/probe",
+		"POST /hooks/git/connections/{id}",
+		"POST /hooks/git/{id}",
+		"POST /hooks/github-app",
+		"POST /hooks/github/{id}",
+		"POST /oauth/register",
+		"POST /oauth/token",
+	}
+	if !slices.Equal(open, want) {
+		t.Errorf("open to everyone:\n%s\nwant:\n%s", strings.Join(open, "\n"), strings.Join(want, "\n"))
 	}
 }

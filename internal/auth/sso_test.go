@@ -230,7 +230,7 @@ func TestSSO(t *testing.T) {
 
 	signIn := func(provider string, c2 idpCode) (NewSession, SSOResult, error) {
 		t.Helper()
-		to, flow, err := s.StartSSO(ctx, provider, testBase, "/projects/shop")
+		to, flow, err := s.StartSSO(ctx, provider, testBase, "/projects/shop", Client{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -272,7 +272,7 @@ func TestSSO(t *testing.T) {
 		!strings.Contains(err.Error(), "who@example.net") {
 		t.Fatalf("not a member: %v", err)
 	}
-	to, flow, err := s.StartSSO(ctx, state.SSOOIDC, testBase, "https://evil.example/")
+	to, flow, err := s.StartSSO(ctx, state.SSOOIDC, testBase, "https://evil.example/", Client{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,28 @@ func TestSSO(t *testing.T) {
 	}
 	// A new issuer unlinks the accounts at the old one.
 	idp2 := newFakeIdP(t)
-	if _, err := s.SaveSSOProvider(ctx, owner, state.SSOProvider{ID: state.SSOOIDC, ClientID: "slipway", Issuer: idp2.srv.URL}, testBase); err != nil {
+	p2 := state.SSOProvider{ID: state.SSOOIDC, ClientID: "slipway", Issuer: idp2.srv.URL}
+	if _, err := s.SaveSSOProvider(ctx, owner, p2, testBase); !errors.Is(err, state.ErrInvalid) || !strings.Contains(err.Error(), "secret again") {
+		t.Fatalf("the old issuer's secret went to the new one: %v", err)
+	}
+	p2.ClientSecret = "shh2"
+	// Whoever runs the issuer can be anyone, so an Admin cannot name one.
+	boss := state.User{ID: "a", Email: "admin@example.com", Role: state.RoleAdmin}
+	if _, err := s.SaveSSOProvider(ctx, boss, p2, testBase); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("an Admin named an issuer: %v", err)
+	}
+	if _, err := s.SaveSSOProvider(ctx, owner, p2, testBase); err != nil {
+		t.Fatal(err)
+	}
+	p2.Name, p2.ClientSecret = "Ours", ""
+	if _, err := s.SaveSSOProvider(ctx, boss, p2, testBase); err != nil {
+		t.Fatalf("an Admin renames it: %v", err)
+	}
+	p2.TrustEmail = true
+	if _, err := s.SaveSSOProvider(ctx, boss, p2, testBase); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("an Admin trusts its emails: %v", err)
+	}
+	if _, err := s.SaveSSOProvider(ctx, owner, p2, testBase); err != nil {
 		t.Fatal(err)
 	}
 	if u, _ := s.store.UserByID(ctx, dev.ID); len(u.SSO) != 0 {

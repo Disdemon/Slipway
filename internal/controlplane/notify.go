@@ -415,7 +415,8 @@ func (cp *ControlPlane) alertClient() *http.Client {
 		return cp.alertHTTP
 	}
 	return &http.Client{
-		Timeout: deliverTimeout,
+		Timeout:   deliverTimeout,
+		Transport: noMetadata,
 		// A redirect could send the alert somewhere the user did not set.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}

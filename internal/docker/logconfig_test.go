@@ -11,6 +11,9 @@ func TestCreateContainerLimitsLogs(t *testing.T) {
 	driver, asked := "json-file", 0
 	var got struct{ HostConfig HostConfig }
 	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		if noImage(w, r) {
+			return
+		}
 		if r.URL.Path == "/v1.44/info" {
 			asked++
 			_, _ = io.WriteString(w, `{"LoggingDriver":"`+driver+`"}`)

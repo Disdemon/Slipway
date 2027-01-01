@@ -78,6 +78,9 @@ type ControlPlane interface {
 	DisableControlPlaneBackup(ctx context.Context) error
 	StartControlPlaneBackup(ctx context.Context) error
 	// GitHook handles a delivery to a service's webhook, from any git host.
+	// KnowsHook reports whether there is a webhook of a kind (HookService,
+	// HookConnection or HookApp).
+	KnowsHook(ctx context.Context, kind, id string) bool
 	GitHook(ctx context.Context, webhookID string, h http.Header, body []byte) controlplane.HookResult
 	// GitConnectionHook handles a delivery to a webhook Slipway added
 	// through a git connection.
@@ -383,7 +386,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	if opts.Log == nil {
 		opts.Log = slog.New(slog.DiscardHandler)
 	}
-	s := &server{cp: cp, auth: opts.Auth, log: opts.Log, publicURL: strings.TrimSuffix(opts.PublicURL, "/")}
+	s := &server{cp: cp, auth: opts.Auth, log: opts.Log, hooks: make(chan struct{}, hookSlots), publicURL: strings.TrimSuffix(opts.PublicURL, "/")}
 	mux := http.NewServeMux()
 	// Every signed-in route; audited records the ones in auditActions.
 	// Each route names the least role that may use it (ADR-031).
@@ -750,6 +753,10 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Frame-Options", "DENY")
+		if secureRequest(r) {
+			// Browsers that have seen it over HTTPS never ask over HTTP.
+			h.Set("Strict-Transport-Security", "max-age=15552000")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -757,7 +764,7 @@ func securityHeaders(next http.Handler) http.Handler {
 // NewHooksHandler serves only the webhook routes, for a listener that faces
 // the internet. Deliveries are checked by their signature.
 func NewHooksHandler(cp ControlPlane, log *slog.Logger) http.Handler {
-	s := &server{cp: cp, log: log}
+	s := &server{cp: cp, log: log, hooks: make(chan struct{}, hookSlots)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
 	s.hookRoutes(mux)
@@ -769,6 +776,9 @@ type server struct {
 	auth    Authenticator
 	log     *slog.Logger
 	domains statusDomains
+	// hooks are the slots for reading large webhook deliveries.
+	hooks    chan struct{}
+	refusals refusals
 	// self answers the requests slipd makes to its own API.
 	self http.Handler
 	// publicURL is Options.PublicURL.

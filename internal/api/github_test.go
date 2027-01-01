@@ -45,6 +45,8 @@ func (f *fakeControlPlane) GitHubRepositories(context.Context) ([]controlplane.G
 }
 
 func (f *fakeControlPlane) GitHubAppHook(_ context.Context, event, signature string, body []byte) controlplane.HookResult {
+	f.hooking.Lock()
+	defer f.hooking.Unlock()
 	f.hookEvent, f.hookSignature, f.hookBody = event, signature, string(body)
 	return controlplane.HookResult{Status: http.StatusAccepted, Message: "queued"}
 }

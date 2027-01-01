@@ -2,6 +2,7 @@ package state
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Disdemon/Slipway/internal/workload"
@@ -24,7 +25,13 @@ func TestDeployImages(t *testing.T) {
 	}
 	// The failure rolled web back to app:4, as deploy 6.
 	db, _ := put(t, s, "default", spec("db", "docker.io/library/postgres:17"), "")
-	built, _ := put(t, s, "default", spec("api", "slipway.local/default-api:b1-abc"), "")
+	built, _ := put(t, s, "default", spec("api", "app:1"), "")
+	for _, table := range []string{"services WHERE id", "deploys WHERE service_id"} {
+		name, where, _ := strings.Cut(table, " ")
+		if _, err := s.pool.Exec(ctx, "UPDATE "+name+` SET spec = jsonb_set(spec, '{image}', '"slipway.local/default-api:b1-abc"') `+where+" = $1", built.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	got, err := s.RecentDeployImages(ctx, []string{web.ID, db.ID})
 	if err != nil {
@@ -43,7 +50,6 @@ func TestDeployImages(t *testing.T) {
 	if _, err := s.DeleteService(ctx, "default", "", "db"); err != nil {
 		t.Fatal(err)
 	}
-	_ = built
 	all, err := s.DeployedImages(ctx)
 	if err != nil {
 		t.Fatal(err)

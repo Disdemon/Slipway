@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/netguard"
 	"github.com/Disdemon/Slipway/internal/tracing"
 )
 
@@ -199,14 +200,8 @@ func refusePrivate(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// cgnat is 100.64.0.0/10, shared address space that is never public.
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
-
 // Public reports whether ip is on the public internet.
-func Public(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !cgnat.Contains(ip)
-}
+func Public(ip netip.Addr) bool { return netguard.Public(ip) }
 
 // describe says why a check failed, in a sentence.
 func describe(err error, timeout time.Duration) string {

@@ -333,6 +333,9 @@ type Store interface {
 	// unused for idle.
 	SessionUser(ctx context.Context, id []byte, now time.Time, idle time.Duration) (User, Session, error)
 	DeleteSession(ctx context.Context, id []byte) error
+	// SessionAddresses returns the addresses the member with this email has
+	// sessions from.
+	SessionAddresses(ctx context.Context, email string) ([]string, error)
 	CreateAPIToken(ctx context.Context, t APIToken) (APIToken, error)
 	// TokenUser returns the API token with the given hash and its user, and
 	// records its use.

@@ -23,6 +23,8 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/state"
+
+	"github.com/Disdemon/Slipway/internal/netguard"
 )
 
 // The platforms it reads.
@@ -191,6 +193,9 @@ func Read(ctx context.Context, platform, address, key string, transport http.Rou
 	key = strings.TrimSpace(key)
 	if key == "" || strings.ContainsAny(key, "\r\n") {
 		return nil, errorf("Give an API key of %s.", title)
+	}
+	if transport == nil {
+		transport = netguard.Transport(netguard.NoMetadata)
 	}
 	c := &client{title: title, base: base, header: http.Header{}, slots: make(chan struct{}, atOnce),
 		http: &http.Client{Transport: transport, Timeout: requestTimeout,

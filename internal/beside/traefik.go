@@ -230,7 +230,7 @@ type certificate struct {
 
 // certificates are those the other proxy got by itself.
 func (m *Manager) certificates() ([]certificate, error) {
-	raw, err := os.ReadFile(m.path(m.Platform.Certificates))
+	raw, err := readTheirs(m.path(m.Platform.Certificates))
 	if errors.Is(err, os.ErrNotExist) || err == nil && len(bytes.TrimSpace(raw)) == 0 {
 		return nil, nil
 	}

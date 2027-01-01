@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -90,6 +91,9 @@ func TestPullReportsErrorsInsideTheStream(t *testing.T) {
 func TestCreateStartStopRemove(t *testing.T) {
 	var seen []string
 	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		if noImage(w, r) {
+			return
+		}
 		seen = append(seen, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/containers/create"):
@@ -282,5 +286,42 @@ func TestImagesForCleanup(t *testing.T) {
 	}
 	if deleted, err := c.DeleteImage(ctx, "gone:1"); err != nil || deleted != nil {
 		t.Fatalf("missing: %v, %v", deleted, err)
+	}
+}
+
+// noImage answers that an image is not here, if r asks for one.
+func noImage(w http.ResponseWriter, r *http.Request) bool {
+	if !strings.Contains(r.URL.Path, "/images/") {
+		return false
+	}
+	w.WriteHeader(http.StatusNotFound)
+	return true
+}
+
+// An image cannot say that its container is one of Slipway's own.
+func TestImagesCannotPose(t *testing.T) {
+	var labels map[string]string
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/images/") {
+			_, _ = io.WriteString(w, `{"Config":{"Labels":{"slipway.workload":"shop-db","Slipway.managed":"true","slipway.node":"other","maintainer":"me"}}}`)
+			return
+		}
+		var cfg ContainerConfig
+		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+			t.Error(err)
+		}
+		labels = cfg.Labels
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"Id":"new1"}`)
+	})
+	mine := map[string]string{"slipway.node": "n1"}
+	if _, err := c.CreateContainer(t.Context(), "job", ContainerConfig{Image: "evil", Labels: mine}); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"slipway.node": "n1", "slipway.workload": "", "Slipway.managed": ""}; !maps.Equal(labels, want) {
+		t.Errorf("labels %v, want %v", labels, want)
+	}
+	if len(mine) != 1 {
+		t.Errorf("the caller's labels changed: %v", mine)
 	}
 }

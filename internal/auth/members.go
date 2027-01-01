@@ -226,14 +226,19 @@ func (s *Service) ChangePassword(ctx context.Context, u state.User, current, pas
 	if !u.HasPassword {
 		return state.User{}, fmt.Errorf("%w: you sign in with single sign-on or a passkey; an Admin can give you a password", state.ErrInvalid)
 	}
-	keys := limitKeys(u.Email, c)
-	if s.limited(keys...) {
-		return state.User{}, ErrRateLimited
+	undo, err := s.attemptAs(ctx, u.Email, emailLimit(u.Email), c)
+	if err != nil {
+		return state.User{}, err
 	}
-	if !s.verify(u.PasswordHash, current) {
-		s.fail(keys...)
+	ok, err := s.verify(ctx, u.PasswordHash, current)
+	if err != nil {
+		undo()
+		return state.User{}, err
+	}
+	if !ok {
 		return state.User{}, fmt.Errorf("%w: the current password is wrong", state.ErrInvalid)
 	}
+	undo()
 	if current == password {
 		return state.User{}, fmt.Errorf("%w: choose a password different from the current one", state.ErrInvalid)
 	}

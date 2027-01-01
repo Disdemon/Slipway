@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Disdemon/Slipway/internal/netguard"
 )
 
 // Client reaches one bucket.
@@ -131,12 +133,15 @@ func (c *Client) send(ctx context.Context, client *http.Client, method, key stri
 	return client.Do(req)
 }
 
+// Transport reaches storage, which may run on this server.
+var Transport = netguard.Transport(netguard.NoMetadata)
+
 // requests is the client for what is quick.
 func (c *Client) requests() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	return &http.Client{Timeout: 30 * time.Second, Transport: Transport}
 }
 
 // transfers is the client for uploads and downloads that may be large:
@@ -145,7 +150,7 @@ func (c *Client) transfers() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
-	return &http.Client{}
+	return &http.Client{Transport: Transport}
 }
 
 const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

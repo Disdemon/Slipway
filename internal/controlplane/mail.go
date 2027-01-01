@@ -43,10 +43,14 @@ func (cp *ControlPlane) SMTP(ctx context.Context) (SMTPView, error) {
 }
 
 // SetSMTP checks that slipd can connect and sign in to the server, then
-// saves it. An empty password keeps the stored one for the same user.
+// saves it. An empty password keeps the stored one for the same user of the
+// same server: it goes to no other.
 func (cp *ControlPlane) SetSMTP(ctx context.Context, m state.SMTPSettings) (SMTPView, error) {
 	if m.Password == "" && m.Username != "" {
-		if have, err := cp.store.SMTPSettings(ctx); err == nil && have.Username == strings.TrimSpace(m.Username) {
+		if have, err := cp.store.SMTPSettings(ctx); err == nil && have.Password != "" && have.Username == strings.TrimSpace(m.Username) {
+			if !strings.EqualFold(have.Host, strings.TrimSpace(m.Host)) || have.Security != "none" && m.Security == "none" {
+				return SMTPView{}, invalidArg("give the password again: the one saved is for %s", have.Host)
+			}
 			m.Password = have.Password
 		}
 	}

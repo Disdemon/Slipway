@@ -200,8 +200,8 @@ func (s *server) runShell(conn *websocket.Conn, r *http.Request, p principal, o 
 		}
 	}()
 
-	idle := time.NewTicker(time.Minute)
-	defer idle.Stop()
+	watch := time.NewTicker(recheck)
+	defer watch.Stop()
 	var end *controlplane.ShellEnd
 	how := "exited"
 wait:
@@ -214,7 +214,13 @@ wait:
 		case <-closed:
 			how = "closed"
 			break wait
-		case <-idle.C:
+		case <-watch.C:
+			if _, ok := s.still(r.WithContext(ctx), needDeploy); !ok {
+				how = "no longer allowed"
+				code := -1
+				_ = send(ShellMessage{Exit: &code, Error: "closed: you were signed out, or may no longer open a shell here"})
+				break wait
+			}
 			if time.Since(time.Unix(0, last.Load())) >= ShellIdle {
 				how = "idle"
 				code := -1

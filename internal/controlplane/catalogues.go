@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/netguard"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/templates"
@@ -404,6 +405,9 @@ func (cp *ControlPlane) fetchCataloguesLoop(ctx context.Context) {
 		}
 	}
 }
+
+// noMetadata is how slipd reaches addresses an Admin sets.
+var noMetadata = netguard.Transport(netguard.NoMetadata)
 
 // httpsRedirectsOnly follows a catalogue's redirects only to https, and
 // not too many.

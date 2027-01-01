@@ -26,6 +26,11 @@ import (
 )
 
 type fakeControlPlane struct {
+	// stackContent is the file of every stack; noHooks knows no webhooks.
+	stackContent string
+	noHooks      bool
+	hooking      sync.Mutex // deliveries come at the same time
+
 	failovers    [][]string
 	cared        []string
 	gotStore     controlplane.SetSecretStore

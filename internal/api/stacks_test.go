@@ -20,7 +20,7 @@ func (f *fakeControlPlane) stack(op, project, env, name string, req controlplane
 	if project != "shop" {
 		return controlplane.StackView{}, controlplane.ErrNotFound
 	}
-	return controlplane.StackView{Stack: state.Stack{Project: project, Name: name, Services: []string{"web"}}, Removed: []string{}}, nil
+	return controlplane.StackView{Stack: state.Stack{Project: project, Name: name, Services: []string{"web"}, Content: f.stackContent}, Removed: []string{}}, nil
 }
 
 func (f *fakeControlPlane) PutStack(_ context.Context, project, env, name string, req controlplane.StackRequest) (controlplane.StackView, error) {

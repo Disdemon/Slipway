@@ -130,6 +130,7 @@ later record supersedes an earlier one instead.
 | [122](0122-following-a-request.md) | Following one request through all apps | Accepted |
 | [123](0123-templates-between-releases.md) | New versions of templates between releases | Accepted |
 | [124](0124-removing-the-other-platform.md) | Removing the other platform | Accepted |
+| [125](0125-hardening-the-panel.md) | Hardening the panel | Accepted |
 
 ## Template
 

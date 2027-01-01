@@ -228,6 +228,16 @@ func TestSlackAndEmailAlerts(t *testing.T) {
 	if _, err := cp.SetSMTP(ctx, smtpAt); err != nil {
 		t.Fatalf("set SMTP again: %v", err)
 	}
+	// It goes to no other server, nor over a connection without TLS.
+	elsewhere := smtpAt
+	elsewhere.Host = "localhost"
+	open := smtpAt
+	open.Security = state.SMTPNone
+	for _, m := range []state.SMTPSettings{elsewhere, open} {
+		if _, err := cp.SetSMTP(ctx, m); !errors.Is(err, ErrInvalidArgument) || !strings.Contains(err.Error(), "password again") {
+			t.Fatalf("%s %s took the saved password: %v", m.Host, m.Security, err)
+		}
+	}
 	if out, _ := json.Marshal(view); strings.Contains(string(out), "s3cret") {
 		t.Fatalf("the password is shown: %s", out)
 	}

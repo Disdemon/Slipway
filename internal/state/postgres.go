@@ -382,6 +382,9 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string, services
 			if err := keepSharedImages(ctx, tx, "b.service_id IN (SELECT id FROM services WHERE project_id = $1)", id); err != nil {
 				return err
 			}
+			if err := s.leaveVolumes(ctx, tx, "s.project_id = $1", id); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, "DELETE FROM services WHERE project_id = $1", id); err != nil {
 				return err
 			}
@@ -695,7 +698,12 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 	var svc Service
 	var change Change
 	err = s.placementTx(ctx, func(tx pgx.Tx) error {
-		var err error
+		var had string // the repository its git token was given for
+		err := tx.QueryRow(ctx, `SELECT coalesce(s.git->>'repository', '') FROM services s JOIN environments e ON e.id = s.environment_id
+			JOIN projects p ON p.id = s.project_id`+whereService+" FOR UPDATE OF s", project, environmentName(env), spec.Name).Scan(&had)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{buildFollows: opts.BuildFollows})
 		if err != nil {
 			return err
@@ -707,7 +715,11 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 				return err
 			}
 		}
-		return s.setGitSecrets(ctx, tx, &svc, opts.GitToken)
+		token := opts.GitToken
+		if token == nil && svc.Git != nil && svc.Git.Repository != had {
+			token = new(string) // it goes to no other repository
+		}
+		return s.setGitSecrets(ctx, tx, &svc, token)
 	})
 	return svc, change, err
 }
@@ -1042,6 +1054,11 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if err := s.checkNamesFree(ctx, tx, e.id, svc); err != nil {
 		return svc, change, err
 	}
+	if workload.IsBuiltImage(spec.Image) && !(found && spec.Image == existing.Spec.Image) {
+		if err := ownImage(ctx, tx, e.projectID, spec.Image); err != nil {
+			return svc, change, err
+		}
+	}
 	if !found {
 		var taken bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM placements WHERE workload = $1)", svc.WorkloadName()).Scan(&taken); err != nil {
@@ -1286,6 +1303,18 @@ func nonNil(m map[string]string) map[string]string {
 	return m
 }
 
+// ownImage refuses an image Slipway built for another project: who may change
+// one project may not be allowed to see the other's code.
+func ownImage(ctx context.Context, tx pgx.Tx, projectID, image string) error {
+	var own bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM builds b JOIN services s ON s.id = b.service_id WHERE s.project_id = $1 AND b.image = $2)
+		OR EXISTS (SELECT 1 FROM services WHERE project_id = $1 AND spec->>'image' = $2)`, projectID, image).Scan(&own)
+	if err == nil && !own {
+		return kindError(ErrInvalid, fmt.Errorf("%s is not an image built for this project", image))
+	}
+	return err
+}
+
 // checkNamesFree refuses a service whose workload or volumes would have the
 // name of another's: shop/staging/db and project shop-staging's db would
 // both run as shop-staging-db.
@@ -1302,7 +1331,7 @@ func (s *PostgresStore) checkNamesFree(ctx context.Context, tx pgx.Tx, envID str
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if len(svc.Spec.Volumes) == 0 {
+	if len(svc.Spec.Volumes) == 0 && svc.PITR == nil {
 		return nil
 	}
 	mine := map[string]bool{}
@@ -1319,6 +1348,48 @@ func (s *PostgresStore) checkNamesFree(ctx context.Context, tx pgx.Tx, envID str
 			if mine[v.Name] {
 				return kindError(ErrConflict, fmt.Errorf("volume %s is already %s's; rename the volume or the environment", v.Name, o.Label()))
 			}
+		}
+	}
+	// What a deleted project or environment left on a server is not for
+	// another whose names happen to join to the same.
+	var left []string
+	err = tx.QueryRow(ctx, "SELECT volume, project, environment FROM used_volumes WHERE volume = ANY($1) AND (project, environment) <> ($2, $3) LIMIT 1",
+		slices.Collect(maps.Keys(mine)), svc.Project, svc.Environment).Scan(scanStrings(&left, 3)...)
+	if err == nil {
+		return kindError(ErrConflict, fmt.Errorf("the servers may still have files of another project or environment in the volume %s; rename the volume or the environment", left[0]))
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	return useVolumes(ctx, tx, svc)
+}
+
+// useVolumes writes down whose volumes svc's are. That outlives the service,
+// as its volumes do; a preview's go with it.
+func useVolumes(ctx context.Context, tx pgx.Tx, svc Service) error {
+	if svc.Preview {
+		return nil
+	}
+	for _, v := range svc.Workload().Volumes {
+		if _, err := tx.Exec(ctx, "INSERT INTO used_volumes (volume, project, environment) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+			v.Name, svc.Project, svc.Environment); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// leaveVolumes writes down the volumes of the services cond matches, which
+// are about to be deleted. Those saved before Slipway kept this list are not
+// in it yet.
+func (s *PostgresStore) leaveVolumes(ctx context.Context, tx pgx.Tx, cond string, args ...any) error {
+	services, err := s.listServices(ctx, tx, cond, args...)
+	if err != nil {
+		return err
+	}
+	for _, svc := range services {
+		if err := useVolumes(ctx, tx, svc); err != nil {
+			return err
 		}
 	}
 	return nil

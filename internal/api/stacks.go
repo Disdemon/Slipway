@@ -56,7 +56,16 @@ func (s *server) getStack(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, st)
+	writeJSON(w, http.StatusOK, shownStack(r, st))
+}
+
+// shownStack is a stack without its file for a Viewer, who may not see what
+// is secret in it.
+func shownStack(r *http.Request, st controlplane.StackView) controlplane.StackView {
+	if state.RoleRank(principalFrom(r.Context()).User.Role) < state.RoleRank(state.RoleDeveloper) && st.Content != "" {
+		st.Content, st.ContentHidden = "", true
+	}
+	return st
 }
 
 // listStacks lists a project's stacks, of every environment unless
@@ -66,6 +75,9 @@ func (s *server) listStacks(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	for i := range stacks {
+		stacks[i] = shownStack(r, stacks[i])
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"stacks": stacks})
 }

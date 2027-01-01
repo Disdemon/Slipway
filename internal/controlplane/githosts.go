@@ -310,6 +310,28 @@ func (cp *ControlPlane) GitHook(ctx context.Context, webhookID string, h http.He
 	return cp.dispatchHook(ctx, svc.Project, svc.Git.Repository, &svc, hook)
 }
 
+// The kinds of webhooks Slipway takes deliveries to.
+const (
+	HookService    = "service"
+	HookConnection = "connection"
+	HookApp        = "app"
+)
+
+// KnowsHook reports whether there is such a webhook here, before a delivery
+// to it is read. When it cannot tell, it says so.
+func (cp *ControlPlane) KnowsHook(ctx context.Context, kind, id string) bool {
+	var err error
+	switch kind {
+	case HookService:
+		_, _, err = cp.store.ServiceByWebhook(ctx, id)
+	case HookConnection:
+		_, err = cp.store.GitConnection(ctx, id)
+	default:
+		_, err = cp.store.GitHubApp(ctx)
+	}
+	return !errors.Is(err, state.ErrNotFound)
+}
+
 // dispatchHook acts on a delivery about repository: for project, or every
 // project if it is empty. svc, if set, is the service whose webhook took it.
 func (cp *ControlPlane) dispatchHook(ctx context.Context, project, repository string, svc *state.Service, hook gitsource.Hook) HookResult {

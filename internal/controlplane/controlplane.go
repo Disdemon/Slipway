@@ -336,7 +336,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		gitHTTP:       cfg.GitHTTP,
 		forgeAPI:      cfg.ForgeAPI,
 		s3HTTP:        cfg.S3HTTP,
-		catalogueHTTP: cmp.Or(cfg.CatalogueHTTP, &http.Client{Timeout: CatalogueTimeout, CheckRedirect: httpsRedirectsOnly}),
+		catalogueHTTP: cmp.Or(cfg.CatalogueHTTP, &http.Client{Timeout: CatalogueTimeout, Transport: noMetadata, CheckRedirect: httpsRedirectsOnly}),
 		verifyTested:  cfg.VerifyTested,
 		aiHTTP:        cfg.AIHTTP,
 		alertHTTP:     cfg.AlertHTTP,

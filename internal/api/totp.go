@@ -69,7 +69,7 @@ func (s *server) totpDisable(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 4<<10) {
 		return
 	}
-	if err := s.auth.DisableTOTP(r.Context(), principalFrom(r.Context()).User, req.Password, req.Code); err != nil {
+	if err := s.auth.DisableTOTP(r.Context(), principalFrom(r.Context()).User, req.Password, req.Code, clientOf(r)); err != nil {
 		s.authFail(w, err)
 		return
 	}
@@ -81,7 +81,7 @@ func (s *server) totpRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 4<<10) {
 		return
 	}
-	codes, err := s.auth.NewRecoveryCodes(r.Context(), principalFrom(r.Context()).User, req.Password, req.Code)
+	codes, err := s.auth.NewRecoveryCodes(r.Context(), principalFrom(r.Context()).User, req.Password, req.Code, clientOf(r))
 	if err != nil {
 		s.authFail(w, err)
 		return

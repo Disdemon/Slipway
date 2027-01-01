@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/state"
@@ -53,6 +56,7 @@ type Store interface {
 	CreateSession(ctx context.Context, sess state.Session) error
 	SessionUser(ctx context.Context, id []byte, now time.Time, idle time.Duration) (state.User, state.Session, error)
 	DeleteSession(ctx context.Context, id []byte) error
+	SessionAddresses(ctx context.Context, email string) ([]string, error)
 	CreateAPIToken(ctx context.Context, t state.APIToken) (state.APIToken, error)
 	TokenUser(ctx context.Context, hash []byte, now time.Time) (state.User, state.APIToken, error)
 	ListAPITokens(ctx context.Context, userID string) ([]state.APIToken, error)
@@ -121,6 +125,7 @@ type Service struct {
 
 	// hashing bounds how many argon2id hashes run at once (64 MiB each).
 	hashing chan struct{}
+	waiting atomic.Int64
 	// dummy is a hash to check against for an unknown email, so a wrong
 	// email takes as long as a wrong password.
 	dummy string
@@ -130,6 +135,13 @@ type Service struct {
 const (
 	maxFailures   = 10
 	failureWindow = 15 * time.Minute
+	// maxEmailFailures is the limit for one email from all addresses.
+	maxEmailFailures = 50
+	// maxSetupFailures is the limit for the setup code, from all addresses.
+	// It has 50 bits.
+	maxSetupFailures = 1000
+	maxFailureKeys   = 100_000
+	maxWaiting       = 64
 )
 
 // New returns a Service. If there is no account yet it makes a setup code
@@ -186,80 +198,151 @@ func (s *Service) hash(password string) (string, error) {
 	return HashPassword(password)
 }
 
-func (s *Service) verify(hash, password string) bool {
-	s.hashing <- struct{}{}
+// verify checks a password. Only so many wait their turn: a flood of
+// sign-ins is turned away rather than piled up.
+func (s *Service) verify(ctx context.Context, hash, password string) (bool, error) {
+	defer s.waiting.Add(-1)
+	if s.waiting.Add(1) > maxWaiting {
+		return false, ErrRateLimited
+	}
+	select {
+	case s.hashing <- struct{}{}:
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
 	defer func() { <-s.hashing }()
 	ok, err := VerifyPassword(hash, password)
 	if err != nil {
 		s.log.Warn("cannot check a password hash", "err", err)
 	}
-	return ok
+	return ok, nil
 }
 
-// limited reports whether a key has failed too often, forgetting old
-// failures.
-func (s *Service) limited(keys ...string) bool {
+// A limit is how often the attempts under one key may fail in a window.
+type limit struct {
+	key string
+	max int
+}
+
+func addressLimit(c Client) limit { return limit{"addr:" + Network(c.Address), maxFailures} }
+
+// emailLimit counts the wrong passwords for an email from anywhere. It is far
+// higher than an address's, so that it takes many addresses to use it up.
+func emailLimit(email string) limit {
+	return limit{"email:" + strings.ToLower(strings.TrimSpace(email)), maxEmailFailures}
+}
+
+// Network is what an address counts as: an IPv6 one its /64, since whoever
+// has one address there has them all.
+func Network(address string) string {
+	a, err := netip.ParseAddr(address)
+	if err != nil {
+		return address
+	}
+	if a = a.Unmap().WithZone(""); a.Is4() {
+		return a.String()
+	}
+	return netip.PrefixFrom(a, 64).Masked().String()
+}
+
+// attempt counts an attempt as failed before it is made, so that many at
+// once cannot all go through before the first has failed. undo takes that
+// back, for one that did not fail. It returns ErrRateLimited, counting
+// nothing, when there were too many.
+func (s *Service) attempt(limits ...limit) (undo func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cutoff := s.now().Add(-failureWindow)
-	limited := false
-	for _, k := range keys {
-		kept := s.failures[k][:0]
-		for _, t := range s.failures[k] {
-			if t.After(cutoff) {
-				kept = append(kept, t)
-			}
-		}
+	now := s.now()
+	cutoff := now.Add(-failureWindow)
+	for _, l := range limits {
+		kept := slices.DeleteFunc(s.failures[l.key], func(t time.Time) bool { return !t.After(cutoff) })
 		if len(kept) == 0 {
-			delete(s.failures, k)
+			delete(s.failures, l.key)
 		} else {
-			s.failures[k] = kept
+			s.failures[l.key] = kept
 		}
-		if len(kept) >= maxFailures {
-			limited = true
+		if len(kept) >= l.max {
+			return nil, ErrRateLimited
 		}
 	}
 	// Bound memory when many addresses fail.
-	if len(s.failures) > 100_000 {
-		s.failures = map[string][]time.Time{}
+	if len(s.failures) >= maxFailureKeys {
+		maps.DeleteFunc(s.failures, func(_ string, ts []time.Time) bool { return !ts[len(ts)-1].After(cutoff) })
+		for k := range s.failures {
+			if len(s.failures) < maxFailureKeys*9/10 {
+				break
+			}
+			delete(s.failures, k)
+		}
 	}
-	return limited
+	for _, l := range limits {
+		s.failures[l.key] = append(s.failures[l.key], now)
+	}
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, l := range limits {
+			ts := s.failures[l.key]
+			if i := slices.Index(ts, now); i >= 0 {
+				ts = slices.Delete(ts, i, i+1)
+			}
+			if len(ts) == 0 {
+				delete(s.failures, l.key)
+			} else {
+				s.failures[l.key] = ts
+			}
+		}
+	}, nil
 }
 
-func (s *Service) fail(keys ...string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, k := range keys {
-		s.failures[k] = append(s.failures[k], s.now())
+// attemptAs is attempt for a member: l is their own limit. Failures from
+// elsewhere do not keep them out where they have signed in before; there the
+// address's own limit still holds.
+func (s *Service) attemptAs(ctx context.Context, email string, l limit, c Client) (undo func(), err error) {
+	undo, err = s.attempt(addressLimit(c), l)
+	if !errors.Is(err, ErrRateLimited) {
+		return undo, err
 	}
-}
-
-func limitKeys(email string, c Client) []string {
-	return []string{"email:" + strings.ToLower(strings.TrimSpace(email)), "addr:" + c.Address}
+	known, kerr := s.store.SessionAddresses(ctx, email)
+	if kerr != nil {
+		return nil, kerr
+	}
+	if here := Network(c.Address); !slices.ContainsFunc(known, func(a string) bool { return Network(a) == here }) {
+		return nil, err
+	}
+	return s.attempt(addressLimit(c))
 }
 
 // check signs a user in by email and password.
 func (s *Service) check(ctx context.Context, email, password string, c Client) (state.User, error) {
-	keys := limitKeys(email, c)
-	if s.limited(keys...) {
-		return state.User{}, ErrRateLimited
-	}
-	u, err := s.store.UserByEmail(ctx, email)
-	switch {
-	case errors.Is(err, state.ErrNotFound), err == nil && u.PasswordHash == "":
-		// No such member, or one who signs in only with single sign-on or
-		// a passkey: as slow as a wrong password either way.
-		s.verify(s.dummy, password)
-		s.fail(keys...)
-		return state.User{}, ErrInvalidCredentials
-	case err != nil:
+	undo, err := s.attemptAs(ctx, email, emailLimit(email), c)
+	if err != nil {
 		return state.User{}, err
 	}
-	if !s.verify(u.PasswordHash, password) {
-		s.fail(keys...)
-		s.log.Info("failed sign-in", "email", u.Email, "address", c.Address)
+	u, err := s.store.UserByEmail(ctx, email)
+	nobody := errors.Is(err, state.ErrNotFound) || err == nil && u.PasswordHash == ""
+	if err != nil && !nobody {
+		undo()
+		return state.User{}, err
+	}
+	hash := u.PasswordHash
+	if nobody {
+		// No such member, or one who signs in only with single sign-on or
+		// a passkey: as slow as a wrong password either way.
+		hash = s.dummy
+	}
+	ok, err := s.verify(ctx, hash, password)
+	if err != nil {
+		undo()
+		return state.User{}, err
+	}
+	if !ok || nobody {
+		if !nobody {
+			s.log.Info("failed sign-in", "email", u.Email, "address", c.Address)
+		}
 		return state.User{}, ErrInvalidCredentials
 	}
+	undo()
 	return u, nil
 }
 
@@ -306,7 +389,7 @@ func (s *Service) Login(ctx context.Context, email, password, code string, c Cli
 	if err := s.passwordAllowed(u); err != nil {
 		return NewSession{}, err
 	}
-	if err := s.secondFactor(ctx, u, code, limitKeys(email, c)); err != nil {
+	if err := s.secondFactor(ctx, u, code, c); err != nil {
 		return NewSession{}, err
 	}
 	s.log.Info("signed in", "email", u.Email, "address", c.Address)
@@ -322,14 +405,14 @@ func (s *Service) Setup(ctx context.Context, code, email, password string, c Cli
 	if want == "" {
 		return NewSession{}, ErrSetupDone
 	}
-	keys := []string{"setup", "addr:" + c.Address}
-	if s.limited(keys...) {
-		return NewSession{}, ErrRateLimited
+	undo, err := s.attempt(limit{"setup", maxSetupFailures}, addressLimit(c))
+	if err != nil {
+		return NewSession{}, err
 	}
 	if subtle.ConstantTimeCompare([]byte(strings.ToUpper(strings.TrimSpace(code))), []byte(want)) != 1 {
-		s.fail(keys...)
 		return NewSession{}, ErrBadSetupCode
 	}
+	undo()
 	u, err := s.CreateUser(ctx, email, password, true)
 	if err != nil {
 		return NewSession{}, err
@@ -457,7 +540,7 @@ func (s *Service) TokenForPassword(ctx context.Context, email, password, code, n
 	if err := s.passwordAllowed(u); err != nil {
 		return NewToken{}, err
 	}
-	if err := s.secondFactor(ctx, u, code, limitKeys(email, c)); err != nil {
+	if err := s.secondFactor(ctx, u, code, c); err != nil {
 		return NewToken{}, err
 	}
 	if err := s.Gate(u); err != nil {
