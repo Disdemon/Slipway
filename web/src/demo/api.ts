@@ -26,6 +26,7 @@ const devices: Device[] = [
   { id: 'dev_phone', name: 'iPhone', wants: ['alerts', 'approvals', 'updates'], created_at: ago(41 * DAY), sent_at: ago(26 * MIN) },
   { id: 'dev_android', name: 'Chrome on Android', wants: ['alerts'], created_at: ago(90 * DAY), sent_at: ago(9 * DAY), gone: true },
 ]
+const left: (Awaited<ReturnType<typeof api.leftDatabases>>[number] & { was: Service })[] = []
 let teamHome: Awaited<ReturnType<typeof api.home>>['panels']
 export const refuse = (what = 'This is left out of the demo. On your own server it works.') => { throw new APIError(what, 403) }
 const recordOf = (s: Service) => ({ service_id: s.id, project: s.project, environment: s.environment, service: s.name })
@@ -287,6 +288,13 @@ export const demo: Demo = {
 
   /* Servers */
   nodes: () => nodes.map(server),
+  nodeRemoval: (id) => ({
+    destroys: !!nodes.find((n) => n.id === id)?.cloud,
+    files: services.filter((s) => s.node_id === id && (s.database || s.spec.volumes?.length)).map((s) => ({
+      label: s.environment === PROD ? `${s.project}/${s.name}` : `${s.project}/${s.environment}/${s.name}`,
+      project: s.project, environment: s.environment, service: s.name, database: !!s.database, backed_up_at: s.database ? ago(7 * HOUR) : undefined,
+    })),
+  }),
   nodeSystem: (id) => systems.get(id)!,
   checkUpdates: (id) => Object.assign(systems.get(id)!, { checked_at: now() }),
   installUpdates: (id, what) => {
@@ -441,7 +449,16 @@ export const demo: Demo = {
       spec: { ...base.spec, ...spec, name, image: spec.image || base.spec.image, env: { ...base.spec.env, ...spec.env } }, secret_keys: [...base.secrets, ...Object.keys(secrets ?? {})].sort(),
     }, { env: e })
   },
-  deleteService: (p, e, n) => remove(find(p, e, n)),
+  deleteService: (p, e, n) => {
+    const s = find(p, e, n)
+    remove(s)
+    if (s.database) left.unshift({ id: `left_${hex(12, s.id)}`, name: n, database: s.database, node_id: s.node_id, deleted_at: now(), was: s })
+  },
+  leftDatabases: (p, e) => left.filter((d) => d.was.project === p && d.was.environment === (e || PROD)).map(({ was: _, ...d }) => d),
+  useLeftDatabase: (project, e, id, name) => {
+    const { was: s } = left.splice(left.findIndex((d) => d.id === id), 1)[0]
+    return add({ project, name, database: s.database, spec: { ...s.spec, name }, secret_keys: s.secret_keys, node_id: s.node_id }, { env: e })
+  },
   duplicate: (project, e, from, name) => { const s = find(project, e, from); return { ...add({ project, name, spec: { ...clone(s.spec), name }, secret_keys: s.secret_keys, git: s.git, database: s.database }, { env: e }), notes: s.domains.length ? ['It has no domain yet: a domain leads to one service.'] : [] } },
   setEnv: (p, e, n, c) => hold(find(p, e, n), (w) => {
     if (c.env) w.spec.env = c.env

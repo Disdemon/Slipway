@@ -1281,7 +1281,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a server */
+        /**
+         * Remove a server
+         * @description Refused while services have files on it, as those do not move by themselves: move or delete them first, or name them in losing.
+         */
         delete: operations["removeServer"];
         options?: never;
         head?: never;
@@ -1398,6 +1401,26 @@ export interface paths {
         put?: never;
         /** Clean up a server's old images */
         post: operations["cleanUpServerOldImages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{id}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See what removing a server would do
+         * @description files are the services whose files are only there. destroys is set for a server Slipway made, whose disk goes too unless it is kept.
+         */
+        get: operations["seeWhatRemovingServerWouldDo"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1997,6 +2020,43 @@ export interface paths {
         head?: never;
         /** Change an environment's settings */
         patch: operations["changeEnvironmentSettings"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/left-databases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List deleted databases whose files are still there */
+        get: operations["listDeletedDatabasesWhoseFilesAreStillThere"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/left-databases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a database on the files a deleted one left
+         * @description With its version, settings and passwords, on the server the files are on.
+         */
+        post: operations["makeDatabaseOnFilesDeletedOneLeft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{project}/logs": {
@@ -6362,6 +6422,16 @@ export interface components {
             /** @description Where it comes from: a repository, an image, an engine. */
             what: string;
         };
+        /** @description A deleted database whose files are still on its server. */
+        LeftDatabase: {
+            database: components["schemas"]["Database"];
+            /** Format: date-time */
+            deleted_at: string;
+            id: string;
+            name: string;
+            /** @description The server with the files; empty once that was removed. */
+            node_id?: string;
+        };
         /** @description A secret that is not as the store has it. */
         LeftOut: {
             name: string;
@@ -6760,6 +6830,13 @@ export interface components {
             kept: string[];
             platform: string;
             title: string;
+        };
+        /** @description What removing a server would do to the files on it. */
+        NodeRemoval: {
+            /** @description Set when the server and its disk go too, unless it is kept. */
+            destroys: boolean;
+            /** @description The services whose files are only there. */
+            files: components["schemas"]["StayingFiles"][];
         };
         /** @description A node as the API shows it. */
         NodeStatus: {
@@ -8216,6 +8293,22 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description A service with files on a server, which do not go with it when the server is removed. */
+        StayingFiles: {
+            /**
+             * Format: date-time
+             * @description When it was last backed up, if it was.
+             */
+            backed_up_at?: string | null;
+            database?: boolean;
+            environment: string;
+            /** @description Names the service, as people see it. */
+            label: string;
+            /** @description Set when the service runs elsewhere, and a move left a copy here that may be the only one with what is in it. */
+            old_copy?: boolean;
+            project: string;
+            service: string;
+        };
         /** @description One tool call of a plan. Only the arguments its tool reads are set. */
         Step: {
             deploy?: number;
@@ -8609,6 +8702,8 @@ export interface components {
         };
         /** @description One move of a database to a newer version, or a practice of it. */
         Upgrade: {
+            /** @description Set when the old data is on a server that the database has left since, so that it cannot go back to it. */
+            away?: boolean;
             /** @description The state of the data that is left over, CopyKept or CopyDeleting: the old data after an upgrade, the newer after going back. */
             cleanup?: string;
             cleanup_error?: string;
@@ -11926,6 +12021,8 @@ export interface operations {
             query?: {
                 /** @description true keeps a cloud server running at its provider. */
                 keep?: string;
+                /** @description The services whose files on it may be lost, as GET /nodes/{id}/removal labels them, separated by commas. */
+                losing?: string;
             };
             header?: never;
             path: {
@@ -12232,6 +12329,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Cleanup"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    seeWhatRemovingServerWouldDo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The server's ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeRemoval"];
                 };
             };
             /** @description What is wrong. */
@@ -13583,6 +13712,92 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listDeletedDatabasesWhoseFilesAreStillThere: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        databases: components["schemas"]["LeftDatabase"][];
+                    };
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    makeDatabaseOnFilesDeletedOneLeft: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description Its ID, as in the list. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "db"
+                 *     }
+                 */
+                "application/json": {
+                    name?: string;
+                    node?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It was made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
             };
             /** @description What is wrong. */
             default: {
