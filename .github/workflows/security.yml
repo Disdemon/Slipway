@@ -34,7 +34,7 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -checks 'SA*' ./...
       - name: Mistakes in the workflows
         if: ${{ !cancelled() }}
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= -pyflakes=
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=
 
   js:
     runs-on: ubuntu-latest
