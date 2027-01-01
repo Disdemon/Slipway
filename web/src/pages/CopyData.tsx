@@ -105,6 +105,7 @@ export function CopyNote({ copy }: { copy?: DataCopy }) {
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-zinc-400"><CopyState copy={copy} />
       {copy.status === 'running' ? <>From {copy.from}, since <Time iso={copy.started_at} />. You can leave this page.</> : <>From {copy.from}, <Time iso={copy.finished_at} />.</>}
+      {copy.status === 'succeeded' && copy.message && <span className="basis-full whitespace-pre-wrap break-words text-amber-200">{copy.message}</span>}
     </p>
   )
 }

@@ -238,39 +238,44 @@ func (cp *ControlPlane) readable(ctx context.Context, git state.GitSource) error
 	return nil
 }
 
-// lookAtStack notes what Slipway makes of a Compose file, and returns the
-// names of its services.
-func (cp *ControlPlane) lookAtStack(ctx context.Context, it *movein.Item) []string {
-	c := it.Stack(nil)
-	st := state.Stack{Name: it.Service, Kind: state.StackCompose, Variables: c.Variables}
+// plansOf reads a Compose file that moves in, and what Slipway makes of it.
+func (cp *ControlPlane) plansOf(ctx context.Context, name string, c movein.Compose) ([]compose.Plan, []string, error) {
+	st := state.Stack{Name: name, Kind: state.StackCompose, Variables: c.Variables}
 	content, commit, token := c.Content, "", ""
 	if c.Git != nil {
 		ctx, cancel := context.WithTimeout(ctx, lookTimeout)
 		defer cancel()
 		g, err := c.Git.Normalized()
 		if err != nil {
-			it.Problem = "Slipway cannot read its file: " + err.Error() + "."
-			return nil
+			return nil, nil, fmt.Errorf("its file cannot be read: %w", err)
 		}
 		src := state.GitSource{Repository: g.Repository, Branch: g.Branch}
-		if err := cp.readable(ctx, src); err != nil {
-			it.Notes = append([]string{err.Error()}, it.Notes...)
-			return nil
-		}
 		if token, err = cp.gitToken(ctx, "", src); err == nil {
 			if commit, err = cp.resolve(ctx, src, token); err == nil {
 				content, _, err = cp.stackFile(ctx, state.StackCompose, g, commit, token)
 			}
 		}
 		if err != nil {
-			it.Problem = "Its file cannot be read: " + err.Error() + "."
-			return nil
+			return nil, nil, fmt.Errorf("its file cannot be read: %w", err)
 		}
 		st.Git = &g
 	}
-	plans, warnings, err := cp.stackPlans(ctx, st, content, commit, token)
+	return cp.stackPlans(ctx, st, content, commit, token)
+}
+
+// lookAtStack notes what Slipway makes of a Compose file, and returns the
+// names of its services.
+func (cp *ControlPlane) lookAtStack(ctx context.Context, it *movein.Item) []string {
+	c := it.Stack(nil)
+	if c.Git != nil {
+		if err := cp.readable(ctx, state.GitSource{Repository: c.Git.Repository, Branch: c.Git.Branch}); err != nil {
+			it.Notes = append([]string{err.Error()}, it.Notes...)
+			return nil
+		}
+	}
+	plans, warnings, err := cp.plansOf(ctx, it.Service, c)
 	if err != nil {
-		it.Problem = err.Error()
+		it.Problem = strings.ToUpper(err.Error()[:1]) + err.Error()[1:] + "."
 		return nil
 	}
 	var names []string
@@ -340,6 +345,9 @@ type moving struct {
 	env     string
 	// services are those it made, by the name its addresses know them by.
 	services map[string]string
+	// guarded are the hosts of each of them that not everyone may open there,
+	// with what keeps them out. It does not come along, so they do not either.
+	guarded map[string]map[string]string
 	// node is the server the old one is on, if Slipway shares it, and
 	// platform what runs there.
 	node, platform string
@@ -577,6 +585,16 @@ func (m *moving) note(format string, args ...any) {
 	m.res.Notes = append(m.res.Notes, fmt.Sprintf(format, args...))
 }
 
+func (m *moving) guard(service, host, why string) {
+	if m.guarded == nil {
+		m.guarded = map[string]map[string]string{}
+	}
+	if m.guarded[service] == nil {
+		m.guarded[service] = map[string]string{}
+	}
+	m.guarded[service][host] = why
+}
+
 func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[string]movein.Place) error {
 	it := m.it
 	if old, err := cp.store.GetStack(ctx, m.project, m.env, it.Service); err == nil {
@@ -590,6 +608,15 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 		return storeErr(err)
 	}
 	c := it.Stack(places)
+	plans, _, err := cp.plansOf(ctx, it.Service, c)
+	if err != nil {
+		return err
+	}
+	for _, p := range plans {
+		for host, why := range p.Guarded {
+			m.guard(p.Name, host, why)
+		}
+	}
 	view, err := cp.PutStack(ctx, m.project, m.env, it.Service, StackRequest{Kind: state.StackCompose, Git: c.Git, Content: c.Content, Variables: c.Variables, closed: m.node != ""})
 	if err != nil {
 		return err
@@ -697,7 +724,20 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 		}
 		return true
 	}
+	for _, m := range items {
+		if m.res.Status != MoveInMade {
+			continue
+		}
+		for _, a := range m.it.Addresses {
+			if service := m.serviceOf(a.Service); a.Guard != "" && service != "" {
+				m.guard(service, a.Host, a.Guard)
+			}
+		}
+	}
 	try := func(m *moving, service string, a movein.Address) {
+		if len(m.guarded[service]) > 0 {
+			return // anyone could open this one
+		}
 		if f, err := cp.FreeDomain(ctx, m.project, m.env, service); err == nil && f.Host == "" && f.Message != "" {
 			m.note("%s", f.Message)
 		} else if err == nil && add(m, service, movein.Address{Host: f.Host, Port: a.Port, Users: a.Users}) {
@@ -724,6 +764,11 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 					m.note("%s was left out: there is no service %s", a.Host, a.Service)
 					continue
 				}
+				// Nor its paths without a guard: they would come with the rest.
+				if why := m.guarded[service][a.Host]; why != "" {
+					m.note("%s was left out, as anyone could open it here: it is behind %s there, which does not come along. Protect %s another way, then add the domain", a.Host, why, service)
+					continue
+				}
 				a.Port = cmp.Or(a.Port, cp.portOf(ctx, m, service))
 				own, taken := owners[a.Host]
 				if !taken {
@@ -748,6 +793,10 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 				}
 				if own.m.project != m.project {
 					m.note("%s%s was left out: the domain belongs to another project", a.Host, a.Path)
+					continue
+				}
+				if len(a.Users) > 0 && own.m != m {
+					m.note("%s%s was left out, as it has a password there, and here a password is for a whole domain. Give %s a domain of its own", a.Host, a.Path, service)
 					continue
 				}
 				if rules[a.Host] == nil {

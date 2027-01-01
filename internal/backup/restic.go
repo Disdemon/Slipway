@@ -220,6 +220,9 @@ func (j *resticJob) prepare(ctx context.Context) error {
 
 func (j *resticJob) snapshot(ctx context.Context) (pass, error) {
 	if !j.job.GetStop() {
+		if err := j.r.held([]string{j.job.GetWorkload()}); err != nil {
+			return pass{}, err
+		}
 		p, err := j.backupOnce(ctx, true)
 		if err != nil {
 			j.drop(ctx, p.snapshot)

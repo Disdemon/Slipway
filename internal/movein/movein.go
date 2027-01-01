@@ -132,6 +132,9 @@ type Address struct {
 	Service string
 	// Users must sign in first.
 	Users []state.BasicAuthUser
+	// Guard is what keeps visitors out there and does not come along, so that
+	// the address does not either.
+	Guard string
 }
 
 // Job is a command run on a schedule.

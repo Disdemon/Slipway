@@ -24,12 +24,17 @@ none of your apps and databases.
 
 Good to know:
 
-- **Some of this has had little real use yet.** Our tests use stand-ins: we have not yet
-  moved over from a real Dokploy or Coolify server or a real Railway account, let the AI
-  fix a real repository, or had notifications on a real phone. Back up first, and begin
-  with the app that matters least.
+- **Some of this has had little real use yet.** Moving from Dokploy is tested with a real
+  one, but on a small server with made-up apps. For Coolify and Railway our tests use
+  stand-ins, as they do for letting the AI fix a repository and for notifications on a
+  phone. Back up first, and begin with the app that matters least.
 - **Large database backups and the stop-first setting need upgraded servers**, not only an
   upgraded Slipway. If a server was skipped because it was offline, upgrade it later.
+- **A domain in a Compose file that Traefik protected stays closed.** Labels such as
+  `basicauth` or an allowlist have no meaning to Slipway, and until now it opened such a
+  domain to everyone. Now it leaves the domain out and says why, **also for a stack you
+  already have, the next time its file is applied**. Put a password on the domain in
+  Slipway instead, or name it in the `slipway.domains` label to have it open.
 - **Your alert channels get one more message**, when a new version of Slipway is out.
 - **Slipway fetches one more list from GitHub, once an hour:** new versions of the apps it
   tests. It already fetched the list of community apps. Admins can turn off each of them
@@ -43,7 +48,18 @@ Good to know:
   database and each app's files with a button, and switch one domain at a time, without
   touching your DNS. Every switch can be undone. When everything has moved, Slipway takes over
   the ports and the certificates; all sites are away for a few seconds then. Also as
-  `slip nodes beside`. See
+  `slip nodes beside`.
+- **End with only Slipway on the server.** Once Slipway has the ports, it turns the old
+  platform off: everything of it stops, nothing is deleted, and one press turns it on again.
+  Later it deletes it. Before each step it lists the apps that are only there and the data
+  that was never copied, and that data stays unless you tick it.
+- **All of a database server comes along.** A copy brings every database on it, not only the
+  one the app uses, and names what it leaves behind. It looks for room first, and a restart
+  in the middle of copying files no longer leaves half of them.
+- **Look before you install, and a clean way out.** `install.sh --check` says what would be
+  in the way on a server and changes nothing. `install.sh --remove` takes Slipway off a
+  server again, gives ports 80 and 443 back first, and keeps your data unless you say
+  otherwise. See
   [On the same server](https://disdemon.github.io/Slipway/guides/moving-in/#on-the-same-server).
 - **Move in from Railway.** Give Slipway a Railway token, and it recreates your projects,
   apps, variables, databases and domains on your own server, while everything keeps

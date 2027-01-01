@@ -207,4 +207,44 @@ func TestMovingInOnTheSameServer(t *testing.T) {
 	if _, err := cp.SwitchDomain(ctx, "n1", "shop.example.com", false); err == nil {
 		t.Error("a domain switched back to a proxy that is stopped")
 	}
+
+	// The platform itself.
+	copiedAt := now.Add(time.Hour)
+	if err := cp.store.SetCopied(ctx, db.ID, "the database logs stayed there", copiedAt); err != nil {
+		t.Fatal(err)
+	}
+	answer(func(req *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
+		if req.GetOldPlatform().GetAction() != agentv1.OldPlatformRequest_ACTION_LOOK {
+			t.Errorf("asked %v", req)
+		}
+		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_OldPlatform{OldPlatform: &agentv1.OldPlatformReply{Folder: "/etc/dokploy", Things: []*agentv1.OldThing{
+			{Name: "dokploy", Core: true, Running: true}, {Name: item.Hosts[0], Running: true, Volumes: []string{"main-db-data"}}, {Name: "bot", Running: true}}}}}
+	})
+	old, err := cp.OldPlatform(ctx, "n1")
+	if err != nil || len(old.Core) != 1 || len(old.Apps) != 2 || old.Apps[0].Name != "bot" || old.Apps[0].Service != "" {
+		t.Fatalf("%+v %v", old, err)
+	}
+	if a := old.Apps[1]; a.Service != "main-db" || a.Project != "shop" || a.CopiedAt == nil || !a.CopiedAt.Equal(copiedAt) || a.Note != "the database logs stayed there" {
+		t.Errorf("%+v", a)
+	}
+	if _, err := cp.ChangeOldPlatform(ctx, "n1", "burn", nil, false); err == nil {
+		t.Error("it does what nobody knows")
+	}
+	if _, err := cp.ChangeOldPlatform(ctx, "n1", "off", []string{"x"}, false); err == nil {
+		t.Error("turning it off deletes volumes")
+	}
+	answer(func(req *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
+		if r := req.GetOldPlatform(); r.GetAction() != agentv1.OldPlatformRequest_ACTION_DELETE || !r.GetFolder() || !slices.Equal(r.GetVolumes(), []string{"main-db-data"}) {
+			t.Errorf("asked %v", req)
+		}
+		return &agentv1.ReplyRequest{Error: "turn Dokploy off first"}
+	})
+	if _, err := cp.ChangeOldPlatform(ctx, "n1", "delete", []string{"main-db-data"}, true); err == nil || !strings.Contains(err.Error(), "off first") {
+		t.Errorf("%v", err)
+	}
+	report(&agentv1.BesideStatus{Platform: "dokploy", Ports: true, Gone: true, Kept: []string{"the folder /etc/dokploy"}})
+	nodes, err := cp.ListNodes(ctx)
+	if err != nil || nodes[0].Beside != nil || nodes[0].Former == nil || nodes[0].Former.Title != "Dokploy" || len(nodes[0].Former.Kept) != 1 {
+		t.Errorf("%+v %v", nodes, err)
+	}
 }

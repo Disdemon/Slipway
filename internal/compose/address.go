@@ -31,9 +31,12 @@ type address struct {
 // addressesOf reads where a service is served from its labels:
 // slipway.domains (comma-separated, with slipway.port), or Traefik's
 // Host(...) and PathPrefix(...) rules and load balancer port, as Dokploy and
-// Coolify files have them.
-func addressesOf(s Service, warn func(format string, args ...any)) []address {
-	var out []address
+// Coolify files have them. Guarded are the hosts that not everyone may open
+// there, and what keeps them out, which all of the file's middlewares say: they
+// are left out with every path of them, as whoever has the host gets the paths.
+func addressesOf(s Service, all middlewares, warn func(format string, args ...any)) (out []address, guarded map[string]string) {
+	s.Labels = lowerLabels(s.Labels)
+	lost := map[string]bool{}
 	ports, strips, port := map[string]int{}, map[string][]string{}, 0
 	keys := slices.Sorted(maps.Keys(s.Labels))
 	for _, k := range keys {
@@ -45,9 +48,11 @@ func addressesOf(s Service, warn func(format string, args ...any)) []address {
 			strips[m[1]] = strings.Split(s.Labels[k], ",")
 		}
 	}
+	asked := map[string]bool{} // somebody wrote these for Slipway
 	for _, h := range strings.Split(s.Labels["slipway.domains"], ",") {
 		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
 			out = append(out, address{host: h})
+			asked[h] = true
 		}
 	}
 	for _, k := range keys {
@@ -67,6 +72,10 @@ func addressesOf(s Service, warn func(format string, args ...any)) []address {
 			}
 			return false
 		}
+		why := all.guarded(m[1], s.Labels, func(what string) { lost[what] = true })
+		if why == "" && strings.Contains(strings.ReplaceAll(s.Labels[k], " ", ""), "!Path") {
+			warn("the rule %s leaves paths out, which are open here", s.Labels[k])
+		}
 		if strings.Contains(s.Labels[k], "PathRegexp(") {
 			warn("the rule %s has a pattern of paths, which was left out: Slipway routes a path such as /api and everything under it", s.Labels[k])
 		}
@@ -75,6 +84,16 @@ func addressesOf(s Service, warn func(format string, args ...any)) []address {
 		parts := strings.Split(s.Labels[k], "||")
 		if slices.ContainsFunc(parts, func(p string) bool { return !hostRe.MatchString(p) }) {
 			parts = []string{s.Labels[k]}
+		}
+		for _, h := range hostRe.FindAllStringSubmatch(s.Labels[k], -1) {
+			for _, a := range ruleArgRe.FindAllStringSubmatch(h[1], -1) {
+				if host := strings.ToLower(a[1]); why != "" && !asked[host] {
+					if guarded == nil {
+						guarded = map[string]string{}
+					}
+					guarded[host] = why
+				}
+			}
 		}
 		for _, part := range parts {
 			paths := []string{}
@@ -121,7 +140,14 @@ func addressesOf(s Service, warn func(format string, args ...any)) []address {
 		}
 		return strings.Compare(a.path, b.path)
 	})
-	return slices.CompactFunc(out, func(a, b address) bool { return a.host == b.host && a.path == b.path })
+	out = slices.DeleteFunc(out, func(a address) bool { return guarded[a.host] != "" })
+	for _, h := range slices.Sorted(maps.Keys(guarded)) {
+		warn("%s was left out, as anyone could open it here: it is behind %s there, which does not come along. Once the app is protected another way, add the domain, or name it in the label slipway.domains", h, guarded[h])
+	}
+	if len(lost) > 0 && len(out) > 0 {
+		warn("what Traefik does for its domains besides leading there does not come along: %s", strings.Join(slices.Sorted(maps.Keys(lost)), ", "))
+	}
+	return slices.CompactFunc(out, func(a, b address) bool { return a.host == b.host && a.path == b.path }), guarded
 }
 
 // addressPlans gives the plans their domains, and each domain's paths to the

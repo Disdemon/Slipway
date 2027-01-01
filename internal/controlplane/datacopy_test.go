@@ -115,6 +115,47 @@ func TestCopyFrom(t *testing.T) {
 	if d.Status != CopyFailed || !strings.Contains(d.Message, "nothing here changed") || !strings.Contains(d.Message, "pg_dump: error") || strings.Contains(d.Message, src.Password) {
 		t.Errorf("not read: %+v", d)
 	}
+	if d := copied("NOTICE: x\nslipway-copy: copied stats\nslipway-copy: users anna\n", 0); d.Status != CopySucceeded || !strings.Contains(d.Message, "came along too: stats.") ||
+		!strings.Contains(d.Message, "anna") || strings.Contains(d.Message, "NOTICE") {
+		t.Errorf("with others: %+v", d)
+	}
+	for code, want := range map[int32]string{backup.CopyIncomplete: "still only on the old server: stats.", backup.CopyNoRoom: "Nothing here changed.", backup.CopyBusy: "still runs"} {
+		if d := copied("slipway-copy: failed stats\n", code); d.Status != CopyFailed || !strings.Contains(d.Message, want) {
+			t.Errorf("%d: %+v", code, d)
+		}
+	}
+	// A restart does not forget how it ended.
+	last, err := cp.CopyOf(ctx, "shop", "", "db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	restart := func() DataCopy {
+		t.Helper()
+		// It is written down just after it shows.
+		time.Sleep(20 * time.Millisecond)
+		cp.copies.mu.Lock()
+		cp.copies.last, cp.copies.looked = nil, nil
+		cp.copies.mu.Unlock()
+		d, err := cp.CopyOf(ctx, "shop", "", "db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	if d := restart(); d.Status != last.Status || d.Message != last.Message || d.From != last.From || d.FinishedAt == nil {
+		t.Errorf("after a restart: %+v, not %+v", d, last)
+	}
+	id := ""
+	if s, err := cp.store.GetService(ctx, "shop", "", "db"); err != nil {
+		t.Fatal(err)
+	} else {
+		id = s.ID
+	}
+	now = now.Add(time.Minute)
+	cp.auditSystem(ctx, "database.copy_started", "shop", "production", "db", map[string]any{"service": id, "from": "203.0.113.10:15432"})
+	if d := restart(); d.Status != CopyFailed || !strings.Contains(d.Message, "restarted") {
+		t.Errorf("one that was running: %+v", d)
+	}
 	if d := copied("", 137); d.Status != CopyFailed || !strings.Contains(d.Message, "code 137") {
 		t.Errorf("killed: %+v", d)
 	}

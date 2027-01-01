@@ -1308,6 +1308,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nodes/{id}/beside/platform": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look at all of the other platform on a shared server
+         * @description Each app and database of it, whether it moved in here, and where its data is. Those that are only there come first.
+         */
+        get: operations["lookAtAllOfOtherPlatformOnSharedServer"];
+        put?: never;
+        /**
+         * Turn the other platform on a shared server off or on, or delete it
+         * @description `off` stops everything it runs and deletes nothing, once Slipway has the ports; `on` starts it again. `delete` needs it off. Of its data it deletes only the `volumes` named and, with `folder`, its folder. It answers when that begins: `doing` is set until it is done, and `failed` says what did not work.
+         */
+        post: operations["turnOtherPlatformOnSharedServerOffOrOnOrDeleteIt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes/{id}/beside/ports": {
         parameters: {
             query?: never;
@@ -5373,7 +5397,7 @@ export interface components {
             updated_at?: string | null;
             zones: components["schemas"]["Zone"][];
         };
-        /** @description A database's last copy from another server. slipd keeps it in memory: a restart ends one that runs, and forgets it. */
+        /** @description A service's last copy from elsewhere. slipd keeps it in memory, and after a restart looks it up in the audit log: nobody knows then how one ended that was running. */
         DataCopy: {
             /** Format: date-time */
             finished_at?: string | null;
@@ -6672,15 +6696,25 @@ export interface components {
         };
         /** @description The other platform on a node. */
         NodeBeside: {
+            /** @description What else the other proxy does and Slipway's will not. */
+            also_lost?: string[];
             /** @description Those of Slipway's on this server while the other one has the ports. */
             domains: components["schemas"]["BesideDomain"][];
             failed?: string;
+            /** @description Paths of Slipway's domains that another app there answers, and none here. They come with the domain. */
+            lost_paths?: string[];
             /** @description Why visitors do not reach Slipway, if they do not. */
             message?: string;
             /** @description Set while the ports change hands, and `failed` says why the last time did not work. */
             moving?: boolean;
+            /** @description `domains` that need a new certificate when Slipway takes the ports. */
+            new_certificates?: string[];
+            /** @description That the other platform is turned off: nothing of it runs. */
+            off?: boolean;
             /** @description The domains only the other platform has: nobody reaches them once Slipway has the ports. */
             others: string[];
+            /** @description `domains` of Slipway's whose visitors come without HTTPS there. Slipway sends them on to HTTPS once it has the ports. */
+            plain_http?: string[];
             /** @description Dokploy or coolify, and `title` its name. */
             platform: string;
             /** @description Set when Slipway has ports 80 and 443, and the other platform's proxy is stopped. */
@@ -6720,6 +6754,13 @@ export interface components {
             region: string;
             size: string;
         };
+        /** @description A platform that was on a node and was deleted. */
+        NodeFormer: {
+            /** @description What was left of it on purpose. */
+            kept: string[];
+            platform: string;
+            title: string;
+        };
         /** @description A node as the API shows it. */
         NodeStatus: {
             agent_version: string;
@@ -6735,6 +6776,8 @@ export interface components {
             connected: boolean;
             /** Format: date-time */
             enrolled_at: string;
+            /** @description The one that was there and was deleted. */
+            former?: components["schemas"]["NodeFormer"] | null;
             /** @description The version of the node's desired state. It only grows. */
             generation: number;
             hostname: string;
@@ -6809,6 +6852,57 @@ export interface components {
             /** @description What it is called at Cloudflare. */
             name: string;
             state: string;
+        };
+        /** @description All there is of the other platform on a server. */
+        OldPlatform: {
+            /** @description What it runs, without the platform itself, whose parts are in `core`. */
+            apps: components["schemas"]["OldPlatformApp"][];
+            core: components["schemas"]["OldPlatformApp"][];
+            /** @description `off`, on or delete while that is under way, and `failed` why the last one did not work completely. */
+            doing?: string;
+            failed?: string;
+            /** @description Has the platform's settings, and the files it wrote for its apps. */
+            folder: string;
+            /** @description That it was deleted, except for `kept`. */
+            gone?: boolean;
+            kept?: string[];
+            /**
+             * Format: date-time
+             * @description Since when it is turned off.
+             */
+            off?: string | null;
+            /** @description Swarm services of somebody else's, which stay. */
+            others: string[];
+            platform: string;
+            title: string;
+        };
+        /** @description Something the other platform runs. */
+        OldPlatformApp: {
+            /**
+             * Format: date-time
+             * @description When its data last came over, and `note` what did not.
+             */
+            copied_at?: string | null;
+            environment?: string;
+            folders: string[];
+            name: string;
+            note?: string;
+            /** @description The service of its Compose file. */
+            part?: string;
+            /** @description `project`, `environment` and `service` are what it became here; empty if it is only there. */
+            project?: string;
+            running: boolean;
+            service?: string;
+            /** @description `volumes` and `folders` are where its data is. */
+            volumes: string[];
+        };
+        /** @description Says what becomes of the other platform on a shared server. */
+        OldPlatformRequest: {
+            /** @description Off, on or delete. */
+            do?: string;
+            folder?: boolean;
+            /** @description Those that are deleted with it, and `folder` is that the platform's folder is too. Nothing else of its data goes. */
+            volumes?: string[];
         };
         /** @description How a workload that runs once per deploy does. */
         Once: {
@@ -11887,6 +11981,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NodeStatus"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lookAtAllOfOtherPlatformOnSharedServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The server's ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OldPlatform"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    turnOtherPlatformOnSharedServerOffOrOnOrDeleteIt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The server's ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "do": "off"
+                 *     }
+                 */
+                "application/json": components["schemas"]["OldPlatformRequest"];
+            };
+        };
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OldPlatform"];
                 };
             };
             /** @description What is wrong. */

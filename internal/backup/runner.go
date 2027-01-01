@@ -80,6 +80,12 @@ type Runner struct {
 	mu       sync.Mutex
 	statuses map[key]*agentv1.BackupStatus
 	order    []key
+	// copying are the workloads whose files CopyOld copies now, and copied how
+	// the copies ended that outlived the agent which began them.
+	copying map[string]bool
+	copied  map[string]OldCopy
+	// holding keeps two jobs from stopping the same workload.
+	holding sync.Mutex
 	// swept is the desired state whose departed services' caches are gone.
 	swept *agentv1.DesiredState
 }
@@ -113,9 +119,11 @@ func (r *Runner) defaults() {
 // Run runs backups until ctx is done.
 func (r *Runner) Run(ctx context.Context) {
 	r.defaults()
+	r.HoldCopies()
 	r.sweepRestic(ctx)
 	for {
 		changed := r.Changed()
+		r.settleCopies(ctx)
 		ran := r.Pass(ctx)
 		if ctx.Err() != nil {
 			return

@@ -5,7 +5,7 @@
 // finds what keeps people out who use a keyboard, a screen reader or large text
 // (docs/adr/0112-every-browser-and-everyone.md).
 //
-//   node scripts/check-demo.mjs [--dir dist] [--shots folder] [--only text]
+//   node scripts/check-demo.mjs [--dir dist] [--shots folder] [--only text] [--try text]
 //                               [--browser chromium|firefox|webkit]
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util'
 import * as playwright from 'playwright'
 import { base, serve } from './serve.mjs'
 
-const { values: o } = parseArgs({ options: { dir: { type: 'string', default: 'dist' }, shots: { type: 'string' }, only: { type: 'string' }, browser: { type: 'string', default: 'chromium' } } })
+const { values: o } = parseArgs({ options: { dir: { type: 'string', default: 'dist' }, shots: { type: 'string' }, only: { type: 'string' }, try: { type: 'string' }, browser: { type: 'string', default: 'chromium' } } })
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 const { origin, close } = await serve(o.dir)
 const demo = `${base}/demo`
@@ -30,7 +30,7 @@ const screens = [
   ...['', '/logs', '/logs?show=history&range=24h&level=error', '/traces', '/traces?sort=slowest&failed=true&range=24h', '/metrics', '/activity', '/settings'].map((t) => shop + t), '/projects/storefront/staging', '/projects/storefront/staging/traces', '/projects/storefront/pr-42', '/projects/blog', '/projects/statistics',
   ...Object.entries(tabs).flatMap(([s, list]) => list.map((t) => `${shop}/services/${s}${t && `/${t}`}`)),
   '/projects/storefront/staging/services/web', '/projects/blog/production/services/ghost', '/projects/blog/production/services/ghost/backups', '/projects/blog/production/services/ghost-db', '/projects/blog/production/services/ghost-db/data', '/projects/statistics/production/services/umami-db', '/projects/statistics/production/services/umami/settings',
-].filter((s) => !o.only || s.includes(o.only))
+].filter((s) => !o.try && (!o.only || s.includes(o.only)))
 
 const problems = [], titles = {}
 const browser = await playwright[o.browser].launch()
@@ -216,10 +216,19 @@ const tries = {
     await look(page, 'try-beside-server')
     await page.getByRole('button', { name: 'Take over ports 80 and 443' }).click()
     await look(page, 'try-beside-take')
-    await page.getByLabel(/Their apps are ready/).check()
+    await page.getByLabel(/Go on without that data/).check()
     await page.getByRole('dialog').getByRole('button', { name: 'Take them over' }).click()
     await page.getByRole('button', { name: 'Give the ports back' }).waitFor({ timeout: 15_000 })
     await look(page, 'try-beside-taken')
+    await page.getByRole('button', { name: 'Turn Dokploy off' }).click()
+    await look(page, 'try-beside-off')
+    await page.getByRole('dialog').getByRole('button', { name: 'Turn it off' }).click()
+    await page.getByRole('button', { name: 'Delete Dokploy' }).click({ timeout: 15_000 })
+    await look(page, 'try-beside-delete')
+    await page.getByLabel(/nothing is missing/).check()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete Dokploy' }).click()
+    await page.getByText('Dokploy is gone').waitFor({ timeout: 15_000 })
+    await look(page, 'try-beside-gone')
   },
   async 'serve a website without a container'(page) {
     await page.getByRole('button', { name: 'Things to try' }).click()
@@ -342,7 +351,7 @@ await Promise.all([
   ...[0, 1, 2].map((n) => walk(phone, 'phone', third(n))),
 ])
 // A few at a time: with all at once, a click can take longer than it may.
-const todo = o.only ? [] : Object.entries(tries)
+const todo = o.only ? [] : Object.entries(tries).filter(([name]) => !o.try || name.includes(o.try)), tried = todo.length
 await Promise.all([1, 2, 3, 4].map(async () => { for (let t; (t = todo.shift());) await attempt(...t) }))
 await browser.close()
 close()
@@ -354,4 +363,4 @@ if (unique.length) {
   if (process.env.GITHUB_ACTIONS) console.log(`::error title=The demo in ${o.browser}::${unique.slice(0, 40).join('\n').replace(/%/g, '%25').replace(/\n/g, '%0A')}`)
   process.exit(1)
 }
-console.log(`The demo works: ${screens.length} screens on a computer and a phone${o.only ? '' : `, and ${Object.keys(tries).length} things to try`}.`)
+console.log(`The demo works: ${screens.length} screens on a computer and a phone${o.only ? '' : `, and ${tried} things to try`}.`)

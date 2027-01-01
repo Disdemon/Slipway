@@ -50,6 +50,7 @@ Usage:
   slip-agent join --server <host:port> --token <token> [--data-dir <dir>]
   slip-agent run [--data-dir <dir>] [--interval 10s] [--dashboard-domain <domain>]
   slip-agent repoint --server <host:port> [--data-dir <dir>]   (after slipd moved; then restart slip-agent)
+  slip-agent ports take|back [--data-dir <dir>]   (beside Dokploy or Coolify, when the dashboard does not answer)
   slip-agent version
   slip-agent upgrade-guard [--data-dir <dir>]   (run by systemd during an upgrade)
   slip-agent install-updates <plan>             (run by systemd to install system updates)
@@ -80,6 +81,8 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		err = installUpdates(ctx, args[1:])
 	case "repoint":
 		err = repoint(args[1:], stdout)
+	case "ports":
+		err = ports(ctx, args[1:], stdout, logger)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "slip-agent "+version.Get().String())
 	case "help", "--help", "-h":
@@ -415,7 +418,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 			}
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_ScanImage{ScanImage: out}}
 		}
-		if req.GetTakePorts() != nil || req.GetOldApp() != nil {
+		if req.GetTakePorts() != nil || req.GetOldApp() != nil || req.GetOldPlatform() != nil {
 			return oldApps.handle(ctx, req)
 		}
 		if req.GetPrune() != nil {
@@ -496,6 +499,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	meshes.Wake = poke
 	if neighbour != nil {
 		neighbour.Wake = poke
+		// What it cleans up must not be Slipway's.
+		keeper := &beside.Keeper{Docker: dockerClient, Needed: func() bool { return !neighbour.Gone() }, Log: logger}
+		go keeper.Run(ctx)
 	}
 	if sleeper != nil {
 		sleeper.Wake = poke
@@ -528,6 +534,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		registryErr := registries.Reconcile(ctx)
 		return errors.Join(meshErr, registryErr, workloads.Reconcile(ctx), edge.Reconcile(ctx), meshes.Cleanup(ctx))
 	})
+	backups.HoldCopies()
 	go reconcile.RunTriggered(ctx, *interval, wake, pass, func(err error) {
 		logger.Warn("reconcile pass failed", "err", err)
 	})
@@ -566,6 +573,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 
 	go backups.Run(ctx)
+	go oldApps.run(ctx)
 
 	// Services that move to or from this server, with their files.
 	crons := &cronjob.Runner{

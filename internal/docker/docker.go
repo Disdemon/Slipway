@@ -109,14 +109,16 @@ type Container struct {
 		Networks map[string]json.RawMessage `json:"Networks"`
 	} `json:"NetworkSettings"`
 	// Mounts are the volumes and folders the container has.
-	Mounts []struct {
-		Type string `json:"Type"`
-		Name string `json:"Name"`
-		// Source is where it is on the server, and Destination in the
-		// container.
-		Source      string `json:"Source"`
-		Destination string `json:"Destination"`
-	} `json:"Mounts"`
+	Mounts []Mounted `json:"Mounts"`
+}
+
+// Mounted is a volume or a folder a container has.
+type Mounted struct {
+	Type string `json:"Type"`
+	Name string `json:"Name"`
+	// Source is where it is on the server, and Destination in the container.
+	Source      string `json:"Source"`
+	Destination string `json:"Destination"`
 }
 
 // Uses reports whether the container mounts one of the named volumes.

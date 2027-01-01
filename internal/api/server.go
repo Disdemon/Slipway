@@ -191,6 +191,8 @@ type ControlPlane interface {
 	CopyOld(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
 	SwitchDomain(ctx context.Context, nodeID, host string, here bool) (controlplane.NodeStatus, error)
 	TakePorts(ctx context.Context, nodeID string, take bool) (controlplane.NodeStatus, error)
+	OldPlatform(ctx context.Context, nodeID string) (controlplane.OldPlatform, error)
+	ChangeOldPlatform(ctx context.Context, nodeID, do string, volumes []string, folder bool) (controlplane.OldPlatform, error)
 	CopyOf(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
 	ReadMoveIn(ctx context.Context, req controlplane.MoveInRequest) (controlplane.MoveInSurvey, error)
 	MakeMoveIn(ctx context.Context, id string, req controlplane.MoveInMake) ([]controlplane.MoveInResult, error)
@@ -449,6 +451,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/tunnel", admin(s.disableTunnel))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/domains", admin(s.switchDomain))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/ports", admin(s.takePorts))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/beside/platform", admin(s.oldPlatform))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/platform", admin(s.changeOldPlatform))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/prune", admin(s.pruneNode))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/system", admin(s.nodeSystem))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/updates/check", admin(s.checkNodeUpdates))
@@ -834,7 +838,9 @@ func (s *server) listNodes(w http.ResponseWriter, r *http.Request) {
 			if n.Beside != nil {
 				b := *n.Beside
 				b.Domains, b.Others, nodes[i].Beside = []controlplane.BesideDomain{}, []string{}, &b
+				b.PlainHTTP, b.LostPaths, b.AlsoLost, b.NewCertificates = nil, nil, nil, nil
 			}
+			nodes[i].Former = nil
 			if n.Tunnel != nil {
 				t := *n.Tunnel
 				t.Domains, nodes[i].Tunnel = []string{}, &t

@@ -9,6 +9,7 @@ import { Button, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Loading, Me
 import { NodeMetrics } from './Metrics'
 import { money } from './Provisioning'
 import { BesidePanel } from './Beside'
+import { FormerPanel } from './OldPlatform'
 import { TunnelPanel } from './Tunnel'
 
 const GIB = 1 << 30
@@ -356,8 +357,9 @@ export function ServerPage({ id }: { id: string }) {
           <div className="order-3 min-w-0"><Runs here={here} nodes={nodes} warn={!!c?.warning} away={!n.connected} /></div>
         </div>
         <div className="contents 3xl:grid 3xl:gap-6">
-        <div className={`${pressing || n.beside ? 'order-1' : 'order-5'} grid min-w-0 gap-6 lg:col-span-2 3xl:col-span-1`}>
+        <div className={`${pressing || n.beside || n.former ? 'order-1' : 'order-5'} grid min-w-0 gap-6 lg:col-span-2 3xl:col-span-1`}>
           <BesidePanel n={n} />
+          <FormerPanel n={n} />
           {admin && <Updates n={n} onRestart={() => setRestarting(true)} />}
           <TunnelPanel n={n} here={here} />
         </div>

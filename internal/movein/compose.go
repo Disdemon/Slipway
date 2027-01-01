@@ -54,6 +54,9 @@ func prepare(it *Item, content string, vars map[string]string, filesOf func(sour
 			if len(found) == 0 && inline != nil {
 				found = map[string]string{"": *inline}
 			}
+			if len(found) == 0 && !strings.HasSuffix(target, "/docker.sock") {
+				it.note("%s is %s on the server there, which stays behind: copy what is in it before you delete the old platform.", target, source)
+			}
 			for _, p := range slices.Sorted(maps.Keys(found)) {
 				name := "moved-in-" + strconv.Itoa(len(configs)+1)
 				configs[name] = found[p]

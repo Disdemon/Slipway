@@ -77,8 +77,26 @@ func (f *fakeControlPlane) TakePorts(_ context.Context, _ string, take bool) (co
 	return controlplane.NodeStatus{Beside: &controlplane.NodeBeside{Moving: true}}, nil
 }
 
+func (f *fakeControlPlane) OldPlatform(context.Context, string) (controlplane.OldPlatform, error) {
+	return controlplane.OldPlatform{Title: "Dokploy", Apps: []controlplane.OldPlatformApp{{Name: "shop"}}}, nil
+}
+
+func (f *fakeControlPlane) ChangeOldPlatform(_ context.Context, _, do string, volumes []string, folder bool) (controlplane.OldPlatform, error) {
+	if do != "delete" || !folder || len(volumes) != 1 {
+		return controlplane.OldPlatform{}, controlplane.ErrConflict
+	}
+	return controlplane.OldPlatform{Doing: do}, nil
+}
+
 func TestBesideRoutes(t *testing.T) {
 	f := &fakeControlPlane{}
+	const platform = "/api/v1/nodes/n1/beside/platform"
+	if rec := serve(t, f, http.MethodGet, platform, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"shop"`) {
+		t.Errorf("platform: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, platform, `{"do":"delete","volumes":["x"],"folder":true}`); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"doing":"delete"`) {
+		t.Errorf("delete: %d %s", rec.Code, rec.Body)
+	}
 	if rec := serve(t, f, http.MethodPost, "/api/v1/projects/shop/services/web/copy-old", ""); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"from":"Dokploy"`) {
 		t.Errorf("copy: %d %s", rec.Code, rec.Body)
 	}

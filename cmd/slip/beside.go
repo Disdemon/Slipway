@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -22,6 +23,13 @@ const besideUsage = `Usage:
   slip nodes beside --take-ports [--yes] <node-id>
                                              Slipway takes ports 80 and 443; the other proxy stops
   slip nodes beside --give-back <node-id>    The other proxy starts again and gets them back
+  slip nodes beside --platform <node-id>     All the other platform runs, and what of it is only there
+  slip nodes beside --turn-off [--yes] <node-id>
+                                             Stop all of it, once Slipway has the ports. Deletes nothing
+  slip nodes beside --turn-on <node-id>      Start it again
+  slip nodes beside --delete [--data] --yes <node-id>
+                                             Delete it, once it is off. Its data stays; with --data what
+                                             was copied to Slipway goes too, and the platform's settings
 
 For a server that Slipway shares with Dokploy or Coolify: install it there with
 --beside dokploy or --beside coolify.`
@@ -35,10 +43,14 @@ type nodeBeside struct {
 		Switched      bool   `json:"switched"`
 		NoCertificate bool   `json:"no_certificate"`
 	} `json:"domains"`
-	Others  []string `json:"others"`
-	Message string   `json:"message"`
-	Moving  bool     `json:"moving"`
-	Failed  string   `json:"failed"`
+	Others []string `json:"others"`
+	// What else the ports take away.
+	LostPaths []string `json:"lost_paths"`
+	AlsoLost  []string `json:"also_lost"`
+	PlainHTTP []string `json:"plain_http"`
+	Message   string   `json:"message"`
+	Moving    bool     `json:"moving"`
+	Failed    string   `json:"failed"`
 }
 
 // besidePoll is how often the server is looked at while its ports change
@@ -53,17 +65,22 @@ func nodesBeside(c *client, args []string, stdout, stderr io.Writer) error {
 	back := fs.String("back", "", "the domain whose visitors go to the other platform again")
 	take := fs.Bool("take-ports", false, "take ports 80 and 443")
 	give := fs.Bool("give-back", false, "give ports 80 and 443 back")
-	yes := fs.Bool("yes", false, "take the ports although some domains then answer nobody")
+	look := fs.Bool("platform", false, "show all the other platform runs")
+	off := fs.Bool("turn-off", false, "stop the other platform")
+	on := fs.Bool("turn-on", false, "start it again")
+	del := fs.Bool("delete", false, "delete it")
+	data := fs.Bool("data", false, "with --delete: its settings, and the data that was copied to Slipway, too")
+	yes := fs.Bool("yes", false, "go on although something is only at the other platform")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	asked := 0
-	for _, on := range []bool{*here != "", *back != "", *take, *give} {
+	for _, on := range []bool{*here != "", *back != "", *take, *give, *look, *off, *on, *del} {
 		if on {
 			asked++
 		}
 	}
-	if fs.NArg() != 1 || asked > 1 {
+	if fs.NArg() != 1 || asked > 1 || *data && !*del {
 		return errors.New(besideUsage)
 	}
 	id := fs.Arg(0)
@@ -79,6 +96,24 @@ func nodesBeside(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		return nil
 	}
+	switch {
+	case *look:
+		p, err := oldPlatform(c, id)
+		if err != nil {
+			return err
+		}
+		return p.print(stdout)
+	case *off:
+		return turnOff(c, id, *yes, stdout, stderr)
+	case *on:
+		if err := changePlatform(c, id, map[string]any{"do": "on"}, stderr); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "The other platform runs as before. Its sites answer once it has the ports: --give-back.")
+		return nil
+	case *del:
+		return deletePlatform(c, id, *data, *yes, stdout, stderr)
+	}
 	if *give {
 		if err := changePorts(c, id, false, stderr); err != nil {
 			return err
@@ -91,9 +126,13 @@ func nodesBeside(c *client, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *take {
-		if len(b.Others) > 0 && !*yes {
-			return fmt.Errorf("only %s has these domains, and they answer nobody once Slipway has the ports: %s. Move them first, or add --yes",
-				b.Title, strings.Join(b.Others, ", "))
+		if lost := slices.Concat(b.Others, b.LostPaths, b.AlsoLost); len(lost) > 0 && !*yes {
+			return fmt.Errorf("only %s has these, and they answer nobody once Slipway has the ports: %s. Move them first, or add --yes",
+				b.Title, strings.Join(lost, ", "))
+		}
+		if len(b.PlainHTTP) > 0 {
+			fmt.Fprintf(stderr, "These have no HTTPS at %s, and Slipway sends their visitors on to it: %s. If Cloudflare is in front of them, set its SSL mode to Full, or they go round in circles.\n",
+				b.Title, strings.Join(b.PlainHTTP, ", "))
 		}
 		if err := changePorts(c, id, true, stderr); err != nil {
 			return err

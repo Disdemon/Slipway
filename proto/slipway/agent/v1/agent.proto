@@ -336,6 +336,8 @@ message WatchRequestsResponse {
     TakePortsRequest take_ports = 17;
     // Copy something of an app on the platform the node runs beside.
     OldAppRequest old_app = 18;
+    // Look at all of that platform, turn it off or on, or delete it.
+    OldPlatformRequest old_platform = 20;
     // Look through the recorded requests.
     TraceSearchRequest traces = 19;
   }
@@ -368,6 +370,52 @@ message OldAppRequest {
   repeated OldFolder folders = 5;
   // For a leave: the network the reach answered with.
   string network = 6;
+}
+
+// OldPlatformRequest is about all the other platform runs on the node.
+// Answered with what there is of it; what was asked for goes on after that. See
+// docs/adr/0124-removing-the-other-platform.md.
+message OldPlatformRequest {
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    ACTION_LOOK = 1;
+    // Stop everything, and delete nothing.
+    ACTION_OFF = 2;
+    // Start what ran before that.
+    ACTION_ON = 3;
+    // Delete it, which needs it off.
+    ACTION_DELETE = 4;
+  }
+  Action action = 1;
+  // For a delete: the volumes that go too, and whether the platform's folder
+  // does.
+  repeated string volumes = 2;
+  bool folder = 3;
+}
+
+message OldPlatformReply {
+  repeated OldThing things = 1;
+  // Swarm services that are not the platform's.
+  repeated string foreign = 2;
+  string folder = 3;
+  // Since when it is off, in Unix seconds; 0 while it is not.
+  int64 off_at = 4;
+  // off, on or delete while that is under way, and why the last one failed.
+  string doing = 5;
+  string failed = 6;
+  // It was deleted, except for what kept names.
+  bool gone = 7;
+  repeated string kept = 8;
+}
+
+// OldThing is an app of the other platform's, or a part of the platform.
+message OldThing {
+  string name = 1;
+  string part = 2;
+  bool core = 3;
+  bool running = 4;
+  repeated string volumes = 5;
+  repeated string folders = 6;
 }
 
 message OldFolder {
@@ -560,6 +608,7 @@ message ReplyRequest {
     ScanImageReply scan_image = 11;
     OldAppReply old_app = 12;
     TraceSearchReply traces = 13;
+    OldPlatformReply old_platform = 14;
     // A test_drain request is answered with no reply, and error if the
     // line did not arrive.
   }
@@ -1930,6 +1979,21 @@ message BesideStatus {
   repeated string without_certificate = 6;
   // Why requests do not reach Slipway; empty while they do.
   string message = 7;
+  // Domains of Slipway's whose visitors come without HTTPS at the other
+  // platform. Slipway sends them on to HTTPS once it has the ports.
+  repeated string plain_http = 8;
+  // Paths of Slipway's domains that another app there answers, such as
+  // example.com/api, and none of Slipway's: they come with the domain.
+  repeated string lost_paths = 9;
+  // What else the other proxy does and Slipway's will not, in words.
+  repeated string also_lost = 10;
+  // Domains of Slipway's without a certificate there that can come along.
+  repeated string new_certificates = 11;
+  // The other platform is turned off.
+  bool off = 12;
+  // It was deleted, except for what kept names. Nothing else is set then.
+  bool gone = 13;
+  repeated string kept = 14;
 }
 
 message ReportStatusResponse {}

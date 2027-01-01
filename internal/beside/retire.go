@@ -1,0 +1,677 @@
+package beside
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/docker"
+)
+
+// Once Slipway has the ports, the other platform can go: first off, which
+// stops all it runs and deletes nothing, so that it can be turned on again, and
+// then deleted. See docs/adr/0124-removing-the-other-platform.md.
+
+const (
+	// goneWait is how long a deleted swarm service's containers may take to
+	// go.
+	goneWait = 90 * time.Second
+	// atOnce is how many containers stop at the same time.
+	atOnce = 8
+
+	composeProject = "com.docker.compose.project"
+	composeService = "com.docker.compose.service"
+	composeDir     = "com.docker.compose.project.working_dir"
+	stackName      = "com.docker.stack.namespace"
+)
+
+// RetireDocker is what turning the other platform off and deleting it needs
+// from Docker besides Docker. *docker.Client implements it.
+type RetireDocker interface {
+	Docker
+	RemoveSwarmService(ctx context.Context, id string) error
+	SwarmServers(ctx context.Context) (int, error)
+	LeaveSwarm(ctx context.Context) error
+	RemoveContainer(ctx context.Context, id string) error
+	RemoveNetwork(ctx context.Context, name string) error
+	RemoveVolume(ctx context.Context, name string) error
+	DeleteImage(ctx context.Context, ref string) ([]string, error)
+	PruneBuildCache(ctx context.Context) error
+}
+
+var _ RetireDocker = (*docker.Client)(nil)
+
+// Thing is something the other platform runs here: one of its apps, or a part
+// of the platform itself.
+type Thing struct {
+	App
+	// Core is that it belongs to the platform itself.
+	Core bool
+	// Running is that at least one container of it does.
+	Running bool
+	// Volumes are Docker's names of those it has, and Folders the folders of
+	// the server.
+	Volumes, Folders []string
+
+	service    *docker.SwarmService
+	containers []docker.Container
+	image      string
+}
+
+// Old is what there is of the other platform on the server.
+type Old struct {
+	Things []Thing
+	// Foreign are swarm services that are not the platform's. They and the
+	// swarm stay.
+	Foreign []string
+	// Folder is the platform's own, with its settings and the files it wrote
+	// for its apps.
+	Folder string
+	// Off is since when it is turned off; zero while it is not.
+	Off time.Time
+	// Doing is off, on or delete while that is under way, and Failed what went
+	// wrong the last time.
+	Doing, Failed string
+	// Gone is that it was deleted, and Kept what was left of it.
+	Gone bool
+	Kept []string
+}
+
+// stopped is how something ran before it was turned off.
+type stopped struct {
+	Service  string `json:"service,omitempty"`
+	Replicas uint64 `json:"replicas,omitempty"`
+	// Container is the name of one that no service looks after.
+	Container string `json:"container,omitempty"`
+	Restart   string `json:"restart,omitempty"`
+}
+
+// under reports whether a path is in a folder, or the folder itself.
+func under(p, folder string) bool {
+	p = path.Clean(p)
+	return p == folder || strings.HasPrefix(p, folder+"/")
+}
+
+// isCore reports whether a name is that of a part of the platform itself.
+func (p Platform) isCore(name string) bool {
+	return name == p.Core || name == p.Proxy || slices.Contains(p.Parts, name)
+}
+
+// look finds everything of the other platform's. What is not surely its own,
+// it leaves out.
+func (m *Manager) look(ctx context.Context) ([]Thing, []string, error) {
+	containers, err := m.Docker.ListAllContainers(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	services, err := m.Docker.SwarmServices(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	nets, err := m.Docker.ListNetworks(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	own := map[string]bool{} // the platform's networks, by ID and by name
+	for _, n := range nets {
+		if slices.Contains(m.Platform.Networks, n.Name) {
+			own[n.ID], own[n.Name] = true, true
+		}
+	}
+	// A Compose file or a stack of the platform's has a folder there.
+	deployed := func(name string) bool {
+		if name == "" || name != path.Base(path.Clean("/"+name)) {
+			return false
+		}
+		for _, d := range m.Platform.Deployed {
+			if st, err := os.Stat(m.path(path.Join(d, name))); err == nil && st.IsDir() {
+				return true
+			}
+		}
+		return false
+	}
+	var things []Thing
+	var foreign []string
+	byService := map[string]int{}
+	for i, s := range services {
+		t := Thing{App: App{Name: s.Spec.Name}, Core: m.Platform.isCore(s.Spec.Name), service: &services[i], image: s.Spec.TaskTemplate.ContainerSpec.Image}
+		stack := s.Spec.Labels[stackName]
+		joined := slices.ContainsFunc(s.Spec.TaskTemplate.Networks, func(n struct {
+			Target string `json:"Target"`
+		}) bool {
+			return own[n.Target]
+		})
+		if !t.Core && !joined && !deployed(stack) {
+			foreign = append(foreign, s.Spec.Name)
+			continue
+		}
+		if part, ok := strings.CutPrefix(s.Spec.Name, stack+"_"); ok && stack != "" {
+			t.App = App{Name: stack, Part: part}
+		}
+		for _, x := range s.Spec.TaskTemplate.ContainerSpec.Mounts {
+			t.mounts(x.Type, x.Source, x.Source)
+		}
+		byService[s.Spec.Name] = len(things)
+		things = append(things, t)
+	}
+	for _, c := range containers {
+		if ours(c) {
+			continue
+		}
+		if s := c.Labels[swarmService]; s != "" {
+			if i, ok := byService[s]; ok {
+				things[i].add(c)
+			}
+			continue
+		}
+		t := Thing{App: App{Name: c.Name()}, Core: m.Platform.isCore(c.Name()), image: c.Image}
+		project := c.Labels[composeProject]
+		switch {
+		case t.Core:
+		case m.Platform.Label != "" && c.Labels[m.Platform.Label] != "",
+			project != "" && (under(c.Labels[composeDir], m.Platform.Folder) || deployed(project)):
+			if project != "" {
+				t.App = App{Name: project, Part: c.Labels[composeService]}
+			}
+		default:
+			continue
+		}
+		if i := slices.IndexFunc(things, func(o Thing) bool { return o.service == nil && o.App == t.App }); i >= 0 {
+			things[i].add(c)
+			continue
+		}
+		t.add(c)
+		things = append(things, t)
+	}
+	slices.SortStableFunc(things, func(a, b Thing) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Part, b.Part))
+	})
+	slices.Sort(foreign)
+	return things, foreign, nil
+}
+
+func (t *Thing) add(c docker.Container) {
+	t.containers = append(t.containers, c)
+	t.Running = t.Running || c.Running()
+	for _, x := range c.Mounts {
+		t.mounts(x.Type, x.Name, x.Source)
+	}
+}
+
+func (t *Thing) mounts(kind, volume, folder string) {
+	switch {
+	case kind == "volume" && volume != "" && !slices.Contains(t.Volumes, volume):
+		t.Volumes = append(t.Volumes, volume)
+	case kind == "bind" && folder != "" && !slices.Contains(t.Folders, folder) && !strings.HasSuffix(folder, "docker.sock"):
+		t.Folders = append(t.Folders, folder)
+	}
+}
+
+// Look says what there is of the other platform, and what is being done to it.
+func (m *Manager) Look(ctx context.Context) (Old, error) {
+	m.mu.Lock()
+	out := Old{Folder: m.Platform.Folder, Off: m.state.OffAt, Doing: m.doing, Failed: m.state.Failed, Gone: m.state.Gone, Kept: slices.Clone(m.state.Kept)}
+	m.mu.Unlock()
+	if out.Gone {
+		return out, nil
+	}
+	var err error
+	out.Things, out.Foreign, err = m.look(ctx)
+	return out, err
+}
+
+// Gone reports whether the other platform was deleted, so that the server is
+// shared no more.
+func (m *Manager) Gone() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.state.Gone
+}
+
+// IsOff reports whether the other platform is turned off.
+func (m *Manager) IsOff() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !m.state.OffAt.IsZero()
+}
+
+// begin has one thing be done to the other platform at a time, in the
+// background: it takes longer than anybody waits for an answer.
+func (m *Manager) begin(ctx context.Context, doing string, check func() error, do func(context.Context) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case m.doing != "":
+		return errors.New("something is being done to " + m.Title() + " already")
+	case m.step != Stay:
+		return errors.New("the ports are changing hands right now")
+	case m.state.Gone:
+		return errors.New(m.Title() + " is gone already")
+	case !m.state.Ports:
+		return fmt.Errorf("%s's proxy still lets the visitors in. Let Slipway take over the ports first", m.Title())
+	}
+	if err := check(); err != nil {
+		return err
+	}
+	m.doing, m.state.Failed = doing, ""
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		err := do(ctx)
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.doing = ""
+		if err != nil {
+			m.state.Failed = err.Error()
+			m.Log.Warn("the other platform", "platform", m.Platform.ID, "doing", doing, "err", err)
+		} else {
+			m.Log.Info("the other platform", "platform", m.Platform.ID, "done", doing)
+		}
+		if err := m.save(); err != nil {
+			m.Log.Error("what was done to the other platform is not remembered", "err", err)
+		}
+		if m.Wake != nil {
+			go m.Wake()
+		}
+	}()
+	return nil
+}
+
+func (m *Manager) retire() (RetireDocker, error) {
+	d, ok := m.Docker.(RetireDocker)
+	if !ok {
+		return nil, errors.New("this agent cannot do that")
+	}
+	return d, nil
+}
+
+// TurnOff stops everything the other platform runs, itself first, so that it
+// starts nothing again. It deletes nothing.
+func (m *Manager) TurnOff(ctx context.Context) error {
+	d, err := m.retire()
+	if err != nil {
+		return err
+	}
+	return m.begin(ctx, "off", func() error { return nil }, func(ctx context.Context) error { return m.turnOff(ctx, d) })
+}
+
+func (m *Manager) turnOff(ctx context.Context, d RetireDocker) error {
+	things, _, err := m.look(ctx)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	// Once more after it failed: what was stopped then is known already.
+	known := slices.Clone(m.state.Stopped)
+	m.mu.Unlock()
+	remember := func(s stopped) {
+		if !slices.ContainsFunc(known, func(k stopped) bool { return k.Service == s.Service && k.Container == s.Container }) {
+			known = append(known, s)
+		}
+	}
+	for _, t := range things {
+		if t.Name == m.Platform.Proxy {
+			continue // it was stopped for the ports
+		}
+		if t.service != nil {
+			n := uint64(1)
+			if r := t.service.Spec.Mode.Replicated; r != nil {
+				n = r.Replicas
+			}
+			if n > 0 {
+				remember(stopped{Service: t.service.Spec.Name, Replicas: n})
+			}
+			continue
+		}
+		for _, c := range t.containers {
+			if !c.Running() {
+				continue // its owner stopped it
+			}
+			info, err := d.InspectContainer(ctx, c.ID)
+			if err != nil {
+				return err
+			}
+			remember(stopped{Container: c.Name(), Restart: info.HostConfig.RestartPolicy.Name})
+		}
+	}
+	// Before anything stops, so that it can always be undone.
+	m.mu.Lock()
+	m.state.Stopped = known
+	if m.state.OffAt.IsZero() {
+		m.state.OffAt = m.Now()
+	}
+	err = m.save()
+	m.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	m.units(ctx, "disable", "--now")
+	errs := m.each(things, true, func(t Thing) error {
+		if t.service != nil {
+			return d.ScaleSwarmService(ctx, t.service.ID, 0)
+		}
+		var errs []error
+		for _, c := range t.containers {
+			if c.Name() == m.Platform.Proxy || !c.Running() {
+				continue
+			}
+			errs = append(errs, d.SetRestartPolicy(ctx, c.ID, docker.RestartPolicy{Name: "no"}), d.StopContainer(ctx, c.ID, stopTimeout))
+		}
+		return errors.Join(errs...)
+	})
+	if errs != nil {
+		return fmt.Errorf("not everything stopped: %w", errs)
+	}
+	return nil
+}
+
+// each does something to all of them, the platform itself first or last.
+func (m *Manager) each(things []Thing, coreFirst bool, do func(Thing) error) error {
+	var errs []error
+	for _, core := range []bool{coreFirst, !coreFirst} {
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		gate := make(chan struct{}, atOnce)
+		for _, t := range things {
+			if t.Core != core {
+				continue
+			}
+			wg.Add(1)
+			gate <- struct{}{}
+			go func() {
+				defer wg.Done()
+				defer func() { <-gate }()
+				if err := do(t); err != nil {
+					mu.Lock()
+					errs = append(errs, fmt.Errorf("%s: %w", t.App, err))
+					mu.Unlock()
+				}
+			}()
+		}
+		wg.Wait()
+	}
+	return errors.Join(errs...)
+}
+
+// TurnOn has everything run again that ran before TurnOff.
+func (m *Manager) TurnOn(ctx context.Context) error {
+	d, err := m.retire()
+	if err != nil {
+		return err
+	}
+	return m.begin(ctx, "on", func() error {
+		if m.state.OffAt.IsZero() {
+			return errors.New(m.Title() + " is not turned off")
+		}
+		return nil
+	}, func(ctx context.Context) error { return m.turnOn(ctx, d) })
+}
+
+func (m *Manager) turnOn(ctx context.Context, d RetireDocker) error {
+	m.mu.Lock()
+	known := slices.Clone(m.state.Stopped)
+	m.mu.Unlock()
+	things, _, err := m.look(ctx)
+	if err != nil {
+		return err
+	}
+	err = m.each(things, false, func(t Thing) error {
+		if t.service != nil {
+			i := slices.IndexFunc(known, func(s stopped) bool { return s.Service == t.service.Spec.Name })
+			if i < 0 {
+				return nil
+			}
+			return d.ScaleSwarmService(ctx, t.service.ID, known[i].Replicas)
+		}
+		var errs []error
+		for _, c := range t.containers {
+			i := slices.IndexFunc(known, func(s stopped) bool { return s.Container == c.Name() && s.Container != "" })
+			if i < 0 {
+				continue
+			}
+			if p := known[i].Restart; p != "" {
+				errs = append(errs, d.SetRestartPolicy(ctx, c.ID, docker.RestartPolicy{Name: p}))
+			}
+			if !c.Running() {
+				errs = append(errs, d.StartContainer(ctx, c.ID))
+			}
+		}
+		return errors.Join(errs...)
+	})
+	if err != nil {
+		return fmt.Errorf("not everything started: %w", err)
+	}
+	m.units(ctx, "enable", "--now")
+	m.mu.Lock()
+	m.state.OffAt, m.state.Stopped = time.Time{}, nil
+	m.mu.Unlock()
+	return nil
+}
+
+// Delete removes the other platform once it is off: what it runs, its networks,
+// its swarm if nobody else uses it, and its images. Of the data it deletes only
+// the named volumes and, if asked, the platform's folder. What is kept is in
+// Old.Kept.
+func (m *Manager) Delete(ctx context.Context, volumes []string, folder bool) error {
+	d, err := m.retire()
+	if err != nil {
+		return err
+	}
+	return m.begin(ctx, "delete", func() error {
+		if m.state.OffAt.IsZero() {
+			return fmt.Errorf("turn %s off first, and see that nothing is missing", m.Title())
+		}
+		return nil
+	}, func(ctx context.Context) error { return m.remove(ctx, d, volumes, folder) })
+}
+
+func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, folder bool) error {
+	things, foreign, err := m.look(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	fail := func(what string, err error) {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", what, err))
+		}
+	}
+	// What it is about is remembered first: once the containers are gone,
+	// nothing says whose the volumes were.
+	m.mu.Lock()
+	theirs := slices.Clone(m.state.Volumes)
+	folders := slices.Clone(m.state.Outside)
+	for _, t := range things {
+		theirs = append(theirs, t.Volumes...)
+		for _, f := range t.Folders {
+			if !under(f, m.Platform.Folder) {
+				folders = append(folders, f)
+			}
+		}
+	}
+	slices.Sort(theirs)
+	slices.Sort(folders)
+	theirs, folders = slices.Compact(theirs), slices.Compact(folders)
+	m.state.Volumes, m.state.Outside = theirs, folders
+	err = m.save()
+	m.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	for _, v := range volumes {
+		if !slices.Contains(theirs, v) {
+			return fmt.Errorf("%s is not a volume of %s", v, m.Title())
+		}
+	}
+
+	m.units(ctx, "disable", "--now")
+	for _, u := range m.Platform.Units {
+		if err := os.Remove(m.path(path.Join("/etc/systemd/system", u))); err != nil && !errors.Is(err, os.ErrNotExist) {
+			fail(u, err)
+		}
+	}
+	m.units(ctx, "daemon-reload")
+
+	projects := map[string]bool{}
+	fail("", m.each(things, true, func(t Thing) error {
+		if t.service != nil {
+			return d.RemoveSwarmService(ctx, t.service.ID)
+		}
+		var errs []error
+		for _, c := range t.containers {
+			errs = append(errs, d.RemoveContainer(ctx, c.ID))
+		}
+		return errors.Join(errs...)
+	}))
+	for _, t := range things {
+		for _, c := range t.containers {
+			projects[c.Labels[composeProject]] = true
+		}
+		projects[t.Name] = true
+	}
+	delete(projects, "")
+	fail("", m.awaitGone(ctx, things))
+
+	for _, v := range volumes {
+		fail("volume "+v, d.RemoveVolume(ctx, v))
+	}
+	if err := m.letGo(ctx, d, projects); err != nil {
+		fail("its networks", err)
+	}
+	if nets, err := d.ListNetworks(ctx, nil); err != nil {
+		fail("its networks", err)
+	} else {
+		for _, n := range nets {
+			if slices.Contains(m.Platform.Networks, n.Name) && len(foreign) == 0 ||
+				projects[n.Labels[composeProject]] || projects[n.Labels[stackName]] {
+				fail("network "+n.Name, d.RemoveNetwork(ctx, n.Name))
+			}
+		}
+	}
+	// Docker refuses to delete one that something else uses.
+	for _, t := range things {
+		if t.image != "" {
+			_, _ = d.DeleteImage(ctx, t.image)
+		}
+	}
+	if err := d.PruneBuildCache(ctx); err != nil {
+		m.Log.Warn("the cache of the other platform's builds is still there", "err", err)
+	}
+	var kept []string
+	if n, err := d.SwarmServers(ctx); err != nil {
+		fail("its swarm", err)
+	} else if n == 1 && len(foreign) == 0 && m.Platform.Swarm {
+		fail("its swarm", d.LeaveSwarm(ctx))
+	} else if n > 0 {
+		kept = append(kept, "Docker's swarm, as "+cmp.Or(strings.Join(foreign, ", "), "other servers")+" use it")
+	}
+	if folder && len(errs) == 0 {
+		fail(m.Platform.Folder, os.RemoveAll(m.path(m.Platform.Folder)))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("not everything could be deleted. Try again: %w", err)
+	}
+	if !folder {
+		kept = append(kept, "the folder "+m.Platform.Folder)
+	}
+	for _, f := range folders {
+		kept = append(kept, "the folder "+f)
+	}
+	for _, v := range theirs {
+		if !slices.Contains(volumes, v) {
+			kept = append(kept, "the volume "+v)
+		}
+	}
+	m.mu.Lock()
+	m.state.Gone, m.state.Kept = true, kept
+	m.state.Stopped, m.state.Proxy, m.state.Folders = nil, nil, nil
+	m.mu.Unlock()
+	return nil
+}
+
+// letGo takes Slipway's containers off the other platform's networks: a
+// database that was copied may still be on one.
+func (m *Manager) letGo(ctx context.Context, d RetireDocker, projects map[string]bool) error {
+	nets, err := d.ListNetworks(ctx, nil)
+	if err != nil {
+		return err
+	}
+	theirs := map[string]bool{}
+	for _, n := range nets {
+		if slices.Contains(m.Platform.Networks, n.Name) || projects[n.Labels[composeProject]] || projects[n.Labels[stackName]] {
+			theirs[n.Name] = true
+		}
+	}
+	list, err := d.ListAllContainers(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, c := range list {
+		if !ours(c) {
+			continue
+		}
+		for n := range c.NetworkSettings.Networks {
+			if theirs[n] && !strings.HasPrefix(n, "slipway") {
+				errs = append(errs, d.DisconnectNetwork(ctx, n, c.ID))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// awaitGone waits for the containers of deleted swarm services, which Docker
+// removes by itself.
+func (m *Manager) awaitGone(ctx context.Context, things []Thing) error {
+	names := map[string]bool{}
+	for _, t := range things {
+		if t.service != nil {
+			names[t.service.Spec.Name] = true
+		}
+	}
+	for end := time.Now().Add(goneWait); ; {
+		list, err := m.Docker.ListAllContainers(ctx)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(list, func(c docker.Container) bool { return names[c.Labels[swarmService]] })
+		if i < 0 {
+			return nil
+		}
+		if time.Now().After(end) {
+			return fmt.Errorf("the container %s is still there", list[i].Name())
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+// units does something to the platform's own systemd units, if it has any here.
+func (m *Manager) units(ctx context.Context, args ...string) {
+	var there []string
+	for _, u := range m.Platform.Units {
+		if _, err := os.Stat(m.path(path.Join("/etc/systemd/system", u))); err == nil {
+			there = append(there, u)
+		}
+	}
+	if args[0] != "daemon-reload" {
+		if len(there) == 0 {
+			return
+		}
+		args = append(slices.Clone(args), there...)
+	}
+	if m.Root != "" {
+		return // a test
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "systemctl", args...).CombinedOutput(); err != nil {
+		m.Log.Warn("the other platform's units", "args", args, "err", err, "output", strings.TrimSpace(string(out)))
+	}
+}

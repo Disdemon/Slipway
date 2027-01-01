@@ -225,8 +225,12 @@ func (c *Client) CreateVolume(ctx context.Context, name string, labels map[strin
 	return c.do(ctx, http.MethodPost, "/volumes/create", nil, Volume{Name: name, Labels: labels}, nil)
 }
 
+// LabelKeeps is on a container that only holds on to the volume it names, so
+// that another platform's clean-up does not take it for unused.
+const LabelKeeps = "slipway.keeps"
+
 // ContainersWithVolume lists the containers that mount a volume, stopped ones
-// too.
+// too, but not one that only holds on to it.
 func (c *Client) ContainersWithVolume(ctx context.Context, name string) ([]Container, error) {
 	raw, err := json.Marshal(map[string][]string{"volume": {name}})
 	if err != nil {
@@ -234,7 +238,7 @@ func (c *Client) ContainersWithVolume(ctx context.Context, name string) ([]Conta
 	}
 	var out []Container
 	err = c.do(ctx, http.MethodGet, "/containers/json", url.Values{"all": {"1"}, "filters": {string(raw)}}, nil, &out)
-	return out, err
+	return slices.DeleteFunc(out, func(c Container) bool { return c.Labels[LabelKeeps] != "" }), err
 }
 
 // ExtractTo unpacks a tar stream into dir in a container's file system,
@@ -247,6 +251,18 @@ func (c *Client) ExtractTo(ctx context.Context, containerID, dir string, r io.Re
 // RemoveVolume deletes a volume. A missing volume is not an error.
 func (c *Client) RemoveVolume(ctx context.Context, name string) error {
 	err := c.do(ctx, http.MethodDelete, "/volumes/"+url.PathEscape(name), nil, nil, nil)
+	if errors.Is(err, ErrConflict) {
+		raw, _ := json.Marshal(map[string][]string{"label": {LabelKeeps + "=" + name}})
+		var held []Container
+		if c.do(ctx, http.MethodGet, "/containers/json", url.Values{"all": {"1"}, "filters": {string(raw)}}, nil, &held) == nil && len(held) > 0 {
+			for _, h := range held {
+				if rmErr := c.RemoveContainer(ctx, h.ID); rmErr != nil {
+					return rmErr
+				}
+			}
+			err = c.do(ctx, http.MethodDelete, "/volumes/"+url.PathEscape(name), nil, nil, nil)
+		}
+	}
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}

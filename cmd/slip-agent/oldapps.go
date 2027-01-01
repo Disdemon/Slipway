@@ -2,7 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -10,6 +18,9 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/beside"
+	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/fileutil"
+	"github.com/Disdemon/Slipway/internal/reconcile"
 )
 
 // oldCopyTimeout bounds copying an app's files on the server.
@@ -26,6 +37,102 @@ type oldApps struct {
 
 	mu     sync.Mutex
 	copies map[string]*agentv1.OldAppReply // the last copy of files, by workload
+	// reached is where a container of Slipway's was put on the other
+	// platform's network. It is kept in a file, as slipd may not come back to
+	// take it off.
+	reached  []reached
+	loaded   bool
+	watching sync.Once
+}
+
+// reached is a container on a network of the other platform's.
+type reached struct {
+	Container string    `json:"container"`
+	Network   string    `json:"network"`
+	Since     time.Time `json:"since"`
+}
+
+// reachedFor is how long a container stays on the other platform's network
+// without a copy that runs in it.
+const reachedFor = 10 * time.Minute
+
+func (o *oldApps) reachedFile() string { return filepath.Join(o.backups.TempDir, "reached.json") }
+
+// note changes what is reached. Called with o.mu held.
+func (o *oldApps) note(change func([]reached) []reached) error {
+	if !o.loaded {
+		raw, err := os.ReadFile(o.reachedFile())
+		if err == nil {
+			err = json.Unmarshal(raw, &o.reached)
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		o.loaded = true
+	}
+	before := len(o.reached)
+	o.reached = change(o.reached)
+	if before == 0 && len(o.reached) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(o.reached)
+	if err != nil {
+		return err
+	}
+	return fileutil.WriteAtomic(o.reachedFile(), raw, 0o600)
+}
+
+func (o *oldApps) forget(container, network string) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.note(func(all []reached) []reached {
+		return slices.DeleteFunc(all, func(x reached) bool { return x.Container == container && x.Network == network })
+	})
+}
+
+// run takes containers off the other platform's network that slipd put there
+// and forgot, as when it restarted during a copy.
+func (o *oldApps) run(ctx context.Context) {
+	if o.manager == nil {
+		return
+	}
+	o.watching.Do(func() {
+		for {
+			o.sweep(ctx, time.Now())
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Minute):
+			}
+		}
+	})
+}
+
+func (o *oldApps) sweep(ctx context.Context, now time.Time) {
+	var all []reached
+	o.mu.Lock()
+	err := o.note(func(x []reached) []reached { all = slices.Clone(x); return x })
+	o.mu.Unlock()
+	if err != nil {
+		slog.Warn("read which containers are on the other platform's network", "err", err)
+	}
+	for _, x := range all {
+		if now.Sub(x.Since) < reachedFor {
+			continue
+		}
+		code, err := o.backups.Docker.Exec(ctx, x.Container, backup.CopyRuns, nil, io.Discard, io.Discard)
+		if err == nil && code == 0 {
+			continue
+		}
+		// A container that is gone or stopped has nothing to leave.
+		if err := o.manager.Leave(ctx, x.Container, x.Network); err != nil && !errors.Is(err, docker.ErrNotFound) {
+			slog.Warn("leave the other platform's network", "container", x.Container, "network", x.Network, "err", err)
+			continue
+		}
+		if err := o.forget(x.Container, x.Network); err != nil {
+			slog.Warn("forget a container that left the other platform's network", "err", err)
+		}
+	}
 }
 
 func (o *oldApps) handle(ctx context.Context, req *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
@@ -38,11 +145,46 @@ func (o *oldApps) handle(ctx context.Context, req *agentv1.WatchRequestsResponse
 		}
 		return &agentv1.ReplyRequest{}
 	}
+	if p := req.GetOldPlatform(); p != nil {
+		out, err := o.platform(ctx, p)
+		if err != nil {
+			return &agentv1.ReplyRequest{Error: err.Error()}
+		}
+		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_OldPlatform{OldPlatform: out}}
+	}
 	out, err := o.app(ctx, req.GetOldApp())
 	if err != nil {
 		return &agentv1.ReplyRequest{Error: err.Error()}
 	}
 	return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_OldApp{OldApp: out}}
+}
+
+// platform looks at all of the other platform, after beginning what is asked.
+func (o *oldApps) platform(ctx context.Context, r *agentv1.OldPlatformRequest) (*agentv1.OldPlatformReply, error) {
+	var err error
+	switch r.GetAction() {
+	case agentv1.OldPlatformRequest_ACTION_OFF:
+		err = o.manager.TurnOff(ctx)
+	case agentv1.OldPlatformRequest_ACTION_ON:
+		err = o.manager.TurnOn(ctx)
+	case agentv1.OldPlatformRequest_ACTION_DELETE:
+		err = o.manager.Delete(ctx, r.GetVolumes(), r.GetFolder())
+	}
+	if err != nil {
+		return nil, err
+	}
+	old, err := o.manager.Look(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &agentv1.OldPlatformReply{Foreign: old.Foreign, Folder: old.Folder, Doing: old.Doing, Failed: old.Failed, Gone: old.Gone, Kept: old.Kept}
+	if !old.Off.IsZero() {
+		out.OffAt = old.Off.Unix()
+	}
+	for _, t := range old.Things {
+		out.Things = append(out.Things, &agentv1.OldThing{Name: t.Name, Part: t.Part, Core: t.Core, Running: t.Running, Volumes: t.Volumes, Folders: t.Folders})
+	}
+	return out, nil
 }
 
 func (o *oldApps) app(ctx context.Context, r *agentv1.OldAppRequest) (*agentv1.OldAppReply, error) {
@@ -54,13 +196,33 @@ func (o *oldApps) app(ctx context.Context, r *agentv1.OldAppRequest) (*agentv1.O
 			return nil, err
 		}
 		address, network, err := o.manager.Reach(ctx, app, id)
-		return &agentv1.OldAppReply{Address: address, Network: network}, err
+		if err != nil {
+			return nil, err
+		}
+		o.mu.Lock()
+		err = o.note(func(all []reached) []reached {
+			all = slices.DeleteFunc(all, func(x reached) bool { return x.Container == id && x.Network == network })
+			return append(all, reached{Container: id, Network: network, Since: time.Now()})
+		})
+		o.mu.Unlock()
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("write down what has to leave %s's network again: %w", o.manager.Title(), err), o.manager.Leave(ctx, id, network))
+		}
+		go o.run(context.WithoutCancel(ctx))
+		return &agentv1.OldAppReply{Address: address, Network: network}, nil
 	case agentv1.OldAppRequest_ACTION_LEAVE:
 		id, err := o.containers.RunningContainer(ctx, r.GetWorkload())
 		if err != nil {
 			return nil, err
 		}
-		return &agentv1.OldAppReply{}, o.manager.Leave(ctx, id, r.GetNetwork())
+		// An earlier copy that goes on needs the network; run comes back to it.
+		if code, err := o.backups.Docker.Exec(ctx, id, backup.CopyRuns, nil, io.Discard, io.Discard); err == nil && code == 0 {
+			return &agentv1.OldAppReply{}, nil
+		}
+		if err := o.manager.Leave(ctx, id, r.GetNetwork()); err != nil {
+			return nil, err
+		}
+		return &agentv1.OldAppReply{}, o.forget(id, r.GetNetwork())
 	case agentv1.OldAppRequest_ACTION_COPY:
 		return o.copyFiles(ctx, app, r)
 	}
@@ -69,7 +231,49 @@ func (o *oldApps) app(ctx context.Context, r *agentv1.OldAppRequest) (*agentv1.O
 	if c := o.copies[r.GetWorkload()]; c != nil {
 		return c, nil
 	}
-	return &agentv1.OldAppReply{}, nil
+	c := o.backups.OldCopy(r.GetWorkload())
+	return &agentv1.OldAppReply{State: c.State, Message: c.Message}, nil
+}
+
+// runs reports whether a container uses one of the folders now.
+func (o *oldApps) runs(ctx context.Context, folders []backup.OldFolder) (bool, error) {
+	list, err := o.manager.Docker.ListAllContainers(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range list {
+		if c.Labels[reconcile.LabelManaged] != "" || !c.Running() {
+			continue
+		}
+		for _, m := range c.Mounts {
+			if slices.ContainsFunc(folders, func(f backup.OldFolder) bool {
+				return m.Type == f.From.Type && f.From.Source != "" && (m.Type == "volume" && m.Name == f.From.Source || m.Type == "bind" && m.Source == f.From.Source)
+			}) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// leftThere are the folders of the old app that nothing here gets, by where the
+// app has them.
+func leftThere(old map[string]docker.Mount, folders []*agentv1.OldFolder) []string {
+	var out []string
+	for at, m := range old {
+		// What belongs to the server itself is here too.
+		if slices.ContainsFunc(folders, func(f *agentv1.OldFolder) bool { return f.GetPath() == at }) ||
+			at == "/etc/localtime" || at == "/etc/timezone" || strings.HasSuffix(at, "/docker.sock") {
+			continue
+		}
+		what := "folder"
+		if m.Type == "volume" {
+			what = "volume"
+		}
+		out = append(out, fmt.Sprintf("%s (%s %s on the server)", at, what, m.Source))
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (o *oldApps) copyFiles(ctx context.Context, app beside.App, r *agentv1.OldAppRequest) (*agentv1.OldAppReply, error) {
@@ -89,10 +293,19 @@ func (o *oldApps) copyFiles(ctx context.Context, app beside.App, r *agentv1.OldA
 	if len(folders) == 0 {
 		return nil, fmt.Errorf("%s keeps no files at %s in its container there", app, strings.Join(missing, ", "))
 	}
-	done := &agentv1.OldAppReply{State: "succeeded"}
-	if len(missing) > 0 {
-		done.Message = "The old one keeps nothing at " + strings.Join(missing, ", ") + ", so that stayed as it is."
+	var notes []string
+	if left := leftThere(old, r.GetFolders()); len(left) > 0 {
+		notes = append(notes, "These are still only there, as no volume here is for them: "+strings.Join(left, ", ")+".")
 	}
+	if len(missing) > 0 {
+		notes = append(notes, "The old one keeps nothing at "+strings.Join(missing, ", ")+", so that stayed as it is.")
+	}
+	if on, err := o.runs(ctx, folders); err != nil {
+		return nil, err
+	} else if on {
+		notes = append(notes, "The old app was running meanwhile, so what it wrote last may be missing or incomplete here. To be sure, stop it there and copy once more.")
+	}
+	done := &agentv1.OldAppReply{State: "succeeded", Message: strings.Join(notes, " ")}
 	running := &agentv1.OldAppReply{State: "running"}
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -107,7 +320,7 @@ func (o *oldApps) copyFiles(ctx context.Context, app beside.App, r *agentv1.OldA
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), oldCopyTimeout)
 		defer cancel()
 		end := done
-		if err := o.backups.CopyOld(ctx, r.GetWorkload(), folders); err != nil {
+		if err := o.backups.CopyOld(ctx, r.GetWorkload(), folders, done.GetMessage()); err != nil {
 			end = &agentv1.OldAppReply{State: "failed", Message: err.Error()}
 		}
 		o.mu.Lock()

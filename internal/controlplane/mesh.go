@@ -67,7 +67,7 @@ func (cp *ControlPlane) observedEndpoint(ctx context.Context) string {
 		}
 		host = h
 	}
-	return net.JoinHostPort(host, strconv.Itoa(mesh.DefaultPort))
+	return net.JoinHostPort(host, strconv.Itoa(cp.meshPort))
 }
 
 // fromHere reports whether the other end of a call is on this machine.
@@ -107,7 +107,7 @@ func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState
 		Cidr:        p.CIDR(),
 		NodeCidr:    p.NodeCIDR(view.Self.Index),
 		NodeAddress: p.NodeAddress(view.Self.Index),
-		ListenPort:  mesh.DefaultPort,
+		ListenPort:  uint32(cp.meshPort), //nolint:gosec // checked at the start
 	}
 	for _, n := range view.Nodes {
 		m.Peers = append(m.Peers, &agentv1.MeshPeer{NodeId: n.ID, PublicKey: n.Key, Endpoint: n.Endpoint, Cidr: p.NodeCIDR(n.Index)})

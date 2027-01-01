@@ -16,7 +16,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -40,14 +39,32 @@ type Platform struct {
 	// HTTP and HTTPS are its entry points, and Resolver what gets its
 	// certificates.
 	HTTP, HTTPS, Resolver string
+	// Core is the platform itself, a container or a swarm service. While it
+	// is there, its proxy may be back any moment.
+	Core string
+	// Parts are the other containers and swarm services of the platform
+	// itself, and Units its systemd units.
+	Parts, Units []string
+	// Folder is where it keeps its settings and the files of its apps.
+	// Deployed are the folders in it that have one for each Compose file.
+	Folder   string
+	Deployed []string
+	// Label is on every container it starts, if it marks them.
+	Label string
+	// Swarm is that it made the server a swarm.
+	Swarm bool
 }
 
 // Platforms are those Slipway can run beside.
 var Platforms = []Platform{
 	{ID: "dokploy", Title: "Dokploy", Proxy: "dokploy-traefik", Dir: "/etc/dokploy/traefik/dynamic", Certificates: "/etc/dokploy/traefik/dynamic/acme.json",
-		Networks: []string{"dokploy-network"}, HTTP: "web", HTTPS: "websecure", Resolver: "letsencrypt"},
+		Networks: []string{"dokploy-network"}, HTTP: "web", HTTPS: "websecure", Resolver: "letsencrypt", Core: "dokploy",
+		Parts: []string{"dokploy-postgres", "dokploy-redis", "dokploy-monitoring", "dokploy-traefik-previous", "dokploy-traefik-next"},
+		Units: []string{"dokploy-traefik.timer", "dokploy-traefik.service"}, Folder: "/etc/dokploy", Deployed: []string{"/etc/dokploy/compose"}, Swarm: true},
 	{ID: "coolify", Title: "Coolify", Proxy: "coolify-proxy", Dir: "/data/coolify/proxy/dynamic", Certificates: "/data/coolify/proxy/acme.json",
-		Networks: []string{"coolify", "coolify-overlay"}, HTTP: "http", HTTPS: "https", Resolver: "letsencrypt"},
+		Networks: []string{"coolify", "coolify-overlay"}, HTTP: "http", HTTPS: "https", Resolver: "letsencrypt", Core: "coolify",
+		Parts:  []string{"coolify-db", "coolify-redis", "coolify-realtime", "coolify-sentinel"},
+		Folder: "/data/coolify", Deployed: []string{"/data/coolify/applications", "/data/coolify/services", "/data/coolify/databases"}, Label: "coolify.managed"},
 }
 
 const (
@@ -56,6 +73,11 @@ const (
 	// goneAfter is how long the other proxy may be missing before Slipway
 	// takes the ports by itself: by then the platform was removed.
 	goneAfter = 5 * time.Minute
+	// giveUp is how often the other proxy may fail to start before Slipway
+	// keeps the ports, so that at least someone has them.
+	giveUp = 10
+	// stopWait is how long a swarm may take to stop it.
+	stopWait = time.Minute
 	// stopTimeout is how long the other proxy may finish what it is doing.
 	stopTimeout = 10 * time.Second
 	// checkEvery is how often requests are sent through the other proxy, and
@@ -77,6 +99,10 @@ type Docker interface {
 	StartContainer(ctx context.Context, id string) error
 	StopContainer(ctx context.Context, id string, timeout time.Duration) error
 	SetRestartPolicy(ctx context.Context, id string, p docker.RestartPolicy) error
+	ContainerSpec(ctx context.Context, id string) (json.RawMessage, error)
+	Recreate(ctx context.Context, spec json.RawMessage) (string, error)
+	ScaleSwarmService(ctx context.Context, id string, replicas uint64) error
+	SwarmServiceAway(ctx context.Context, id string) (bool, error)
 	ConnectNetwork(ctx context.Context, network, containerID string, aliases []string) error
 	DisconnectNetwork(ctx context.Context, network, containerID string) error
 }
@@ -109,13 +135,36 @@ type Plan struct {
 
 // saved is what a Manager remembers.
 type saved struct {
+	// Platform is the other one's ID.
+	Platform string `json:"platform,omitempty"`
 	// Ports is that Slipway has them.
 	Ports bool `json:"ports"`
-	// Restart is the other proxy's own restart policy, while it is stopped.
-	Restart string `json:"restart,omitempty"`
+	// Changing is that the ports are changing hands. An agent that finds it
+	// when it starts was stopped halfway, when nobody may have them.
+	Changing bool `json:"changing,omitempty"`
+	// Restart is the other proxy's own restart policy, while it is stopped,
+	// and Proxy what it was made with: some clean-ups delete what is stopped,
+	// Dokploy's nightly one among them.
+	Restart string          `json:"restart,omitempty"`
+	Proxy   json.RawMessage `json:"proxy,omitempty"`
 	// Folders are where the old apps' files are, by app and then by folder:
 	// an app that was stopped has no container to ask.
 	Folders map[string]map[string]docker.Mount `json:"folders,omitempty"`
+	// Replicas is how many of it ran, if it is a swarm service.
+	Replicas uint64 `json:"replicas,omitempty"`
+	// Theirs are the domains it had at any time.
+	Theirs []string `json:"theirs,omitempty"`
+	// OffAt is since when the other platform is turned off, and Stopped what
+	// ran until then. Failed is why the last thing done to it did not work.
+	OffAt   time.Time `json:"off_at,omitzero"`
+	Stopped []stopped `json:"stopped,omitempty"`
+	Failed  string    `json:"failed,omitempty"`
+	// Volumes and Outside are the volumes and folders of what was deleted.
+	Volumes []string `json:"volumes,omitempty"`
+	Outside []string `json:"outside,omitempty"`
+	// Gone is that it was deleted, and Kept what was left.
+	Gone bool     `json:"gone,omitempty"`
+	Kept []string `json:"kept,omitempty"`
 }
 
 // Manager shares the server with one platform. The edge proxy's passes call
@@ -146,6 +195,9 @@ type Manager struct {
 	checked time.Time
 	busy    bool
 	arrived map[string]Answer
+	doing   string // to the other platform: off, on or delete
+	turned  bool   // on, for the command on the server
+	tries   int    // how often the ports could not be given back
 }
 
 // New returns a Manager for a platform by its ID, with what it remembers.
@@ -168,6 +220,12 @@ func New(platform string, d Docker, nodeID, file string, log *slog.Logger) (*Man
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", file, err)
 	}
+	if m.state.Changing {
+		// Whoever had them, the other one gets them: it has the most sites,
+		// and giving them back works from wherever it stopped.
+		log.Warn("the agent stopped while the ports changed hands, so the other platform gets them back", "platform", platform)
+		m.step = Back
+	}
 	return m, nil
 }
 
@@ -178,6 +236,7 @@ func (m *Manager) Token() string { return m.token }
 func (m *Manager) Title() string { return m.Platform.Title }
 
 func (m *Manager) save() error {
+	m.state.Platform = m.Platform.ID
 	raw, err := json.Marshal(m.state)
 	if err != nil {
 		return err
@@ -214,10 +273,11 @@ func (m *Manager) proxy(list []docker.Container) *docker.Container {
 
 // Plan says how the edge proxy should run now.
 func (m *Manager) Plan(ctx context.Context) (Plan, error) {
+	m.asked(ctx)
 	m.mu.Lock()
-	step, ports := m.step, m.state.Ports
+	step, ports, gone := m.step, m.state.Ports, m.state.Gone
 	m.mu.Unlock()
-	if ports && step != Back {
+	if gone {
 		return Plan{}, nil
 	}
 	list, err := m.Docker.ListAllContainers(ctx)
@@ -225,6 +285,18 @@ func (m *Manager) Plan(ctx context.Context) (Plan, error) {
 		return Plan{}, fmt.Errorf("look for %s's proxy: %w", m.Title(), err)
 	}
 	old := m.proxy(list)
+	if ports && step != Back {
+		// Something may have started it: the platform itself, which tries
+		// every minute, or Docker with the server. It would take the ports
+		// the next time Slipway's proxy is replaced, or has them already.
+		if old != nil && old.Running() {
+			m.Log.Warn("the other platform's proxy started although Slipway has the ports: stopping it", "platform", m.Platform.ID)
+			if err := m.StopOld(ctx); err != nil {
+				m.Log.Warn("the other platform's proxy still runs", "err", err)
+			}
+		}
+		return Plan{}, nil
+	}
 	out := Plan{Beside: step != Take, Alias: m.alias(), Step: step}
 	m.mu.Lock()
 	switch {
@@ -233,10 +305,14 @@ func (m *Manager) Plan(ctx context.Context) (Plan, error) {
 	case step != Stay:
 	case m.goneAt.IsZero():
 		m.goneAt = m.Now()
-	case m.Now().Sub(m.goneAt) > goneAfter:
+	case m.Now().Sub(m.goneAt) > goneAfter && !m.platformThere(ctx, list):
 		m.Log.Info("the other platform's proxy is gone, so the ports are taken over", "platform", m.Platform.ID)
 		m.goneAt = m.Now() // should that fail, it is tried again as much later
 		m.step, out.Step, out.Beside = Take, Take, false
+		m.state.Changing = true
+		if err := m.save(); err != nil {
+			m.Log.Error("that the ports change hands is not remembered", "err", err)
+		}
 	}
 	m.mu.Unlock()
 	if old == nil {
@@ -245,6 +321,18 @@ func (m *Manager) Plan(ctx context.Context) (Plan, error) {
 	out.Network = m.network(*old)
 	out.Gateways = m.gateways(ctx, *old)
 	return out, nil
+}
+
+// platformThere reports whether the other platform itself is on the server,
+// running or not. If that cannot be said, it is.
+func (m *Manager) platformThere(ctx context.Context, list []docker.Container) bool {
+	for _, c := range list {
+		if c.Name() == m.Platform.Core || c.Labels[swarmService] == m.Platform.Core {
+			return true
+		}
+	}
+	services, err := m.Docker.SwarmServices(ctx)
+	return err != nil || slices.ContainsFunc(services, func(s docker.SwarmService) bool { return s.Spec.Name == m.Platform.Core })
 }
 
 // network is the one of the other proxy's networks that Slipway's joins.
@@ -303,41 +391,10 @@ func (m *Manager) gateways(ctx context.Context, old docker.Container) []string {
 // Change takes the ports over, or gives them back, and returns once that is
 // done or undone.
 func (m *Manager) Change(ctx context.Context, back bool) error {
-	m.mu.Lock()
-	if m.step != Stay {
-		m.mu.Unlock()
-		return errors.New("the ports are changing hands already")
-	}
-	if m.state.Ports != back {
-		m.mu.Unlock()
-		if back {
-			return fmt.Errorf("%s has the ports already", m.Title())
-		}
-		return errors.New("Slipway has the ports already")
-	}
-	m.mu.Unlock()
-	list, err := m.Docker.ListAllContainers(ctx)
-	if err != nil {
+	done := make(chan error, 1)
+	if err := m.begins(ctx, back, done); err != nil {
 		return err
 	}
-	old := m.proxy(list)
-	switch {
-	case back && old == nil:
-		return fmt.Errorf("%s's proxy is not on this server any more, so nothing would take the ports", m.Title())
-	case old != nil && old.Running() && old.Labels[swarmService] != "":
-		return fmt.Errorf("%s runs its proxy as a swarm service here, which starts again by itself. Stop it first, on the server: docker service scale %s=0", m.Title(), old.Labels[swarmService])
-	}
-	done := make(chan error, 1)
-	m.mu.Lock()
-	if m.step != Stay {
-		m.mu.Unlock()
-		return errors.New("the ports are changing hands already")
-	}
-	m.step, m.done = Take, done
-	if back {
-		m.step = Back
-	}
-	m.mu.Unlock()
 	if m.Wake != nil {
 		m.Wake()
 	}
@@ -349,18 +406,119 @@ func (m *Manager) Change(ctx context.Context, back bool) error {
 	}
 }
 
-// StopOld stops the other platform's proxy, also for when the server starts
-// again.
-func (m *Manager) StopOld(ctx context.Context) error {
+// begins has the next pass take the ports over or give them back, if that can
+// work. done gets how it went.
+func (m *Manager) begins(ctx context.Context, back bool, done chan error) error {
+	svc, err := m.service(ctx)
+	if err != nil {
+		return err
+	}
 	list, err := m.Docker.ListAllContainers(ctx)
 	if err != nil {
 		return err
 	}
 	old := m.proxy(list)
-	if old == nil {
-		return nil
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case m.step != Stay:
+		return errors.New("the ports are changing hands already")
+	case m.state.Gone:
+		return errors.New(m.Title() + " is gone")
+	case back && (m.doing != "" || !m.state.OffAt.IsZero()):
+		return fmt.Errorf("%s is turned off, so its proxy would reach nothing. Turn it on again first", m.Title())
+	case m.state.Ports && !back:
+		return errors.New("Slipway has the ports already")
+	case !m.state.Ports && back:
+		return fmt.Errorf("%s has the ports already", m.Title())
+	case back && old == nil && m.state.Proxy == nil && (svc == nil || m.state.Replicas == 0):
+		return fmt.Errorf("%s's proxy is not on this server any more, so nothing would take the ports", m.Title())
+	case !back && svc != nil && (svc.Spec.Mode.Replicated == nil || svc.Spec.Mode.Replicated.Replicas > 1):
+		return fmt.Errorf("%s runs its proxy on several servers at once, so Slipway cannot stop it on this one alone. Stop it first, on the server: docker service scale %s=0", m.Title(), svc.Spec.Name)
 	}
+	// Before anything stops: should the agent, it knows what to put right.
+	m.state.Changing = true
+	if err := m.save(); err != nil {
+		m.state.Changing = false
+		return fmt.Errorf("remember that the ports change hands: %w", err)
+	}
+	m.step, m.done, m.tries = Take, done, 0
+	if back {
+		m.step = Back
+	}
+	return nil
+}
+
+// service is the swarm service that runs the other proxy, as it did on servers
+// set up long ago; nil where a plain container does.
+func (m *Manager) service(ctx context.Context) (*docker.SwarmService, error) {
+	services, err := m.Docker.SwarmServices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(services, func(s docker.SwarmService) bool { return s.Spec.Name == m.Platform.Proxy })
+	if i < 0 {
+		return nil, nil
+	}
+	return &services[i], nil
+}
+
+// spec is what the other proxy was made with, if that is known.
+func (m *Manager) spec() json.RawMessage {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.state.Proxy
+}
+
+// StopOld stops the other platform's proxy, also for when the server starts
+// again.
+func (m *Manager) StopOld(ctx context.Context) error {
+	svc, err := m.service(ctx)
+	if err != nil {
+		return err
+	}
+	if svc != nil && svc.Spec.Mode.Replicated != nil && svc.Spec.Mode.Replicated.Replicas > 0 {
+		m.mu.Lock()
+		m.state.Replicas = svc.Spec.Mode.Replicated.Replicas
+		err := m.save()
+		m.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		if err := m.Docker.ScaleSwarmService(ctx, svc.ID, 0); err != nil {
+			return fmt.Errorf("stop %s's proxy: %w", m.Title(), err)
+		}
+	}
+	for end := time.Now().Add(stopWait); ; {
+		list, err := m.Docker.ListAllContainers(ctx)
+		if err != nil {
+			return err
+		}
+		old := m.proxy(list)
+		switch {
+		case old == nil:
+			return nil
+		case old.Labels[swarmService] == "":
+			return m.stopContainer(ctx, *old)
+		case !old.Running():
+			return nil
+		case time.Now().After(end):
+			return fmt.Errorf("%s's proxy does not stop", m.Title())
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+}
+
+func (m *Manager) stopContainer(ctx context.Context, old docker.Container) error {
 	d, err := m.Docker.InspectContainer(ctx, old.ID)
+	if err != nil {
+		return err
+	}
+	spec, err := m.Docker.ContainerSpec(ctx, old.ID)
 	if err != nil {
 		return err
 	}
@@ -368,15 +526,14 @@ func (m *Manager) StopOld(ctx context.Context) error {
 	if p := d.HostConfig.RestartPolicy.Name; p != "" && p != "no" {
 		m.state.Restart = p
 	}
+	m.state.Proxy = spec
 	err = m.save()
 	m.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	if old.Labels[swarmService] == "" {
-		if err := m.Docker.SetRestartPolicy(ctx, old.ID, docker.RestartPolicy{Name: "no"}); err != nil {
-			return fmt.Errorf("keep %s's proxy from starting again: %w", m.Title(), err)
-		}
+	if err := m.Docker.SetRestartPolicy(ctx, old.ID, docker.RestartPolicy{Name: "no"}); err != nil {
+		return fmt.Errorf("keep %s's proxy from starting again: %w", m.Title(), err)
 	}
 	if err := m.Docker.StopContainer(ctx, old.ID, stopTimeout); err != nil {
 		return fmt.Errorf("stop %s's proxy: %w", m.Title(), err)
@@ -387,17 +544,35 @@ func (m *Manager) StopOld(ctx context.Context) error {
 
 // StartOld starts the other platform's proxy as it was.
 func (m *Manager) StartOld(ctx context.Context) error {
+	svc, err := m.service(ctx)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	policy, spec, replicas := m.state.Restart, m.state.Proxy, m.state.Replicas
+	m.mu.Unlock()
+	if svc != nil && replicas > 0 {
+		if err := m.Docker.ScaleSwarmService(ctx, svc.ID, replicas); err != nil {
+			return fmt.Errorf("start %s's proxy: %w", m.Title(), err)
+		}
+		return nil
+	}
 	list, err := m.Docker.ListAllContainers(ctx)
 	if err != nil {
 		return err
 	}
 	old := m.proxy(list)
 	if old == nil {
-		return fmt.Errorf("%s's proxy is not on this server any more", m.Title())
+		if spec == nil {
+			return fmt.Errorf("%s's proxy is not on this server any more", m.Title())
+		}
+		id, err := m.Docker.Recreate(ctx, spec)
+		if err != nil {
+			return fmt.Errorf("%s's proxy was deleted, and making it again failed: %w", m.Title(), err)
+		}
+		m.Log.Info("the other platform's proxy was deleted, so it was made again", "platform", m.Platform.ID)
+		old = &docker.Container{ID: id, State: "created"}
 	}
-	m.mu.Lock()
-	policy := m.state.Restart
-	m.mu.Unlock()
 	if policy != "" {
 		if err := m.Docker.SetRestartPolicy(ctx, old.ID, docker.RestartPolicy{Name: policy}); err != nil {
 			return err
@@ -413,140 +588,124 @@ func (m *Manager) StartOld(ctx context.Context) error {
 	return nil
 }
 
+// Failed ends a step that did not work, because of err. undone is why what it
+// had changed could not be put back, if it could not.
+func (m *Manager) Failed(take bool, err, undone error) {
+	m.mu.Lock()
+	ports := m.state.Ports
+	m.tries++
+	again := m.tries < giveUp
+	if take && undone == nil {
+		m.mu.Unlock()
+		m.Settled(false, err)
+		return
+	}
+	if !take && (ports || !again) {
+		// Slipway had them and takes them again. Or the other proxy does not
+		// start at all: better Slipway than nobody.
+		m.mu.Unlock()
+		m.Settled(true, err)
+		return
+	}
+	// Nobody may have them. It stays remembered, and the next pass, of this
+	// agent or the next one, starts the other proxy again.
+	m.step = Back
+	done := m.done
+	m.done = nil
+	m.mu.Unlock()
+	m.Log.Warn("the other platform's proxy does not have its ports back yet", "platform", m.Platform.ID, "err", errors.Join(err, undone))
+	if done != nil {
+		done <- err
+	}
+}
+
 // Settled ends a step: Slipway has the ports, or does not. err is why the
 // step failed.
 func (m *Manager) Settled(ports bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.state.Ports = ports
+	m.state.Ports, m.state.Changing = ports, false
 	if saveErr := m.save(); saveErr != nil {
 		m.Log.Error("who has the ports is not remembered", "err", saveErr)
 	}
 	m.step, m.checked, m.arrived = Stay, time.Time{}, nil
+	m.tries = 0
 	if m.done != nil {
 		m.done <- err
 		m.done = nil
 	}
 }
 
-var ruleRe = regexp.MustCompile(`\bHost\(([^)]*)\)`)
-var nameRe = regexp.MustCompile("[`\"']([A-Za-z0-9._-]+)[\\\\`\"']")
-
-// hostsIn are the domains a rule of Traefik names.
-func hostsIn(text string) []string {
-	var out []string
-	for _, rule := range ruleRe.FindAllStringSubmatch(text, -1) {
-		for _, n := range nameRe.FindAllStringSubmatch(rule[1], -1) {
-			out = append(out, strings.ToLower(n[1]))
-		}
-	}
-	return out
-}
-
-// claims are the domains the other platform's proxy answers itself: those in
-// its files, and those in the labels of what runs there.
-func (m *Manager) claims(ctx context.Context) (map[string]bool, error) {
-	out := map[string]bool{}
-	add := func(text string) {
-		for _, h := range hostsIn(text) {
-			out[h] = true
-		}
-	}
-	dir := m.path(m.Platform.Dir)
-	files, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, fmt.Errorf("read the folder of %s's proxy: %w", m.Title(), err)
-	}
-	for _, f := range files {
-		ext := strings.ToLower(filepath.Ext(f.Name()))
-		if f.IsDir() || f.Name() == fileName || ext != ".yml" && ext != ".yaml" && ext != ".toml" {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join(dir, f.Name()))
-		if errors.Is(err, os.ErrNotExist) {
-			continue // it went meanwhile
-		}
-		if err != nil {
-			return nil, fmt.Errorf("read a file of %s's proxy: %w", m.Title(), err)
-		}
-		add(string(raw))
-	}
-	labels := func(l map[string]string) {
-		for k, v := range l {
-			if strings.HasPrefix(k, "traefik.http.routers.") && strings.HasSuffix(k, ".rule") {
-				add(v)
-			}
-		}
-	}
-	list, err := m.Docker.ListAllContainers(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range list {
-		if c.Running() {
-			labels(c.Labels)
-		}
-	}
-	services, err := m.Docker.SwarmServices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, s := range services {
-		labels(s.Spec.Labels)
-	}
-	return out, nil
-}
-
 // Publish has the other proxy hand on the requests for Slipway's domains:
 // those it does not answer itself, and those that were switched although it
-// does. It returns how the server does.
-func (m *Manager) Publish(ctx context.Context, plan Plan, domains, switched []string) *agentv1.BesideStatus {
-	st := &agentv1.BesideStatus{Platform: m.Platform.ID, Ports: !plan.Beside}
-	if !plan.Beside {
-		// The other proxy does not run: should it, it has nothing of ours.
-		m.drop()
-		// What only the other platform has, nobody reaches now.
-		if claimed, err := m.claims(ctx); err == nil {
-			for d := range claimed {
-				if len(st.Others) < maxListed && !slices.ContainsFunc(domains, func(o string) bool { return strings.EqualFold(o, d) }) {
-					st.Others = append(st.Others, d)
-				}
-			}
-			slices.Sort(st.Others)
+// does. paths are those of a domain that Slipway has an app of its own for. It
+// returns how the server does.
+func (m *Manager) Publish(ctx context.Context, plan Plan, domains []string, paths map[string][]string, switched []string) *agentv1.BesideStatus {
+	m.mu.Lock()
+	gone, off, kept := m.state.Gone, !m.state.OffAt.IsZero(), slices.Clone(m.state.Kept)
+	m.mu.Unlock()
+	if gone {
+		return &agentv1.BesideStatus{Platform: m.Platform.ID, Ports: true, Gone: true, Kept: kept[:min(len(kept), maxListed)]}
+	}
+	st := &agentv1.BesideStatus{Platform: m.Platform.ID, Ports: !plan.Beside, Off: off}
+	old, err := m.theirs(ctx)
+	if err != nil {
+		if plan.Beside {
+			// Better the file as it is than a domain taken by mistake.
+			st.Message = err.Error()
 		}
 		return st
 	}
-	claimed, err := m.claims(ctx)
-	if err != nil {
-		// Better the file as it is than a domain taken by mistake.
-		st.Message = err.Error()
-		return st
-	}
-	var here []string
+	mine := make([]string, 0, len(domains))
 	for _, d := range domains {
-		d = strings.ToLower(d)
-		if claimed[d] && !slices.ContainsFunc(switched, func(s string) bool { return strings.EqualFold(s, d) }) {
+		mine = append(mine, strings.ToLower(d))
+	}
+	slices.Sort(mine)
+	mine = slices.Compact(mine)
+	known := m.remember(old.hosts())
+	var here []string
+	for _, d := range mine {
+		if plan.Beside && (known[d] || old.has(d)) && !slices.ContainsFunc(switched, func(s string) bool { return strings.EqualFold(s, d) }) {
 			st.There = append(st.There, d)
 		} else {
 			here = append(here, d)
 		}
+		st.LostPaths = append(st.LostPaths, old.paths(d, paths[d])...)
+		if old.plain(d) {
+			st.PlainHttp = append(st.PlainHttp, d)
+		}
 	}
-	for d := range claimed {
-		if !slices.Contains(st.There, d) && !slices.Contains(here, d) {
+	// What only the other platform has, nobody reaches once Slipway has the
+	// ports.
+	for _, d := range old.hosts() {
+		if !slices.Contains(mine, d) {
 			st.Others = append(st.Others, d)
 		}
 	}
-	slices.Sort(here)
-	slices.Sort(st.There)
-	slices.Sort(st.Others)
-	here = slices.Compact(here)
+	for _, r := range old.routes {
+		for _, re := range r.match {
+			st.AlsoLost = append(st.AlsoLost, "domains like "+strings.TrimPrefix(re.String(), "(?i)"))
+		}
+	}
+	for _, more := range old.more {
+		st.AlsoLost = append(st.AlsoLost, more)
+	}
+	for _, list := range []*[]string{&st.There, &st.Others, &st.LostPaths, &st.PlainHttp, &st.AlsoLost} {
+		*list = (*list)[:min(len(*list), maxListed)]
+	}
+	if !plan.Beside {
+		// The other proxy does not run: should it, it has nothing of ours.
+		m.drop()
+		return st
+	}
 	st.Here = here[:min(len(here), maxListed)]
-	st.There, st.Others = st.There[:min(len(st.There), maxListed)], st.Others[:min(len(st.Others), maxListed)]
+	st.NewCertificates = m.withoutCertificate(mine)
+	st.NewCertificates = st.NewCertificates[:min(len(st.NewCertificates), maxListed)]
 	if plan.Network == "" {
 		st.Message = m.Title() + "'s proxy does not run, so nobody reaches Slipway"
 		return st
 	}
-	if err := m.write(render(m.Platform, plan.Alias, here)); err != nil {
+	if err := m.write(render(m.Platform, plan.Alias, here, old.plain)); err != nil {
 		st.Message = err.Error()
 		return st
 	}
