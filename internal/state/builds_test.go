@@ -305,7 +305,7 @@ func TestBuildLifecycle(t *testing.T) {
 	if svc.Git != nil || svc.GitTokenSet {
 		t.Fatalf("left git: %+v", svc)
 	}
-	if tok, _ := s.GitToken(ctx, svc.ID); tok != "" {
+	if tok, _ := s.GitToken(ctx, svc.ID, git.Repository); tok != "" {
 		t.Fatalf("token kept: %q", tok)
 	}
 	if _, _, err := s.ServiceByWebhook(ctx, id); !errors.Is(err, ErrNotFound) {
@@ -354,7 +354,7 @@ func TestGitTokenStaysWithItsRepository(t *testing.T) {
 	if svc, err = putGit(t, s, spec, GitSource{Repository: "https://evil.example/acme/web"}, nil, ""); err != nil || svc.GitTokenSet {
 		t.Fatalf("another repository keeps the token: %v", err)
 	}
-	if tok, err := s.GitToken(ctx, svc.ID); err != nil || tok != "" {
+	if tok, err := s.GitToken(ctx, svc.ID, svc.Git.Repository); err != nil || tok != "" {
 		t.Fatalf("token %q %v", tok, err)
 	}
 }

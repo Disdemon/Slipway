@@ -73,17 +73,36 @@ func (s *PostgresStore) AddPanelAddress(ctx context.Context, domain string, now 
 // domain from now on, or with "" the address Slipway was installed with. None
 // takes over by itself after that, except ones that are added later.
 func (s *PostgresStore) SetMainPanelAddress(ctx context.Context, domain string) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		// The index allows one at any moment, so the old one goes first.
-		if _, err := tx.Exec(ctx, "UPDATE panel_addresses SET main = false, wants_main = false WHERE domain <> $1", domain); err != nil || domain == "" {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return setMainPanelAddress(ctx, tx, domain) })
+}
+
+// PromotePanelAddress implements Store. Somebody may have chosen another main
+// address while this one was looked at: that choice stands.
+func (s *PostgresStore) PromotePanelAddress(ctx context.Context, domain string) (bool, error) {
+	waits := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, "SELECT wants_main FROM panel_addresses WHERE domain = $1 FOR UPDATE", domain).Scan(&waits)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && !waits {
+			return nil
+		}
+		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, "UPDATE panel_addresses SET main = true, wants_main = false WHERE domain = $1", domain)
-		if err == nil && tag.RowsAffected() == 0 {
-			return kindError(ErrNotFound, errors.New("the dashboard has no such domain"))
-		}
-		return err
+		return setMainPanelAddress(ctx, tx, domain)
 	})
+	return waits && err == nil, err
+}
+
+func setMainPanelAddress(ctx context.Context, tx pgx.Tx, domain string) error {
+	// The index allows one at any moment, so the old one goes first.
+	if _, err := tx.Exec(ctx, "UPDATE panel_addresses SET main = false, wants_main = false WHERE domain <> $1", domain); err != nil || domain == "" {
+		return err
+	}
+	tag, err := tx.Exec(ctx, "UPDATE panel_addresses SET main = true, wants_main = false WHERE domain = $1", domain)
+	if err == nil && tag.RowsAffected() == 0 {
+		return kindError(ErrNotFound, errors.New("the dashboard has no such domain"))
+	}
+	return err
 }
 
 // DeletePanelAddress implements Store.

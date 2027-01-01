@@ -31,8 +31,9 @@ that takes long to answer is no reason to refuse.
 **What a git host is told about a commit goes out in the order it happened**, and a build or
 deploy that a newer one replaced is reported as ended, with the number of the one that replaced it.
 
-**Cleaning the registry lets builds go first.** It waits until nobody pushes, and stops at the
-next step when somebody wants to. Images of services that are gone are deleted too.
+**Cleaning the registry lets builds go first.** It waits until nobody pushes, and stops deleting
+when somebody wants to. Only freeing the space of what it deleted cannot be cut short, and a push
+waits for that. Images of services that are gone are deleted too.
 
 **What a failed container wrote is kept with its deploy**, up to 16 KiB of its end. The container
 is removed, and after a rollback the agent forgets it. The dashboard shows it with the deploy,

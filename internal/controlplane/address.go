@@ -296,12 +296,18 @@ func (cp *ControlPlane) UseAddress(ctx context.Context, domain string) (PanelAdd
 }
 
 func (cp *ControlPlane) useAddress(ctx context.Context, domain string) error {
-	before := cp.PublicURL()
 	if domain == cp.installedHost() {
 		domain = ""
 	}
-	if err := cp.store.SetMainPanelAddress(ctx, domain); err != nil {
-		return storeErr(err)
+	return cp.mainChanges(ctx, func() error { return storeErr(cp.store.SetMainPanelAddress(ctx, domain)) })
+}
+
+// mainChanges runs change, which may make another address the main one, and
+// has everything use it that should.
+func (cp *ControlPlane) mainChanges(ctx context.Context, change func() error) error {
+	before := cp.PublicURL()
+	if err := change(); err != nil {
+		return err
 	}
 	if err := cp.loadAddresses(ctx); err != nil {
 		return err
@@ -369,12 +375,19 @@ func (cp *ControlPlane) lookAtAddresses(ctx context.Context) time.Duration {
 		}
 		switch {
 		case ok && a.WantsMain:
-			if err := cp.useAddress(ctx, a.Domain); err != nil {
+			became := false
+			err := cp.mainChanges(ctx, func() (err error) {
+				became, err = cp.store.PromotePanelAddress(ctx, a.Domain)
+				return err
+			})
+			if err != nil {
 				cp.log.Error("dashboard: change the main address", "domain", a.Domain, "err", err)
 				next = min(next, addressLater)
 				continue
 			}
-			cp.auditSystem(ctx, "address.main", "", "", a.Domain, nil)
+			if became {
+				cp.auditSystem(ctx, "address.main", "", "", a.Domain, nil)
+			}
 		case ok:
 		case cp.now().Sub(a.CreatedAt) < addressPatience:
 			next = min(next, addressSoon)

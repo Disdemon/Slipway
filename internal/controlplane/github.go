@@ -378,7 +378,7 @@ func (cp *ControlPlane) appTokenFor(ctx context.Context, account string) (string
 // connection that covers the repository, otherwise "".
 func (cp *ControlPlane) gitToken(ctx context.Context, serviceID string, git state.GitSource) (string, error) {
 	if serviceID != "" {
-		token, err := cp.store.GitToken(ctx, serviceID)
+		token, err := cp.store.GitToken(ctx, serviceID, git.Repository)
 		if err != nil || token != "" {
 			return token, err
 		}

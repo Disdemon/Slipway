@@ -154,11 +154,23 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 
 // buildEnded tells of a build whose place something else took.
 func (cp *ControlPlane) buildEnded(svc state.Service, b state.Build) {
+	svc = asBuilt(svc, b)
 	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
 	cp.log.Info("build ended", "service", svc.Label(), "build", b.Number, "commit", b.Commit, "reason", b.Message)
 	desc := fmt.Sprintf("Build #%d was not finished: %s", b.Number, b.Message)
 	cp.commitStatus(svc, b.Commit, gitsource.StatusSuccess, desc)
 	cp.reportBuild(svc, b, gitsource.DeployInactive, desc)
+}
+
+// asBuilt is a service with the source a build of it was made from: that is
+// where what became of the commit is reported, though the service is built
+// from another repository by now.
+func asBuilt(svc state.Service, b state.Build) state.Service {
+	if b.Source.Repository != "" {
+		source := b.Source
+		svc.Git = &source
+	}
+	return svc
 }
 
 // buildQueued announces a build that was queued.
@@ -521,7 +533,7 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 			continue
 		}
 		cp.notify(out.Change)
-		svc, build := out.Service, out.Build
+		svc, build := asBuilt(out.Service, out.Build), out.Build
 		cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
 		switch {
 		// Not st: a build from an agent too old for its variables is failed
@@ -584,13 +596,14 @@ func (cp *ControlPlane) deployCommitStatus(ctx context.Context, svc state.Servic
 		if b.Image == svc.Spec.Image && status == state.DeploySucceeded {
 			on, desc = gitsource.DeploySuccess, fmt.Sprintf("Deployed as deploy #%d", number)
 		}
-		cp.commitStatus(svc, b.Commit, st, desc)
-		cp.reportBuild(svc, b, on, desc)
+		cp.commitStatus(asBuilt(svc, b), b.Commit, st, desc)
+		cp.reportBuild(asBuilt(svc, b), b, on, desc)
 	}
 	b, err := cp.store.BuildForDeploy(ctx, svc.ID, number)
 	if err != nil {
 		return // not a build's deploy, such as a rollback
 	}
+	svc = asBuilt(svc, b)
 	if status == state.DeploySucceeded {
 		desc := fmt.Sprintf("Deployed as deploy #%d", number)
 		cp.commitStatus(svc, b.Commit, gitsource.StatusSuccess, desc)

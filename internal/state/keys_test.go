@@ -96,7 +96,7 @@ func TestSecretsAtRest(t *testing.T) {
 		if err != nil || svc.Secrets["API_KEY"] != "SERVICEsecret" || svc.Resolved["API_KEY"] != "SERVICEsecret" {
 			t.Fatalf("service: %v %v", svc.Secrets, err)
 		}
-		if got, err := s.GitToken(ctx, svc.ID); err != nil || got != token {
+		if got, err := s.GitToken(ctx, svc.ID, svc.Git.Repository); err != nil || got != token {
 			t.Errorf("git token %q, %v", got, err)
 		}
 		if id, secret, err := s.Webhook(ctx, svc.ID); err != nil || len(secret) != 64 {

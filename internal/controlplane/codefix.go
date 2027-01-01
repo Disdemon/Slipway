@@ -123,7 +123,7 @@ func (cp *ControlPlane) codeFixAccess(ctx context.Context, svc state.Service, po
 		}
 		return CodeFixAccess{Available: true}
 	}
-	if own, err := cp.store.GitToken(ctx, svc.ID); err == nil && own != "" {
+	if own, err := cp.store.GitToken(ctx, svc.ID, svc.Git.Repository); err == nil && own != "" {
 		return CodeFixAccess{Available: true}
 	}
 	in, err := cp.store.InstallationFor(ctx, owner)

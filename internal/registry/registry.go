@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -95,6 +96,8 @@ type Registry struct {
 	address string // host:port to push to while the registry serves
 	lastGC  time.Time
 	busy    chan struct{} // see turn
+	pushes  atomic.Int32  // builds that wait for the clean-up
+	unfreed bool          // images are deleted whose space is not freed; the clean-up's own
 }
 
 // Address is the host:port this node's builds push to while its registry

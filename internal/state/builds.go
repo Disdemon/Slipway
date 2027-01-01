@@ -364,9 +364,14 @@ func (s *PostgresStore) GetService(ctx context.Context, project, env, name strin
 }
 
 // GitToken implements Store.
-func (s *PostgresStore) GitToken(ctx context.Context, serviceID string) (string, error) {
+//
+// Git hosts write a repository's name in a push as its owner does, which may
+// be in other letters than the service has it.
+func (s *PostgresStore) GitToken(ctx context.Context, serviceID, repository string) (string, error) {
 	var token, projectID string
-	err := s.pool.QueryRow(ctx, "SELECT coalesce(git_token, ''), project_id FROM services WHERE id = $1", serviceID).Scan(&token, &projectID)
+	err := s.pool.QueryRow(ctx,
+		`SELECT CASE WHEN lower(git->>'repository') = lower($2) THEN coalesce(git_token, '') ELSE '' END, project_id
+		 FROM services WHERE id = $1`, serviceID, repository).Scan(&token, &projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound
 	}

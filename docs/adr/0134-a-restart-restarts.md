@@ -19,8 +19,8 @@ the old ones, and they take over once they are healthy. Only a restart changes t
 Changing a domain still starts nothing anew.
 
 **An older agent does not know the number**, and would take every spec with one for a new
-one, or for the same. Agents say whether they know it. For one that does not, slipd leaves it
-out, and has the containers made again the way a changed service does.
+one, or for the same. Agents say whether they know it. On a server whose agent does not, a restart fails
+and says that the agent has to be upgraded first. The app runs on.
 
 ## Consequences
 

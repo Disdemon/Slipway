@@ -105,6 +105,8 @@ func (r *Registry) Pushing(ctx context.Context, waiting func()) (done func(), er
 		return done, nil
 	}
 	waiting()
+	r.pushes.Add(1) // the clean-up stops at its next step
+	defer r.pushes.Add(-1)
 	select {
 	case r.turn() <- struct{}{}:
 		return func() { <-r.turn() }, nil
@@ -156,7 +158,8 @@ func (r *Registry) cleanUp(ctx context.Context, address string, builder *agentv1
 }
 
 // collect deletes the images past retention and frees their space. It runs
-// only while no build pushes.
+// only while no build pushes, and stops between two images when one wants to:
+// the next clean-up goes on from there. Freeing the space is one step.
 func (r *Registry) collect(ctx context.Context, address string, keep kept) error {
 	c, err := r.client()
 	if err != nil {
@@ -169,13 +172,14 @@ func (r *Registry) collect(ctx context.Context, address string, keep kept) error
 	}
 	deleted := 0
 	for _, repo := range repos {
-		n, err := deleteExpired(ctx, c, base, repo, keep)
+		n, err := deleteExpired(ctx, c, base, repo, keep, r.pushWaits)
+		r.unfreed = r.unfreed || n > 0
 		if err != nil {
 			return err
 		}
 		deleted += n
 	}
-	if deleted == 0 {
+	if !r.unfreed || r.pushWaits() {
 		return nil
 	}
 	containers, err := r.Docker.ListContainers(ctx, map[string]string{labelManaged: "true", LabelRegistry: r.NodeID, labelSide: "push"})
@@ -191,14 +195,22 @@ func (r *Registry) collect(ctx context.Context, address string, keep kept) error
 	if code != 0 {
 		return fmt.Errorf("garbage-collect exited with code %d: %s", code, strings.TrimSpace(out.String()))
 	}
+	r.unfreed = false
 	r.Log.Info("old images deleted from the registry", "images", deleted)
 	return nil
 }
 
+// pushWaits reports whether a build waits for the clean-up to push.
+func (r *Registry) pushWaits() bool { return r.pushes.Load() > 0 }
+
 // deleteExpired deletes a repository's images past retention, and returns how
 // many. Two builds of the same code are one image with two tags, and deleting
-// it takes every tag along: one that a kept tag names stays.
-func deleteExpired(ctx context.Context, c *http.Client, base, repo string, keep kept) (int, error) {
+// it takes every tag along: one that a kept tag names stays. It stops early
+// when stop says so.
+func deleteExpired(ctx context.Context, c *http.Client, base, repo string, keep kept, stop func() bool) (int, error) {
+	if stop() {
+		return 0, nil
+	}
 	var list struct {
 		Tags []string `json:"tags"`
 	}
@@ -222,6 +234,9 @@ func deleteExpired(ctx context.Context, c *http.Client, base, repo string, keep 
 	}
 	deleted := 0
 	for _, tag := range old {
+		if stop() {
+			return deleted, nil
+		}
 		digest, err := digestOf(ctx, c, base, repo, tag)
 		if err != nil {
 			return deleted, fmt.Errorf("look up %s:%s: %w", repo, tag, err)

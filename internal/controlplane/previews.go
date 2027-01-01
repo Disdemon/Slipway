@@ -385,7 +385,7 @@ func (cp *ControlPlane) previewToken(ctx context.Context, p state.Preview) (toke
 		if !svc.GitTokenSet {
 			continue
 		}
-		if token, err = cp.store.GitToken(ctx, svc.ID); err == nil && token != "" {
+		if token, err = cp.store.GitToken(ctx, svc.ID, svc.Git.Repository); err == nil && token != "" {
 			return token, o, r
 		}
 	}

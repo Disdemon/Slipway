@@ -168,9 +168,12 @@ func (cp *ControlPlane) deployOutcome(svc state.Service) (status state.DeploySta
 		switch {
 		case reported && st.GetFailedSpecHash() == hash && st.GetFailedDeploy() == uint64(svc.Deploy.Number):
 			return state.DeployFailed, st.GetFailedMessage(), true
-		case reported && svc.Spec.Once == nil && st.GetSpecHash() == hash && keepsCrashing(st):
+		case reported && svc.Spec.Once == nil && st.GetSpecHash() == hash && keepsCrashing(st) &&
+			st.GetTrouble().GetExitedAt() >= svc.Deploy.MadeAt.Unix():
 			// It passed its check, so the agent counts the deploy as done, but
-			// the replicas after it would wait for it for ever.
+			// the replicas after it would wait for it for ever. A crash from
+			// before the deploy says nothing of it: going back to a version
+			// that was paused for crashing tries it once more.
 			return state.DeployFailed, crashedMessage(svc, p.Ordinal, st.GetTrouble()), true
 		case svc.Spec.Once != nil:
 			if st.GetFinishedDeploy() != uint64(svc.Deploy.Number) {

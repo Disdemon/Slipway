@@ -428,7 +428,7 @@ func (cp *ControlPlane) forge(ctx context.Context, serviceID string, git state.G
 		return nil, ""
 	}
 	if serviceID != "" {
-		if own, err := cp.store.GitToken(ctx, serviceID); err == nil && own != "" {
+		if own, err := cp.store.GitToken(ctx, serviceID, git.Repository); err == nil && own != "" {
 			token = own
 		}
 	}

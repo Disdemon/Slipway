@@ -44,6 +44,8 @@ type DeploySummary struct {
 	// deploy says.
 	PreDeployNode    string `json:"-"`
 	PreDeployReplica int    `json:"-"`
+	// MadeAt is when the deploy was made. Only a Service's latest deploy says.
+	MadeAt time.Time `json:"-"`
 }
 
 // Deploy is one change to a service's workload spec.
@@ -223,14 +225,16 @@ func (s *PostgresStore) Rollback(ctx context.Context, project, env, name string,
 		}
 		// A commit still waiting for CI would undo the rollback when it
 		// passed, maybe hours later.
-		if _, err := tx.Exec(ctx,
-			`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
-			 WHERE service_id = $1 AND status = 'waiting'`,
-			cur.ID, fmt.Sprintf("not deployed: rolled back to deploy #%d while it waited for CI", target.Number), now); err != nil {
+		var ended Change
+		if err := cancelBuilds(ctx, tx, cur, []string{string(BuildWaiting)}, 0,
+			fmt.Sprintf("not deployed: rolled back to deploy #%d while it waited for CI", target.Number), now, &ended); err != nil {
 			return err
 		}
-		svc, change, err = s.restore(ctx, tx, cur, target, deployMeta{}, now)
-		return err
+		if svc, change, err = s.restore(ctx, tx, cur, target, deployMeta{}, now); err != nil {
+			return err
+		}
+		change.merge(ended)
+		return nil
 	})
 	return svc, change, err
 }
@@ -267,6 +271,11 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 		}
 		if svc.Deploy.Number != number {
 			return nil // a newer deploy came meanwhile
+		}
+		if svc.Deploy.Automatic {
+			// It went back to the last version that worked, which does not work
+			// now. Going back to the same one again would never end.
+			return nil
 		}
 		if svc.Spec.Once != nil {
 			return nil // nothing serves, and running an old version again helps nobody

@@ -560,6 +560,9 @@ type Store interface {
 	PanelAddresses(ctx context.Context) ([]PanelAddress, error)
 	AddPanelAddress(ctx context.Context, domain string, now time.Time) error
 	SetMainPanelAddress(ctx context.Context, domain string) error
+	// PromotePanelAddress makes a domain that waits to be the main one that,
+	// and reports whether it still waited.
+	PromotePanelAddress(ctx context.Context, domain string) (bool, error)
 	DeletePanelAddress(ctx context.Context, domain string) error
 	// SetDomainRules replaces the redirects, basic auth and response headers
 	// of a domain of a service in project.
@@ -738,8 +741,10 @@ type Store interface {
 	ServiceByDeployLink(ctx context.Context, linkID string) (Service, DeployLink, error)
 	// DeployLinkUsed notes that a link deployed its service.
 	DeployLinkUsed(ctx context.Context, linkID string, now time.Time) error
-	// GitToken returns a service's git token, or "".
-	GitToken(ctx context.Context, serviceID string) (string, error)
+	// GitToken returns a service's git token for the repository it is built
+	// from, or "". A token goes to no other repository than the one it was
+	// given for, also when that changed a moment ago.
+	GitToken(ctx context.Context, serviceID, repository string) (string, error)
 	// Webhook returns a service's webhook ID and secret.
 	Webhook(ctx context.Context, serviceID string) (id, secret string, err error)
 	// ServiceByWebhook returns the service built from git with a webhook ID,

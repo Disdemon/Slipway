@@ -335,13 +335,19 @@ func TestDeleteExpiredKeepsImagesThatKeptTagsName(t *testing.T) {
 	defer srv.Close()
 	keep := kept{images: map[string]bool{"shop-web:b2-0123456789ab": true}}
 
+	// A build wants to push: nothing more is deleted.
+	wanted := true
+	if n, err := deleteExpired(context.Background(), srv.Client(), srv.URL+"/v2/", "shop-web", keep, func() bool { return wanted }); err != nil || n != 0 || len(deletes) != 0 {
+		t.Fatalf("deleted %q while a build waits, %v", deletes, err)
+	}
+	wanted = false
 	// What a kept tag names cannot be told: nothing is deleted.
 	broken = "b14-0123456789ab"
-	if _, err := deleteExpired(context.Background(), srv.Client(), srv.URL+"/v2/", "shop-web", keep); err == nil || len(deletes) != 0 {
+	if _, err := deleteExpired(context.Background(), srv.Client(), srv.URL+"/v2/", "shop-web", keep, func() bool { return wanted }); err == nil || len(deletes) != 0 {
 		t.Fatalf("deleted %q, %v", deletes, err)
 	}
 	broken = ""
-	n, err := deleteExpired(context.Background(), srv.Client(), srv.URL+"/v2/", "shop-web", keep)
+	n, err := deleteExpired(context.Background(), srv.Client(), srv.URL+"/v2/", "shop-web", keep, func() bool { return wanted })
 	if err != nil || n != 1 || !slices.Equal(deletes, []string{"sha256:4"}) {
 		t.Fatalf("deleted %d, %q, %v", n, deletes, err)
 	}
@@ -379,9 +385,15 @@ func TestCleanUpWaitsForPushes(t *testing.T) {
 		}
 		got <- err
 	}()
+	for !r.pushWaits() {
+		time.Sleep(time.Millisecond)
+	}
 	cleaned()
 	if err := <-got; err != nil {
 		t.Fatal(err)
+	}
+	if r.pushWaits() {
+		t.Error("still waits once it is pushed")
 	}
 }
 

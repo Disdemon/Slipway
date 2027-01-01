@@ -457,7 +457,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb),
 	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
 	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false), coalesce(dl.pre_deploy, ''), coalesce(dl.scan, ''),
-	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0),
+	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0), coalesce(dl.created_at, s.created_at),
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''), coalesce(bl.ci_url, ''),
 	CASE WHEN bl.status = 'running' THEN bl.started_at END, coalesce(bl.tail, ''), bl.site,
@@ -484,7 +484,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
 	                   ORDER BY number DESC LIMIT 1) dr ON s.database IS NOT NULL
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy, scan,
-	                   pre_deploy_node, pre_deploy_replica FROM deploys
+	                   pre_deploy_node, pre_deploy_replica, created_at FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
 	LEFT JOIN LATERAL (SELECT number, status, commit, message, ci_url, started_at, site,
 	                   CASE WHEN status = 'running' THEN right(log, 32768) END AS tail FROM builds
@@ -509,7 +509,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy, &svc.Deploy.Scan,
-		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica,
+		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica, &svc.Deploy.MadeAt,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &buildStarted, &buildLog, &site, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
@@ -1033,9 +1033,16 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		// the image the service ran before.
 		spec.Image = existing.Spec.Image
 	}
-	if settings.git != nil || settings.database != nil {
+	switch {
+	case settings.database != nil:
 		spec.Digest = ""
-	} else if found && !meta.exactImage && meta.rollbackOf == 0 {
+	case settings.git != nil && meta.rollbackOf == 0:
+		// A build has no digest to look up. Until the first one is done the
+		// service runs the image it ran before, in the version it ran.
+		if spec.Digest = ""; found && spec.Image == existing.Spec.Image {
+			spec.Digest = existing.Spec.Digest
+		}
+	case found && !meta.exactImage && meta.rollbackOf == 0:
 		carryDigest(existing.Spec, &spec)
 	}
 	if spec.Site, err = withFound(ctx, tx, spec); err != nil {

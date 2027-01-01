@@ -64,6 +64,17 @@ func TestPanelAddresses(t *testing.T) {
 	if got := list(); got != "panel.example.com+ two.example.com+" {
 		t.Errorf("added: %s", got)
 	}
+	if ok, err := s.PromotePanelAddress(ctx, "panel.example.com"); err != nil || !ok {
+		t.Fatalf("one that waits: %v, %v", ok, err)
+	}
+	for _, d := range []string{"two.example.com", "nope.example.com"} {
+		if ok, err := s.PromotePanelAddress(ctx, d); err != nil || ok {
+			t.Errorf("%s no longer waits: %v, %v", d, ok, err)
+		}
+	}
+	if got := list(); got != "panel.example.com* two.example.com" {
+		t.Errorf("one promoted: %s", got)
+	}
 	if err := s.SetMainPanelAddress(ctx, "two.example.com"); err != nil {
 		t.Fatal(err)
 	}
