@@ -83,13 +83,11 @@ func (s *server) nodeMetrics(w http.ResponseWriter, r *http.Request) {
 
 // listAlerts answers GET /api/v1/alerts?firing=1.
 func (s *server) listAlerts(w http.ResponseWriter, r *http.Request) {
-	list, err := s.cp.ListAlerts(r.Context(), r.URL.Query().Get("firing") != "")
+	list, err := s.cp.ListAlerts(r.Context(), r.URL.Query().Get("firing") != "", principalFrom(r.Context()).User.OnlyProjects())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	// An alert about a server, with no project, is for everyone.
-	list = reachable(r, list, func(a state.Alert) string { return a.Project })
 	writeJSON(w, http.StatusOK, map[string]any{"alerts": list})
 }
 

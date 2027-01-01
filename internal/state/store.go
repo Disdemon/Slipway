@@ -919,7 +919,10 @@ type Store interface {
 	// it up.
 	AlertFailed(ctx context.Context, delivery int64, reason string, next *time.Time) error
 	// ListAlerts returns firing alerts, then resolved ones, newest first.
-	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
+	// Unless projects is nil, those of other projects are left out: see
+	// User.OnlyProjects. One without a project, about a server, is for
+	// everyone.
+	ListAlerts(ctx context.Context, firingOnly bool, projects []string, limit int) ([]Alert, error)
 	// PruneHistory removes old logs, builds, deploys, diagnoses and plans,
 	// and returns how many of each, by name.
 	PruneHistory(ctx context.Context, now time.Time) (map[string]int64, error)

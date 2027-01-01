@@ -202,7 +202,7 @@ func TestServerWithAWrongClock(t *testing.T) {
 		if err := cp.CheckAlerts(ctx); err != nil {
 			t.Fatal(err)
 		}
-		alerts, err := cp.ListAlerts(ctx, true)
+		alerts, err := cp.ListAlerts(ctx, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

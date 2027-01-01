@@ -37,7 +37,7 @@ func TestSleepReachesTheServer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if list, err := cp.ListAlerts(ctx, true); err != nil || len(list) != 0 {
+	if list, err := cp.ListAlerts(ctx, true, nil); err != nil || len(list) != 0 {
 		t.Fatalf("alerts: %+v %v", list, err)
 	}
 	v, err = cp.GetService(ctx, "shop", "", "web")

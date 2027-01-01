@@ -82,7 +82,7 @@ func TestTellOfRelease(t *testing.T) {
 		t.Errorf("told %d channels again", len(got))
 	}
 	// It is news, not an alert that fires and ends.
-	if list, err := cp.ListAlerts(ctx, false); err != nil || len(list) != 0 {
+	if list, err := cp.ListAlerts(ctx, false, nil); err != nil || len(list) != 0 {
 		t.Errorf("stored as %+v, %v", list, err)
 	}
 

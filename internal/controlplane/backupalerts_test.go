@@ -21,7 +21,7 @@ func firingNow(t *testing.T, cp *ControlPlane, rule string) string {
 	if err := cp.CheckAlerts(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	list, err := cp.ListAlerts(context.Background(), true)
+	list, err := cp.ListAlerts(context.Background(), true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -120,7 +120,7 @@ func TestCronFlow(t *testing.T) {
 	if err := checkAndSend(cp); err != nil {
 		t.Fatal(err)
 	}
-	alerts, err := cp.ListAlerts(ctx, true)
+	alerts, err := cp.ListAlerts(ctx, true, nil)
 	if err != nil || len(alerts) != 1 || alerts[0].Rule != RuleCronFailed || alerts[0].Subject != "shop/web cron report" {
 		t.Fatalf("alerts: %+v %v", alerts, err)
 	}
@@ -137,7 +137,7 @@ func TestCronFlow(t *testing.T) {
 	if err := checkAndSend(cp); err != nil {
 		t.Fatal(err)
 	}
-	if alerts, _ := cp.ListAlerts(ctx, true); len(alerts) != 0 {
+	if alerts, _ := cp.ListAlerts(ctx, true, nil); len(alerts) != 0 {
 		t.Fatalf("still firing: %+v", alerts)
 	}
 

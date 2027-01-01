@@ -148,7 +148,7 @@ type ControlPlane interface {
 	SearchEnvironmentLogs(ctx context.Context, project, env string, services []string, q controlplane.LogSearchQuery) (controlplane.LogSearch, error)
 	ServiceUsage(ctx context.Context, project, env, name string) (controlplane.ServiceUsage, error)
 	NodeMetrics(ctx context.Context, nodeID, rng string) (controlplane.Metrics, error)
-	ListAlerts(ctx context.Context, firingOnly bool) ([]state.Alert, error)
+	ListAlerts(ctx context.Context, firingOnly bool, projects []string) ([]state.Alert, error)
 	Inbox(ctx context.Context, u state.User) (controlplane.Inbox, error)
 	Overview(ctx context.Context, u state.User) (controlplane.Overview, error)
 	DeployRecords(ctx context.Context, u state.User, project string, f state.RecordFilter) ([]state.DeployRecord, error)
