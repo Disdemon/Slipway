@@ -116,6 +116,7 @@ func (s *server) authed(h http.HandlerFunc) http.HandlerFunc {
 			s.fail(w, err)
 			return
 		}
+		noHurry(w)
 		ctx := context.WithValue(r.Context(), principalKey{}, p)
 		// Who the changes this request makes are by, on the timeline.
 		by := actorName(p)
