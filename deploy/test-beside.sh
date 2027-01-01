@@ -198,6 +198,8 @@ docker inspect "$db" --format '{{json .NetworkSettings.Networks}}' | grep -q dok
 say_old "second of the old one"
 retry 30 "the old app does not answer" serves web.localhost "second of the old one"
 
+retry 90 "the app did not start again after the copy" beside '.domains[] | select(.host == "web.localhost")'
+
 echo "--- switch, and back, while visitors come"
 (while :; do
 	at web.localhost >>"$work/visits.log" 2>&1 || echo "LOST" >>"$work/visits.log"

@@ -54,7 +54,7 @@ others() {
 	echo "## interfaces"
 	ip -o link | awk -F': ' '{ sub(/@.*/, "", $2); print $2 }' | grep -v '^veth' | sort
 	echo "## units"
-	systemctl list-unit-files --no-legend | awk '{ print $1, $2 }' | sort
+	systemctl list-unit-files --no-legend | grep -v " generated" | awk '{ print $1, $2 }' | sort
 }
 snapshot() { # NAME
 	others >"$work/$1.others"

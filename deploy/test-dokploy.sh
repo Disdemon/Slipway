@@ -196,6 +196,8 @@ retry 30 "the old website does not answer" serves web.localhost "second web"
 step "switch the domains, one by one"
 from="$(lines)"
 for h in web docs.web docs-web wiki; do
+	# It is stopped while its files are copied.
+	retry 90 "the app of $h did not start again after the copy" node ".beside.domains | map(.host) | index(\"$h.localhost\")"
 	api POST "/api/v1/nodes/$node/beside/domains" "{\"host\":\"$h.localhost\",\"here\":true}" >/dev/null || fail "switch $h"
 	retry 60 "$h never came here" sh -c "curl -sS -k --max-time 5 --resolve $h.localhost:443:$ip https://$h.localhost/ | grep -q ^first"
 done

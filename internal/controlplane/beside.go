@@ -172,7 +172,8 @@ func (cp *ControlPlane) SwitchDomain(ctx context.Context, nodeID, host string, h
 	case st.Beside.Ports:
 		return NodeStatus{}, &conflictMessage{fmt.Sprintf("Slipway has the ports of this server, so every domain leads to it. Give them back to %s first", st.Beside.Title)}
 	case i < 0:
-		return NodeStatus{}, invalidArg("no app of Slipway's on this server has the domain %s", host)
+		// Also while its app is stopped, as it is for a copy of its files.
+		return NodeStatus{}, &conflictMessage{fmt.Sprintf("no app that runs in Slipway on this server has the domain %s. If it is starting, try again in a moment", host)}
 	case !here && st.Beside.Domains[i].Here && !st.Beside.Domains[i].Switched:
 		return NodeStatus{}, invalidArg("%s does not have the domain %s, so it cannot answer there", st.Beside.Title, host)
 	}
