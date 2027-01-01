@@ -362,7 +362,7 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 		// runs again when the agent is back.
 		return
 	case err != nil && errors.Is(buildCtx.Err(), context.DeadlineExceeded) && r.listed(k):
-		message := fmt.Sprintf("stopped after %s, the longest this build may take. If it needs longer, raise the limit in the service's settings; if not, a step of it is stuck", limitText(limit))
+		message := fmt.Sprintf("stopped after %s, the longest this build may take. If it needs longer, raise the limit in the service's settings; if not, a step of it is stuck", workload.ShortDuration(limit))
 		log.flush()
 		fmt.Fprintf(log, "\nBuild failed: %s\n", message)
 		log.flush()
@@ -388,18 +388,6 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 		r.Log.Info("build succeeded", "workload", k.workload, "build", k.number, "image", job.GetImage(),
 			"took", time.Since(start).Round(time.Second))
 	}
-}
-
-// limitText is a limit as people write it: 1h rather than 1h0m0s.
-func limitText(d time.Duration) string {
-	s := d.String()
-	if strings.HasSuffix(s, "m0s") {
-		s = strings.TrimSuffix(s, "0s")
-	}
-	if strings.HasSuffix(s, "h0m") {
-		s = strings.TrimSuffix(s, "0m")
-	}
-	return s
 }
 
 func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, job *agentv1.Build, log *logTail) (*agentv1.FoundSite, error) {

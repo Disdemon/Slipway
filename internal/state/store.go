@@ -709,6 +709,14 @@ type Store interface {
 	ListBuilds(ctx context.Context, project, env, name string, limit int) ([]Build, error)
 	// GetBuild returns one build with its log.
 	GetBuild(ctx context.Context, project, env, name string, number int) (Build, error)
+	// CancelBuild ends a build that has not finished; ErrConflict if it has.
+	CancelBuild(ctx context.Context, project, env, name string, number int, now time.Time) (Service, Build, Change, error)
+	// SweepBuilds ends the builds that do not end by themselves, and moves
+	// those whose builder is gone.
+	SweepBuilds(ctx context.Context, offline OfflineBuilders, now time.Time) ([]SweptBuild, error)
+	// SetBuildTimeout sets how long a build of a service may take; zero is
+	// the default.
+	SetBuildTimeout(ctx context.Context, project, env, name string, timeout time.Duration, now time.Time) (Service, error)
 	// BuildForDeploy returns the build that made a deploy.
 	BuildForDeploy(ctx context.Context, serviceID string, deploy int) (Build, error)
 	// ActiveBuilds returns the queued and running builds of the services on
