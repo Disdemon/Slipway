@@ -25,8 +25,10 @@ not signed in, or slipd), their address and user agent, the action
 (`service.env.set`), the project, environment and target, the HTTP status
 (refused requests are recorded too), and details: the request body with
 secret values replaced by `[redacted]` (any field whose name looks like a
-password, secret, token, key, code, URL or file contents; an object such as
-a service's secrets keeps its names), and long strings cut.
+password, secret, token, key, code, URL or file contents, and a template's
+inputs; an object such as a service's secrets keeps its names), and long
+strings cut. Of a request about rows, SQL or files the log has only what its
+handler names, and its size if it was refused.
 
 **A keyed hash chain.** Entries are numbered without gaps. Each entry's
 hash is an HMAC-SHA256 of the previous entry's hash and the entry's own
