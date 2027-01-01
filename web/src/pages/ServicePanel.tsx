@@ -35,7 +35,7 @@ import { needed } from '../needed'
 import { setPrefs, usePrefs } from '../prefs'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { HolesTab, holesText } from './Holes'
-import { Button, Code, Confirm, copy, CopyButton, Empty, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, notCopied, Pill, Status, Tabs, toast, toastError, type IconName, type Tone, typing, Switch } from '../ui'
+import { Button, Code, Confirm, CopyButton, CopyIcon, IconButton, Empty, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem,  Pill, Status, Tabs, toast,  type IconName, type Tone, typing, Switch } from '../ui'
 import { Editor } from '../Editor'
 import { canFollow } from '../traces'
 // The terminal loads only when opened: xterm.js is most of its weight.
@@ -195,11 +195,11 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
             </div>
             <div className="mt-1 flex min-w-0 items-center gap-x-3 gap-y-1 text-xs max-sm:flex-wrap">
               {s.domains[0] ? (
-                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-1 text-zinc-200 hover:text-accent-strong sm:max-w-[60%] sm:shrink-0">
+                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-1 text-zinc-200 hover:text-accent-strong sm:max-w-[75%] sm:shrink-0">
                   <span className="truncate">{s.domains[0].host}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
               ) : s.path_of?.[0] ? (
-                <a href={`https://${s.path_of[0].host}${s.path_of[0].path}`} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-1 text-zinc-200 hover:text-accent-strong sm:max-w-[60%] sm:shrink-0">
+                <a href={`https://${s.path_of[0].host}${s.path_of[0].path}`} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-1 text-zinc-200 hover:text-accent-strong sm:max-w-[75%] sm:shrink-0">
                   <span className="truncate">{s.path_of[0].host}{s.path_of[0].path}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
               ) : deploy && (!s.database || isStorage(s)) && !s.spec.once && (
@@ -801,27 +801,6 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
         </div>
       )}
     </div>
-  )
-}
-
-// CopyIcon copies a value from its row, and shows that it did.
-function CopyIcon({ text, label }: { text: string; label: string }) {
-  const [done, setDone] = useState(false)
-  return (
-    <IconButton label={done ? 'Copied' : label} icon={done ? 'check' : 'copy'} onClick={async () => {
-      if (!await copy(text)) return toastError(notCopied)
-      setDone(true)
-      window.setTimeout(() => setDone(false), 1200)
-    }} />
-  )
-}
-
-function IconButton({ label, icon, onClick, active }: { label: string; icon: Parameters<typeof Icon>[0]['name']; onClick: () => void; active?: boolean }) {
-  return (
-    <button type="button" aria-label={label} title={label} onClick={onClick}
-      className={`rounded-md p-1.5 hover:bg-hover ${active ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-100'}`}>
-      <Icon name={icon} className="size-3.5" />
-    </button>
   )
 }
 

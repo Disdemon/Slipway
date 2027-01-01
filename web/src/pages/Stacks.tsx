@@ -3,7 +3,7 @@ import { api, type Stack } from '../api'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { navigate, servicePath } from '../router'
-import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, Tabs, Time, shortCommit } from '../ui'
+import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, saveText, Tabs, Time, shortCommit } from '../ui'
 import { Editor } from '../Editor'
 import { AppUpdateDialog } from './AppUpdate'
 import { plural } from '../cluster'
@@ -243,16 +243,6 @@ function StackDetail({ stack: initial, onClose }: { stack: Stack; onClose: () =>
   )
 }
 
-// download saves text as a file in the browser.
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name.split('/').at(-1) ?? name
-  a.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
 // ExportEnvironment writes an environment as a slipway.toml, or ejects it
 // to what runs it without Slipway (ADR-020).
 export function ExportEnvironment({ project, env, onClose }: { project: string; env: string; onClose: () => void }) {
@@ -323,8 +313,8 @@ export function ExportEnvironment({ project, env, onClose }: { project: string; 
         <div className="flex justify-end gap-2 pt-1">
           {files ? (
             <>
-              {mode === 'eject' && <Button variant="ghost" onClick={() => names.forEach((n) => download(n, files[n]))}>Download all</Button>}
-              <Button variant="accent" onClick={() => download(shown, files[shown])}>Download {shown.split('/').at(-1)}</Button>
+              {mode === 'eject' && <Button variant="ghost" onClick={() => names.forEach((n) => saveText(n, files[n]))}>Download all</Button>}
+              <Button variant="accent" onClick={() => saveText(shown, files[shown])}>Download {shown.split('/').at(-1)}</Button>
             </>
           ) : (
             <Button variant="accent" busy={busy} onClick={() => run(mode, withSecrets)}>{mode === 'toml' ? 'Export' : 'Eject'}</Button>

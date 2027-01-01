@@ -569,7 +569,7 @@ export function Mark() {
 }
 
 // Icons, drawn on a 24px grid with a 1.75 stroke.
-const paths: Record<string, ReactNode> = {
+const paths = {
   home: <><path d="M4 10.5 12 4l8 6.500V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" /><path d="M9.500 20v-6h5v6" /></>,
   alert: <><path d="M12 4 2.8 19.5h18.4Z" /><path d="M12 10v4.5M12 17v.01" /></>,
   box: <><path d="M21 8 12 3 3 8v8l9 5 9-5Z" /><path d="m3 8 9 5 9-5M12 13v8" /></>,
@@ -584,6 +584,7 @@ const paths: Record<string, ReactNode> = {
   arrow: <path d="M4.5 12h15M13.5 6l6 6-6 6" />,
   swap: <path d="M4.5 8.5h14M15 5l3.5 3.5L15 12M19.5 15.5h-14M9 12l-3.5 3.5L9 19" />,
   chevron: <path d="m7 10 5 5 5-5" />,
+  up: <path d="m7 14 5-5 5 5" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>,
   layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></>,
@@ -629,7 +630,7 @@ const paths: Record<string, ReactNode> = {
   pulse: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />,
   keyboard: <><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14h8" /></>,
   terminal: <><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5" /></>,
-}
+} satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof paths
 
@@ -664,6 +665,38 @@ export function CopyButton({ text, label = 'Copy', size = 'sm', variant = 'ghost
       window.setTimeout(() => setDone(''), there ? 1200 : 4000)
     }}>{done || label}</Button>
   )
+}
+
+// IconButton is a small one in a row of them, named by its tooltip.
+export function IconButton({ label, icon, onClick, active }: { label: string; icon: IconName; onClick: () => void; active?: boolean }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick}
+      className={`shrink-0 rounded-md p-1.5 hover:bg-hover ${active ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-100'}`}>
+      <Icon name={icon} className="size-3.5" />
+    </button>
+  )
+}
+
+// CopyIcon is a CopyButton as small as that.
+export function CopyIcon({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <IconButton label={done ? 'Copied' : label} icon={done ? 'check' : 'copy'} onClick={async () => {
+      if (!await copy(text)) return toastError(notCopied)
+      setDone(true)
+      window.setTimeout(() => setDone(false), 1200)
+    }} />
+  )
+}
+
+// saveText saves text as a file in the browser.
+export function saveText(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name.split('/').at(-1) ?? name
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 // typing reports whether a key press goes into a field: the code editor's is
