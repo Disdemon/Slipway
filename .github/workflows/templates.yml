@@ -36,7 +36,7 @@ permissions:
 
 env:
   ISSUER: https://token.actions.githubusercontent.com
-  COSIGN_VERSION: v3.1.6
+  COSIGN_VERSION: v3.1.7
 
 jobs:
   pick:

@@ -48,7 +48,7 @@ RELEASES="${SLIPWAY_RELEASES_URL:-https://github.com/$REPO/releases}"
 # cosign checks the signature. It is downloaded for that and removed again, so
 # it need not be installed; these are the SHA-256 sums of the release used.
 # Keep the version in step with .github/workflows/release.yml.
-COSIGN_VERSION="v3.1.6"
+COSIGN_VERSION="v3.1.7"
 COSIGN_SHA256_AMD64="318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6"
 COSIGN_SHA256_ARM64="bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334"
 

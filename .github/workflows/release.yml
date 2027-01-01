@@ -31,7 +31,7 @@ permissions:
   contents: read
 
 env:
-  COSIGN_VERSION: v3.1.6
+  COSIGN_VERSION: v3.1.7
   SYFT_VERSION: v1.57.2
   ISSUER: https://token.actions.githubusercontent.com
 
