@@ -198,3 +198,31 @@ func jsonOf(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+// What a request writes in its headers or query does not keep it out of the
+// log: Postgres refuses NUL and bytes that are not UTF-8.
+func TestAuditTakesAnyText(t *testing.T) {
+	s := openStore(t)
+	var encoding string
+	if err := s.pool.QueryRow(ctx, "SHOW server_encoding").Scan(&encoding); err != nil || encoding != "UTF8" {
+		t.Fatalf("the test database is %s (%v), which takes what one in production refuses: this needs UTF8", encoding, err)
+	}
+	const odd, kept = "a\xff\x00é", "a\ufffd\ufffdé"
+	e, err := s.AppendAudit(ctx, AuditEntry{At: t0, ActorKind: ActorToken, ActorID: odd, Actor: odd, Token: odd, Address: odd, UserAgent: odd,
+		Action: "service.put", Project: odd, Environment: odd, Target: odd, Status: 200, Details: json.RawMessage(`{"a":"\u0000"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range []string{e.ActorID, e.Actor, e.Token, e.Address, e.UserAgent, e.Project, e.Environment, e.Target} {
+		if got != kept {
+			t.Errorf("kept %q, want %q", got, kept)
+		}
+	}
+	// A long one is cut between characters.
+	if e, err = s.AppendAudit(ctx, AuditEntry{At: t0, Action: "service.put", UserAgent: "x" + strings.Repeat("é", 400)}); err != nil || e.UserAgent != "x"+strings.Repeat("é", 299) {
+		t.Errorf("a long one: %q, %v", e.UserAgent, err)
+	}
+	if c, err := s.VerifyAudit(ctx); err != nil || !c.OK || c.Checked != 2 {
+		t.Errorf("verify %+v, %v", c, err)
+	}
+}

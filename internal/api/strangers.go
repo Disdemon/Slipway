@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,9 +69,11 @@ func strangerDetails(body any) any {
 	return nil
 }
 
+// cut returns at most the first n bytes of s, without half a character at the
+// end.
 func cut(s string, n int) string {
 	if len(s) > n {
-		return s[:n]
+		return strings.ToValidUTF8(s[:n], "")
 	}
 	return s
 }

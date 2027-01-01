@@ -55,6 +55,24 @@ func TestStrangersAndTheAuditLog(t *testing.T) {
 	}
 }
 
+// What is too long for the log is cut between characters, not within one.
+func TestCutKeepsCharacters(t *testing.T) {
+	cp := &fakeControlPlane{}
+	req := httptest.NewRequest("POST", "/api/v1/auth/login", strings.NewReader(`{"email":"`+strings.Repeat("é", 200)+`a"}`))
+	req.Header.Set(RequestHeader, "1")
+	req.Header.Set("User-Agent", "x"+strings.Repeat("é", 300))
+	NewHandler(cp, Options{Auth: teamAuth()}).ServeHTTP(httptest.NewRecorder(), req)
+	e := cp.audits[0]
+	if e.UserAgent != "x"+strings.Repeat("é", 249) || e.Actor != strings.Repeat("é", 127) {
+		t.Errorf("kept %q by %q", e.UserAgent, e.Actor)
+	}
+	for s, want := range map[string]string{"": "", "ab": "ab", "abc": "ab", "aé": "a", "€": ""} {
+		if got := cut(s, 2); got != want {
+			t.Errorf("cut(%q, 2) = %q, want %q", s, got, want)
+		}
+	}
+}
+
 func TestHTTPSStays(t *testing.T) {
 	h := NewHandler(&fakeControlPlane{}, Options{Auth: teamAuth()})
 	for proto, want := range map[string]string{"": "", "https": "max-age=15552000"} {
