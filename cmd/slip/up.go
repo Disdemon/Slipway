@@ -1,10 +1,8 @@
 package main
 
 import (
-	"archive/tar"
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -17,7 +15,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -31,17 +28,24 @@ import (
 // upStack is the stack slip up applies the file as.
 const upStack = "slipway"
 
-const upUsage = `Usage: slip up [-f slipway.toml] [--project P] [--environment E] [--prune [--yes]]
+const upUsage = `Usage: slip up [-f slipway.toml] [--project P] [--environment E] [--detach] [--prune [--yes]]
        slip validate [-f slipway.toml]
        slip export [--project P] [--environment E] [-o slipway.toml]
        slip eject [--project P] [--environment E] [--with-secrets] [-o DIR] [--force]
 
 slip up applies a slipway.toml to an environment: each service and database
 in it is made or changed to match. A service with build = "folder" is built
-from that folder, which slip up uploads; .git and what .slipwayignore (or
-else .gitignore) names are left out. Services the file no longer has keep
-running; --prune removes them, and their data. The project is the file's, or
---project; it is made if it does not exist.
+from that folder, which slip up uploads, without .git and what the
+.gitignore files of the repository name; a .slipwayignore is used instead of
+the .gitignore files beside and above it. .env files and node_modules stay
+behind too, unless a .slipwayignore brings them back with a line such as
+!.env. Services the file no longer has keep running; --prune removes them,
+and their data. The project is the file's, or --project; it is made if it
+does not exist.
+
+slip up waits until everything it built and deployed is up, and exits with an
+error if something is not; --detach returns at once. When something fails,
+--prune removes nothing.
 
 slip validate checks a slipway.toml without applying it. slip export writes
 an environment's services as a slipway.toml. slip eject writes what runs them
@@ -95,11 +99,13 @@ func upCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	env := fs.String("environment", "", "the environment (default production)")
 	prune := fs.Bool("prune", false, "remove the services the file no longer has, and their data")
 	yes := fs.Bool("yes", false, "with --prune, do not ask first")
+	detach := fs.Bool("detach", false, "return at once instead of following the builds and deploys")
+	timeout := fs.Duration("wait", defaultBuildWait, "how long to wait for all builds and deploys together")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
-		return errors.New("usage: slip up [-f slipway.toml] [--project P] [--environment E] [--prune]")
+		return errors.New("usage: slip up [-f slipway.toml] [--project P] [--environment E] [--detach] [--prune]")
 	}
 	f, content, err := loadManifest(*file)
 	if err != nil {
@@ -122,6 +128,7 @@ func upCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	uploads := map[string]string{}
 	digests := map[string]string{}
 	builds := f.Builds()
+	var envFiles []string
 	for _, name := range slices.Sorted(maps.Keys(builds)) {
 		folder := builds[name]
 		if d, ok := digests[folder]; ok {
@@ -129,7 +136,7 @@ func upCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			continue
 		}
 		root := filepath.Join(dir, filepath.FromSlash(folder))
-		archive, files, err := packSource(root)
+		src, err := packSource(root, sourceTop(root, dir))
 		if err != nil {
 			return fmt.Errorf("pack %s for %s: %w", root, name, err)
 		}
@@ -137,13 +144,27 @@ func upCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			Digest string `json:"digest"`
 			Size   int64  `json:"size"`
 		}
-		if err := c.upload("/api/v1/sources", archive, &info); err != nil {
+		if err := c.upload("/api/v1/sources", src.archive, &info); err != nil {
 			return fmt.Errorf("upload %s for %s: %w", root, name, err)
 		}
-		fmt.Fprintf(stdout, "Uploaded %s for %s: %d files, %s.\n", displayDir(root), name, files, humanBytes(info.Size))
+		fmt.Fprintf(stdout, "Uploaded %s for %s: %d files, %s.\n", displayDir(root), name, src.files, humanBytes(info.Size))
+		for _, n := range src.notes {
+			fmt.Fprintf(stdout, "  - %s\n", n)
+		}
+		envFiles = append(envFiles, src.env...)
 		uploads[name], digests[folder] = info.Digest, info.Digest
 	}
 
+	if len(envFiles) > 0 {
+		slices.Sort(envFiles)
+		fmt.Fprintf(stdout, "Left out %s, as such files often hold secrets. Set what the app needs with slip env set,\n"+
+			"or send one by naming it in %s, such as !%s\n", strings.Join(slices.Compact(envFiles), ", "), slipwayIgnore, path.Base(envFiles[0]))
+	}
+
+	before, err := stackServices(c, *project, *env)
+	if err != nil {
+		return err
+	}
 	ref := svcRef{project: *project, env: *env, name: upStack}
 	body := map[string]any{"kind": "slipway", "content": string(content)}
 	if len(uploads) > 0 {
@@ -158,6 +179,20 @@ func upCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		st.Removed = nil
 	}
 	printStack(stdout, st, true)
+	problems := st.failures()
+	if !*detach {
+		bad, err := followStack(c, st, before, *timeout, stdout)
+		if err != nil {
+			return err
+		}
+		problems = append(problems, bad...)
+	}
+	if len(problems) > 0 {
+		if len(removed) > 0 && *prune {
+			fmt.Fprintf(stdout, "\nNot everything is up, so nothing was removed. Still running: %s\n", strings.Join(removed, ", "))
+		}
+		return errors.New(strings.Join(problems, "; "))
+	}
 	if !*prune || len(removed) == 0 {
 		return nil
 	}
@@ -176,6 +211,57 @@ func upCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "Removed %s.\n", name)
 	}
 	return nil
+}
+
+// stackServices are an environment's services by name.
+func stackServices(c *client, project, env string) (map[string]serviceView, error) {
+	p := projectPath(project) + "/services"
+	if env == "" {
+		env = defaultEnvironment
+	}
+	var resp struct {
+		Services []serviceView `json:"services"`
+	}
+	if err := c.do(http.MethodGet, p+"?environment="+url.QueryEscape(env), nil, &resp); err != nil {
+		return nil, err
+	}
+	out := map[string]serviceView{}
+	for _, s := range resp.Services {
+		out[s.Name] = s
+	}
+	return out, nil
+}
+
+// followStack follows what applying a stack started, one service at a time,
+// and returns what went wrong.
+func followStack(c *client, st stackView, before map[string]serviceView, timeout time.Duration, stdout io.Writer) ([]string, error) {
+	after, err := stackServices(c, st.Project, st.Environment)
+	if err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(timeout)
+	var problems []string
+	for _, name := range st.Services {
+		was, is := before[name], after[name]
+		var err error
+		switch {
+		case is.Build.Number > was.Build.Number && is.Build.Status == "waiting":
+			// The job that runs slip up may be part of the CI it waits for.
+			fmt.Fprintf(stdout, "\n%s is built once its commit's CI passes; slip up does not wait for that.\n", is.ref())
+		case is.Build.Number > was.Build.Number:
+			fmt.Fprintf(stdout, "\n%s build #%d:\n", is.ref(), is.Build.Number)
+			err = followBuild(c, is.ref(), is.Build.Number, time.Until(deadline), stdout)
+		case is.Deploy.Number > was.Deploy.Number && is.NodeID == "":
+			fmt.Fprintf(stdout, "\n%s starts when a server can run it.\n", is.ref())
+		case is.Deploy.Number > was.Deploy.Number:
+			fmt.Fprintln(stdout)
+			err = waitForDeploy(c, is.ref(), is.Deploy.Number, time.Until(deadline), stdout)
+		}
+		if err != nil {
+			problems = append(problems, name+": "+err.Error())
+		}
+	}
+	return problems, nil
 }
 
 // ensureProject makes the project if it does not exist.
@@ -240,199 +326,6 @@ func humanBytes(n int64) string {
 		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
 	}
 	return fmt.Sprintf("%d bytes", n)
-}
-
-// packSource makes a gzipped tar archive of a folder, as the build gets it:
-// without .git or what the ignore file names. The same files make the same
-// archive, so an unchanged folder is not built again.
-func packSource(root string) ([]byte, int, error) {
-	info, err := os.Stat(root)
-	if err != nil {
-		return nil, 0, err
-	}
-	if !info.IsDir() {
-		return nil, 0, fmt.Errorf("%s is not a folder", root)
-	}
-	ignore, err := loadIgnore(root)
-	if err != nil {
-		return nil, 0, err
-	}
-	var buf bytes.Buffer
-	gz, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-	tw := tar.NewWriter(gz)
-	files := 0
-	epoch := time.Unix(0, 0)
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil || rel == "." {
-			return err
-		}
-		name := filepath.ToSlash(rel)
-		if d.Name() == ".git" || ignore.match(name, d.IsDir()) {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		hdr := &tar.Header{Name: name, ModTime: epoch, Format: tar.FormatPAX}
-		switch {
-		case d.Type()&fs.ModeSymlink != 0:
-			target, err := os.Readlink(p)
-			if err != nil {
-				return err
-			}
-			hdr.Typeflag, hdr.Linkname, hdr.Mode = tar.TypeSymlink, filepath.ToSlash(target), 0o777
-		case d.IsDir():
-			hdr.Typeflag, hdr.Name, hdr.Mode = tar.TypeDir, name+"/", 0o755
-		case d.Type().IsRegular():
-			fi, err := d.Info()
-			if err != nil {
-				return err
-			}
-			hdr.Typeflag, hdr.Size, hdr.Mode = tar.TypeReg, fi.Size(), 0o644
-			if fi.Mode()&0o111 != 0 {
-				hdr.Mode = 0o755
-			}
-		default:
-			return nil // sockets, devices: not source
-		}
-		if err := tw.WriteHeader(hdr); err != nil {
-			return err
-		}
-		if hdr.Typeflag == tar.TypeReg {
-			files++
-			f, err := os.Open(p)
-			if err != nil {
-				return err
-			}
-			_, err = io.Copy(tw, io.LimitReader(f, hdr.Size))
-			f.Close()
-			return err
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, 0, err
-	}
-	if err := tw.Close(); err != nil {
-		return nil, 0, err
-	}
-	if err := gz.Close(); err != nil {
-		return nil, 0, err
-	}
-	return buf.Bytes(), files, nil
-}
-
-// ignoreRules are the patterns of .slipwayignore, or else .gitignore, in
-// the folder, as git reads them: the last that matches decides, ! keeps,
-// a trailing / is for folders, and a / elsewhere anchors to the folder.
-type ignoreRules []ignoreRule
-
-type ignoreRule struct {
-	re        *regexp.Regexp
-	negate    bool
-	directory bool
-}
-
-func loadIgnore(root string) (ignoreRules, error) {
-	for _, name := range []string{".slipwayignore", ".gitignore"} {
-		b, err := os.ReadFile(filepath.Join(root, name))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		return parseIgnore(string(b)), nil
-	}
-	return nil, nil
-}
-
-func parseIgnore(content string) ignoreRules {
-	var rules ignoreRules
-	for _, line := range strings.Split(content, "\n") {
-		line = strings.TrimRight(line, " \r")
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		var r ignoreRule
-		if strings.HasPrefix(line, "!") {
-			r.negate, line = true, line[1:]
-		}
-		line = strings.TrimPrefix(line, `\`)
-		if strings.HasSuffix(line, "/") {
-			r.directory, line = true, strings.TrimSuffix(line, "/")
-		}
-		anchored := strings.Contains(line, "/")
-		line = strings.TrimPrefix(line, "/")
-		if line == "" {
-			continue
-		}
-		re := globRegexp(line)
-		if !anchored {
-			re = "(?:.*/)?" + re
-		}
-		r.re = regexp.MustCompile("^" + re + "$")
-		rules = append(rules, r)
-	}
-	return rules
-}
-
-// globRegexp turns a gitignore glob into a regular expression: * and ?
-// stay within a path segment, ** crosses them.
-func globRegexp(glob string) string {
-	var b strings.Builder
-	for i := 0; i < len(glob); i++ {
-		switch c := glob[i]; {
-		case strings.HasPrefix(glob[i:], "/**/"):
-			b.WriteString("/(?:.*/)?")
-			i += 3
-		case strings.HasPrefix(glob[i:], "**/"):
-			b.WriteString("(?:.*/)?")
-			i += 2
-		case strings.HasPrefix(glob[i:], "/**"):
-			b.WriteString("/.*")
-			i += 2
-		case strings.HasPrefix(glob[i:], "**"):
-			b.WriteString(".*")
-			i++
-		case c == '*':
-			b.WriteString("[^/]*")
-		case c == '?':
-			b.WriteString("[^/]")
-		case c == '[':
-			if j := strings.IndexByte(glob[i+1:], ']'); j >= 0 {
-				class := glob[i+1 : i+1+j]
-				if strings.HasPrefix(class, "!") {
-					class = "^" + class[1:]
-				}
-				b.WriteString("[" + strings.ReplaceAll(class, `\`, `\\`) + "]")
-				i += j + 1
-				continue
-			}
-			b.WriteString(`\[`)
-		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
-		}
-	}
-	return b.String()
-}
-
-// match reports whether a path, relative to the folder, is ignored.
-func (rules ignoreRules) match(name string, dir bool) bool {
-	ignored := false
-	for _, r := range rules {
-		if r.directory && !dir {
-			continue
-		}
-		if r.re.MatchString(name) {
-			ignored = !r.negate
-		}
-	}
-	return ignored
 }
 
 func exportCommand(c *client, args []string, stdout, stderr io.Writer) error {

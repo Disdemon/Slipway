@@ -98,6 +98,9 @@ services:
 		!slices.ContainsFunc(st.Warnings, func(w string) bool { return strings.Contains(w, "cache: left out: a service named cache exists") }) {
 		t.Fatalf("stack %+v", st)
 	}
+	if len(st.Failed) != 1 || st.Failed[0].Service != "cache" {
+		t.Fatalf("failed %+v", st.Failed)
+	}
 	db, err := store.GetService(ctx, "shop", "", "db")
 	if err != nil || db.Database == nil || db.Database.Version != "16" || db.Secrets["POSTGRES_PASSWORD"] != "hunter2" || db.Stack != "app" {
 		t.Fatalf("db %+v %v", db, err)
@@ -151,6 +154,21 @@ services:
 	// A pasted file needs no repository; removing the stack keeps its
 	// services.
 	if _, err := cp.PutStack(ctx, "shop", "", "tools", StackRequest{Content: "services:\n  adminer:\n    image: adminer:4\n    ports: [\"8081:8080\"]\n"}); err != nil {
+		t.Fatal(err)
+	}
+	// A service that cannot be made is named as failed; the rest goes on.
+	half, err := cp.PutStack(ctx, "shop", "", "half", StackRequest{Kind: state.StackSlipway,
+		Content: "[services.fine]\nimage = \"nginx\"\n\n[services.lost]\nimage = \"nginx\"\nnode = \"nowhere\"\n"})
+	if err != nil || len(half.Failed) != 1 || half.Failed[0].Service != "lost" || !strings.Contains(half.Failed[0].Reason, "nowhere") {
+		t.Fatalf("half a stack: %+v %v", half, err)
+	}
+	if got, err := cp.GetStack(ctx, "shop", "", "half"); err != nil || len(got.Failed) != 0 || len(got.Warnings) != 1 {
+		t.Fatalf("half a stack, read: %+v %v", got, err)
+	}
+	if _, err := store.GetService(ctx, "shop", "", "fine"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cp.DeleteStack(ctx, "shop", "", "half"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cp.PutStack(ctx, "shop", "", "both", StackRequest{Content: "x", Git: git}); !errors.Is(err, ErrInvalidArgument) {

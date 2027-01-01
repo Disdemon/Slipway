@@ -21,6 +21,10 @@ import (
 
 func TestIgnoreRules(t *testing.T) {
 	rules := parseIgnore("# comment\nnode_modules/\n*.log\n/dist\nbuild/**/cache\n!keep.log\ndocs/*.md\n\n")
+	matches := func(name string, dir bool) bool {
+		r := rules.last(name, dir)
+		return r != nil && !r.negate
+	}
 	for name, want := range map[string]bool{
 		"node_modules":        true, // as a folder
 		"app/node_modules":    true,
@@ -35,11 +39,11 @@ func TestIgnoreRules(t *testing.T) {
 		"docs/deep/readme.md": false,
 		"src/main.go":         false,
 	} {
-		if got := rules.match(name, name == "node_modules" || name == "app/node_modules" || name == "dist" || strings.HasSuffix(name, "cache")); got != want {
+		if got := matches(name, name == "node_modules" || name == "app/node_modules" || name == "dist" || strings.HasSuffix(name, "cache")); got != want {
 			t.Errorf("match(%q) = %v, want %v", name, got, want)
 		}
 	}
-	if rules.match("node_modules", false) {
+	if matches("node_modules", false) {
 		t.Error("node_modules/ matched a file")
 	}
 }
@@ -88,14 +92,14 @@ func TestPackSource(t *testing.T) {
 		"debug.log":           "noise",
 		".gitignore":          "node_modules/\n*.log\n",
 	})
-	a, files, err := packSource(dir)
+	a, err := packSource(dir, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := listArchive(t, a)
+	got := listArchive(t, a.archive)
 	want := map[string]string{"Dockerfile": "FROM nginx\n", "site/": "", "site/index.html": "hi", ".gitignore": "node_modules/\n*.log\n"}
-	if files != 3 || len(got) != len(want) {
-		t.Fatalf("%d files, archive %v", files, got)
+	if a.files != 3 || len(got) != len(want) {
+		t.Fatalf("%d files, archive %v", a.files, got)
 	}
 	for k, v := range want {
 		if got[k] != v {
@@ -106,14 +110,14 @@ func TestPackSource(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(dir, "Dockerfile"), time.Unix(1e9, 0), time.Unix(1e9, 0)); err != nil {
 		t.Fatal(err)
 	}
-	again, _, err := packSource(dir)
-	if err != nil || !bytes.Equal(a, again) {
+	again, err := packSource(dir, dir)
+	if err != nil || !bytes.Equal(a.archive, again.archive) {
 		t.Fatalf("a second archive differs: %v", err)
 	}
 	// .slipwayignore wins over .gitignore.
 	writeFiles(t, dir, map[string]string{".slipwayignore": "site/\n"})
-	b, _, _ := packSource(dir)
-	if got := listArchive(t, b); got["site/index.html"] != "" || got["debug.log"] != "noise" {
+	b, _ := packSource(dir, dir)
+	if got := listArchive(t, b.archive); got["site/index.html"] != "" || got["debug.log"] != "noise" {
 		t.Errorf("with .slipwayignore: %v", got)
 	}
 }
@@ -151,6 +155,8 @@ image = "adminer:4"
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/projects":
 			w.WriteHeader(http.StatusCreated)
 			fmt.Fprint(w, `{"name":"shop"}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/projects/shop/services":
+			fmt.Fprint(w, `{"services":[]}`)
 		case r.URL.Path == "/api/v1/sources":
 			uploads++
 			if r.Header.Get("Content-Type") != "application/gzip" || len(listArchive(t, body)) != 1 {

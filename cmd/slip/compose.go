@@ -36,6 +36,31 @@ type stackView struct {
 	Removed     []string  `json:"removed"`
 	Update      bool      `json:"update"`
 	AppliedAt   time.Time `json:"applied_at"`
+	// Failed are the services that were just applied and are not as the file
+	// says; an older slipd only warns about them.
+	Failed []struct {
+		Service string `json:"service"`
+		Reason  string `json:"reason"`
+	} `json:"failed"`
+}
+
+// failures says which services were not deployed.
+func (st stackView) failures() []string {
+	var out []string
+	for _, f := range st.Failed {
+		out = append(out, f.Service+": not deployed")
+	}
+	return out
+}
+
+// printApplied prints a stack that was just applied, and returns an error if
+// some of its services were not deployed.
+func printApplied(w io.Writer, st stackView) error {
+	printStack(w, st, true)
+	if bad := st.failures(); len(bad) > 0 {
+		return errors.New(strings.Join(bad, "; "))
+	}
+	return nil
 }
 
 const composeUsage = `Usage: slip compose up [--project P] [--environment E] [--name N] -f compose.yaml
@@ -85,8 +110,7 @@ func composeCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			if err := c.do(http.MethodPost, stackPath(ref, "/apply"), nil, &st); err != nil {
 				return err
 			}
-			printStack(stdout, st, true)
-			return nil
+			return printApplied(stdout, st)
 		}
 		var st stackView
 		if err := c.do(http.MethodGet, stackPath(ref, ""), nil, &st); err != nil {
@@ -165,8 +189,7 @@ func composeUp(c *client, args []string, stdout, stderr io.Writer) error {
 	if err := c.do(http.MethodPut, stackPath(ref, ""), body, &st); err != nil {
 		return err
 	}
-	printStack(stdout, st, true)
-	return nil
+	return printApplied(stdout, st)
 }
 
 // stackName makes a stack name of a directory or repository name, as

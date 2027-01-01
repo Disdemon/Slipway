@@ -8,13 +8,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/version"
 )
 
@@ -153,7 +156,8 @@ Commands:
                                        Manage where community templates come from
   templates save --title T             Make a template of your own from a project
   templates deploy --domain D <name>   Deploy an app such as Plausible or Gitea, with its databases
-  up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds
+  up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds,
+                                       and wait until it is up
   validate [-f slipway.toml]           Check a slipway.toml without applying it
   export [--project P] [-o FILE]       Write an environment as a slipway.toml
   eject [--project P] [--with-secrets] Write docker-compose.yml, a Caddyfile and backup
@@ -198,12 +202,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	c := &client{base: strings.TrimRight(*server, "/"), http: &http.Client{Timeout: 30 * time.Second}}
+	base, err := serverURL(*server)
+	if err != nil {
+		fmt.Fprintln(stderr, "slip:", err)
+		return 2
+	}
+	c := &client{base: base, http: &http.Client{Timeout: 30 * time.Second}}
 	c.token = os.Getenv("SLIP_TOKEN")
-	if c.token == "" && strings.TrimRight(cfg.Server, "/") == c.base {
+	if saved, err := serverURL(cfg.Server); c.token == "" && err == nil && saved == c.base {
 		c.token = cfg.Token
 	}
-	var err error
+	if (c.token != "" || args[0] == "login") && readableOnTheWay(c.base) {
+		fmt.Fprintf(stderr, "Warning: %s is not encrypted, so others on the way can read your password and token. Use its https:// address.\n", c.base)
+	}
 	switch {
 	case args[0] == "version" || args[0] == "--version" || args[0] == "-v":
 		fmt.Fprintln(stdout, "slip "+version.Get().String())
@@ -560,7 +571,7 @@ func (c *client) do(method, path string, in, out any) error {
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("cannot reach slipd at %s: %w", c.base, err)
+		return passingError{fmt.Errorf("cannot reach slipd at %s: %w", c.base, err)}
 	}
 	defer resp.Body.Close()
 
@@ -574,7 +585,77 @@ func (c *client) do(method, path string, in, out any) error {
 		_, err := io.Copy(w, resp.Body)
 		return err
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return passingError{fmt.Errorf("slipd's answer cannot be read: %w", err)}
+	}
+	return nil
+}
+
+// passingError is a failure that may be over in a moment: slipd restarts, or
+// the network is gone.
+type passingError struct{ error }
+
+func (e passingError) Unwrap() error { return e.error }
+
+// poll asks for something that is under way. A failure that may pass is
+// tried again until the deadline.
+func (c *client) poll(path string, out any, deadline time.Time, stdout io.Writer) error {
+	for said := false; ; said = true {
+		err := c.do(http.MethodGet, path, nil, out)
+		if passing := (passingError{}); !errors.As(err, &passing) || time.Now().After(deadline) {
+			return err
+		}
+		if !said {
+			fmt.Fprintf(stdout, "Lost touch with slipd; trying again: %v\n", err)
+		}
+		time.Sleep(5 * pollInterval)
+	}
+}
+
+// serverURL is a server's address as requests use it. One without a scheme
+// is taken to speak HTTPS, unless it is on this computer.
+func serverURL(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	bare := !strings.Contains(s, "://")
+	if s = strings.TrimRight(s, "/"); s == "" {
+		return "", nil
+	}
+	if bare {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
+		return "", fmt.Errorf("%q is not a server's address; give one such as https://slipway.example.com", s)
+	}
+	if ip := net.ParseIP(u.Hostname()); bare && (u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()) {
+		u.Scheme = "http"
+	}
+	return u.String(), nil
+}
+
+// tailnet is the range of addresses that Tailscale and carriers use inside
+// their networks.
+var tailnet = netip.MustParsePrefix("100.64.0.0/10")
+
+// readableOnTheWay reports whether a server is asked without encryption over
+// more than a private network.
+func readableOnTheWay(server string) bool {
+	u, err := url.Parse(server)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		return !ip.IsLoopback() && !ip.IsPrivate() && !ip.IsLinkLocalUnicast() && !tailnet.Contains(ip)
+	}
+	// Names without a dot, and those endings, are only known in a network.
+	for _, end := range []string{".localhost", ".local", ".internal", ".lan", ".home.arpa"} {
+		if strings.HasSuffix(host, end) {
+			return false
+		}
+	}
+	return strings.Contains(host, ".")
 }
 
 // doAnon sends a request without the token. With any401 it decodes the
@@ -612,6 +693,30 @@ func errNoPassword(why string) error {
 
 // apiError turns an error response into an error.
 func (c *client) apiError(resp *http.Response) error {
+	err := c.answerError(resp)
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+		return passingError{err}
+	}
+	return err
+}
+
+const versionPath = "/api/v1/version"
+
+// tooOld explains a request slipd does not understand when it is older than
+// slip.
+func (c *client) tooOld(why string) string {
+	if !strings.Contains(why, "json: unknown field") && why != "no such API route" {
+		return ""
+	}
+	var server version.Info
+	mine := version.Get().Version
+	if c.do(http.MethodGet, versionPath, nil, &server) != nil || !upgrade.Newer(mine, server.Version) {
+		return ""
+	}
+	return fmt.Sprintf("\nThis slip is %s and the server runs %s, which does not know this yet. Upgrade the server with: slip upgrade latest", mine, server.Version)
+}
+
+func (c *client) answerError(resp *http.Response) error {
 	if resp.StatusCode == http.StatusUnauthorized && !c.anon {
 		if c.token == "" {
 			return fmt.Errorf("not signed in to %s; run: slip login", c.base)
@@ -633,7 +738,10 @@ func (c *client) apiError(resp *http.Response) error {
 		case apiErr.SSORequired:
 			return errNoPassword("This team signs in with single sign-on or a passkey, not a password")
 		}
-		return errors.New(apiErr.Error)
+		if resp.Request.URL.Path == versionPath {
+			return errors.New(apiErr.Error)
+		}
+		return errors.New(apiErr.Error + c.tooOld(apiErr.Error))
 	}
 	return fmt.Errorf("slipd returned %s", resp.Status)
 }

@@ -115,7 +115,7 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 	said := ""
 	for {
 		var b buildView
-		if err := c.do(http.MethodGet, path, nil, &b); err != nil {
+		if err := c.poll(path, &b, deadline, stdout); err != nil {
 			return err
 		}
 		if b.Status == "waiting" && said != "waiting" {
@@ -131,7 +131,11 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 		case "succeeded":
 			fmt.Fprintf(stdout, "%s succeeded.\n", ref)
 			if b.Deploy == 0 {
-				fmt.Fprintf(stdout, "It was not deployed: %s\n", orDash(strings.TrimPrefix(b.Message, "not deployed: ")))
+				why, refused := strings.CutPrefix(b.Message, "not deployed: ")
+				fmt.Fprintf(stdout, "It was not deployed: %s\n", orDash(why))
+				if refused && !strings.HasSuffix(why, " is newer") {
+					return errors.New("the build was not deployed")
+				}
 				return nil
 			}
 			return waitForDeploy(c, svc, b.Deploy, time.Until(deadline)+time.Minute, stdout)
@@ -151,11 +155,14 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 		}
 		if time.Now().After(deadline) {
 			fmt.Fprintf(stdout, "%s is still %s. Follow it with: slip builds%s --log %d %s\n", ref, b.Status, svc.flags(), number, svc.name)
-			return nil
+			return errStillGoing
 		}
 		time.Sleep(pollInterval)
 	}
 }
+
+// errStillGoing is a wait that ended before what it waited for.
+var errStillGoing = errors.New("gave up waiting; it goes on without slip")
 
 // printLog prints the part of a build's log after printed bytes, and returns
 // how much of the log has been printed. The API keeps only the end of a log,
