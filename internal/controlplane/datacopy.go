@@ -3,6 +3,7 @@ package controlplane
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -19,7 +20,7 @@ import (
 const (
 	copyTimeout = 6 * time.Hour
 	// copyOutput is how much of what the tools say is kept: its end.
-	copyOutput = 4 << 10
+	copyOutput = 16 << 10
 )
 
 // How a DataCopy is doing.
@@ -29,8 +30,9 @@ const (
 	CopyFailed    = "failed"
 )
 
-// DataCopy is a database's last copy from another server. slipd keeps it in
-// memory: a restart ends one that runs, and forgets it.
+// DataCopy is a service's last copy from elsewhere. slipd keeps it in memory,
+// and after a restart looks it up in the audit log: nobody knows then how one
+// ended that was running.
 type DataCopy struct {
 	// Status is running, succeeded or failed; empty is that there was none.
 	Status     string     `json:"status,omitempty"`
@@ -47,6 +49,8 @@ type DataCopy struct {
 type dataCopies struct {
 	mu   sync.Mutex
 	last map[string]DataCopy
+	// looked are the services whose last copy was looked up after a restart.
+	looked map[string]bool
 }
 
 func (c *dataCopies) set(id string, d DataCopy) {
@@ -68,11 +72,84 @@ func (cp *ControlPlane) CopyOf(ctx context.Context, project, env, name string) (
 	if err != nil {
 		return DataCopy{}, err
 	}
-	cp.copies.mu.Lock()
-	defer cp.copies.mu.Unlock()
-	d := cp.copies.last[svc.ID]
+	d, err := cp.lastCopy(ctx, svc)
+	if err != nil {
+		return DataCopy{}, err
+	}
 	if o != nil {
 		d.Old = platformTitle(o.Platform)
+	}
+	return d, nil
+}
+
+// copyActions are the audit log's names for a copy that begins and one that ended.
+func copyActions(svc state.Service) (started, done string) {
+	kind := "database"
+	if svc.Database == nil {
+		kind = "service"
+	}
+	return kind + ".copy_started", kind + ".copy_done"
+}
+
+// copyDetails are what the audit log keeps of a copy.
+type copyDetails struct {
+	Service string `json:"service"`
+	From    string `json:"from"`
+	Status  string `json:"status,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// lastCopy is a service's last copy, which another slipd may have begun.
+func (cp *ControlPlane) lastCopy(ctx context.Context, svc state.Service) (DataCopy, error) {
+	cp.copies.mu.Lock()
+	d, known := cp.copies.last[svc.ID]
+	known = known || cp.copies.looked[svc.ID]
+	cp.copies.mu.Unlock()
+	if known {
+		return d, nil
+	}
+	find := func(action string) (at time.Time, out copyDetails, err error) {
+		entries, err := cp.store.ListAudit(ctx, state.AuditFilter{Action: action, Project: svc.Project, Limit: 200})
+		if err != nil {
+			return at, out, fmt.Errorf("look up the last copy: %w", err)
+		}
+		for _, e := range entries {
+			var c copyDetails
+			if json.Unmarshal(e.Details, &c) == nil && c.Service == svc.ID {
+				return e.At, c, nil
+			}
+		}
+		return at, out, nil
+	}
+	started, done := copyActions(svc)
+	began, from, err := find(started)
+	if err != nil {
+		return DataCopy{}, err
+	}
+	ended, how, err := find(done)
+	if err != nil {
+		return DataCopy{}, err
+	}
+	switch {
+	case began.IsZero():
+	case ended.Before(began):
+		d = DataCopy{Status: CopyFailed, From: from.From, StartedAt: &began, FinishedAt: &began,
+			Message: "Slipway restarted while it ran, so nobody saw how it ended. Copy it again."}
+	default:
+		d = DataCopy{Status: how.Status, From: how.From, StartedAt: &began, FinishedAt: &ended, Message: how.Message}
+	}
+	cp.copies.mu.Lock()
+	defer cp.copies.mu.Unlock()
+	// One may have begun meanwhile.
+	if now, ok := cp.copies.last[svc.ID]; ok {
+		return now, nil
+	}
+	if cp.copies.looked == nil {
+		cp.copies.last, cp.copies.looked = map[string]DataCopy{}, map[string]bool{}
+	}
+	cp.copies.looked[svc.ID] = true
+	if d.Status != "" {
+		cp.copies.last[svc.ID] = d
 	}
 	return d, nil
 }
@@ -114,16 +191,19 @@ func (cp *ControlPlane) startCopy(ctx context.Context, svc state.Service, from s
 	go func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), copyTimeout)
 		defer cancel()
+		started, done := copyActions(svc)
+		cp.auditSystem(ctx, started, svc.Project, svc.Environment, svc.Name, map[string]any{"service": svc.ID, "from": d.From})
 		end := d
 		end.Status, end.Message = run(ctx)
 		at := cp.now()
 		end.FinishedAt = &at
-		cp.copies.set(svc.ID, end)
-		action := "database.copy_done"
-		if svc.Database == nil {
-			action = "service.copy_done"
+		details := map[string]any{"service": svc.ID, "from": d.From, "status": end.Status}
+		if end.Message != "" {
+			details["message"] = end.Message
 		}
-		cp.auditSystem(ctx, action, svc.Project, svc.Environment, svc.Name, map[string]any{"from": d.From, "status": end.Status})
+		// Written down before it shows, so that a restart never forgets it.
+		cp.auditSystem(context.WithoutCancel(ctx), done, svc.Project, svc.Environment, svc.Name, details)
+		cp.copies.set(svc.ID, end)
 		cp.log.Info("data copied from elsewhere", "service", svc.Label(), "status", end.Status, "took", at.Sub(now).Round(time.Second))
 	}()
 	return d, nil
@@ -137,19 +217,27 @@ func (cp *ControlPlane) copyData(ctx context.Context, svc state.Service, command
 		}
 		return len(p), nil
 	}))
-	said := tail(string(out), 6)
+	all := string(out)
 	for _, secret := range append(slices.Collect(maps.Values(svc.Secrets)), password) {
 		if len(secret) > 3 {
-			said = strings.ReplaceAll(said, secret, "…")
+			all = strings.ReplaceAll(all, secret, "…")
 		}
 	}
+	notes, rest := backup.CopySaid(strings.ToValidUTF8(all, ""))
+	note, said := strings.Join(notes, " "), tail(rest, 6)
 	switch {
 	case ctx.Err() != nil:
 		return CopyFailed, "It took longer than " + fmt.Sprint(int(copyTimeout.Hours())) + " hours, so it was stopped. " + partial
 	case err != nil:
 		return CopyFailed, "It broke off: " + err.Error() + ". " + partial
 	case code == 0:
-		return CopySucceeded, ""
+		return CopySucceeded, note
+	case code == backup.CopyIncomplete:
+		return CopyFailed, strings.TrimSpace("The main database is here, but not every other one. " + note + " " + said)
+	case code == backup.CopyNoRoom:
+		return CopyFailed, "Nothing here changed. " + note
+	case code == backup.CopyBusy:
+		return CopyFailed, "A copy into this database that began earlier still runs. Try again in a few minutes, or restart the database to stop it."
 	case code == backup.CopyUnread:
 		return CopyFailed, "The old database could not be read, so nothing here changed. " + cmp.Or(said, "It gave no reason.")
 	case code == backup.CopyUnwritten && svc.Database.Engine == state.EnginePostgres:

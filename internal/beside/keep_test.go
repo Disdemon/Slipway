@@ -1,0 +1,71 @@
+package beside
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"testing"
+
+	"github.com/Disdemon/Slipway/internal/docker"
+)
+
+type keeperDocker struct {
+	fakeDocker
+	volumes []docker.Volume
+}
+
+func (k *keeperDocker) ListVolumes(context.Context, map[string]string) ([]docker.Volume, error) {
+	return k.volumes, nil
+}
+func (k *keeperDocker) ImageExists(context.Context, string) (bool, error) { return true, nil }
+func (k *keeperDocker) PullImage(context.Context, string) error           { return nil }
+func (k *keeperDocker) CreateContainer(_ context.Context, name string, cfg docker.ContainerConfig) (string, error) {
+	k.list = append(k.list, container(name, "created", cfg.HostConfig.Mounts[0].Source, cfg.Labels))
+	return name, nil
+}
+func (k *keeperDocker) RemoveContainer(_ context.Context, id string) error {
+	k.list = slices.DeleteFunc(k.list, func(c docker.Container) bool { return c.ID == id })
+	return nil
+}
+
+func container(id, state, volume string, labels map[string]string) docker.Container {
+	c := docker.Container{ID: id, State: state, Labels: labels, Mounts: make([]docker.Mounted, 1)}
+	c.Mounts[0].Type, c.Mounts[0].Name = "volume", volume
+	return c
+}
+
+func (k *keeperDocker) held() []string {
+	var out []string
+	for _, c := range k.list {
+		if v := c.Labels[docker.LabelKeeps]; v != "" && c.Running() {
+			out = append(out, v)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestVolumesOfStoppedServicesAreKept(t *testing.T) {
+	needed := true
+	d := &keeperDocker{volumes: []docker.Volume{{Name: "slipway-shop-db"}, {Name: "slipway-shop-web"}, {Name: "old-app-files"}, {Name: "slipway-shop-once"}}}
+	d.list = []docker.Container{container("web", "running", "slipway-shop-web", nil), container("once", "exited", "slipway-shop-once", nil)}
+	k := &Keeper{Docker: d, Needed: func() bool { return needed }, Log: slog.New(slog.DiscardHandler)}
+	pass := func(want ...string) {
+		t.Helper()
+		if err := k.pass(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := d.held(); !slices.Equal(got, want) {
+			t.Errorf("held = %v, want %v", got, want)
+		}
+	}
+	pass("slipway-shop-db", "slipway-shop-once")
+	pass("slipway-shop-db", "slipway-shop-once")
+	// The database starts again, and the app stops.
+	d.list = append(d.list, container("db", "running", "slipway-shop-db", nil))
+	d.set("web", "exited")
+	pass("slipway-shop-once", "slipway-shop-web")
+	// The other platform is gone.
+	needed = false
+	pass()
+}

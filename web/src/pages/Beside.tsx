@@ -5,6 +5,7 @@ import { queries, useResource } from '../live'
 import { useCan } from '../me'
 import { Link, servicePath } from '../router'
 import { Button, Confirm, ErrorNote, Pill, StatusDot, toast } from '../ui'
+import { NotCopied, notCopied, OldPlatformSteps } from './OldPlatform'
 import { Panel } from './Server'
 
 // Sharing a server with another platform, whose proxy hands Slipway its
@@ -51,15 +52,17 @@ function SwitchAsk({ node, d, onConfirm, onClose }: { node: Node; d: BesideDomai
   const empty = kept.filter((c) => c.copy?.status !== 'succeeded').map((c) => c.name)
   if (d.here) return (
     <Confirm title={`Switch ${d.host} back?`} confirm="Switch back"
-      body={<p>Its visitors go to the app at {there} again, within seconds. Start that one first if you stopped it. What people saved here since the switch stays here.</p>}
+      body={<p>Its visitors go to the app at {there} again, within seconds. Start that one first if you stopped it. Whatever was saved here since the switch stays here: the old app will not have it.</p>}
       onConfirm={onConfirm} onClose={onClose} />
   )
   const down = health && health.tone !== 'ok'
+  const paths = node.beside!.lost_paths?.filter((p) => p.startsWith(`${d.host}/`)) ?? []
   return (
     <Confirm title={`Switch ${d.host} here?`} confirm="Switch here" danger={down || empty.length > 0} disabled={beside.length > 0 && copies.loading}
       body={<div className="space-y-3">
-        <p>Its visitors come to {app ? <b className="font-medium text-zinc-200">{app.name}</b> : 'Slipway'} here within seconds. You can switch it back.</p>
+        <p>Its visitors come to {app ? <b className="font-medium text-zinc-200">{app.name}</b> : 'Slipway'} here within seconds. You can switch it back, but the old app will not have what is saved here in the meantime.</p>
         {down && <p className="text-amber-200">{app!.name} is not running yet: {health.label}. Visitors would meet an error.</p>}
+        {paths.length > 0 && <p className="text-amber-200">Another app at {there} answers {and(paths)}. The whole domain comes here, so nobody reaches that app any more. Move it in first, and give it that path of the domain.</p>}
         {empty.length > 0 && <p className="text-amber-200">Nothing was copied from {there} yet for {and(empty)}, so visitors may find {empty.length === 1 ? 'it' : 'them'} empty.</p>}
         {kept.length > 0 && <p>Stop the app at {there} and copy once more first, or what it saved since the last copy stays behind. Apps that use the same database have to be stopped and switched together.</p>}
       </div>}
@@ -75,6 +78,9 @@ export function SwitchDomain({ node, d }: { node: Node; d: BesideDomain }) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
   const waiting = want !== undefined && want !== d.here
+  const cluster = useCluster().data
+  const app = appOf(cluster?.services, d.host)
+  const starting = !d.here && !!app && healthOf(app, cluster!.nodes).tone === 'busy'
   useWatch(waiting)
   useEffect(() => {
     if (!waiting) return
@@ -84,7 +90,7 @@ export function SwitchDomain({ node, d }: { node: Node; d: BesideDomain }) {
   if (!admin || d.here && !d.switched && !waiting) return null
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button size="sm" busy={waiting} aria-label={`${d.here ? 'Switch back' : 'Switch here'}: ${d.host}`} onClick={() => { setError(''); setAsking(true) }}>{waiting ? 'Switching…' : d.here ? 'Switch back' : 'Switch here'}</Button>
+      <Button size="sm" busy={waiting} disabled={starting} title={starting ? 'Its app is still starting here' : undefined} aria-label={`${d.here ? 'Switch back' : 'Switch here'}: ${d.host}`} onClick={() => { setError(''); setAsking(true) }}>{waiting ? 'Switching…' : d.here ? 'Switch back' : 'Switch here'}</Button>
       {error && <span role="alert" className="text-xs text-rose-300">{error}</span>}
       {asking && <SwitchAsk node={node} d={d} onClose={() => setAsking(false)}
         onConfirm={async () => { await api.switchDomain(node.id, d.host, !d.here); setWant(!d.here); lookAgain() }} />}
@@ -112,8 +118,11 @@ export function BesidePanel({ n }: { n: Node }) {
   const cluster = useCluster().data
   const b = n.beside
   useWatch(!!b?.moving)
+  const old = useResource(['old-platform', n.id, String(!!b?.off)], () => admin && n.beside ? api.oldPlatform(n.id) : Promise.resolve(undefined)).data
   if (!b || !admin) return null
   const there = b.domains.filter((d) => !d.here)
+  const empty = notCopied(old)
+  const starting = there.map((d) => d.host).filter((h) => { const s = appOf(cluster?.services, h); return s && healthOf(s, cluster!.nodes).tone !== 'ok' })
   const lose = [...there.map((d) => d.host), ...b.others]
   const change = async (take: boolean) => {
     await api.takePorts(n.id, take)
@@ -126,24 +135,32 @@ export function BesidePanel({ n }: { n: Node }) {
         {b.failed && !b.moving && <ErrorNote>The ports stayed where they were. {b.failed}</ErrorNote>}
         {b.moving ? <p className="text-zinc-300">The ports are changing hands. This page may be away for a few seconds, and comes back by itself.</p> : b.ports ? (
           <>
-            <p className="max-w-3xl text-zinc-400">Visitors reach Slipway directly, and it looks after the certificates. {b.title}’s proxy is stopped. Its apps still run, but nobody reaches them by a domain. Stop what you no longer need there.</p>
+            {!b.off && empty.length > 0 && (
+              <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/5 px-3.5 py-3">
+                <NotCopied apps={empty} bad label={`Visitors come here now, but the data of these was never copied from ${b.title}`} />
+                <p className="mt-2 max-w-3xl text-xs text-zinc-300">What people save goes into the new ones, which started empty. Copy the data now, in each one’s own page, or give the ports back first. A copy replaces what was saved here until then.</p>
+              </div>
+            )}
+            <p className="max-w-3xl text-zinc-400">Visitors reach Slipway directly, and it looks after the certificates. {b.title}’s proxy is stopped.{!b.off && ' Its apps still run, but nobody reaches them by a domain.'}</p>
             {b.others.length > 0 && <Hosts label="Nobody reaches these, which are only there" hosts={b.others} tone="warn" />}
+            <OldPlatformSteps n={n} />
           </>
         ) : (
           <>
-            <p className="max-w-3xl text-zinc-400">{b.title}’s proxy lets everyone in, and hands Slipway the visitors of its domains. Switch a domain when its app is ready here. You can switch it back.</p>
+            <p className="max-w-3xl text-zinc-400">All visitors still arrive at {b.title}’s proxy, which passes them on to Slipway for the domains that lead here. Switch a domain when its app runs here and its data is copied. You can switch it back, but the old app will not have what was saved here in the meantime.</p>
             {b.domains.length > 0 && (
               <ul className="divide-y divide-line rounded-xl border border-line">
                 {b.domains.map((d) => {
                   const app = appOf(cluster?.services, d.host), health = app && healthOf(app, cluster!.nodes)
+                  const without = app ? empty.filter((a) => a.project === app.project && a.environment === app.environment && (a.service === app.name || cluster!.services.some((s) => together(s, app) && s.name === a.service && s.database))) : []
                   return (
                   <li key={d.host} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2">
                     <span className="min-w-0 flex-1 basis-48 space-y-0.5">
                       <a href={`https://${d.host}`} target="_blank" rel="noreferrer" className="block break-all font-mono text-xs text-zinc-200 hover:underline">{d.host}</a>
-                      <span className="block text-xs text-zinc-500">{app ? <><Link to={servicePath(app.project, app.environment, app.name)} className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">{app.name}</Link> in {app.project}{health && health.tone !== 'ok' && <span className="text-amber-200">, {(health.short ?? health.label).toLowerCase()}</span>}</> : 'Slipway’s own'}</span>
+                      <span className="block text-xs text-zinc-500">{app ? <><Link to={servicePath(app.project, app.environment, app.name)} className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">{app.name}</Link> in {app.project}{health && health.tone !== 'ok' && <span className="text-amber-200">, {(health.short ?? health.label).toLowerCase()}</span>}{without.length > 0 && <span className="block text-amber-200">Not copied yet: {without.map((a) => a.service).join(', ')}</span>}</> : 'Slipway’s own'}</span>
                     </span>
                     {d.no_certificate && <span className="text-xs" title={`${b.title} has no certificate for it, so browsers warn. It gets one by itself once the domain leads to this server.`}><Pill tone="warn">No certificate yet</Pill></span>}
-                    <span className="flex items-center gap-1.5 text-xs text-zinc-400"><StatusDot tone={d.here ? 'ok' : 'idle'} />{d.here ? 'Comes here' : `Goes to ${b.title}`}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-zinc-400"><StatusDot tone={d.here ? 'ok' : 'idle'} />Goes to {d.here ? 'Slipway' : b.title}</span>
                     <SwitchDomain node={n} d={d} />
                   </li>
                   )
@@ -153,12 +170,12 @@ export function BesidePanel({ n }: { n: Node }) {
             {b.others.length > 0 && <Hosts label={`Only at ${b.title}. Its own dashboard stays there.`} hosts={b.others} />}
           </>
         )}
-        {!b.moving && (
+        {!b.moving && !b.off && (
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-3">
             <p className="min-w-0 flex-1 basis-60 text-xs text-zinc-500">
-              {b.ports ? <>Something missing? {b.title}’s proxy can start again and get the ports back.</>
+              {b.ports ? <>Something missing? {b.title}’s proxy can start again and get the ports back. Its apps will not have what was saved here in the meantime.</>
                 : lose.length ? <>{b.others.length > 0 && <><Link to="/move-in" className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">Move in</Link> what you still need from there. </>}When all your domains come here, Slipway can take the ports itself.</>
-                  : <>All domains come here now, so Slipway can take the ports. Before you remove {b.title}, look whether something without a domain still runs there, such as a database.</>}
+                  : <>All domains come here now, so Slipway can take the ports. After that it can turn {b.title} off, and delete it.</>}
             </p>
             {b.ports ? <Button size="sm" disabled={!n.connected} onClick={() => setAsking('give')}>Give the ports back</Button>
               : <Button size="sm" variant={lose.length ? 'secondary' : 'accent'} disabled={!n.connected} onClick={() => { setSure(false); setAsking('take') }}>Take over ports 80 and 443</Button>}
@@ -166,21 +183,28 @@ export function BesidePanel({ n }: { n: Node }) {
         )}
       </div>
       {asking === 'take' && (
-        <Confirm title="Take over ports 80 and 443?" danger={lose.length > 0} confirm="Take them over" disabled={there.length > 0 && !sure}
+        <Confirm title="Take over ports 80 and 443?" danger={lose.length > 0} confirm="Take them over" disabled={(there.length > 0 || empty.length > 0) && !sure}
           body={<div className="space-y-3">
-            <p>{b.title}’s proxy stops, and Slipway lets visitors in itself, with the certificates {b.title} has. All sites on this server are away for a few seconds. If it does not work, {b.title} gets the ports back by itself. You can also give them back later.</p>
+            <p>{b.title}’s proxy stops, and Slipway lets visitors in itself, with the certificates {b.title} has. All sites on this server are away for a few seconds. If Slipway cannot start on them, {b.title} gets the ports back by itself. Look at your sites yourself afterwards: you can give the ports back at any time.</p>
             {there.length > 0 && <>
               <Hosts tone="warn" label={`You have not switched these. They go to ${b.title} now, and all at once will come here`} hosts={there.map((d) => d.host)} />
-              <label className="flex cursor-pointer items-start gap-2 text-zinc-200"><input type="checkbox" className="mt-1" checked={sure} onChange={(e) => setSure(e.target.checked)} />Their apps are ready here, and their data is copied</label>
             </>}
+            {starting.length > 0 && <Hosts tone="warn" label="Their apps do not run here yet, so visitors meet an error" hosts={starting} />}
+            {empty.length > 0 && <NotCopied apps={empty} bad label={`Never copied from ${b.title}, so visitors find them empty`} />}
+            {(there.length > 0 || empty.length > 0) && <label className="flex cursor-pointer items-start gap-2 text-zinc-200"><input type="checkbox" className="mt-1" checked={sure} onChange={(e) => setSure(e.target.checked)} />{empty.length > 0 ? 'Go on without that data' : starting.length > 0 ? 'Go on although not all of them run' : 'I tried them here, and their newest data is copied'}</label>}
             {b.others.length > 0 && <Hosts tone="warn" label={`These are only at ${b.title}, and nobody will reach them`} hosts={b.others} />}
-            <p>{b.title}’s own dashboard then answers only at the server’s IP address, port {b.platform === 'coolify' ? 8000 : 3000}. Look now whether it opens there: a firewall may be in the way.</p>
+            {!!b.lost_paths?.length && <Hosts tone="warn" label="Other apps there answer these, and nobody will reach them" hosts={b.lost_paths} />}
+            {!!b.also_lost?.length && <Hosts tone="warn" label={`${b.title}’s proxy does this too, and Slipway’s will not`} hosts={b.also_lost} />}
+            {!!b.plain_http?.length && <Hosts tone="warn" label="These have no HTTPS there. Slipway sends their visitors on to HTTPS. If Cloudflare is in front, set its SSL mode to Full first, or they go round in circles" hosts={b.plain_http} />}
+            {!!b.new_certificates?.length && <Hosts label="These get a new certificate, which takes a minute and needs the domain to lead to this server" hosts={b.new_certificates} />}
+            <p>{b.title}’s own dashboard then answers only at the server’s IP address, port {b.platform === 'coolify' ? 8000 : 3000}, without HTTPS. Look now whether it opens there: a firewall may be in the way.</p>
+            <p>Should this dashboard not come back, run <code className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-xs text-zinc-200">sudo slip-agent ports back</code> on the server.</p>
           </div>}
           onConfirm={async () => { await change(true) }} onClose={() => setAsking('')} />
       )}
       {asking === 'give' && (
         <Confirm title={`Give the ports back to ${b.title}?`} confirm="Give them back"
-          body={<p>{b.title}’s proxy starts again, and all sites on this server are away for a few seconds. The domains you switched still come here.</p>}
+          body={<p>{b.title}’s proxy starts again, and all sites on this server are away for a few seconds. The domains you switched still come here. For the others, the old apps answer again, without what was saved here in the meantime.</p>}
           onConfirm={async () => { await change(false) }} onClose={() => setAsking('')} />
       )}
     </Panel>

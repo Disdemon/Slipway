@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -43,6 +44,7 @@ type config struct {
 	tlsKey    string
 	socket    string
 	meshCIDR  string
+	meshPort  int
 	masterKey string
 	db        dbConfig
 }
@@ -108,6 +110,7 @@ func main() {
 	flag.StringVar(&cfg.tlsKey, "tls-key", os.Getenv("SLIPD_TLS_KEY"), "private key file (PEM) for --tls-cert (env SLIPD_TLS_KEY)")
 	flag.StringVar(&cfg.socket, "socket", os.Getenv("SLIPD_SOCKET"), "also serve the dashboard and API on this Unix socket, for the node's edge proxy to reach (env SLIPD_SOCKET); see docs/adr/0015-install.md")
 	flag.StringVar(&cfg.meshCIDR, "mesh-cidr", envOr("SLIPD_MESH_CIDR", mesh.DefaultCIDR), "address range of the WireGuard mesh between servers; it must not overlap their own networks, and cannot change once servers have joined (env SLIPD_MESH_CIDR); see docs/adr/0016-mesh.md")
+	flag.IntVar(&cfg.meshPort, "mesh-port", envInt("SLIPD_MESH_PORT", mesh.DefaultPort), "UDP port WireGuard listens on, on every server; another one when something else there has it (env SLIPD_MESH_PORT)")
 	flag.StringVar(&cfg.agentAddr, "agent-addr", envOr("SLIPD_AGENT_ADDR", ":7443"), "address agents connect to (env SLIPD_AGENT_ADDR)")
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "directory for state, the cluster CA and signing keys (env SLIPD_DATA_DIR)")
 	flag.StringVar(&advertise, "advertise", os.Getenv("SLIPD_ADVERTISE"), "comma-separated host names or IPs agents use to reach slipd; the first goes into join commands (env SLIPD_ADVERTISE)")
@@ -199,6 +202,7 @@ func run(cfg config, logger *slog.Logger) error {
 		ACMEDirectory: cfg.acmeDir,
 		PublicURL:     cfg.publicURL,
 		MeshCIDR:      cfg.meshCIDR,
+		MeshPort:      cfg.meshPort,
 		// For testing against a stand-in GitHub only; not flags, so they
 		// are not mistaken for GitHub Enterprise support.
 		GitHubAPI: os.Getenv("SLIPD_GITHUB_API_URL"),
@@ -389,6 +393,20 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// envInt is a number of the environment; what is none stays out of range, so
+// that it is refused like one given as a flag.
+func envInt(key string, fallback int) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return -1
+	}
+	return n
 }
 
 func envOr(key, fallback string) string {

@@ -129,6 +129,7 @@ later record supersedes an earlier one instead.
 | [121](0121-sites-without-a-container.md) | Websites of files only need no container | Accepted |
 | [122](0122-following-a-request.md) | Following one request through all apps | Accepted |
 | [123](0123-templates-between-releases.md) | New versions of templates between releases | Accepted |
+| [124](0124-removing-the-other-platform.md) | Removing the other platform | Accepted |
 
 ## Template
 

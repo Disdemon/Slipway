@@ -6,7 +6,7 @@ import { answer } from './ask'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { counts, recent, search } from './logs'
-import { arrive, copies as dataCopies, oldProject, olds, oldServer, still } from './movein'
+import { arrive, changePlatform, copies as dataCopies, oldProject, olds, oldServer, platform, still } from './movein'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
@@ -704,6 +704,11 @@ export const demo: Demo = {
     n.beside = { ...n.beside!, moving: true }
     later(4000, () => { n.beside = { ...n.beside!, moving: false, ports: take } })
     return n
+  },
+  oldPlatform: () => platform((at) => { const [p, e, n] = at.split('/'); return dataCopies.get(key(find(p, e, n))) }),
+  changeOldPlatform: (id, change) => {
+    changePlatform(nodes.find((x) => x.id === id)!, change, later)
+    return platform(() => undefined)
   },
   copyFrom: (p, e, n, from) => {
     const k = key(find(p, e, n)), d: DataCopy = { status: 'running', from: `${from.host}:${from.port}`, started_at: now() }

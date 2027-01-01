@@ -42,30 +42,43 @@ func TestCopyInDocker(t *testing.T) {
 		// ready works once the database takes writes; other is a row that is
 		// only here.
 		ready, write, other, read string
+		// more adds another database to the old one, and a user; readMore
+		// reads it here, and said is what has to be said of it then.
+		more, readMore string
+		said           []string
 	}{{
 		engine: state.EnginePostgres, image: "postgres:16-alpine",
 		env: []string{"POSTGRES_USER=shop", "POSTGRES_DB=shopdb", "POSTGRES_PASSWORD=" + pw}, src: Source{Port: 5432, Username: "shop", Database: "shopdb"},
 		ready: psql + `'SELECT 1'`, write: psql + `"CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ('rex')"`,
 		other: psql + `"CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ('tom')"`, read: psql + `'SELECT name FROM pets'`,
+		more:     psql + `"CREATE ROLE anna LOGIN" && ` + psql + `"CREATE DATABASE \"stats-2\"" && PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d stats-2 -Atc "CREATE EXTENSION pg_trgm; CREATE TABLE seen (name TEXT); INSERT INTO seen VALUES ('bella')"`,
+		readMore: `PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d stats-2 -Atc 'SELECT name FROM seen'`, said: []string{"came along too: stats-2.", "anna"},
 	}, {
 		engine: state.EngineMySQL, image: "mysql:8.0",
 		env: []string{"MYSQL_USER=shop", "MYSQL_DATABASE=shopdb", "MYSQL_PASSWORD=x", "MYSQL_ROOT_PASSWORD=" + mysqlPW}, src: Source{Port: 3306, Username: "root", Database: "shopdb"},
 		ready: mysql + `'SELECT 1'`, write: mysql + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("rex")'`,
 		other: mysql + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("tom")'`, read: mysql + `'SELECT name FROM pets' 2>/dev/null`,
+		more:     mysql + "'CREATE USER anna; CREATE DATABASE `stats-2` COLLATE utf8mb4_bin; CREATE TABLE `stats-2`.seen (name TEXT); INSERT INTO `stats-2`.seen VALUES (\"bella\")'",
+		readMore: mysql + "'SELECT name FROM `stats-2`.seen' 2>/dev/null", said: []string{"came along too: stats-2.", "anna"},
 	}, {
 		engine: state.EngineMariaDB, image: "mariadb:10.11",
 		env: []string{"MARIADB_USER=shop", "MARIADB_DATABASE=shopdb", "MARIADB_PASSWORD=x", "MARIADB_ROOT_PASSWORD=" + pw}, src: Source{Port: 3306, Username: "root", Database: "shopdb"},
 		ready: maria + `'SELECT 1'`, write: maria + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("rex")'`,
 		other: maria + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("tom")'`, read: maria + `'SELECT name FROM pets'`,
+		more:     maria + "'CREATE USER anna; CREATE DATABASE `stats-2` COLLATE utf8mb4_bin; CREATE TABLE `stats-2`.seen (name TEXT); INSERT INTO `stats-2`.seen VALUES (\"bella\")'",
+		readMore: maria + "'SELECT name FROM `stats-2`.seen'", said: []string{"came along too: stats-2.", "anna"},
 	}, {
 		engine: state.EngineMongoDB, image: "mongo:7",
 		env: []string{"MONGO_INITDB_ROOT_USERNAME=shop", "MONGO_INITDB_ROOT_PASSWORD=" + pw}, src: Source{Port: 27017, Username: "shop"},
 		ready: mongo + `'if (!db.hello().isWritablePrimary) throw new Error("not primary")'`, write: mongo + `'db.pets.insertOne({ name: "rex" })'`,
 		other: mongo + `'db.pets.insertOne({ name: "tom" })'`, read: mongo + `'db.pets.find().forEach(p => print(p.name))'`,
+		more:     mongo + `'db.getSiblingDB("stats-2").seen.insertOne({ name: "bella" }); db.getSiblingDB("admin").notes.insertOne({ name: "kept" }); db.createUser({ user: "anna", pwd: "x", roles: [] })'`,
+		readMore: mongo + `'print(db.getSiblingDB("admin").notes.findOne().name === "kept" && db.getSiblingDB("stats-2").seen.findOne().name)'`, said: []string{"anna of app"},
 	}, {
 		engine: state.EngineRedis, image: "redis:7.2-alpine",
 		env: []string{"REDIS_PASSWORD=" + pw}, cmd: []string{"sh", "-c", `exec redis-server --requirepass "$REDIS_PASSWORD"`}, src: Source{Port: 6379},
 		ready: redis + `ping | grep -q PONG`, write: redis + `set pet rex`, other: redis + `set pet tom`, read: redis + `get pet`,
+		more: redis + `acl setuser anna on nopass`, readMore: `echo bella`, said: []string{"anna"},
 	}} {
 		t.Run(c.engine, func(t *testing.T) {
 			t.Parallel()
@@ -77,6 +90,9 @@ func TestCopyInDocker(t *testing.T) {
 			}
 			env := []string{}
 			for k, v := range db.DefaultEnv("db") {
+				if k == "POSTGRES_DB" || strings.HasSuffix(k, "_DATABASE") {
+					v = "shopdb" // as a database that was moved in has it
+				}
 				env = append(env, k+"="+v)
 			}
 			for _, k := range db.Secrets() {
@@ -119,8 +135,8 @@ func TestCopyInDocker(t *testing.T) {
 					}
 				}
 			}
-			for id, cmd := range map[string]string{old: c.write, own: c.other} {
-				if _, err := sh(id, cmd); err != nil {
+			for _, x := range []struct{ id, cmd string }{{old, c.write}, {old, c.more}, {own, c.other}} {
+				if _, err := sh(x.id, x.cmd); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -168,11 +184,35 @@ func TestCopyInDocker(t *testing.T) {
 			if c.engine == state.EngineMySQL {
 				src.Password = mysqlPW
 			}
-			if code, out := run(src); code != 0 {
-				t.Fatalf("exit %d: %s", code, out)
+			if src.Database != "" {
+				code, out := run(src)
+				notes, _ := CopySaid(out)
+				if code != 0 || !strings.Contains(strings.Join(notes, " "), "others, which stay there: stats-2.") {
+					t.Fatalf("one by name: exit %d: %s", code, out)
+				}
+				if got, err := sh(own, c.readMore); err == nil {
+					t.Errorf("one by name: the other came along: %q", got)
+				}
 			}
-			if got, err := sh(own, c.read); err != nil || got != "rex" {
-				t.Errorf("after the copy: %q %v", got, err)
+			// The second time, all are there already.
+			src.Database = ""
+			for range 2 {
+				code, out := run(src)
+				if code != 0 {
+					t.Fatalf("exit %d: %s", code, out)
+				}
+				if got, err := sh(own, c.read); err != nil || got != "rex" {
+					t.Errorf("after the copy: %q %v", got, err)
+				}
+				if got, err := sh(own, c.readMore); err != nil || got != "bella" {
+					t.Errorf("the other database: %q %v", got, err)
+				}
+				notes, _ := CopySaid(out)
+				for _, want := range c.said {
+					if !strings.Contains(strings.Join(notes, " "), want) {
+						t.Errorf("it does not say %q: %q", want, out)
+					}
+				}
 			}
 			// It takes writes again, and nothing secret is left.
 			if _, err := sh(own, c.ready); err != nil {

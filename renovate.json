@@ -30,6 +30,7 @@
         "/^internal/registry/registry\\.go$/",
         "/^internal/build/runner\\.go$/",
         "/^internal/scan/scan\\.go$/",
+        "/^internal/beside/keep\\.go$/",
         "/^internal/failover/failover\\.go$/",
         "/^internal/controlplane/dbcare\\.go$/",
         "/^internal/build/railpack\\.go$/",
@@ -38,7 +39,7 @@
         "/^internal/state/databases\\.go$/"
       ],
       "matchStrings": [
-        "(?:Default\\w*Image|HelperImage|\\w+KitImage|ResticImage|ProxyImage|poolerImage|prepareBase|\\tImage|const Image)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""
+        "(?:Default\\w*Image|HelperImage|\\w+KitImage|ResticImage|ProxyImage|poolerImage|prepareBase|keepImage|\\tImage|const Image)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""
       ],
       "datasourceTemplate": "docker"
     },

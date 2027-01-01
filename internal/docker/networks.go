@@ -28,6 +28,7 @@ type NetworkSpec struct {
 
 // Network is a network as Docker lists it.
 type Network struct {
+	ID     string            `json:"Id"`
 	Name   string            `json:"Name"`
 	Labels map[string]string `json:"Labels"`
 	IPAM   struct {

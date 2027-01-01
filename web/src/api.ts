@@ -335,6 +335,8 @@ export type MoveDNS = {
 }
 
 export type BesideDomain = S['BesideDomain']
+export type OldPlatform = S['OldPlatform']
+export type OldPlatformApp = S['OldPlatformApp']
 export type Node = {
   id: string
   hostname: string
@@ -350,6 +352,8 @@ export type Node = {
   // tunnel is set when visitors come to it through Cloudflare (ADR-087).
   // beside is set when it is shared with Dokploy or Coolify (ADR 0120).
   beside?: S['NodeBeside']
+  // former is the one that was there and was deleted (ADR 0124).
+  former?: S['NodeFormer']
   tunnel?: { state: 'starting' | 'connected' | 'disconnected' | 'failed' | 'stopping'; message?: string; name: string; domains: string[]; created_at: string }
   last_cleanup?: Cleanup
   // cloud is set when Slipway made the server at a provider (ADR-044).
@@ -1395,6 +1399,10 @@ export const api = {
   // and takePorts has Slipway take ports 80 and 443.
   switchDomain: (node: string, host: string, here: boolean) => call<Node>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/domains`, { host, here }),
   takePorts: (node: string, take: boolean) => call<Node>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/ports`, { take }),
+  // oldPlatform is all the other platform runs there, and changeOldPlatform
+  // turns it off or on, or deletes it.
+  oldPlatform: (node: string) => call<OldPlatform>('GET', `/api/v1/nodes/${encodeURIComponent(node)}/beside/platform`),
+  changeOldPlatform: (node: string, change: S['OldPlatformRequest']) => call<OldPlatform>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/platform`, change),
   copyOld: (project: string, env: string, name: string) => call<DataCopy>('POST', svc(project, env, name, '/copy-old')),
   setDomainRules: (project: string, host: string, rules: EdgeRules) =>
     call<EdgeRules>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}/rules`, rules),

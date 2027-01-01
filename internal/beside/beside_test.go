@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
@@ -24,6 +25,8 @@ import (
 	"testing"
 	"time"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/Disdemon/Slipway/internal/docker"
 )
 
@@ -32,11 +35,19 @@ type fakeDocker struct {
 	list     []docker.Container
 	services []docker.SwarmService
 	details  map[string]docker.ContainerDetails
-	calls    []string
 	err      error
+	away     bool
+
+	// Apart from mu, which those who call it may hold.
+	callMu sync.Mutex
+	calls  []string
 }
 
-func (f *fakeDocker) call(s string) { f.calls = append(f.calls, s) }
+func (f *fakeDocker) call(s string) {
+	f.callMu.Lock()
+	defer f.callMu.Unlock()
+	f.calls = append(f.calls, s)
+}
 
 func (f *fakeDocker) ListAllContainers(context.Context) ([]docker.Container, error) {
 	f.mu.Lock()
@@ -44,7 +55,16 @@ func (f *fakeDocker) ListAllContainers(context.Context) ([]docker.Container, err
 	return slices.Clone(f.list), f.err
 }
 func (f *fakeDocker) SwarmServices(context.Context) ([]docker.SwarmService, error) {
-	return f.services, nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := slices.Clone(f.services)
+	for i := range out {
+		if r := out[i].Spec.Mode.Replicated; r != nil {
+			own := *r
+			out[i].Spec.Mode.Replicated = &own
+		}
+	}
+	return out, nil
 }
 func (f *fakeDocker) ListNetworks(context.Context, map[string]string) ([]docker.Network, error) {
 	return nil, nil
@@ -74,6 +94,35 @@ func (f *fakeDocker) StopContainer(_ context.Context, id string, _ time.Duration
 func (f *fakeDocker) SetRestartPolicy(_ context.Context, id string, p docker.RestartPolicy) error {
 	f.call("restart " + id + " " + p.Name)
 	return nil
+}
+func (f *fakeDocker) SwarmServiceAway(context.Context, string) (bool, error) { return f.away, nil }
+
+func (f *fakeDocker) ScaleSwarmService(_ context.Context, id string, n uint64) error {
+	f.call(fmt.Sprintf("scale %s %d", id, n))
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.services {
+		if s := &f.services[i]; s.ID == id {
+			s.Spec.Mode.Replicated.Replicas = n
+			f.list = slices.DeleteFunc(f.list, func(c docker.Container) bool { return c.Labels[swarmService] == s.Spec.Name })
+			if n > 0 {
+				f.list = append(f.list, docker.Container{ID: id + ".1", Names: []string{"/" + s.Spec.Name + ".1.x"}, State: "running", Labels: map[string]string{swarmService: s.Spec.Name}})
+			}
+		}
+	}
+	return nil
+}
+func (f *fakeDocker) ContainerSpec(_ context.Context, id string) (json.RawMessage, error) {
+	return json.RawMessage(`{"name":"` + id + `"}`), nil
+}
+func (f *fakeDocker) Recreate(_ context.Context, spec json.RawMessage) (string, error) {
+	f.call("recreate " + string(spec))
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := traefik()
+	c.State = "created"
+	f.list = append(f.list, c)
+	return c.ID, nil
 }
 func (f *fakeDocker) ConnectNetwork(_ context.Context, n, id string, _ []string) error {
 	f.call("connect " + id + " " + n)
@@ -112,6 +161,7 @@ func newManager(t *testing.T, d *fakeDocker) *Manager {
 		t.Fatal(err)
 	}
 	m.Root = root
+	m.Steady = 0
 	m.Probe = func(context.Context, string, string) (Answer, error) { return Answer{Body: m.token}, nil }
 	dir := m.path(m.Platform.Dir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -150,7 +200,7 @@ func TestWhichDomainsPass(t *testing.T) {
 		t.Fatalf("plan = %+v %v", plan, err)
 	}
 	mine := []string{"new.example.com", "Old.example.com", "stack.example.com", "dash.localhost"}
-	st := m.Publish(ctx, plan, mine, nil)
+	st := m.Publish(ctx, plan, mine, nil, nil)
 	if !slices.Equal(st.GetHere(), []string{"dash.localhost", "new.example.com"}) ||
 		!slices.Equal(st.GetThere(), []string{"old.example.com", "stack.example.com"}) || len(st.GetOthers()) != 0 || st.GetPorts() || st.GetMessage() != "" {
 		t.Errorf("status = %v", st)
@@ -166,23 +216,23 @@ func TestWhichDomainsPass(t *testing.T) {
 	}
 
 	// Switched, it passes; and back.
-	if st := m.Publish(ctx, plan, mine, []string{"old.example.com"}); !slices.Contains(st.GetHere(), "old.example.com") || !strings.Contains(m.published(t), "old.example.com") {
+	if st := m.Publish(ctx, plan, mine, nil, []string{"old.example.com"}); !slices.Contains(st.GetHere(), "old.example.com") || !strings.Contains(m.published(t), "old.example.com") {
 		t.Errorf("switched: %v", st)
 	}
-	if st := m.Publish(ctx, plan, mine[:1], nil); !slices.Equal(st.GetOthers(), []string{"old.example.com", "stack.example.com"}) || strings.Contains(m.published(t), "old.example.com") {
+	if st := m.Publish(ctx, plan, mine[:1], nil, nil); !slices.Equal(st.GetOthers(), []string{"old.example.com", "stack.example.com"}) || strings.Contains(m.published(t), "old.example.com") {
 		t.Errorf("only theirs: %v", st)
 	}
 
 	// When it cannot tell whose a domain is, everything stays as it is.
 	before := m.published(t)
 	d.err = errors.New("docker is away")
-	if st := m.Publish(ctx, plan, mine, nil); st.GetMessage() == "" || m.published(t) != before {
+	if st := m.Publish(ctx, plan, mine, nil, nil); st.GetMessage() == "" || m.published(t) != before {
 		t.Errorf("status = %v", st)
 	}
 	d.err = nil
 
 	// Traefik takes no empty list.
-	if m.Publish(ctx, plan, nil, nil); m.published(t) != "" {
+	if m.Publish(ctx, plan, nil, nil, nil); m.published(t) != "" {
 		t.Error("a file without domains")
 	}
 }
@@ -208,7 +258,7 @@ func TestSaysWhenRequestsDoNotArrive(t *testing.T) {
 		now = now.Add(time.Minute)
 		mu.Unlock()
 		for range 100 { // the check runs on the side
-			st := m.Publish(ctx, plan, []string{"a.example.com", "b.example.com"}, nil)
+			st := m.Publish(ctx, plan, []string{"a.example.com", "b.example.com"}, nil, nil)
 			message, without = st.GetMessage(), st.GetWithoutCertificate()
 			time.Sleep(time.Millisecond)
 		}
@@ -287,10 +337,251 @@ func TestThePortsChangeHands(t *testing.T) {
 		t.Errorf("calls = %v", d.calls)
 	}
 
-	// A swarm would start it again.
-	d.list[0].Labels = map[string]string{swarmService: "dokploy-traefik"}
+}
+
+// swarm is a service of a swarm that runs so many.
+func swarm(name string, n uint64) docker.SwarmService {
+	var s docker.SwarmService
+	s.ID, s.Spec.Name = name, name
+	s.Spec.Mode.Replicated = &struct {
+		Replicas uint64 `json:"Replicas"`
+	}{n}
+	return s
+}
+
+// Set up long ago, the proxy is a service of a swarm, which would start it
+// again: the service itself goes to none, and back.
+// An agent that is killed while Docker stops the other proxy finds it running.
+func TestTheOtherProxyIsStillStopping(t *testing.T) {
+	d := &fakeDocker{list: []docker.Container{traefik()}, details: map[string]docker.ContainerDetails{"traefik": details(t, `{}`)}}
+	m := newManager(t, d)
+	m.Steady = 5 * time.Second
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		d.set("traefik", "exited")
+	}()
+	if err := m.StartOld(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := d.ListAllContainers(t.Context()); !list[0].Running() {
+		t.Error("nobody has the ports")
+	}
+	// One that runs on is left alone.
+	m.Steady, d.calls = 400*time.Millisecond, nil
+	if err := m.StartOld(t.Context()); err != nil || len(d.calls) != 0 {
+		t.Errorf("%v, %v", err, d.calls)
+	}
+}
+
+func TestThePortsOfASwarmService(t *testing.T) {
+	ctx := t.Context()
+	d := &fakeDocker{services: []docker.SwarmService{swarm("dokploy-traefik", 0)}}
+	_ = d.ScaleSwarmService(ctx, "dokploy-traefik", 1)
+	m := newManager(t, d)
+	m.Wake = func() {
+		plan, err := m.Plan(ctx)
+		if err != nil {
+			t.Error(err)
+		}
+		if plan.Step == Take {
+			err = m.StopOld(ctx)
+		} else {
+			err = m.StartOld(ctx)
+		}
+		m.Settled(plan.Step == Take, err)
+	}
+	for _, back := range []bool{false, true} {
+		if err := m.Change(ctx, back); err != nil {
+			t.Fatal(err)
+		}
+		if running := m.proxy(d.list) != nil; running != back {
+			t.Errorf("back %v: it runs: %v", back, running)
+		}
+	}
+	d.services[0].Spec.Mode.Replicated.Replicas = 2
 	if err := m.Change(ctx, false); err == nil || !strings.Contains(err.Error(), "docker service scale dokploy-traefik=0") {
 		t.Errorf("%v", err)
+	}
+}
+
+// While the platform is there, its proxy may be back any moment, as while it
+// is updated.
+func TestDoesNotTakeThePortsOfAPlatformThatIsThere(t *testing.T) {
+	d := &fakeDocker{}
+	m := newManager(t, d)
+	d.services = append(d.services, swarm("dokploy", 1))
+	now := time.Now()
+	m.Now = func() time.Time { return now }
+	for range 3 {
+		now = now.Add(time.Hour)
+		if plan, err := m.Plan(t.Context()); err != nil || plan.Step != Stay {
+			t.Errorf("%+v %v", plan, err)
+		}
+	}
+}
+
+// An app that is stopped for a last copy, or replaced, keeps its visitors away
+// from the copy until someone switches the domain.
+func TestAStoppedAppKeepsItsDomain(t *testing.T) {
+	ctx := t.Context()
+	shop := docker.Container{ID: "shop", Names: []string{"/shop-web-1"}, State: "running", Labels: map[string]string{
+		"traefik.enable": "true", "traefik.http.routers.shop.rule": "Host(`shop.example.com`)", "traefik.http.routers.shop.entrypoints": "websecure"}}
+	d := &fakeDocker{list: []docker.Container{traefik(), shop}}
+	m := newManager(t, d)
+	plan, err := m.Plan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	there := func(when string, switched ...string) bool {
+		t.Helper()
+		st := m.Publish(ctx, plan, []string{"shop.example.com"}, nil, switched)
+		if st.GetMessage() != "" {
+			t.Errorf("%s: %s", when, st.GetMessage())
+		}
+		return slices.Contains(st.GetThere(), "shop.example.com")
+	}
+	if !there("running") {
+		t.Error("running, it has no domain")
+	}
+	d.set("shop", "exited")
+	if !there("stopped") {
+		t.Error("stopped, its domain went to Slipway")
+	}
+	d.list = d.list[:1]
+	if !there("removed") {
+		t.Error("removed, its domain went to Slipway")
+	}
+	if m, err = New("dokploy", d, m.NodeID, m.File, m.Log); err != nil {
+		t.Fatal(err)
+	}
+	// A new agent, and the same folder as before.
+	if !m.remember(nil)["shop.example.com"] {
+		t.Error("the agent forgot it")
+	}
+}
+
+func TestWhatASwitchBringsAlong(t *testing.T) {
+	ctx := t.Context()
+	d := &fakeDocker{list: []docker.Container{traefik(), {ID: "db", Names: []string{"/db"}, State: "running", Labels: map[string]string{
+		"traefik.tcp.routers.db.rule": "HostSNI(`db.example.com`)", "traefik.udp.routers.dns.entrypoints": "dns"}}}}
+	m := newManager(t, d)
+	dir := m.path(m.Platform.Dir)
+	write(t, filepath.Join(dir, "shop.yml"), `http:
+  routers:
+    shop:
+      rule: Host(`+"`shop.example.com`"+`)
+      entryPoints: [web]
+      middlewares: [redirect-to-https]
+    shop-secure:
+      rule: Host(`+"`shop.example.com`"+`)
+      entryPoints: [websecure]
+`)
+	write(t, filepath.Join(dir, "api.yml"), `http:
+  routers:
+    api:
+      rule: Host(`+"`shop.example.com`) && (PathPrefix(`/api`) || PathPrefix(`/hooks/`))"+`
+      entryPoints: [websecure]
+`)
+	write(t, filepath.Join(dir, "plain.yml"), `http:
+  routers:
+    plain:
+      rule: Host(`+"`plain.example.com`"+`)
+      entryPoints: [web]
+`)
+	if err := os.Mkdir(filepath.Join(dir, "more"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "more", "wild.toml"), `[http.routers.wild]
+rule = 'HostRegexp("^.+\.wild\.example\.com$")'
+entryPoints = ["websecure"]
+`)
+	write(t, filepath.Join(dir, "old-syntax.yml"), `http:
+  routers:
+    w:
+      rule: HostRegexp("{sub:[a-z]+}.v2.example.com")
+`)
+	write(t, filepath.Join(dir, "default.yml"), `http:
+  routers:
+    catchall:
+      rule: HostRegexp("{catchall:.*}")
+`)
+	plan, err := m.Plan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := []string{"shop.example.com", "plain.example.com", "a.wild.example.com", "b.v2.example.com", "9.v2.example.com", "new.example.com"}
+	st := m.Publish(ctx, plan, mine, map[string][]string{"shop.example.com": {"/hooks"}}, []string{"shop.example.com", "plain.example.com"})
+	if want := []string{"a.wild.example.com", "b.v2.example.com"}; !slices.Equal(st.GetThere(), want) {
+		t.Errorf("there = %v, want %v", st.GetThere(), want)
+	}
+	if want := []string{"shop.example.com/api"}; !slices.Equal(st.GetLostPaths(), want) {
+		t.Errorf("lost paths = %v, want %v", st.GetLostPaths(), want)
+	}
+	if want := []string{"plain.example.com"}; !slices.Equal(st.GetPlainHttp(), want) {
+		t.Errorf("without HTTPS = %v, want %v", st.GetPlainHttp(), want)
+	}
+	if more := strings.Join(st.GetAlsoLost(), "; "); !strings.Contains(more, "TCP db (db.example.com)") || !strings.Contains(more, "UDP dns") || !strings.Contains(more, "wild") || strings.Contains(more, "catchall") {
+		t.Errorf("also lost = %s", more)
+	}
+	if !slices.Contains(st.GetNewCertificates(), "shop.example.com") {
+		t.Errorf("new certificates = %v", st.GetNewCertificates())
+	}
+	// Without HTTPS there, nobody is sent to it.
+	var file dynamic
+	if err := yaml.Unmarshal([]byte(m.published(t)), &file); err != nil {
+		t.Fatal(err)
+	}
+	for name, r := range file.HTTP.Routers {
+		if slices.Contains(r.EntryPoints, "web") && (len(r.Middlewares) == 0) != strings.Contains(r.Rule, "plain.") {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+}
+
+// Traefik reads none of the folder's files when one has a name twice.
+func TestAlikeDomainsKeepTheirOwnNames(t *testing.T) {
+	m := newManager(t, &fakeDocker{list: []docker.Container{traefik()}})
+	plan, err := m.Plan(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Publish(t.Context(), plan, []string{"api-shop.example.com", "api.shop.example.com"}, nil, nil)
+	var file dynamic
+	if err := yaml.Unmarshal([]byte(m.published(t)), &file); err != nil || len(file.HTTP.Routers) != 4 {
+		t.Errorf("%v\n%s", err, m.published(t))
+	}
+}
+
+func TestTheCommandOnTheServer(t *testing.T) {
+	d := &fakeDocker{list: []docker.Container{traefik()}, details: map[string]docker.ContainerDetails{
+		"traefik": details(t, `{"HostConfig":{"RestartPolicy":{"Name":"always"}}}`)}}
+	m := newManager(t, d)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			plan, err := m.Plan(ctx)
+			switch plan.Step {
+			case Take:
+				m.Settled(true, errors.Join(err, m.StopOld(ctx)))
+			case Back:
+				m.Settled(false, errors.Join(err, m.StartOld(ctx)))
+			case Stay:
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	if err := Ask(ctx, m.File, AskBack); err == nil || !strings.Contains(err.Error(), "has the ports already") {
+		t.Errorf("%v", err)
+	}
+	for _, what := range []string{AskTake, AskBack} {
+		if err := Ask(ctx, m.File, what); err != nil {
+			t.Fatal(err)
+		}
+		s, err := readState(m.File)
+		if err != nil || s.Ports != (what == AskTake) || s.Changing {
+			t.Errorf("%s: %+v %v", what, s, err)
+		}
 	}
 }
 
@@ -380,6 +671,12 @@ func TestReachesAndRemembersTheOldApp(t *testing.T) {
 	}
 	if _, _, err := m.Reach(ctx, app, "mine"); err == nil || !strings.Contains(err.Error(), "Start it there") {
 		t.Errorf("%v", err)
+	}
+	// What a service left behind when it moved to another server is not copied.
+	db.State, db.Labels["com.docker.swarm.service.id"] = "exited", "s1"
+	d.list, d.away = append(d.list, db), true
+	if _, err := m.Folders(ctx, app); err == nil || !strings.Contains(err.Error(), "another server") {
+		t.Errorf("old files of a service that runs elsewhere: %v", err)
 	}
 	if _, err := m.Folders(ctx, App{Name: "never-seen"}); err == nil {
 		t.Error("folders of an app nobody saw")

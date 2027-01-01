@@ -3,6 +3,7 @@ package movein
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -59,6 +61,8 @@ type coolifyApp struct {
 	AuthOn       bool   `json:"is_http_basic_auth_enabled"`
 	AuthUser     string `json:"http_basic_auth_username"`
 	AuthPassword string `json:"http_basic_auth_password"`
+	// Labels are those of its proxy, as base64.
+	Labels string `json:"custom_labels"`
 
 	ComposeFile    string `json:"docker_compose_location"`
 	ComposeDomains string `json:"docker_compose_domains"`
@@ -512,7 +516,32 @@ func (a *coolifyApp) application(it *Item, vars []variable, st coolifyStorages) 
 	if a.AuthOn {
 		users = append(users, state.BasicAuthUser{Username: a.AuthUser, Password: a.AuthPassword})
 	}
+	from := len(it.Addresses)
 	it.urls(a.FQDN, "", port, users)
+	guarded := a.guarded()
+	for i := from; i < len(it.Addresses); i++ {
+		it.Addresses[i].Guard = guarded[it.Addresses[i].Host]
+	}
+}
+
+var basicAuthRe = regexp.MustCompile(`(?i)\.basicauth\..*`)
+
+// guarded are its hosts that not everyone may open, by the labels someone can
+// add to in Coolify. The password it has a field for comes along.
+func (a *coolifyApp) guarded() map[string]string {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(a.Labels))
+	if err != nil {
+		raw = []byte(a.Labels)
+	}
+	labels := map[string]string{}
+	for _, l := range strings.Split(string(raw), "\n") {
+		k, v, _ := strings.Cut(strings.TrimSpace(l), "=")
+		if a.AuthOn && strings.Contains(strings.ToLower(k), ".basicauth.") {
+			k, v = basicAuthRe.ReplaceAllString(k, ".compress"), "true"
+		}
+		labels[k] = v
+	}
+	return compose.Guarded(labels)
 }
 
 func (a *coolifyApp) compose(it *Item, vars []variable, st coolifyStorages) {
@@ -587,7 +616,7 @@ func (a *coolifyApp) database(it *Item, vars []variable) {
 		it.setDatabase(state.EngineRedis, a.DatabaseImage, spec, vars, nil, map[string]string{"REDIS_PASSWORD": pass})
 	default:
 		it.What = a.DatabaseImage
-		it.Problem = "Slipway runs no " + kind + " databases. Add one from the marketplace, or keep it where it is."
+		it.Problem = "Slipway runs no " + kind + " databases, so its data stays there. Copy it yourself before you delete Coolify."
 	}
 	if it.Engine != "" && a.Public {
 		it.Port = a.PublicPort

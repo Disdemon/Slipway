@@ -112,9 +112,17 @@ func (r *Runner) hold(ctx context.Context, job *agentv1.Backup, reason string) (
 			return nil, err
 		}
 	}
-	for _, w := range workloads {
-		r.Pauses.Pause(w, reason)
-		paused = append(paused, w)
+	r.holding.Lock()
+	err = r.held(workloads)
+	if err == nil {
+		for _, w := range workloads {
+			r.Pauses.Pause(w, reason)
+			paused = append(paused, w)
+		}
+	}
+	r.holding.Unlock()
+	if err != nil {
+		return nil, err
 	}
 	for _, w := range workloads {
 		if err := r.awaitPreDeploy(ctx, w); err != nil {
@@ -135,6 +143,17 @@ func (r *Runner) hold(ctx context.Context, job *agentv1.Backup, reason string) (
 		}
 	}
 	return start, nil
+}
+
+// held is an error if something else holds one of the workloads, and so may be
+// halfway through its files.
+func (r *Runner) held(workloads []string) error {
+	for _, w := range workloads {
+		if why, ok := r.Pauses.Paused(w); ok {
+			return fmt.Errorf("%s is %s. Try again when that is done", w, why)
+		}
+	}
+	return nil
 }
 
 // sharing is the job's workload, and the others here with a container that
@@ -255,6 +274,8 @@ func (r *Runner) volumeBackup(ctx context.Context, job *agentv1.Backup) (int64, 
 			return 0, err
 		}
 		defer release()
+	} else if err := r.held([]string{job.GetWorkload()}); err != nil {
+		return 0, err
 	}
 	id, err := r.helper(ctx, d, job, "backup", true, []string{"true"})
 	if err != nil {
@@ -425,6 +446,19 @@ func (r *Runner) volumeRestore(ctx context.Context, job *agentv1.Backup) error {
 // lastLines is the end of a container's logs for a message, without the
 // times Logs puts first.
 func lastLines(logs string) string {
+	out := logLines(logs)
+	if len(out) == 0 {
+		return "no output"
+	}
+	s := strings.Join(out, "; ")
+	if len(s) > 1000 {
+		s = s[len(s)-1000:]
+	}
+	return s
+}
+
+// logLines are the lines of a container's log without their times.
+func logLines(logs string) []string {
 	var out []string
 	for _, l := range strings.Split(strings.TrimSpace(logs), "\n") {
 		if _, rest, ok := strings.Cut(l, " "); ok && strings.Contains(l[:min(len(l), 40)], "T") {
@@ -434,12 +468,5 @@ func lastLines(logs string) string {
 			out = append(out, l)
 		}
 	}
-	if len(out) == 0 {
-		return "no output"
-	}
-	s := strings.Join(out, "; ")
-	if len(s) > 1000 {
-		s = s[len(s)-1000:]
-	}
-	return s
+	return out
 }

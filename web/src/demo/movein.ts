@@ -1,4 +1,4 @@
-import type { DataCopy, MoveInItem, MoveInSurvey, Node } from '../api'
+import type { DataCopy, MoveInItem, MoveInSurvey, Node, OldPlatform, OldPlatformApp } from '../api'
 import { nodes } from './world'
 
 // What the demo moves in: whatever address or token is typed, this is there.
@@ -62,3 +62,33 @@ export const copies = new Map<string, DataCopy>()
 
 // still are the domains that lead to the old server.
 export const still = new Set<string>()
+
+// theirs is what the other platform still runs on the shared server, and how
+// turning it off goes.
+const theirs: Pick<OldPlatform, 'off' | 'doing' | 'gone' | 'kept'> = {}
+
+export function platform(copyOf: (service: string) => DataCopy | undefined): OldPlatform {
+  const app = (name: string, here: string, data: number): OldPlatformApp => {
+    const moved = olds.has(here), copy = moved ? copyOf(here) : undefined, [project, environment, service] = here.split('/')
+    return { name, running: !theirs.off, folders: [], volumes: data ? [`${name}-data`] : [], ...(moved && { project, environment, service }), ...(copy?.status === 'succeeded' && { copied_at: copy.finished_at }) }
+  }
+  const apps = onServer.flatMap((p) => p.environments.flatMap((e) => e.items.flatMap((i) => [app(`${p.here}-${e.here === 'production' ? '' : `${e.here}-`}${i.service}`, `${p.here}/${e.here}/${i.service}`, i.data.length)])))
+  const core = ['dokploy', 'dokploy-postgres'].map((name) => ({ name, running: !theirs.off, volumes: [name], folders: [] }))
+  return { platform: 'dokploy', title: 'Dokploy', others: [], folder: '/etc/dokploy', ...theirs, core, apps: [...apps].sort((a, b) => Number(!!a.service) - Number(!!b.service)) }
+}
+
+export function changePlatform(node: Node, change: { do?: string; volumes?: string[]; folder?: boolean }, later: (ms: number, f: () => void) => void) {
+  theirs.doing = change.do
+  later(3000, () => {
+    theirs.doing = undefined
+    if (change.do === 'delete') {
+      theirs.kept = [...(change.folder ? [] : ['the folder /etc/dokploy']), ...onServer.flatMap((p) => p.environments.flatMap((e) => e.items.filter((i) => i.data.length).map((i) => `${p.here}-${e.here === 'production' ? '' : `${e.here}-`}${i.service}-data`))).filter((v) => !change.volumes?.includes(v)).map((v) => `the volume ${v}`)]
+      theirs.gone = true
+      node.beside = undefined
+      node.former = { platform: 'dokploy', title: 'Dokploy', kept: theirs.kept }
+      return
+    }
+    theirs.off = change.do === 'off' ? new Date().toISOString() : undefined
+    node.beside = { ...node.beside!, off: change.do === 'off' }
+  })
+}

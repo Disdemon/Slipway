@@ -19,6 +19,10 @@ type Origin struct {
 	// Name is the platform's own for it, and Part the service of its Compose
 	// file, if it is one.
 	Name, Part string
+	// CopiedAt is when its data last came over, and CopyNote what did not
+	// come along.
+	CopiedAt *time.Time
+	CopyNote string
 }
 
 // SwitchDomain implements Store.
@@ -49,11 +53,36 @@ func (s *PostgresStore) SetOrigin(ctx context.Context, serviceID string, o Origi
 	return err
 }
 
+// SetCopied implements Store.
+func (s *PostgresStore) SetCopied(ctx context.Context, serviceID, note string, now time.Time) error {
+	_, err := s.pool.Exec(ctx, "UPDATE service_origins SET copied_at = $2, copy_note = $3 WHERE service_id = $1", serviceID, now, note)
+	return err
+}
+
+// OriginsOn implements Store.
+func (s *PostgresStore) OriginsOn(ctx context.Context, nodeID string) (map[string]Origin, error) {
+	rows, err := s.pool.Query(ctx, "SELECT service_id, node_id, platform, name, part, copied_at, copy_note FROM service_origins WHERE node_id = $1", nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Origin{}
+	for rows.Next() {
+		var id string
+		var o Origin
+		if err := rows.Scan(&id, &o.NodeID, &o.Platform, &o.Name, &o.Part, &o.CopiedAt, &o.CopyNote); err != nil {
+			return nil, err
+		}
+		out[id] = o
+	}
+	return out, rows.Err()
+}
+
 // OriginOf implements Store.
 func (s *PostgresStore) OriginOf(ctx context.Context, serviceID string) (Origin, error) {
 	var o Origin
-	err := s.pool.QueryRow(ctx, "SELECT node_id, platform, name, part FROM service_origins WHERE service_id = $1", serviceID).
-		Scan(&o.NodeID, &o.Platform, &o.Name, &o.Part)
+	err := s.pool.QueryRow(ctx, "SELECT node_id, platform, name, part, copied_at, copy_note FROM service_origins WHERE service_id = $1", serviceID).
+		Scan(&o.NodeID, &o.Platform, &o.Name, &o.Part, &o.CopiedAt, &o.CopyNote)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Origin{}, ErrNotFound
 	}

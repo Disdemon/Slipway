@@ -2687,7 +2687,7 @@
     "type": "object"
    },
    "DataCopy": {
-    "description": "A database's last copy from another server. slipd keeps it in memory: a restart ends one that runs, and forgets it.",
+    "description": "A service's last copy from elsewhere. slipd keeps it in memory, and after a restart looks it up in the audit log: nobody knows then how one ended that was running.",
     "properties": {
      "finished_at": {
       "format": "date-time",
@@ -6507,6 +6507,13 @@
    "NodeBeside": {
     "description": "The other platform on a node.",
     "properties": {
+     "also_lost": {
+      "description": "What else the other proxy does and Slipway's will not.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "domains": {
       "description": "Those of Slipway's on this server while the other one has the ports.",
       "items": {
@@ -6517,6 +6524,13 @@
      "failed": {
       "type": "string"
      },
+     "lost_paths": {
+      "description": "Paths of Slipway's domains that another app there answers, and none here. They come with the domain.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "message": {
       "description": "Why visitors do not reach Slipway, if they do not.",
       "type": "string"
@@ -6525,8 +6539,26 @@
       "description": "Set while the ports change hands, and `failed` says why the last time did not work.",
       "type": "boolean"
      },
+     "new_certificates": {
+      "description": "`domains` that need a new certificate when Slipway takes the ports.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "off": {
+      "description": "That the other platform is turned off: nothing of it runs.",
+      "type": "boolean"
+     },
      "others": {
       "description": "The domains only the other platform has: nobody reaches them once Slipway has the ports.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "plain_http": {
+      "description": "`domains` of Slipway's whose visitors come without HTTPS there. Slipway sends them on to HTTPS once it has the ports.",
       "items": {
        "type": "string"
       },
@@ -6661,6 +6693,30 @@
     ],
     "type": "object"
    },
+   "NodeFormer": {
+    "description": "A platform that was on a node and was deleted.",
+    "properties": {
+     "kept": {
+      "description": "What was left of it on purpose.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "platform": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kept",
+     "platform",
+     "title"
+    ],
+    "type": "object"
+   },
    "NodeStatus": {
     "description": "A node as the API shows it.",
     "properties": {
@@ -6720,6 +6776,17 @@
      "enrolled_at": {
       "format": "date-time",
       "type": "string"
+     },
+     "former": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NodeFormer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The one that was there and was deleted."
      },
      "generation": {
       "description": "The version of the node's desired state. It only grows.",
@@ -6984,6 +7051,151 @@
      "name",
      "state"
     ],
+    "type": "object"
+   },
+   "OldPlatform": {
+    "description": "All there is of the other platform on a server.",
+    "properties": {
+     "apps": {
+      "description": "What it runs, without the platform itself, whose parts are in `core`.",
+      "items": {
+       "$ref": "#/components/schemas/OldPlatformApp"
+      },
+      "type": "array"
+     },
+     "core": {
+      "items": {
+       "$ref": "#/components/schemas/OldPlatformApp"
+      },
+      "type": "array"
+     },
+     "doing": {
+      "description": "`off`, on or delete while that is under way, and `failed` why the last one did not work completely.",
+      "type": "string"
+     },
+     "failed": {
+      "type": "string"
+     },
+     "folder": {
+      "description": "Has the platform's settings, and the files it wrote for its apps.",
+      "type": "string"
+     },
+     "gone": {
+      "description": "That it was deleted, except for `kept`.",
+      "type": "boolean"
+     },
+     "kept": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "off": {
+      "description": "Since when it is turned off.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "others": {
+      "description": "Swarm services of somebody else's, which stay.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "platform": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "apps",
+     "core",
+     "folder",
+     "others",
+     "platform",
+     "title"
+    ],
+    "type": "object"
+   },
+   "OldPlatformApp": {
+    "description": "Something the other platform runs.",
+    "properties": {
+     "copied_at": {
+      "description": "When its data last came over, and `note` what did not.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "environment": {
+      "type": "string"
+     },
+     "folders": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "part": {
+      "description": "The service of its Compose file.",
+      "type": "string"
+     },
+     "project": {
+      "description": "`project`, `environment` and `service` are what it became here; empty if it is only there.",
+      "type": "string"
+     },
+     "running": {
+      "type": "boolean"
+     },
+     "service": {
+      "type": "string"
+     },
+     "volumes": {
+      "description": "`volumes` and `folders` are where its data is.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "folders",
+     "name",
+     "running",
+     "volumes"
+    ],
+    "type": "object"
+   },
+   "OldPlatformRequest": {
+    "description": "Says what becomes of the other platform on a shared server.",
+    "properties": {
+     "do": {
+      "description": "Off, on or delete.",
+      "type": "string"
+     },
+     "folder": {
+      "type": "boolean"
+     },
+     "volumes": {
+      "description": "Those that are deleted with it, and `folder` is that the platform's folder is too. Nothing else of its data goes.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
     "type": "object"
    },
    "Once": {
@@ -17260,6 +17472,105 @@
      }
     },
     "summary": "Switch a domain on a shared server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/nodes/{id}/beside/platform": {
+   "get": {
+    "description": "Each app and database of it, whether it moved in here, and where its data is. Those that are only there come first.",
+    "operationId": "lookAtAllOfOtherPlatformOnSharedServer",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OldPlatform"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Look at all of the other platform on a shared server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   },
+   "post": {
+    "description": "`off` stops everything it runs and deletes nothing, once Slipway has the ports; `on` starts it again. `delete` needs it off. Of its data it deletes only the `volumes` named and, with `folder`, its folder. It answers when that begins: `doing` is set until it is done, and `failed` says what did not work.",
+    "operationId": "turnOtherPlatformOnSharedServerOffOrOnOrDeleteIt",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "do": "off"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/OldPlatformRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OldPlatform"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Turn the other platform on a shared server off or on, or delete it",
     "tags": [
      "Servers"
     ],
@@ -31218,6 +31529,8 @@
     "turnServerTunnelOff",
     "switchDomainOnSharedServer",
     "takeOverPorts80And443OfSharedServer",
+    "lookAtAllOfOtherPlatformOnSharedServer",
+    "turnOtherPlatformOnSharedServerOffOrOnOrDeleteIt",
     "cleanUpServerOldImages",
     "showServerSystemAndItsUpdates",
     "lookForSystemUpdates",

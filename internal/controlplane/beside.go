@@ -49,8 +49,37 @@ type NodeBeside struct {
 	// Others are the domains only the other platform has: nobody reaches them
 	// once Slipway has the ports.
 	Others []string `json:"others"`
+	// PlainHTTP are domains of Slipway's whose visitors come without HTTPS
+	// there. Slipway sends them on to HTTPS once it has the ports.
+	PlainHTTP []string `json:"plain_http,omitempty"`
+	// LostPaths are paths of Slipway's domains that another app there
+	// answers, and none here. They come with the domain.
+	LostPaths []string `json:"lost_paths,omitempty"`
+	// AlsoLost is what else the other proxy does and Slipway's will not.
+	AlsoLost []string `json:"also_lost,omitempty"`
+	// NewCertificates are domains that need a new certificate when Slipway
+	// takes the ports.
+	NewCertificates []string `json:"new_certificates,omitempty"`
+	// Off is that the other platform is turned off: nothing of it runs.
+	Off bool `json:"off,omitempty"`
 	// Message is why visitors do not reach Slipway, if they do not.
 	Message string `json:"message,omitempty"`
+}
+
+// NodeFormer is a platform that was on a node and was deleted.
+type NodeFormer struct {
+	Platform string `json:"platform"`
+	Title    string `json:"title"`
+	// Kept is what was left of it on purpose.
+	Kept []string `json:"kept"`
+}
+
+func nodeFormer(p *agentv1.ProxyStatus) *NodeFormer {
+	b := p.GetBeside()
+	if !b.GetGone() {
+		return nil
+	}
+	return &NodeFormer{Platform: b.GetPlatform(), Title: platformTitle(b.GetPlatform()), Kept: append([]string{}, b.GetKept()...)}
 }
 
 // BesideDomain is a domain on a server shared with another platform.
@@ -84,15 +113,28 @@ func cleanBeside(b *agentv1.BesideStatus) {
 		*list = (*list)[:min(len(*list), maxBeside)]
 		*list = slices.DeleteFunc(*list, func(h string) bool { return state.ValidateDomain(h) != nil })
 	}
+	for _, list := range []*[]string{&b.PlainHttp, &b.LostPaths, &b.AlsoLost, &b.NewCertificates, &b.Kept} {
+		*list = cleanList(*list)
+	}
+}
+
+// cleanList keeps what a node names readable, and not too much of it.
+func cleanList(list []string) []string {
+	list = list[:min(len(list), maxBeside)]
+	for i := range list {
+		list[i] = clean(list[i])
+	}
+	return list
 }
 
 func nodeBeside(p *agentv1.ProxyStatus, switched []string) *NodeBeside {
 	b := p.GetBeside()
-	if b == nil {
+	if b == nil || b.GetGone() {
 		return nil
 	}
 	out := &NodeBeside{Platform: b.GetPlatform(), Title: platformTitle(b.GetPlatform()), Ports: b.GetPorts(), Domains: []BesideDomain{},
-		Others: append([]string{}, b.GetOthers()...), Message: b.GetMessage()}
+		Others: append([]string{}, b.GetOthers()...), PlainHTTP: b.GetPlainHttp(), LostPaths: b.GetLostPaths(), AlsoLost: b.GetAlsoLost(),
+		NewCertificates: b.GetNewCertificates(), Off: b.GetOff(), Message: b.GetMessage()}
 	for _, h := range b.GetHere() {
 		out.Domains = append(out.Domains, BesideDomain{Host: h, Here: true, Switched: slices.Contains(switched, h),
 			NoCertificate: slices.Contains(b.GetWithoutCertificate(), h)})
@@ -130,7 +172,8 @@ func (cp *ControlPlane) SwitchDomain(ctx context.Context, nodeID, host string, h
 	case st.Beside.Ports:
 		return NodeStatus{}, &conflictMessage{fmt.Sprintf("Slipway has the ports of this server, so every domain leads to it. Give them back to %s first", st.Beside.Title)}
 	case i < 0:
-		return NodeStatus{}, invalidArg("no app of Slipway's on this server has the domain %s", host)
+		// Also while its app is stopped, as it is for a copy of its files.
+		return NodeStatus{}, &conflictMessage{fmt.Sprintf("no app that runs in Slipway on this server has the domain %s. If it is starting, try again in a moment", host)}
 	case !here && st.Beside.Domains[i].Here && !st.Beside.Domains[i].Switched:
 		return NodeStatus{}, invalidArg("%s does not have the domain %s, so it cannot answer there", st.Beside.Title, host)
 	}
@@ -201,6 +244,8 @@ func (cp *ControlPlane) TakePorts(ctx context.Context, nodeID string, take bool)
 	switch {
 	case !st.Connected:
 		return NodeStatus{}, unavailableError{"the server is not connected"}
+	case st.Beside.Off && !take:
+		return NodeStatus{}, &conflictMessage{fmt.Sprintf("%s is turned off, so its proxy would reach nothing. Turn it on first", st.Beside.Title)}
 	case st.Beside.Ports == take:
 		return NodeStatus{}, &conflictMessage{"the ports are there already"}
 	case !cp.ports.begin(nodeID):
@@ -293,7 +338,7 @@ func (cp *ControlPlane) CopyOld(ctx context.Context, project, env, name string) 
 		return &agentv1.OldAppRequest{Action: a, Name: o.Name, Part: o.Part, Workload: svc.WorkloadName()}
 	}
 	if svc.Database != nil {
-		return cp.startCopy(ctx, svc, title, func(ctx context.Context) (string, string) {
+		return cp.startCopy(ctx, svc, title, cp.noted(svc, func(ctx context.Context) (string, string) {
 			at, err := cp.askOld(ctx, o.NodeID, req(agentv1.OldAppRequest_ACTION_REACH))
 			if err != nil {
 				return CopyFailed, "Nothing here changed: " + err.Error()
@@ -311,14 +356,14 @@ func (cp *ControlPlane) CopyOld(ctx context.Context, project, env, name string) 
 				return CopyFailed, err.Error()
 			}
 			return cp.copyData(ctx, svc, command, input, "")
-		})
+		}))
 	}
 	copying := req(agentv1.OldAppRequest_ACTION_COPY)
 	w := svc.Workload()
 	for i, v := range svc.Spec.Volumes {
 		copying.Folders = append(copying.Folders, &agentv1.OldFolder{Path: v.Path, Volume: workload.DockerVolumeName(w.Volumes[i].Name)})
 	}
-	return cp.startCopy(ctx, svc, title, func(ctx context.Context) (string, string) {
+	return cp.startCopy(ctx, svc, title, cp.noted(svc, func(ctx context.Context) (string, string) {
 		if _, err := cp.askOld(ctx, o.NodeID, copying); err != nil {
 			return CopyFailed, "Nothing here changed: " + err.Error()
 		}
@@ -345,7 +390,21 @@ func (cp *ControlPlane) CopyOld(ctx context.Context, project, env, name string) 
 				return CopyFailed, cmp.Or(cleanMessage(p.GetMessage()), "The server's agent restarted meanwhile. Copy them again.")
 			}
 		}
-	})
+	}))
+}
+
+// noted remembers that the data came over, for when the other platform is
+// deleted.
+func (cp *ControlPlane) noted(svc state.Service, run func(context.Context) (string, string)) func(context.Context) (string, string) {
+	return func(ctx context.Context) (string, string) {
+		status, message := run(ctx)
+		if status == CopySucceeded {
+			if err := cp.store.SetCopied(context.WithoutCancel(ctx), svc.ID, message, cp.now()); err != nil {
+				cp.log.Warn("that the data was copied is not kept", "service", svc.Label(), "err", err)
+			}
+		}
+		return status, message
+	}
 }
 
 // besideOrigin records what a service was at the other platform on its server.

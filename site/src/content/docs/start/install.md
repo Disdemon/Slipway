@@ -29,11 +29,19 @@ The installer only installs releases signed by Slipway's release workflow: see [
 
 Without `--domain`, the dashboard is at `https://<server-ip>.sslip.io`, a name that points at the server's address. `--version vX.Y.Z` installs a given release instead of the latest.
 
+### Look first, on a server that is in use
+
+`--check` says whether anything on the server would be in the way, such as a taken port or another WireGuard, and how to solve it. It changes nothing. On a server with Dokploy, add `--beside dokploy` at the end, and with Coolify `--beside coolify`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --check
+```
+
 ### If ports 80 or 443 are taken
 
 Slipway serves your apps itself, so it needs ports 80 and 443. If a web server or another hosting panel already has them, the installer says which program it is and stops before changing anything. Then either:
 
-- if it is Dokploy or Coolify, add `--beside dokploy` or `--beside coolify`: Slipway runs beside it, and you [move over one app at a time](/guides/moving-in/#on-the-same-server);
+- if it is Dokploy or Coolify, add `--beside dokploy` or `--beside coolify`: Slipway runs beside it, you [move over one app at a time](/guides/moving-in/#on-the-same-server), and then Slipway removes it;
 - use a separate server, which is the simplest;
 - stop the other program first; the sites it serves go offline;
 - or, if the server has a second IP address that nothing uses, add `--address THAT_IP`. Slipway then takes the ports on that address only. The other program must leave that address free, which a web server that listens on every address does not.
@@ -72,6 +80,16 @@ Run the printed command on the new server, as root. It installs Docker and `slip
 ## Upgrade
 
 From **Settings → Updates**, with `slip upgrade latest`, or with `sudo slipd upgrade` on the server. Running the installer again upgrades too, without the automatic rollback. See [Upgrades](/operations/upgrades/).
+
+## Remove Slipway
+
+On the server, as root. It lists what it will remove and asks before it does:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --remove
+```
+
+Your apps in Slipway stop, so their sites go offline. Everything else on the server stays as it is. If Slipway took ports 80 and 443 from Dokploy or Coolify, that gets them back first, and the old apps answer again if you start them. They do not have what was saved in Slipway. If you deleted the old platform, there is nothing to go back to. The data of your apps and databases and Slipway's own settings stay, so installing it again brings everything back. To delete those too, for good, add `--delete-data`.
 
 ## Learn more
 

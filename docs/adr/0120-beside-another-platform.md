@@ -1,6 +1,6 @@
 # ADR-120: Beside another platform
 
-**Status:** Accepted
+**Status:** Accepted, extended by [ADR-124](0124-removing-the-other-platform.md)
 
 ## Context
 
@@ -41,8 +41,9 @@ certificates from Traefik's `acme.json` into Caddy's storage, stops the other pr
 starting with the server, and opens the ports. If Caddy does not start, the other proxy gets them
 back. Someone can also give them back later. The dashboard is itself reached through these ports,
 so the request is answered before the step begins, and the page then watches for the result. A
-proxy that runs as a swarm service would start again by itself: Slipway says how to stop it. If
-the other proxy has been gone for five minutes, Slipway takes the ports by itself.
+proxy that runs as a swarm service is scaled to zero. If the platform itself has been gone for
+five minutes, Slipway takes the ports by itself. How a move ends is in
+[ADR-124](0124-removing-the-other-platform.md).
 
 ## Consequences
 

@@ -265,6 +265,9 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	return p.changePorts(ctx, desired)
 }
 
+// undoTimeout is how long putting the other proxy back may take.
+const undoTimeout = time.Minute
+
 // changePorts makes a pass in which the ports go from one proxy to the other.
 // If it fails, whoever had them gets them back.
 func (p *Proxy) changePorts(ctx context.Context, desired Desired) (*agentv1.ProxyStatus, error) {
@@ -290,20 +293,21 @@ func (p *Proxy) changePorts(ctx context.Context, desired Desired) (*agentv1.Prox
 		return st, nil
 	}
 	// The next pass, without a step, makes Slipway's own as it was. It must
-	// let go of the ports first.
+	// let go of the ports first. That happens also when the agent is being
+	// stopped, which may be why it failed.
+	var undone error
 	if take {
-		if cs, listErr := p.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelProxy: p.NodeID}); listErr == nil {
-			for _, c := range cs {
-				if rmErr := p.Runtime.RemoveContainer(ctx, c.ID); rmErr != nil {
-					p.Log.Warn("remove the proxy that could not take the ports", "err", rmErr)
-				}
-			}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)
+		defer cancel()
+		cs, listErr := p.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelProxy: p.NodeID})
+		undone = listErr
+		for _, c := range cs {
+			undone = errors.Join(undone, p.Runtime.RemoveContainer(ctx, c.ID))
 		}
-		if startErr := p.Beside.StartOld(ctx); startErr != nil {
-			err = errors.Join(err, startErr)
-		}
+		undone = errors.Join(undone, p.Beside.StartOld(ctx))
+		err = errors.Join(err, undone)
 	}
-	p.Beside.Settled(!take, err)
+	p.Beside.Failed(take, err, undone)
 	return nil, err
 }
 
@@ -560,7 +564,13 @@ func (p *Proxy) converge(ctx context.Context, desired Desired) (*agentv1.ProxySt
 		for _, r := range routes {
 			domains = append(domains, r.Domain)
 		}
-		st.Beside = p.Beside.Publish(ctx, p.plan, domains, desired.Switched)
+		paths := map[string][]string{}
+		for _, r := range desired.Routes {
+			for _, x := range r.GetPaths() {
+				paths[r.GetDomain()] = append(paths[r.GetDomain()], strings.TrimRight(x.GetPath(), "/"))
+			}
+		}
+		st.Beside = p.Beside.Publish(ctx, p.plan, domains, paths, desired.Switched)
 		p.shared = st.Beside
 	}
 	// Once the proxy takes its requests.

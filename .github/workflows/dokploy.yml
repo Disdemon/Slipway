@@ -1,0 +1,56 @@
+# Leaves a real Dokploy on one server, with visitors coming all the time, until
+# the server has only Slipway. See deploy/test-dokploy.sh. A new Dokploy may
+# change what Slipway meets, so its newest release is tried each week.
+name: Leaving Dokploy
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/dokploy.yml
+      - deploy/install.sh
+      - deploy/test-dokploy.sh
+      - cmd/slip-agent/**
+      - internal/backup/**
+      - internal/beside/**
+      - internal/controlplane/beside.go
+      - internal/controlplane/datacopy.go
+      - internal/controlplane/movein.go
+      - internal/controlplane/oldplatform.go
+      - internal/docker/**
+      - internal/movein/**
+      - internal/reconcile/**
+  schedule:
+    - cron: "30 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  leave:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # An older one too: many servers do not have the newest.
+        dokploy: ${{ fromJSON(github.event_name == 'pull_request' && '["v0.32.2","v0.31.13"]' || '["latest"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the binaries
+        run: |
+          mkdir -p dist
+          for c in slipd slip-agent slip; do
+            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+          done
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
+      - name: Move from Dokploy ${{ matrix.dokploy }} to Slipway
+        run: sudo deploy/test-dokploy.sh dist ${{ matrix.dokploy }}

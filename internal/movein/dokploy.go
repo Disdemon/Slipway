@@ -60,6 +60,22 @@ type dokployDomain struct {
 	StripPath    bool   `json:"stripPath"`
 	ServiceName  string `json:"serviceName"`
 	Enabled      *bool  `json:"enabled"`
+	HTTPS        *bool  `json:"https"`
+	// Certificate is letsencrypt, none or custom.
+	Certificate string   `json:"certificateType"`
+	EntryPoint  string   `json:"customEntrypoint"`
+	Middlewares []string `json:"middlewares"`
+	ForwardAuth bool     `json:"forwardAuthEnabled"`
+}
+
+// guard is what keeps visitors out at a domain there and does not come along.
+func (d dokployDomain) guard() string {
+	if d.ForwardAuth {
+		return "a sign-in"
+	}
+	labels := map[string]string{"traefik.http.routers.x.rule": "Host(`x`)", "traefik.http.routers.x.entrypoints": d.EntryPoint,
+		"traefik.http.routers.x.middlewares": strings.Join(d.Middlewares, ",")}
+	return compose.Guarded(labels)["x"]
 }
 
 // dokploySource is where an app or a Compose file comes from.
@@ -144,6 +160,9 @@ type dokployApp struct {
 	Suffix      string `json:"suffix"`
 	Randomize   bool   `json:"randomize"`
 	// Databases:
+	Backups []struct {
+		Enabled *bool `json:"enabled"`
+	} `json:"backups"`
 	DatabaseName     string `json:"databaseName"`
 	DatabaseUser     string `json:"databaseUser"`
 	DatabasePassword string `json:"databasePassword"`
@@ -273,7 +292,7 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 			a.compose(j.it, vars)
 		case "libsql":
 			j.it.What = a.DockerImage
-			j.it.Problem = "Slipway runs no libSQL databases. Add one from the marketplace, or keep it where it is."
+			j.it.Problem = "Slipway runs no libSQL databases, so its data stays there. Copy it yourself before you delete Dokploy."
 		default:
 			a.database(j.it, j.kind, vars)
 		}
@@ -413,7 +432,13 @@ func (a *dokployApp) addresses(it *Item) {
 		if d.InternalPath != "" && d.InternalPath != "/" {
 			it.note("%s leads to the path %s inside the app there, which Slipway does not do.", d.Host, d.InternalPath)
 		}
-		it.address(Address{Host: d.Host, Path: d.Path, Strip: d.StripPath, Port: cmp.Or(d.Port, 3000), Service: d.ServiceName, Users: users})
+		guard := d.guard()
+		if guard == "" && d.HTTPS != nil && !*d.HTTPS {
+			it.note("%s is open without HTTPS there. Here its visitors are sent on to HTTPS.", d.Host)
+		} else if guard == "" && d.Certificate == "custom" {
+			it.note("%s has a certificate of your own there. Here it gets one from Let's Encrypt.", d.Host)
+		}
+		it.address(Address{Host: d.Host, Path: d.Path, Strip: d.StripPath, Port: cmp.Or(d.Port, 3000), Service: d.ServiceName, Users: users, Guard: guard})
 	}
 	if len(a.Redirects) > 0 {
 		it.note("Its redirects stay behind: add them to its domains here.")
@@ -569,6 +594,12 @@ func (a *dokployApp) compose(it *Item, vars func(string) []variable) {
 			it.note("The files made for it in Dokploy stay behind: add them to its services here.")
 		}
 	}
+	for _, m := range a.Mounts {
+		if m.Type != "file" {
+			it.note("%s is added to it in Dokploy, from %s. That stays behind: copy it before you delete Dokploy.", m.MountPath, cmp.Or(m.HostPath, m.VolumeName, "the server"))
+		}
+	}
+	a.backups(it)
 	a.addresses(it)
 }
 
@@ -589,7 +620,18 @@ func under(files map[string]string, dir string) map[string]string {
 	return out
 }
 
+// backups says that those of Dokploy end with it.
+func (a *dokployApp) backups(it *Item) {
+	for _, b := range a.Backups {
+		if b.Enabled == nil || *b.Enabled {
+			it.note("Dokploy backs it up on a schedule, which ends with Dokploy. Turn on its backups here.")
+			return
+		}
+	}
+}
+
 func (a *dokployApp) database(it *Item, kind string, vars func(string) []variable) {
+	a.backups(it)
 	env := vars(a.Env)
 	it.Variables = len(env)
 	spec := workload.Spec{}
@@ -617,5 +659,19 @@ func (a *dokployApp) database(it *Item, kind string, vars func(string) []variabl
 	}
 	if it.Engine != "" {
 		it.Port = a.ExternalPort
+	}
+	// Dokploy knows better where an image of somebody else's keeps its data.
+	own := it.app != nil && slices.ContainsFunc(a.Mounts, func(m dokployMount) bool { return m.Type == "volume" })
+	if own {
+		it.app.spec.Volumes, it.Data = nil, nil
+	}
+	for _, m := range a.Mounts {
+		switch {
+		case own && m.Type == "volume":
+			it.volume(it.Name+"-data", m.MountPath)
+		case m.Type == "volume" && strings.HasSuffix(m.VolumeName, "-data"): // what a copy of the database takes
+		default:
+			it.note("%s is added to it in Dokploy, from %s. That stays behind: a copy takes only what is in the database.", m.MountPath, cmp.Or(m.HostPath, m.FilePath, m.VolumeName, "the server"))
+		}
 	}
 }

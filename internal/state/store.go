@@ -507,6 +507,10 @@ type Store interface {
 	// server, and OriginOf returns it, or ErrNotFound.
 	SetOrigin(ctx context.Context, serviceID string, o Origin, now time.Time) error
 	OriginOf(ctx context.Context, serviceID string) (Origin, error)
+	// OriginsOn returns those on a node by the service's ID. SetCopied
+	// records that the data came over, and what of it did not.
+	OriginsOn(ctx context.Context, nodeID string) (map[string]Origin, error)
+	SetCopied(ctx context.Context, serviceID, note string, now time.Time) error
 	Tunnels(ctx context.Context) ([]Tunnel, error)
 	AddTunnel(ctx context.Context, t Tunnel) error
 	RemoveTunnel(ctx context.Context, nodeID string) error

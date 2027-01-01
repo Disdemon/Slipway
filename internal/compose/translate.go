@@ -41,6 +41,9 @@ type Plan struct {
 	// Secrets are a new database's passwords, as the file gives them.
 	Secrets map[string]string
 	Domains []state.Domain
+	// Guarded are the hosts left out as not everyone may open them where the
+	// file comes from, and what keeps them out there.
+	Guarded map[string]string
 	// Paths are the paths of its domains that lead to other services. They
 	// replace those a domain has, and leave its other rules as they are.
 	Paths map[string][]state.PathRoute
@@ -93,6 +96,12 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 	}
 	var plans []Plan
 	at := map[string][]address{}
+	// A service may use what the labels of another define.
+	var labels []map[string]string
+	for _, s := range f.Services {
+		labels = append(labels, s.Labels)
+	}
+	guards := middlewaresOf(labels...)
 	for _, s := range f.Services {
 		name := names[s.Name]
 		if len(s.Profiles) > 0 {
@@ -143,7 +152,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			p.Spec.Ports = append(p.Spec.Ports, workload.Port{HostPort: port.Host, ContainerPort: port.Container,
 				Protocol: port.Protocol, HostIP: port.HostIP})
 		}
-		at[s.Name] = addressesOf(s, func(format string, args ...any) { warn(s.Name, format, args...) })
+		at[s.Name], p.Guarded = addressesOf(s, guards, func(format string, args ...any) { warn(s.Name, format, args...) })
 		if p.Spec.Once != nil && len(p.Spec.Ports)+len(at[s.Name]) > 0 {
 			warn(s.Name, "its ports and domains were left out: it runs once and stops before anyone can use them")
 			p.Spec.Ports = nil
@@ -269,7 +278,7 @@ func runsOnce(f *File, s Service, spec *workload.Spec) {
 			completes = completes || d.Service == s.Name && d.Condition == Completed
 		}
 	}
-	stops := !needed && (s.Restart == "no" || s.Restart == "false") && len(s.Ports) == 0 && len(addressesOf(s, func(string, ...any) {})) == 0
+	stops := !needed && (s.Restart == "no" || s.Restart == "false") && len(s.Ports) == 0 && !hasAddress(s)
 	if s.RunOnce || stops || completes {
 		spec.Once = &workload.Once{Retries: min(s.Retries, workload.MaxOnceRetries)}
 	}
@@ -281,6 +290,11 @@ func runsOnce(f *File, s Service, spec *workload.Spec) {
 	}
 	slices.Sort(spec.WaitFor)
 	spec.WaitFor = slices.Compact(spec.WaitFor)
+}
+
+func hasAddress(s Service) bool {
+	at, guarded := addressesOf(s, nil, func(string, ...any) {})
+	return len(at)+len(guarded) > 0
 }
 
 var nameCharRe = regexp.MustCompile(`[^a-z0-9-]+`)

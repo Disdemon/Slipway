@@ -292,6 +292,8 @@ var groups = []group{
 		{"DELETE /nodes/{id}/tunnel", "Turn a server's tunnel off", "Its domains move off it first.", ""},
 		{"POST /nodes/{id}/beside/domains", "Switch a domain on a shared server", "For a server Slipway shares with Dokploy or Coolify: whether the visitors of a domain both have come to Slipway.", `{"host": "shop.example.com", "here": true}`},
 		{"POST /nodes/{id}/beside/ports", "Take over ports 80 and 443 of a shared server", "Stops the other platform's proxy and serves every domain directly; `false` gives the ports back. Domains only the other platform has stop answering. It answers before that begins, as the request may come through that proxy: the server has `moving` until it is done, and `failed` if it did not work.", `{"take": true}`},
+		{"GET /nodes/{id}/beside/platform", "Look at all of the other platform on a shared server", "Each app and database of it, whether it moved in here, and where its data is. Those that are only there come first.", ""},
+		{"POST /nodes/{id}/beside/platform", "Turn the other platform on a shared server off or on, or delete it", "`off` stops everything it runs and deletes nothing, once Slipway has the ports; `on` starts it again. `delete` needs it off. Of its data it deletes only the `volumes` named and, with `folder`, its folder. It answers when that begins: `doing` is set until it is done, and `failed` says what did not work.", `{"do": "off"}`},
 		{"POST /nodes/{id}/prune", "Clean up a server's old images", "", ""},
 		{"GET /nodes/{id}/system", "Show a server's system and its updates", "", ""},
 		{"POST /nodes/{id}/updates/check", "Look for system updates", "", ""},

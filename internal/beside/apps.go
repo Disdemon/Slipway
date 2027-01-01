@@ -138,6 +138,17 @@ func (m *Manager) Folders(ctx context.Context, a App) (map[string]docker.Mount, 
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, err
 	}
+	// A service of a swarm of several servers may have moved to another one.
+	// What it left behind here is old.
+	if id := c.Labels["com.docker.swarm.service.id"]; err == nil && !c.Running() && id != "" {
+		away, err := m.Docker.SwarmServiceAway(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if away {
+			return nil, fmt.Errorf("%s runs on another server of %s now, and its files are there. Have it run on this one, then try again", a, m.Title())
+		}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err == nil {
@@ -163,4 +174,15 @@ func (m *Manager) Folders(ctx context.Context, a App) (map[string]docker.Mount, 
 		return nil, fmt.Errorf("%s has no container at %s on this server, so nothing says where its files are. Start it there once, then try again", a, m.Title())
 	}
 	return maps.Clone(known), nil
+}
+
+// Same reports whether two names are of one app. Slipway's name for a part of a
+// Compose file need not be the file's, and Coolify adds to an app's name when it
+// started it.
+func (a App) Same(b App) bool {
+	if a.Part != "" || b.Part != "" {
+		return a.Name == b.Name && partName(a.Part) == partName(b.Part)
+	}
+	named := func(a, b App) bool { return a.is(docker.Container{Names: []string{"/" + b.Name}}) }
+	return named(a, b) || named(b, a)
 }

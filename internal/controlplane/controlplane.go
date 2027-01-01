@@ -68,6 +68,9 @@ type Config struct {
 	// MeshCIDR is the address range of the WireGuard mesh between nodes;
 	// empty means mesh.DefaultCIDR. See docs/adr/0016-mesh.md.
 	MeshCIDR string
+	// MeshPort is the UDP port WireGuard listens on, on every node; 0 means
+	// mesh.DefaultPort.
+	MeshPort int
 	// PublicURL is the base URL GitHub reaches slipd's webhook listener at,
 	// shown in webhook settings. Optional.
 	PublicURL string
@@ -165,6 +168,7 @@ type ControlPlane struct {
 	scaler    autoscaler
 	waits     map[string]string
 	mesh      mesh.Plan
+	meshPort  int
 	publicURL string
 	// imageDigest looks up which version an image's tag names now.
 	imageDigest   func(ctx context.Context, image string) (string, error)
@@ -281,6 +285,9 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.MeshPort < 0 || cfg.MeshPort > 65535 {
+		return nil, errors.New("the port of the mesh is a number from 1 to 65535")
+	}
 	resolve := cfg.ResolveBranch
 	if resolve == nil {
 		hc := cfg.GitHTTP
@@ -320,6 +327,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		sources:       sourceStore{dir: filepath.Join(cfg.DataDir, "sources")},
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
 		mesh:          plan,
+		meshPort:      cmp.Or(cfg.MeshPort, mesh.DefaultPort),
 		imageDigest:   cfg.ImageDigest,
 		digests:       registry.NewDigests(cfg.RegistryHTTP),
 		resolveBranch: resolve,
@@ -530,13 +538,16 @@ type NodeStatus struct {
 	Tunnel *NodeTunnel `json:"tunnel,omitempty"`
 	// Beside is the other platform on the server, if it is shared.
 	Beside *NodeBeside `json:"beside,omitempty"`
+	// Former is the one that was there and was deleted.
+	Former *NodeFormer `json:"former,omitempty"`
 }
 
 // nodeStatus adds what slipd knows of a node's connection and reports.
 func (cp *ControlPlane) nodeStatus(n state.Node) NodeStatus {
 	connected, lastSeen := cp.hub.status(n.ID)
 	return NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID), LastCleanup: cleanupFrom(cp.reports.lastPrune(n.ID)),
-		System: systemFrom(cp.reports.system(n.ID)), Beside: cp.ports.on(n.ID, nodeBeside(cp.reports.last(n.ID).GetProxy(), n.Switched))}
+		System: systemFrom(cp.reports.system(n.ID)), Beside: cp.ports.on(n.ID, nodeBeside(cp.reports.last(n.ID).GetProxy(), n.Switched)),
+		Former: nodeFormer(cp.reports.last(n.ID).GetProxy())}
 }
 
 // ProxyStatus is the state of a node's edge proxy.

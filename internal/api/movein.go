@@ -101,6 +101,39 @@ type TakePortsRequest struct {
 	Take bool `json:"take"`
 }
 
+func (s *server) oldPlatform(w http.ResponseWriter, r *http.Request) {
+	p, err := s.cp.OldPlatform(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// OldPlatformRequest says what becomes of the other platform on a shared
+// server.
+type OldPlatformRequest struct {
+	// Do is off, on or delete.
+	Do string `json:"do"`
+	// Volumes are those that are deleted with it, and Folder is that the
+	// platform's folder is too. Nothing else of its data goes.
+	Volumes []string `json:"volumes,omitempty"`
+	Folder  bool     `json:"folder,omitempty"`
+}
+
+func (s *server) changeOldPlatform(w http.ResponseWriter, r *http.Request) {
+	var req OldPlatformRequest
+	if !decodeStrict(w, r, &req, 1<<20) {
+		return
+	}
+	p, err := s.cp.ChangeOldPlatform(r.Context(), r.PathValue("id"), req.Do, req.Volumes, req.Folder)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, p)
+}
+
 func (s *server) takePorts(w http.ResponseWriter, r *http.Request) {
 	var req TakePortsRequest
 	if !decodeStrict(w, r, &req, 1<<10) {

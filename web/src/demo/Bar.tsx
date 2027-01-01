@@ -21,7 +21,7 @@ const tries: { icon: IconName; title: string; text: string; to: string; at?: () 
   { icon: 'file', title: 'Serve a website without a container', text: 'The help pages are only files. Take the suggestion, then review and deploy it.', to: at('help') },
   { icon: 'refresh', title: 'Go back to an older version', text: 'Every deploy is kept, with what it changed.', to: at('api') },
   { icon: 'table', title: 'Look inside the database', text: 'Tables, filters and SQL, next to the app that uses them.', to: at('shop-db', 'data') },
-  { icon: 'server', title: 'Move away from Dokploy, on the same server', text: 'Slipway runs beside it. Copy apps and data over, then switch one domain at a time. Type anything as the key.', to: '/move-in', first: () => { shareServer(); changed() } },
+  { icon: 'server', title: 'Move away from Dokploy, on the same server', text: 'Slipway runs beside it. Copy apps and data over, switch one domain at a time, then turn Dokploy off. Type anything as the key.', to: '/move-in', first: () => { shareServer(); changed() } },
   { icon: 'list', title: 'Read the logs of everything', text: 'Every service in one place, as lines come in.', to: '/projects/storefront/production/logs' },
 ]
 
