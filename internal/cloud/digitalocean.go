@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 )
 
@@ -96,6 +97,10 @@ func (d droplet) server() Server {
 }
 
 func (d *digitalOcean) Create(ctx context.Context, req CreateRequest) (Server, error) {
+	tags := []string{"slipway"}
+	if req.Marker != "" {
+		tags = append(tags, "slipway_"+req.Marker)
+	}
 	body := map[string]any{
 		"name":      req.Name,
 		"region":    req.Region,
@@ -103,7 +108,7 @@ func (d *digitalOcean) Create(ctx context.Context, req CreateRequest) (Server, e
 		"image":     req.Image,
 		"user_data": req.UserData,
 		"ipv6":      true,
-		"tags":      []string{"slipway"},
+		"tags":      tags,
 	}
 	var out struct {
 		Droplet droplet `json:"droplet"`
@@ -112,6 +117,22 @@ func (d *digitalOcean) Create(ctx context.Context, req CreateRequest) (Server, e
 		return Server{}, err
 	}
 	return out.Droplet.server(), nil
+}
+
+func (d *digitalOcean) Find(ctx context.Context, marker string) (Server, error) {
+	var out struct {
+		Droplets []droplet `json:"droplets"`
+	}
+	if err := d.do(ctx, http.MethodGet, "/droplets?tag_name="+url.QueryEscape("slipway_"+marker), nil, &out); err != nil {
+		if isNotFound(err) { // no such tag
+			return Server{}, ErrGone
+		}
+		return Server{}, err
+	}
+	if len(out.Droplets) == 0 {
+		return Server{}, ErrGone
+	}
+	return out.Droplets[0].server(), nil
 }
 
 func (d *digitalOcean) Get(ctx context.Context, id string) (Server, error) {
