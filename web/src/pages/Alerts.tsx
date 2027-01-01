@@ -121,6 +121,8 @@ function ChannelsCard() {
   const [created, setCreated] = useState<AlertChannel | null>(null)
   // The form is there at once when there is no channel yet.
   const [adding, setAdding] = useState(false)
+  // The button and the form take each other's place, and the focus goes along.
+  const [opened, setOpened] = useState(false)
   const [testing, setTesting] = useState('')
   const [tested, setTested] = useState<{ id: string; error?: string } | null>(null)
   const [remove, setRemove] = useState<AlertChannel | null>(null)
@@ -161,7 +163,7 @@ function ChannelsCard() {
   const noSMTP = kind === 'email' && smtp.data?.configured === false
   const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
   return (
-    <Card title="Channels" actions={list.length > 0 && !adding && <Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add a channel</Button>}>
+    <Card title="Channels" actions={list.length > 0 && !adding && <Button size="sm" autoFocus={opened} onClick={() => { setAdding(true); setOpened(true) }}><Icon name="plus" className="size-3.5" /> Add a channel</Button>}>
       {channels.error && <div className="px-5 py-4"><ErrorNote>{channels.error}</ErrorNote></div>}
       {!channels.data && !channels.error && <Loading rows={2} />}
       {channels.data?.length === 0 && <Empty>No channels yet: alerts are only shown here.</Empty>}
@@ -199,7 +201,7 @@ function ChannelsCard() {
         <h3 className="text-sm font-medium text-zinc-100">Add a channel</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Send to">
-            <select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setValues({}); setError('') }} className={selectClass}>
+            <select value={kind} autoFocus={adding} onChange={(e) => { setKind(e.target.value as Kind); setValues({}); setError('') }} className={selectClass}>
               {kindGroups.map((g) => (
                 <optgroup key={g} label={g}>
                   {(Object.keys(kinds) as Kind[]).filter((k) => kinds[k].group === g).map((k) => <option key={k} value={k}>{kinds[k].label}</option>)}

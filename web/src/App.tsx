@@ -3,7 +3,7 @@ import { AwayBanner, Broken, Leaving, NoAnswer } from './Away'
 import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type User } from './api'
 import { useCluster } from './cluster'
 import { LiveProvider, queries, useLive, useResource } from './live'
-import { Palette } from './Palette'
+import { loadPalette, SearchBox } from './SearchBox'
 import { Shortcuts } from './Shortcuts'
 import { dropDrafts, forgetTyped } from './drafts'
 import { leave, Link, navigate, useRoute } from './router'
@@ -104,7 +104,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   const [menu, setMenu] = useState(false)
   const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
   useEffect(() => setMenu(false), [where])
-  useEffect(fetchPages, [])
+  useEffect(() => fetchPages(loadPalette), [])
   useEffect(() => void loadPrefs(), [])
   const inbox = useInbox()
   const [inboxOpen, setInboxOpen] = useState(false)
@@ -170,16 +170,18 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   return (
     <div className="flex h-dvh overflow-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-zinc-100">
       <TabTitle route={route} unread={inbox.unread} />
+      <button type="button" onClick={() => document.getElementById('content')?.focus()}
+        className="fixed left-3 top-3 z-50 h-9 -translate-y-16 rounded-lg bg-accent px-3.5 text-sm font-medium text-accent-ink shadow-xl shadow-black/40 focus:translate-y-0 focus:outline-2 focus:outline-offset-2 focus:outline-accent">Skip to the page</button>
       <Sidebar user={user} onSignOut={onSignOut} open={menu} inbox={<InboxButton unread={inbox.unread} open={inboxOpen} className="ml-auto max-md:hidden" />} />
       {inboxOpen && <InboxPanel box={inbox} onClose={() => setInboxOpen(false)} />}
       {menu && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setMenu(false)} />}
       <div className="flex min-w-0 flex-1 flex-col">
         <AwayBanner />
         {route.page !== 'settings' && <TwoFactorBanner user={user} />}
-        <main className="min-h-0 flex-1 overflow-y-auto"><Suspense fallback={<div className="p-6 sm:p-10"><Loading rows={5} /></div>}><Broken at={where}>{page}</Broken></Suspense></main>
+        <main id="content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none"><Suspense fallback={<div className="p-6 sm:p-10"><Loading rows={5} /></div>}><Broken at={where}>{page}</Broken></Suspense></main>
         <PhoneBar unread={inbox.unread} inbox={inboxOpen} menu={menu} onMenu={() => setMenu(true)} />
       </div>
-      <Palette onSignOut={onSignOut} />
+      <SearchBox onSignOut={onSignOut} />
       <Suspense><DuplicateHost /></Suspense>
       <Shortcuts />
       <Toaster />

@@ -171,14 +171,14 @@ function Connected({ info, onDisconnect }: { info: GitHubInfo; onDisconnect: () 
   const app = info.app!
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
         <div className="min-w-0">
           <a href={app.html_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-zinc-100 hover:underline">
             {app.name}<Icon name="external" className="size-3.5 text-zinc-500" />
           </a>
           <div className="text-xs text-zinc-500">Owned by {app.owner} · made <Time iso={app.created_at} /></div>
         </div>
-        <a href={info.install_url} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-3 text-sm text-zinc-200 hover:bg-hover">
+        <a href={info.install_url} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-raised px-3 text-sm text-zinc-200 hover:bg-hover">
           <Icon name="plus" /> Install on an account
         </a>
       </div>

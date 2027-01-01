@@ -52,11 +52,12 @@ export function Select<T extends string>({ value, onChange, options, label }: { 
   )
 }
 
-export function CreateDatabase({ initial = 'postgres', project, env, taken, onClose, onCreated }: {
+export function CreateDatabase({ initial = 'postgres', project, env, taken, onBack, onClose, onCreated }: {
   initial?: Engine
   project: string
   env: string
   taken: string[]
+  onBack?: () => void
   onClose: () => void
   onCreated: (name: string) => void
 }) {
@@ -93,7 +94,7 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
   const noStorage = backup && storage.data && !storage.data.configured
 
   return (
-    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={engine === 'garage' ? 'folder' : 'database'} className="size-5 text-zinc-400" />{engine === 'garage' ? 'Create file storage' : 'Create a database'}</span>} onClose={onClose}>
+    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={engine === 'garage' ? 'folder' : 'database'} className="size-5 text-zinc-400" />{engine === 'garage' ? 'Create file storage' : 'Create a database'}</span>} onBack={onBack} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         {!!left.data?.length && <LeftDatabases list={left.data} project={project} env={env} taken={taken} onDone={(svc) => { onClose(); onCreated(svc) }} />}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Engine">

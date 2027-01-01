@@ -290,7 +290,7 @@ function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps
       <ul className="space-y-3">
         {health.sort((a, b) => order(a.h.tone) - order(b.h.tone)).map(({ s, h }) => (
           <li key={s.id} className={`relative ${h.tone === 'bad' ? 'pb-3' : ''}`}>
-            <button type="button" className="block w-full text-left" onClick={() => navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })}>
+            <button type="button" data-service={s.name} className="block w-full text-left" onClick={() => navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })}>
               <ServiceCard service={s} nodes={nodes} selected={selected === s.name} visitors={visitors[s.name]} menu foot={h.tone === 'bad' && h.detail} />
             </button>
             <button type="button" aria-label={`Actions of ${s.name}`} aria-haspopup="menu" onClick={(e) => {
@@ -550,7 +550,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
               setView(v)
             }}>
             {/* For the keyboard and screen readers. The pointer goes through it to the card, which it also drags. */}
-            <button type="button" aria-label={`${s.name}: ${stateOf(s, nodes, visitors[s.name]).label}`} onClick={() => navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })}
+            <button type="button" data-service={s.name} aria-label={`${s.name}: ${stateOf(s, nodes, visitors[s.name]).label}`} onClick={() => navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })}
               className="pointer-events-none absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
             <ServiceCard service={s} nodes={nodes} selected={selected === s.name || picked.ids.has(s.id)} failing={visitors[s.name]}
               trend={(bad) => <Trend v={visitors[s.name]} cpu={cpu[s.name]} bad={bad} />} />

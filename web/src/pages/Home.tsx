@@ -12,6 +12,7 @@ import { prefs } from '../prefs'
 import { inOrder, useProjectPrefs } from '../projects'
 import { Link, label, navigate, serverPath, servicePath } from '../router'
 import { Button, ErrorNote, Icon, Menu, MenuItem, Modal, Page, Skeleton, StatusDot, Time, localTimes, toast, toastError, type IconName, type Tone } from '../ui'
+import { useWanted } from '../wanted'
 import { AddPanel, AppPanel, ChartPanel, findService, Gone, nameOf, RangeChoice, SearchPanel } from './HomePanels'
 import { GetStarted, NewProject, ProjectCard } from './Projects'
 import { PlanCard } from './Plans'
@@ -62,6 +63,7 @@ const useWide = () => useSyncExternalStore((f) => { room.addEventListener('chang
 export function Home() {
   const { data, error } = useCluster()
   const [creating, setCreating] = useState(false)
+  useWanted('/', { project: () => setCreating(true) })
   const home = useHome()
   const kept = useProjectPrefs()
   const [editing, setEditing] = useState(false)

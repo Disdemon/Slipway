@@ -44,6 +44,9 @@ export function dropDraft(key: string) {
   drafts.delete(key)
 }
 
+// draftsUnder is what is kept under the keys that start with prefix.
+export const draftsUnder = <T>(prefix: string) => [...drafts].filter(([k]) => k.startsWith(prefix)).map(([, d]) => d.value as T)
+
 // What this tab remembers of what was typed, such as the SQL of the Data tab,
 // is for who is signed in: forgetTyped takes it with them.
 export const typedKey = 'slipway.typed.'
