@@ -977,6 +977,8 @@ run_remove() {
 		fi
 		;;
 	esac
+	# Looked for again: the agent writes it when the ports go back.
+	files="$(our_files)"
 	for f in $files; do
 		rm -f "${f:?}" || left "$f"
 	done
