@@ -227,7 +227,7 @@ for after in 1 2 5; do
 	sleep "$after"
 	on systemctl kill -s KILL slip-agent
 	sleep 2
-	retry 180 "the ports never settled, killed after $after s" node '.connected and (.beside.moving | not)'
+	retry 180 "the ports never settled, killed after $after s" node '.connected and .beside and (.beside.moving | not)'
 	if node .beside.ports >/dev/null 2>&1; then
 		echo "killed after $after s: Slipway has them"
 		ports false
