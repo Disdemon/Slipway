@@ -51,7 +51,7 @@ export function backups(s: Service): Backup[] {
     if (drilled) out.push({ number: n--, kind: 'drill', trigger: 'schedule', status: 'succeeded', engine, key: '', restore_of: n, counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) }, created_at: iso(at + 22 * MIN), finished_at: iso(at + 22 * MIN + 21_000) })
     out.push({
       number: n--, kind: 'backup', trigger: 'schedule', status: 'succeeded', engine, key: `slipway/${s.project}/${s.name}/${iso(at).slice(0, 10)}`, size: Math.round(size * MiB * (1 - d * 0.004)), created_at: iso(at), finished_at: iso(at + 9000 + size * 60),
-      ...(engine === 'volumes' || engine === 'garage' ? { format: 'restic' as const, added: Math.round(size * MiB * 0.004 * (0.4 + dice(s.id, d, 'add'))) } : { counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) } }),
+      ...(engine === 'volumes' || engine === 'garage' ? { format: 'restic' as const, added: Math.round(size * MiB * 0.004 * (0.4 + dice(s.id, d, 'add'))) } : { counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) }, ...(s.name === 'shop-db' && { databases: ['app', 'reports'] }) }),
     })
   }
   return out
@@ -189,7 +189,8 @@ const rules: Rule[] = [
   rule('out_of_memory', 'Out of memory', () => 'A service, or part of it, ran out of memory and was stopped. The alert ends after 30 minutes without it happening again.'),
   rule('not_answering', 'Not answering', () => 'A service with a domain or a health check page stopped answering, or was restarted for that. The alert ends after 30 minutes without it happening again.'),
   rule('error_rate', 'Many requests fail', (n, s) => `A service answered more than ${n}% of its requests with an error of its own (status 500 to 599) over ${period(s)}, and at least 20 requests came in.`, { unit: 'percent', threshold: 5, for_seconds: 300 }),
-  rule('backup_failed', 'Backup failed', () => "A database's newest backup failed, until one succeeds."),
+  rule('backup_failed', 'Backup failed', () => "The newest backup of a database, or of a service's volumes, failed, until one succeeds."),
+  rule('control_plane_backup', 'Control-plane backup failed', () => 'The newest backup of Slipway itself failed, or none was made for 48 hours, until one succeeds.', { scope: 'server' }),
   rule('image_holes', 'Critical hole in an image', () => 'The image a service runs has a critical known hole that has a fix, until a newer version is deployed or the hole is accepted. Only while images are scanned.'),
   rule('secrets_stale', 'Secrets out of date', (_, s) => `An environment's secrets could not be read from Infisical for ${period(s)}. Its services keep the last values.`, { for_seconds: 1800 }),
   rule('no_second_copy', 'Database without its second copy', (_, s) => `A database that has a second copy on another server would not have survived the loss of a server for ${period(s)}.`, { for_seconds: 300 }),

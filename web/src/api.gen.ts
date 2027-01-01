@@ -4736,6 +4736,8 @@ export interface components {
             counts?: components["schemas"]["Counts"] | null;
             /** Format: date-time */
             created_at: string;
+            /** @description The databases in a backup of a PostgreSQL, MySQL or MariaDB server, or in the one a restore or drill restores. Empty for one that has only the app's. */
+            databases?: string[];
             engine: string;
             /** Format: date-time */
             finished_at?: string | null;
@@ -4775,6 +4777,8 @@ export interface components {
             counts?: components["schemas"]["Counts"] | null;
             /** Format: date-time */
             created_at: string;
+            /** @description The databases in a backup of a PostgreSQL, MySQL or MariaDB server, or in the one a restore or drill restores. Empty for one that has only the app's. */
+            databases?: string[];
             engine: string;
             environment: string;
             /** Format: date-time */
@@ -6967,6 +6971,16 @@ export interface components {
             service: string;
             value?: string;
         };
+        /** @description A time a database cannot be brought back to, between two it can. */
+        PITRGap: {
+            /** Format: date-time */
+            from: string;
+            /**
+             * Format: date-time
+             * @description Nil while it lasts: until the next base backup.
+             */
+            until?: string | null;
+        };
         /** @description `on` or off, and how many days back it can recover to. */
         PITRRequest: {
             keep?: number;
@@ -6992,6 +7006,8 @@ export interface components {
              * @description `from` and `until` bound the times it can recover to; null when it cannot recover yet.
              */
             from?: string | null;
+            /** @description The times from `from` on that it cannot recover to, as part of the log is missing. */
+            gaps?: components["schemas"]["PITRGap"][];
             keep: number;
             /** @description The newest base backup, finished or not. */
             last_base?: components["schemas"]["Backup"] | null;
