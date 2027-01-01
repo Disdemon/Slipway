@@ -757,6 +757,9 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
+		if err == nil && opts.New {
+			return kindError(ErrConflict, fmt.Errorf("%s has a service named %s already: pick another name", scopeLabel(project, env), spec.Name))
+		}
 		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{buildFollows: opts.BuildFollows})
 		if err != nil {
 			return err

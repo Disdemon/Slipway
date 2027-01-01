@@ -39,6 +39,8 @@ const DefaultDomainPort = 80
 
 // ServiceOptions are the settings of a service beyond its workload spec.
 type ServiceOptions struct {
+	// New refuses the name of a service that exists, instead of changing it.
+	New bool
 	// PinnedNode, if not empty, pins the service to that node.
 	PinnedNode string
 	Domains    []Domain

@@ -32,7 +32,7 @@ slip backups download --project shop db 4    # print a link, good for 15 minutes
 ```
 
 - A backup of a PostgreSQL, MySQL or MariaDB server holds **every database** on it, not only the app's, and its line in the list names them. A restore brings all of them back, and makes those that are gone.
-- A schedule is hourly, daily or weekly, and keeps the last 7 by default.
+- A schedule is hourly, daily or weekly, and keeps the last 7 by default. Changing it does not deploy or restart anything.
 - Retention only removes scheduled backups. Backups you make by hand stay.
 - The server dumps the database inside its container and uploads it through a link slipd signs for that one file, so the bucket's keys stay with slipd.
 - A restore replaces the databases' data with the backup. It loses what changed since. Databases made after the backup are left alone.

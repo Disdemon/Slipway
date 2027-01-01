@@ -41,9 +41,10 @@ type fakeAuth struct {
 	users       map[string]state.User
 	requireTOTP bool
 	// tokens are more API tokens, each the owner's, by secret.
-	tokens map[string]state.APIToken
-	spec   auth.TokenSpec
-	calls  []string
+	tokens  map[string]state.APIToken
+	spec    auth.TokenSpec
+	calls   []string
+	updated state.MemberUpdate
 	ssoFake
 }
 
@@ -173,7 +174,8 @@ func (f *fakeAuth) UpdateMember(_ context.Context, actor state.User, id string, 
 	if id == "usr_owner" {
 		return state.User{}, fmt.Errorf("%w: the owner cannot be changed", state.ErrInvalid)
 	}
-	f.call("update " + id + " " + m.Role)
+	f.call(fmt.Sprintf("update %s %s", id, m.Role))
+	f.updated = m
 	return state.User{ID: id, Role: m.Role}, nil
 }
 
@@ -376,7 +378,7 @@ func (f *fakeControlPlane) SetEnv(_ context.Context, project, env, name string, 
 	if change.Env["BAD KEY"] != "" {
 		return controlplane.ServiceView{}, controlplane.ErrInvalidArgument
 	}
-	f.setEnv, f.setSecrets, f.gotEnv = change.Env, change.Secrets, env
+	f.setEnv, f.changeEnv, f.setSecrets, f.gotEnv = change.Env, change.ChangeEnv, change.Secrets, env
 	return controlplane.ServiceView{Service: state.Service{Project: project, Environment: env, Name: name}}, nil
 }
 
@@ -385,7 +387,7 @@ func (f *fakeControlPlane) Shared(context.Context, string, string) (controlplane
 }
 
 func (f *fakeControlPlane) SetShared(_ context.Context, project, env string, change state.EnvChange) (controlplane.SharedView, error) {
-	f.setEnv, f.setSecrets, f.gotEnv = change.Env, change.Secrets, env
+	f.setEnv, f.changeEnv, f.setSecrets, f.gotEnv = change.Env, change.ChangeEnv, change.Secrets, env
 	return controlplane.SharedView{}, nil
 }
 

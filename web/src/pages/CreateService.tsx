@@ -202,7 +202,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
       for (const { c } of choices) {
         if (c.kind !== 'make' || made.current[c.engine]) continue
         const db = free(engines.find((x) => x.id === c.engine)!.name, [...taken, name])
-        await api.putService(project, env, db, { name: db, database: { engine: c.engine, backup: env === PRODUCTION ? 'daily' : undefined } })
+        await api.putService(project, env, db, { new: true, name: db, database: { engine: c.engine, backup: env === PRODUCTION ? 'daily' : undefined } })
         made.current[c.engine] = db
       }
       const vars: Record<string, string> = {}
@@ -230,6 +230,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
       if (git.look && !('PORT' in vars) && (git.look.dockerfile ? git.look.port_from !== git.look.dockerfile && git.look.variables.some((v) => v.key === 'PORT') : port !== 80)) vars.PORT = String(port)
       const some = <T extends object>(o: T) => Object.keys(o).length ? o : undefined
       await api.putService(project, env, name, {
+        new: true,
         name,
         image: kind === 'image' ? image : '',
         git: kind === 'git' ? { repository: repo.url, branch: branch || 'main', context: context || undefined } : undefined,

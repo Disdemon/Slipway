@@ -1,4 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import { dropDrafts, lostAt } from './drafts'
 
 // A small router over the History API: slipd serves index.html for any path.
 //
@@ -52,7 +53,12 @@ export const here = () => window.location.pathname.slice(base.length) || '/'
 const panelTabs: PanelTab[] = ['overview', 'deployments', 'logs', 'shell', 'files', 'cron', 'metrics', 'diagnosis', 'variables', 'domains', 'data', 'database', 'backups', 'security', 'settings']
 
 export function parse(path: string): Route {
-  const parts = path.split('/').filter(Boolean).map(decodeURIComponent)
+  let parts: string[]
+  try {
+    parts = path.split('/').filter(Boolean).map(decodeURIComponent)
+  } catch {
+    return { page: 'notfound' } // such as /projects/50%
+  }
   const project = (p: string, env = PRODUCTION, rest: string[] = []): Route => {
     if (rest.length === 0) return { page: 'project', project: p, env, tab: 'canvas', panel: 'overview' }
     if (rest.length === 1 && ['logs', 'traces', 'metrics', 'settings', 'activity'].includes(rest[0])) {
@@ -109,13 +115,37 @@ export const marketPath = (t?: { name: string; catalogue?: string }, into = '') 
 export const label = (s: { project: string; environment?: string; name: string }) =>
   s.environment && s.environment !== PRODUCTION ? `${s.project}/${s.environment}/${s.name}` : `${s.project}/${s.name}`
 
+// leave does what leaves the page for another path, and asks first when that
+// loses what somebody typed.
+export function leave(path: string, go: () => void) {
+  const lost = lostAt(path)
+  if (!lost.length) return go()
+  window.dispatchEvent(new CustomEvent('slipway:leaving', { detail: { lost, go: () => { dropDrafts(path); go() } } }))
+}
+
 export function navigate(to: string, { replace = false, keepScroll = false } = {}) {
   if (to === here() + window.location.search) return
+  const path = to.split(/[?#]/)[0]
+  if (lostAt(path).length) return leave(path, () => navigate(to, { replace, keepScroll }))
   if (replace) window.history.replaceState(null, '', address(to))
   else window.history.pushState(null, '', address(to))
   window.dispatchEvent(new PopStateEvent('popstate'))
   if (!keepScroll) window.scrollTo(0, 0)
 }
+
+// The browser's Back has left the page already when it says so. It is put
+// back before anything else hears of it, and then asked.
+let shown = window.location.href
+window.addEventListener('popstate', (e) => {
+  const path = here()
+  if (e.isTrusted && lostAt(path).length) {
+    e.stopImmediatePropagation()
+    window.history.pushState(null, '', shown)
+    leave(path, () => window.history.back())
+    return
+  }
+  shown = window.location.href
+})
 
 export function useRoute(): Route {
   const [path, setPath] = useState(here)

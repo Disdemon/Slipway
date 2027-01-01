@@ -67,10 +67,13 @@ curl -X PUT https://slip.example.com/api/v1/projects/shop/services/web \
 
 The project has to be there already: [create it](/api/projects/#create-a-project) first. On a service that exists, this replaces all of it, and anything you leave out goes back to its default. To change one thing, use the route for it, such as [the image](/api/services/#set-the-image) or [the variables](/api/services/#set-variables-and-secrets).
 
+Add `"new": true` if the service must not be there yet. If the name is taken, the answer is 409 and nothing changes.
+
 ## Good to know
 
 - **Environments.** Most routes about a service take `?environment=staging`. Without it they work on production.
 - **Changes deploy at once.** Routes that take `?review=auto` can have it wait with the others, in an environment that reviews its changes.
+- **Send only what changes.** Of a route with `PATCH`, leave out what should stay as it is. For variables, `change_env` sets the names you give and removes those set to `null`: `{"change_env": {"LOG_LEVEL": "debug", "OLD": null}}`. With `env` you send the whole list, and a variable that is not in it is removed.
 - **Secret values are not returned.** Showing a service names its secrets and leaves out their values. An Admin can [export a project](/api/projects/#export-a-project-as-plain-compose-files) with them. A Developer can still read them inside a running service, through its shell or files, so give out a Developer token with that in mind. A new token, a recovery key and the passwords of a new app are returned once, when they are created.
 - **Unknown fields are an error.** A field Slipway does not know is refused, so a typo does not pass unseen. Where a field is needed and missing, the message says so.
 

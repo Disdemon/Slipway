@@ -398,11 +398,14 @@ func (cp *ControlPlane) switchApps(ctx context.Context, apps []state.Service, fr
 		if !refersTo(now, from) {
 			continue
 		}
-		env := map[string]string{}
+		env := map[string]*string{}
 		for k, v := range now {
-			env[k] = strings.ReplaceAll(v, from, to)
+			if strings.Contains(v, from) {
+				v = strings.ReplaceAll(v, from, to)
+				env[k] = &v
+			}
 		}
-		if _, err := cp.SetEnv(ctx, app.Project, app.Environment, app.Name, state.EnvChange{Env: env}); err != nil {
+		if _, err := cp.SetEnv(ctx, app.Project, app.Environment, app.Name, state.EnvChange{ChangeEnv: env}); err != nil {
 			return switched, fmt.Errorf("%s: %w", app.Name, err)
 		}
 		switched = append(switched, app.Name)

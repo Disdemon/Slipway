@@ -5,7 +5,7 @@ import { support, useMine } from './device'
 import { useCan, useMe } from './me'
 import { navigate, projectPath, servicePath, type PanelTab } from './router'
 import { ruleNames } from './rules'
-import { ErrorNote, Icon, Loading, Pill, Time, duration, localTimes, toast, type IconName, overlayOpen } from './ui'
+import { ErrorNote, Icon, Loading, Pill, Time, duration, localTimes, toastError, type IconName, overlayOpen } from './ui'
 
 // The inbox (ADR-068): what happened while the member was away, with what
 // they have not read yet marked. Everyone has their own.
@@ -23,7 +23,7 @@ export function useInbox(): InboxState {
     setDone((d) => new Set([...d, ...ids]))
     api.readInbox(ids).then(res.reload, (e) => {
       setDone((d) => new Set([...d].filter((id) => !ids.includes(id))))
-      toast(e instanceof Error ? e.message : String(e))
+      toastError(e)
     })
   }
   return { items, unread: items?.filter((i) => !i.read).length ?? 0, error: res.error, read }

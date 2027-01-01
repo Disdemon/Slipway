@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node -e \"require('fs').writeFileSync('../internal/webui/dist/.gitkeep', '')\"",
     "demo": "vite build --config vite.demo.config.ts && cd .. && go run ./catalogue/cmd/demo-market site/public/demo/market",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",

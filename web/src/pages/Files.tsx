@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { api, APIError, type FileContent, type FileEntry, type FileListing, type Service } from '../api'
 import { bytes } from '../charts'
-import { Button, Confirm, ContextMenu, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, Time, toast } from '../ui'
+import { Button, Confirm, ContextMenu, copy, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, notCopied, Pill, Time, toast, toastError } from '../ui'
 import { Editor as CodeEditor, languageOf } from '../Editor'
 import { Link, servicePath } from '../router'
 
@@ -90,7 +90,7 @@ export function FilesTab({ s }: { s: Service }) {
         })
       } catch (e) {
         if (code(e) === 'exists') taken.push(f)
-        else toast(`${f.name}: ${message(e)}`)
+        else toastError(e, f.name)
       }
     }
     if (sent > 0) {
@@ -113,7 +113,7 @@ export function FilesTab({ s }: { s: Service }) {
         window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
       })
     } catch (e) {
-      toast(`${as}: ${message(e)}`)
+      toastError(e, as)
     }
   }
 
@@ -122,7 +122,7 @@ export function FilesTab({ s }: { s: Service }) {
     setOver(false)
     const items = [...e.dataTransfer.items].filter((i) => i.kind === 'file')
     const files = items.filter((i) => !i.webkitGetAsEntry()?.isDirectory).map((i) => i.getAsFile()).filter((f) => f !== null)
-    if (files.length < items.length) toast('Folders cannot be uploaded, only files')
+    if (files.length < items.length) toastError('Folders cannot be uploaded, only files.')
     if (files.length > 0) void upload(dir, files)
   }
 
@@ -254,7 +254,7 @@ export function FilesTab({ s }: { s: Service }) {
               <>
                 {e.kind !== 'other' && item(e.kind === 'folder' ? 'folder' : 'file', 'Open', () => go(e))}
                 {e.kind !== 'other' && item('download', e.kind === 'folder' ? 'Download as .tar.gz' : 'Download', () => void download(path, e.kind === 'folder', e.size))}
-                {item('copy', 'Copy path', () => void navigator.clipboard?.writeText(path).then(() => toast('Copied'), () => {}))}
+                {item('copy', 'Copy path', () => void copy(path).then((ok) => (ok ? toast('Copied') : toastError(notCopied))))}
                 {!fixed && item('edit', 'Rename or move…', () => setAsk({ kind: 'rename', entry: e }))}
                 {!fixed && item('trash', 'Delete…', () => setAsk({ kind: 'delete', entry: e }))}
                 <p className="mt-1 max-w-60 border-t border-line px-2.5 pb-1 pt-2 text-xs text-zinc-500 [overflow-wrap:anywhere]">Owned by {e.owner} <span className="whitespace-nowrap font-mono">{e.mode}</span></p>

@@ -11,7 +11,7 @@ import { useResource } from '../live'
 import { usePrefs } from '../prefs'
 import { navigate, servicePath, type PanelTab } from '../router'
 import { Duplicate } from './Duplicate'
-import { ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, toast, type IconName, MenuRule } from '../ui'
+import { ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, copy, notCopied, toast, toastError, type IconName, MenuRule } from '../ui'
 import { Flowing, flowText, perMinute, useFlows, type Flow } from './Links'
 import { canRestart, Restart } from './Restart'
 import { ServiceViews, Together, usePicked, type Picked } from './ServiceList'
@@ -622,7 +622,7 @@ function CardMenu({ s, at, onClose, picked }: { s: Service; at: Pos; onClose: ()
     <ContextMenu at={at} label={`Actions of ${s.name}`} onClose={onClose}>
       {host && item('external', `Open ${host}`, () => window.open(`https://${host}`, '_blank', 'noopener'))}
       {item('copy', 'Copy its private address', () => {
-        void navigator.clipboard?.writeText(privateHost(s)).then(() => toast(`Copied ${privateHost(s)}`), () => {})
+        void copy(privateHost(s)).then((ok) => (ok ? toast(`Copied ${privateHost(s)}`) : toastError(notCopied)))
       })}
       {deploy && picked && <MenuItem hint={navigator.platform.startsWith('Mac') ? '⌘ click' : 'Ctrl click'} onClick={() => picked.toggle(s.id)}><Icon name="check" className="text-zinc-500" />{picked.ids.has(s.id) ? 'Unselect' : 'Select'}</MenuItem>}
       {deploy && canRestart(s) && (

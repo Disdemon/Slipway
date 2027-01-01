@@ -3,9 +3,9 @@ import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, 
 import { dayClock, exact } from '../clock'
 import { Contents } from '../Contents'
 import { isStorage, references, useCluster } from '../cluster'
-import { staged } from '../held'
 import { EngineMark, ServiceTile } from '../logos'
 import { useResource } from '../live'
+import { useTyped } from '../typed'
 import { copied, SecondCopySection } from './SecondCopy'
 import { useCan } from '../me'
 import { Link, navigate, servicePath } from '../router'
@@ -82,7 +82,7 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
     if (taken.includes(name)) return setError(`${env} already has a service called ${name}.`)
     setBusy(true)
     try {
-      await api.putService(project, env, name, { name, database: { engine, version: version.trim() || undefined, backup: backup || undefined } })
+      await api.putService(project, env, name, { new: true, name, database: { engine, version: version.trim() || undefined, backup: backup || undefined } })
       onClose()
       onCreated(name)
     } catch (err) {
@@ -213,11 +213,13 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
   const [restore, setRestore] = useState<Backup | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [schedule, setSchedule] = useState<BackupSchedule>(d.backup ?? '')
-  const [keep, setKeep] = useState(String(d.keep || 7))
+  const form = useTyped({ schedule: d.backup ?? '', keep: String(d.keep || 7) })
+  const { schedule, keep } = form.now
+  const changed = 'schedule' in form.change || (!!schedule && 'keep' in form.change)
   const vars = connectVars(d.engine).map((key) => ({ key, value: `\${{${name}.${key}}}` }))
   const files = isStorage(s)
   const deploy = useCan('developer')
+  const admin = useCan('admin')
   const [connect, setConnect] = useState<Service | null>(null)
   // An app that has the variable already chooses another name on its own page.
   const taken = (a: Service) => vars.some(({ key }) => key in (a.spec.env ?? {}) || (a.secret_keys ?? []).includes(key))
@@ -239,15 +241,12 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
     }
   }
   const saveSchedule = () => run(async () => {
-    const n = Number(keep)
-    if (schedule && (!Number.isInteger(n) || n < 1)) throw new Error('Keep at least one backup.')
-    await api.putService(project, env, name, { ...s.spec, database: { ...d, backup: schedule, keep: schedule ? n : undefined } })
+    await api.changeBackupSchedule(project, env, name, scheduleChange(form))
     onChanged()
   })
   const download = (b: Backup) => run(async () => {
     window.location.href = await api.backupDownload(project, env, name, b.number)
   })
-  const changed = schedule !== (d.backup ?? '') || (schedule !== '' && Number(keep) !== (d.keep || 7))
 
   // A part of the page, which its contents list jumps to.
   const group = 'scroll-mt-14 space-y-6 empty:hidden @3xl:scroll-mt-6'
@@ -315,7 +314,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
       </div>
 
       <div id="db-backups" className={group}>
-        <Section title="Backups" hint={configured ? `to ${storage.data?.bucket}` : undefined} actions={
+        <Section title="Backups" hint={configured ? `to ${storage.data?.bucket}` : undefined} actions={deploy &&
           <Button size="sm" busy={busy && !restore} disabled={!configured || !!active || !s.node_id} onClick={() => run(() => api.backupNow(project, env, name))}>
             <Icon name="disk" className="size-3.5" /> Back up now
           </Button>
@@ -323,17 +322,17 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
           {storage.data && !configured && (
             <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
               {d.backup ? 'This database is not backed up: its backups have nowhere to go.' : 'Backups need an S3-compatible bucket.'}{' '}
-              <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link>{d.backup && <>, and it is backed up {schedules.find((x) => x.id === d.backup)?.label.toLowerCase()}</>}.
+              {admin ? <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link> : 'An admin can set a bucket in Settings'}{d.backup && <>, and it is backed up {schedules.find((x) => x.id === d.backup)?.label.toLowerCase()}</>}.
             </div>
           )}
           {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
-          {(configured || !storage.data) && <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
-            <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={setSchedule} options={schedules} /></Field></div>
-            {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>}
+          {deploy && (configured || !storage.data) && <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
+            <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={(schedule) => form.set({ schedule })} options={schedules} /></Field></div>
+            {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => form.set({ keep: e.target.value.replace(/\D/g, '') })} inputMode="numeric" /></Field></div>}
             <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={saveSchedule}>Save</Button>
             {d.backup && <span className="pb-2 text-xs text-zinc-500">Older scheduled backups are removed from the bucket.</span>}
           </div>}
-          <BackupRows list={list} active={!!active} onDownload={download} onRestore={setRestore} />
+          <BackupRows list={list} active={!!active} onDownload={admin ? download : undefined} onRestore={deploy ? setRestore : undefined} />
         </Section>
 
         <DrillSection s={s} list={all} configured={!!configured} onChanged={onChanged} reload={backups.reload} />
@@ -350,7 +349,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
       </div>
 
       <div id="db-move-in" className={group}>
-        <Section title="Copy from another server" actions={
+        <Section title="Copy from another server" actions={deploy &&
           <Button size="sm" disabled={!s.node_id || copy.data?.status === 'running'} onClick={() => setCopying(true)}><Icon name="download" className="size-3.5" /> Copy data</Button>}>
           {copy.data?.status ? <CopyNote copy={copy.data} />
             : <p className="text-sm text-zinc-400">Slipway reads a {engines.find((e) => e.id === d.engine)?.label} database that runs somewhere else, and puts its data in this one.</p>}
@@ -363,7 +362,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
         <Confirm title={`Connect ${connect.name} to ${name}?`} confirm="Connect"
           body={<>Slipway adds {vars.map((v, i) => <span key={v.key}>{i > 0 && (i === vars.length - 1 ? ' and ' : ', ')}<Code>{v.key}</Code></span>)} to {connect.name}, with the {files ? 'address, bucket and keys' : 'address and password'} of {name}{connect.review_changes ? ', for you to review and deploy.' : ', and deploys it.'}</>}
           onConfirm={async () => {
-            await api.setEnv(project, env, connect.name, { env: { ...staged(connect).spec.env, ...Object.fromEntries(vars.map((v) => [v.key, v.value])) } })
+            await api.setEnv(project, env, connect.name, { change_env: Object.fromEntries(vars.map((v) => [v.key, v.value])) })
             toast(connect.review_changes ? 'Saved, not deployed yet' : `${connect.name} is connected to ${name}`)
             onChanged()
           }}
@@ -404,10 +403,8 @@ function DrillSection({ s, list, configured, onChanged, reload }: {
   const { project, environment: env, name } = s
   const d = s.database!
   const deploy = useCan('developer')
-  const cur = { schedule: s.drill?.schedule || 'daily', at: s.drill?.at || '04:00', check: s.drill?.check ?? '' }
-  const [schedule, setSchedule] = useState<DrillSchedule>(cur.schedule)
-  const [at, setAt] = useState(cur.at)
-  const [check, setCheck] = useState(cur.check)
+  const form = useTyped<{ schedule: DrillSchedule; at: string; check: string }>({ schedule: s.drill?.schedule || 'daily', at: s.drill?.at || '04:00', check: s.drill?.check ?? '' })
+  const { schedule, at, check } = form.now
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const drills = list.filter((b) => b.kind === 'drill').slice(0, 10)
@@ -415,7 +412,6 @@ function DrillSection({ s, list, configured, onChanged, reload }: {
   const hasBackup = list.some((b) => b.kind === 'backup' && b.status === 'succeeded')
   const [objects, rows] = drillNouns[d.engine]
   const last = s.last_drill
-  const changed = schedule !== cur.schedule || at !== cur.at || check.trim() !== cur.check
 
   const run = async (what: string, f: () => Promise<unknown>) => {
     setError('')
@@ -450,16 +446,16 @@ function DrillSection({ s, list, configured, onChanged, reload }: {
       {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
       {deploy && (
         <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
-          <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={setSchedule} options={drillSchedules} /></Field></div>
-          {schedule !== 'off' && <div className="w-24"><Field label="From (UTC)"><Input mono value={at} onChange={(e) => setAt(e.target.value)} placeholder="04:00" /></Field></div>}
+          <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={(schedule) => form.set({ schedule })} options={drillSchedules} /></Field></div>
+          {schedule !== 'off' && <div className="w-24"><Field label="From (UTC)"><Input mono value={at} onChange={(e) => form.set({ at: e.target.value })} placeholder="04:00" /></Field></div>}
           <div className="min-w-60 flex-1">
             <Field label="Check (optional)">
-              <Input mono value={check} onChange={(e) => setCheck(e.target.value)}
+              <Input mono value={check} onChange={(e) => form.set({ check: e.target.value })}
                 placeholder={d.engine === 'redis' ? 'EXISTS session:health' : d.engine === 'mongodb' ? 'db.users.countDocuments()' : 'SELECT count(*) FROM users'} />
             </Field>
           </div>
-          <Button size="sm" variant="accent" disabled={!changed} busy={busy === 'save'}
-            onClick={() => run('save', async () => { await api.setDrill(project, env, name, { schedule, at, check: check.trim() }); onChanged() })}>Save</Button>
+          <Button size="sm" variant="accent" disabled={Object.keys(form.change).length === 0} busy={busy === 'save'}
+            onClick={() => run('save', async () => { await api.setDrill(project, env, name, { ...form.change, ...('check' in form.change && { check: check.trim() }) }); onChanged() })}>Save</Button>
         </div>
       )}
       <p className="mb-3 text-xs text-zinc-500">
@@ -640,6 +636,13 @@ function RestoredSection({ s, onChanged }: { s: Service; onChanged: () => void }
   )
 }
 
+// scheduleChange is what a form of a backup schedule changes.
+function scheduleChange({ now, change }: { now: { schedule: BackupSchedule; keep: string }; change: { schedule?: BackupSchedule; keep?: string } }) {
+  const keep = Number(now.keep)
+  if (now.schedule && (!Number.isInteger(keep) || keep < 1)) throw new Error('Keep at least one backup.')
+  return { ...('schedule' in change && { schedule: now.schedule }), ...(now.schedule && 'keep' in change && { keep }) }
+}
+
 // backupLabel says what started a backup, or what a restore restores.
 function backupLabel(b: Backup) {
   if (b.kind === 'restore') return `Restore of #${b.restore_of}`
@@ -728,9 +731,9 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
   const storage = useResource(['backup-storage'], api.backupStorage)
   const files = isStorage(s)
   const v: VolumeBackup = files ? { schedule: s.database!.backup, keep: s.database!.keep, stop: true } : s.volume_backup ?? {}
-  const [schedule, setSchedule] = useState<BackupSchedule>(v.schedule ?? '')
-  const [keep, setKeep] = useState(String(v.keep || 7))
-  const [stop, setStop] = useState(!!v.stop)
+  const form = useTyped({ schedule: v.schedule ?? '', keep: String(v.keep || 7), stop: !!v.stop })
+  const { schedule, keep, stop } = form.now
+  const changed = 'schedule' in form.change || 'stop' in form.change || (!!schedule && 'keep' in form.change)
   const [restore, setRestore] = useState<Backup | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -752,10 +755,7 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
     }
   }
   const save = () => run(async () => {
-    const n = Number(keep)
-    if (schedule && (!Number.isInteger(n) || n < 1)) throw new Error('Keep at least one backup.')
-    if (files) await api.putService(project, env, name, { ...s.spec, database: { ...s.database!, backup: schedule, keep: schedule ? n : undefined } })
-    else await api.setVolumeBackup(project, env, name, { schedule, keep: schedule ? n : undefined, stop })
+    await api.changeBackupSchedule(project, env, name, { ...scheduleChange(form), ...('stop' in form.change && { stop }) })
     onChanged()
   })
   const download = (b: Backup) => run(async () => {
@@ -769,8 +769,6 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
     a.download = ''
     a.click()
   })
-  const changed = schedule !== (v.schedule ?? '') || stop !== !!v.stop || (schedule !== '' && Number(keep) !== (v.keep || 7))
-
   return (
     <div className={inside ? 'space-y-6' : 'space-y-6 p-6'}>
       <Section title="Backups" hint={configured ? `${volumes.map((x) => x.name).join(', ')} to ${storage.data?.bucket}` : undefined} actions={deploy &&
@@ -781,19 +779,19 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
         {storage.data && !configured && (
           <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
             {files && schedule ? 'These files are not backed up: backups have nowhere to go.' : files ? 'Backups need an S3-compatible bucket somewhere else, as a copy here is lost with the server.' : 'Backups need an S3-compatible bucket.'}{' '}
-            <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link>.
+            {admin ? <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link> : 'An admin can set a bucket in Settings'}.
           </div>
         )}
         {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
         {deploy && (
           <div className="mb-3 space-y-3 rounded-xl border border-line px-4 py-3">
             <div className="flex flex-wrap items-end gap-3">
-              <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={setSchedule} options={schedules} /></Field></div>
-              {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>}
+              <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={(schedule) => form.set({ schedule })} options={schedules} /></Field></div>
+              {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => form.set({ keep: e.target.value.replace(/\D/g, '') })} inputMode="numeric" /></Field></div>}
               <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={save}>Save</Button>
             </div>
             {files ? <p className="text-xs text-zinc-500">The files are copied while it runs; then it stops for a moment, so that the last changes are in the backup too.</p> : <label className="flex items-start gap-2 text-sm text-zinc-300">
-              <Switch className="mt-0.5" checked={stop} onChange={(e) => setStop(e.target.checked)} />
+              <Switch className="mt-0.5" checked={stop} onChange={(e) => form.set({ stop: e.target.checked })} />
               <span>Stop {name} while its volumes are copied
                 <span className="block text-xs text-zinc-500">
                   For files that must not change mid-copy, such as SQLite databases. It starts again as soon as the copy is made. Otherwise

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useResource } from '../live'
-import { Button, Card, Code, Confirm, ErrorNote, Pill, Time, Loading } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Modal, Pill, Time, Loading } from '../ui'
 
 const size = (n: number) =>
   n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`
@@ -10,23 +10,24 @@ const size = (n: number) =>
 function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
   const [saved, setSaved] = useState(false)
   return (
-    <div className="space-y-3 rounded-lg border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
-      <div className="font-medium text-amber-100">Save this recovery key now. It is not shown again.</div>
-      <p className="text-zinc-400">
-        Backups are encrypted to it, and slipd keeps only the half that encrypts. Without it, no one can restore them, not even with
-        the bucket. Keep it in a password manager, away from this server.
-      </p>
-      <div className="flex gap-2">
-        <input readOnly value={value} onFocus={(e) => e.currentTarget.select()} aria-label="Recovery key"
-          className="min-w-0 flex-1 rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-xs" />
-        <Button onClick={() => navigator.clipboard?.writeText(value)}>Copy</Button>
+    <Modal keep wide title="Save this recovery key" onClose={onDone}>
+      <div className="space-y-4 text-sm">
+        <p className="text-amber-200">It is not shown again.</p>
+        <p className="text-zinc-400">
+          Every backup of Slipway is locked with it. Without this key nobody can open them, not even Slipway. Keep it in a password
+          manager, away from this server.
+        </p>
+        <div className="flex items-start gap-2">
+          <code className="min-w-0 flex-1 select-all break-all rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-xs leading-relaxed">{value}</code>
+          <CopyButton text={value} size="md" variant="secondary" />
+        </div>
+        <label className="flex items-center gap-2 text-zinc-300">
+          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+          I have saved the recovery key
+        </label>
+        <div className="flex justify-end"><Button variant="accent" disabled={!saved} onClick={onDone}>Done</Button></div>
       </div>
-      <label className="flex items-center gap-2 text-zinc-300">
-        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
-        I have saved the recovery key
-      </label>
-      <Button variant="primary" disabled={!saved} onClick={onDone}>Done</Button>
-    </div>
+    </Modal>
   )
 }
 
@@ -71,7 +72,7 @@ export function ControlPlaneBackupCard() {
 
   const last = b?.last_run
   return (
-    <Card title="Backup of Slipway itself" actions={b?.enabled && !key && (
+    <Card title="Backup of Slipway itself" actions={b?.enabled && (
       <>
         <Button size="sm" variant="ghost" busy={!!b.running} disabled={!!b.running} onClick={backUpNow}>
           {b.running ? 'Backing up…' : 'Back up now'}
@@ -81,9 +82,8 @@ export function ControlPlaneBackupCard() {
       </>
     )}>
       <div className="space-y-3 px-5 py-4 text-sm">
-        {!b ? <Loading rows={2} className="" /> : key ? (
-          <RecoveryKey value={key} onDone={() => setKey('')} />
-        ) : !b.available ? (
+        {key && <RecoveryKey value={key} onDone={() => setKey('')} />}
+        {!b ? <Loading rows={2} className="" /> : !b.available ? (
           <p className="text-zinc-400">{b.blocked}</p>
         ) : !b.enabled ? (
           <>

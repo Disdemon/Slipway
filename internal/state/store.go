@@ -1147,6 +1147,9 @@ type Store interface {
 
 	// Restore drills and point-in-time recovery; see
 	// docs/adr/0042-restore-drills-and-pitr.md.
+	// ChangeBackupSchedule changes the schedule of a service's backups and
+	// nothing else, whether it is a database, file storage or has volumes.
+	ChangeBackupSchedule(ctx context.Context, project, env, name string, ch BackupScheduleChange, now time.Time) (Service, error)
 	// SetDrill sets how a database's drills run.
 	SetDrill(ctx context.Context, project, env, name string, d DrillSettings, now time.Time) (Service, error)
 	// DueDrills returns the databases whose scheduled drill is due.

@@ -60,7 +60,7 @@ export function TwoFactorCard({ user, onChange }: { user: User; onChange: (totp:
         />
       )}
       {codes && (
-        <Modal title="New recovery codes" onClose={() => setCodes(null)}>
+        <Modal keep title="New recovery codes" onClose={() => setCodes(null)}>
           <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />
         </Modal>
       )}
@@ -93,7 +93,7 @@ export function SetupDialog({ onClose, onEnabled }: { onClose: () => void; onEna
 
   if (codes) {
     return (
-      <Modal title="Two-factor sign-in is on" onClose={onClose}>
+      <Modal keep title="Two-factor sign-in is on" onClose={onClose}>
         <RecoveryCodes codes={codes} onDone={onClose} />
       </Modal>
     )

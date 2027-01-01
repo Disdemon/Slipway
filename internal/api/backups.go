@@ -174,6 +174,31 @@ func (s *server) backupRepositoryPassword(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, RepositoryPasswordResponse{Password: password})
 }
 
+// BackupScheduleRequest is the body of PATCH .../services/{name}/backup-schedule:
+// for a database, file storage or a service with volumes. What is left out
+// stays as it is.
+type BackupScheduleRequest struct {
+	// Schedule is hourly, daily, weekly or empty for none.
+	Schedule *string `json:"schedule,omitempty"`
+	Keep     *int    `json:"keep,omitempty"`
+	// Stop stops a service with volumes while they are copied.
+	Stop *bool `json:"stop,omitempty"`
+}
+
+func (s *server) changeBackupSchedule(w http.ResponseWriter, r *http.Request) {
+	var req BackupScheduleRequest
+	if !decodeStrict(w, r, &req, 4<<10) {
+		return
+	}
+	v, err := s.cp.ChangeBackupSchedule(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"),
+		state.BackupScheduleChange{Schedule: req.Schedule, Keep: req.Keep, Stop: req.Stop})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
 // VolumeBackupRequest is the body of PUT .../services/{name}/volume-backup:
 // how a service's volumes are backed up. See
 // docs/adr/0037-volume-backups.md.

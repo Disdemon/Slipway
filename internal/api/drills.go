@@ -30,7 +30,8 @@ func (s *server) drillNow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, b)
 }
 
-// DrillSettingsRequest is the body of PUT .../services/{name}/drill.
+// DrillSettingsRequest is the body of PUT .../services/{name}/drill, and of
+// PATCH, where what is left out stays as it is.
 type DrillSettingsRequest struct {
 	Schedule string `json:"schedule,omitempty"`
 	At       string `json:"at,omitempty"`
@@ -39,6 +40,15 @@ type DrillSettingsRequest struct {
 
 func (s *server) setDrill(w http.ResponseWriter, r *http.Request) {
 	var req DrillSettingsRequest
+	if r.Method == http.MethodPatch {
+		svc, err := s.cp.GetService(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		cur := svc.DrillSettings()
+		req = DrillSettingsRequest{Schedule: cur.Schedule, At: cur.At, Check: cur.Check}
+	}
 	if !decodeStrict(w, r, &req, 8<<10) {
 		return
 	}

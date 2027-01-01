@@ -94,7 +94,7 @@ function AddLogin({ s, onClose, onAdded }: { s: Service; onClose: () => void; on
   const { busy, error, run } = useRun(async () => setMade(await api.addDbLogin(s.project, s.environment, s.name, who.trim())), onAdded)
   if (made) {
     return (
-      <Modal title={`${made.name} can sign in`} onClose={onClose}>
+      <Modal keep title={`${made.name} can sign in`} onClose={onClose}>
         <div className="space-y-4">
           <p className="text-sm text-zinc-400">Copy the address now. It has the password in it, and Slipway does not show it again. If it gets lost, remove the login and add it anew.</p>
           {([['From outside', made.public_url], [`From services in ${s.environment}`, made.url]] as const).map(([label, url]) => url && (
@@ -104,7 +104,7 @@ function AddLogin({ s, onClose, onAdded }: { s: Service; onClose: () => void; on
             </div>
           ))}
           {!made.public_url && <p className="text-xs text-zinc-500">This address works only between services. For a tool on a computer, an Admin opens Public access on this tab: it shows an outside address, in which you put this name and password.</p>}
-          <div className="flex justify-end"><Button variant="accent" onClick={onClose}>Done</Button></div>
+          <div className="flex justify-end"><Button variant="accent" onClick={onClose}>I saved it</Button></div>
         </div>
       </Modal>
     )

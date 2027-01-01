@@ -2,11 +2,12 @@ import { useMemo, useState, type FormEvent } from 'react'
 import {
   api, type Incident, type IncidentStatus, type StatusGroup, type StatusPage, type StatusPageInput, type UptimeCheck, type UptimeDay,
 } from '../api'
+import { changed } from '../changed'
 import { useCluster } from '../cluster'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Tabs, Time, ago, duration, type Tone, Page } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Loading, Modal, Pill, Status, Tabs, Time, ago, duration, type Tone, Page } from '../ui'
 
 // Uptime (ADR-041): every public domain is checked from outside the server
 // that serves it, by the other servers and by probes; people add their own
@@ -53,9 +54,9 @@ export function UptimePage() {
       about="Your sites, checked from outside the server that runs them. A check is down when it fails twice in a row from most places.">
       <div className="h-10 border-b border-line"><Tabs tabs={tabs} value={tab} onChange={setTab} className="h-[calc(100%+1px)] overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&>button]:shrink-0 [&>button]:whitespace-nowrap" /></div>
       {checks.error && <ErrorNote>{checks.error}</ErrorNote>}
-      {tab === 'checks' && <ChecksTab checks={list} loading={checks.loading} reload={checks.reload} />}
+      {tab === 'checks' && <ChecksTab checks={list} loading={checks.loading} failed={!checks.data && !!checks.error} reload={checks.reload} />}
       {tab === 'pages' && <PagesTab checks={list} />}
-      {tab === 'incidents' && <IncidentsTab incidents={incidents.data ?? []} error={incidents.error} checks={list} reload={incidents.reload} />}
+      {tab === 'incidents' && <IncidentsTab incidents={incidents.data ?? []} error={incidents.error} loading={!incidents.data} checks={list} reload={incidents.reload} />}
       {tab === 'probes' && admin && <ProbesTab />}
     </Page>
   )
@@ -90,7 +91,7 @@ function Bars({ days, n = 90, tall }: { days?: UptimeDay[]; n?: number; tall?: b
   return <div className={`flex gap-px ${tall ? 'h-8' : 'h-5'}`} role="img" aria-label={`Uptime of the last ${n} days`}>{bars}</div>
 }
 
-function ChecksTab({ checks, loading, reload }: { checks: UptimeCheck[]; loading: boolean; reload: () => void }) {
+function ChecksTab({ checks, loading, failed, reload }: { checks: UptimeCheck[]; loading: boolean; failed: boolean; reload: () => void }) {
   const deploy = useCan('developer')
   const [adding, setAdding] = useState(false)
   const [open, setOpen] = useState<UptimeCheck | null>(null)
@@ -103,7 +104,7 @@ function ChecksTab({ checks, loading, reload }: { checks: UptimeCheck[]; loading
     <>
       <Card title="Checks" actions={deploy && <Button size="sm" variant="accent" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add check</Button>}>
         {checks.length === 0 ? (
-          <Empty>{loading ? 'Loading…' : <>No checks yet. Every domain you give a service gets one; add others for addresses Slipway doesn't host.</>}</Empty>
+          <Empty>{failed ? 'Not known right now.' : loading ? 'Loading…' : <>No checks yet. Every domain you give a service gets one; add others for addresses Slipway doesn't host.</>}</Empty>
         ) : (
           <ul className="divide-y divide-line">
             {sorted.map((c) => (
@@ -239,11 +240,11 @@ function CheckDetail({ check, onClose, onChanged }: { check: UptimeCheck; onClos
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    save({
-      target: target.trim(), interval_seconds: Number(interval),
-      ...(c.kind !== 'tcp' ? { expected_status: expect ? Number(expect) : 0 } : {}),
-      ...(c.kind !== 'tcp' && !c.auto || c.kind === 'keyword' ? { keyword, kind: keyword ? 'keyword' as const : 'http' as const } : {}),
+    const fields = (target: string, interval: number, status: number, keyword: string) => ({
+      target, interval_seconds: interval, ...(c.kind !== 'tcp' && { expected_status: status, keyword, kind: keyword ? 'keyword' as const : 'http' as const }),
     })
+    const patch = changed(fields(check.target, check.interval_seconds, check.expected_status ?? 0, check.keyword ?? ''), fields(target.trim(), Number(interval), Number(expect), keyword))
+    if (Object.keys(patch).length) void save(patch)
   }
   return (
     <Modal wide title={<span className="flex items-center gap-2">{c.name} {c.auto && <Pill tone="accent">Domain</Pill>}</span>} onClose={onClose}>
@@ -332,8 +333,8 @@ function PagesTab({ checks }: { checks: UptimeCheck[] }) {
   return (
     <>
       <Card title="Status pages" actions={admin && <Button size="sm" variant="accent" onClick={() => setEditing('new')}><Icon name="plus" className="size-3.5" /> New page</Button>}>
-        {pages.error && <div className="px-5 pt-4"><ErrorNote>{pages.error}</ErrorNote></div>}
-        {(pages.data ?? []).length === 0 ? (
+        {pages.error && <div className="px-5 py-4"><ErrorNote>{pages.error}</ErrorNote></div>}
+        {!pages.data ? !pages.error && <Loading rows={2} /> : pages.data.length === 0 ? (
           <Empty>No status pages yet. A page shows the checks you choose to your users, on its own domain, with incidents.</Empty>
         ) : (
           <ul className="divide-y divide-line">
@@ -368,9 +369,10 @@ function PagesTab({ checks }: { checks: UptimeCheck[] }) {
 }
 
 function PageEditor({ page, checks, onClose, onSaved }: { page?: StatusPage; checks: UptimeCheck[]; onClose: () => void; onSaved: () => void }) {
-  const [p, setP] = useState<StatusPageInput>(() => page
+  const [was] = useState<StatusPageInput>(() => page
     ? { slug: page.slug, title: page.title, domain: page.domain ?? '', description: page.description ?? '', logo_url: page.logo_url ?? '', accent: page.accent ?? '', groups: page.groups }
     : { slug: '', title: '', domain: '', description: '', logo_url: '', accent: '#0d9488', groups: [{ name: 'Services', components: [] }] })
+  const [p, setP] = useState(was)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState(false)
@@ -383,7 +385,9 @@ function PageEditor({ page, checks, onClose, onSaved }: { page?: StatusPage; che
     setBusy(true)
     setError('')
     try {
-      await api.saveStatusPage({ ...p, slug: p.slug || slugify(p.title) }, page?.id)
+      const now = { ...p, slug: p.slug || slugify(p.title) }
+      if (page) await api.updateStatusPage(page.id, changed(was, now))
+      else await api.addStatusPage(now)
       onSaved()
       onClose()
     } catch (err) {
@@ -471,7 +475,7 @@ const incidentTone: Record<IncidentStatus, Tone> = { investigating: 'bad', ident
 const statuses: IncidentStatus[] = ['investigating', 'identified', 'monitoring', 'resolved']
 const title = (s: string) => s[0].toUpperCase() + s.slice(1)
 
-function IncidentsTab({ incidents, error, checks, reload }: { incidents: Incident[]; error?: string; checks: UptimeCheck[]; reload: () => void }) {
+function IncidentsTab({ incidents, error, loading, checks, reload }: { incidents: Incident[]; error?: string; loading: boolean; checks: UptimeCheck[]; reload: () => void }) {
   const admin = useCan('admin')
   const pages = useResource(['status-pages'], api.statusPages).data ?? []
   const [writing, setWriting] = useState(false)
@@ -505,7 +509,7 @@ function IncidentsTab({ incidents, error, checks, reload }: { incidents: Inciden
     <>
       {error && <ErrorNote>{error}</ErrorNote>}
       <Card title="Open" actions={admin && pages.length > 0 && <Button size="sm" variant="accent" onClick={() => setWriting(true)}><Icon name="plus" className="size-3.5" /> Write incident</Button>}>
-        {openList.length === 0
+        {loading ? (error ? <Empty>Not known right now.</Empty> : <Loading rows={2} />) : openList.length === 0
           ? <div className="flex items-center gap-2 px-5 py-4 text-sm text-zinc-400"><Icon name="check" className="size-4 text-emerald-400" /> No open incidents. Slipway opens one when a check goes down, and closes it when it recovers.</div>
           : <ul className="divide-y divide-line">{openList.map(row)}</ul>}
       </Card>
@@ -666,7 +670,7 @@ function ProbesTab() {
         </form>
       </Card>
       {made && (
-        <Modal wide title={`Probe ${made.name}`} onClose={() => setMade(null)}>
+        <Modal wide keep title={`Probe ${made.name}`} onClose={() => setMade(null)}>
           <div className="space-y-4 text-sm">
             <p className="text-zinc-400">Its token is shown only now. Run it on any machine that can reach this server:</p>
             <div className="space-y-1.5">
@@ -677,7 +681,7 @@ function ProbesTab() {
               <div className="text-xs font-medium text-zinc-400">With the slip CLI</div>
               <div className="flex items-start gap-2"><pre className="min-w-0 flex-1 overflow-x-auto rounded-lg bg-canvas p-3 font-mono text-xs text-zinc-200">{command}</pre><CopyButton text={command} /></div>
             </div>
-            <div className="flex justify-end"><Button variant="accent" onClick={() => setMade(null)}>Done</Button></div>
+            <div className="flex justify-end"><Button variant="accent" onClick={() => setMade(null)}>I saved it</Button></div>
           </div>
         </Modal>
       )}

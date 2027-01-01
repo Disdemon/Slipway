@@ -139,3 +139,60 @@ func TestVolumeBackups(t *testing.T) {
 		t.Fatalf("due when off: %+v", due)
 	}
 }
+
+// Changing the schedule alone leaves the domains, the server and the running
+// container alone.
+func TestChangeBackupSchedule(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	files, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "files"}, ServiceOptions{PinnedNode: "n1",
+		Domains: []Domain{{Host: "files.example.com", Port: 80}}, Database: &Database{Engine: EngineGarage}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(name string, ch BackupScheduleChange) Service {
+		t.Helper()
+		svc, err := s.ChangeBackupSchedule(ctx, "shop", "", name, ch, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	got := change("files", BackupScheduleChange{Schedule: strPtr("Daily")})
+	if got.Database.Backup != "daily" || got.Database.Keep != DefaultKeep {
+		t.Fatalf("schedule %+v", got.Database)
+	}
+	if len(got.Domains) != 1 || got.Domains[0].Host != "files.example.com" || got.PinnedNode != "n1" || got.Deploy.Number != files.Deploy.Number ||
+		got.Database.Engine != EngineGarage || got.Database.Version != files.Database.Version {
+		t.Fatalf("something else changed: %+v, was %+v", got, files)
+	}
+	three := 3
+	if got = change("files", BackupScheduleChange{Keep: &three}); got.Database.Backup != "daily" || got.Database.Keep != 3 {
+		t.Fatalf("keep alone: %+v", got.Database)
+	}
+	if got = change("files", BackupScheduleChange{Schedule: strPtr("")}); got.Database.Backup != "" || got.BackupKeep() != 0 {
+		t.Fatalf("off: %+v", got.Database)
+	}
+	if _, err := s.ChangeBackupSchedule(ctx, "shop", "", "files", BackupScheduleChange{Schedule: strPtr("yearly")}, t0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a bad schedule: %v", err)
+	}
+
+	// A service with volumes: only what is given changes.
+	if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "app", Image: "ghost",
+		Volumes: []workload.Volume{{Name: "content", Path: "/content"}}}, ServiceOptions{}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetVolumeBackup(ctx, "shop", "", "app", VolumeBackup{Schedule: "weekly", Keep: 5, Stop: true}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if got = change("app", BackupScheduleChange{Keep: &three}); *got.VolumeBackup != (VolumeBackup{Schedule: "weekly", Keep: 3, Stop: true}) {
+		t.Fatalf("volumes: %+v", got.VolumeBackup)
+	}
+	put(t, s, "shop", workload.Spec{Name: "web", Image: "nginx"}, "")
+	if _, err := s.ChangeBackupSchedule(ctx, "shop", "", "web", BackupScheduleChange{Schedule: strPtr("daily")}, t0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("nothing to back up: %v", err)
+	}
+}
