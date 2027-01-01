@@ -587,6 +587,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Changed:  a.Changed,
 		OnStatus: status.setCronRuns,
 		Log:      logger,
+
+		Now:         a.Now,
+		ResultsFile: filepath.Join(*dataDir, "cron-results.pb"),
 	}
 	moves := &move.Mover{
 		Docker:    dockerClient,

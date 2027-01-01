@@ -307,3 +307,20 @@ func TestTrimOutput(t *testing.T) {
 		t.Fatalf("cleaned: %q", TrimOutput("a\x00b\xff"))
 	}
 }
+
+// A server whose clock is behind says a run started before it was due. Were
+// that believed, the run would be given up as one that takes too long.
+func TestCronRunFromAServerWithASlowClock(t *testing.T) {
+	s := cronSetup(t)
+	j := addCron(t, s, CronJob{Name: "tick", Schedule: "* * * * *", Command: "x", TimeoutSeconds: 60, Enabled: true})
+	at := *j.NextAt
+	due(t, s, j, at)
+	said := at.Add(-time.Hour)
+	o, err := s.UpdateCronRun(ctx, "n1", j.ID, 1, CronRunUpdate{Status: CronRunning, StartedAt: &said}, at.Add(time.Second))
+	if err != nil || o.Run.StartedAt == nil || !o.Run.StartedAt.Equal(at) {
+		t.Fatalf("started at %v, %v, want %s", o.Run.StartedAt, err, at)
+	}
+	if alerts, _, err := s.FailStaleCronRuns(ctx, at.Add(time.Minute)); err != nil || len(alerts) != 0 {
+		t.Fatalf("given up: %+v %v", alerts, err)
+	}
+}

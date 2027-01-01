@@ -5,14 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/cron"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 )
@@ -25,6 +30,8 @@ type fakeDocker struct {
 	created []string
 	stopped []string
 	removed []string
+	// output is what the commands write; two lines if empty.
+	output string
 }
 
 type fakeContainer struct {
@@ -119,6 +126,9 @@ func (d *fakeDocker) RemoveContainer(_ context.Context, id string) error {
 }
 
 func (d *fakeDocker) Logs(context.Context, string, docker.LogOptions) (string, error) {
+	if d.output != "" {
+		return d.output, nil
+	}
 	return "2026-12-12T10:00:00.123456789Z hello\n2026-12-12T10:00:01.5Z world\n", nil
 }
 
@@ -463,5 +473,118 @@ func TestStripTimes(t *testing.T) {
 	in := "2026-12-12T10:00:00.5Z one\nnot a time two\n2026-12-12T10:00:01Z \n"
 	if got := stripTimes(in); got != "one\nnot a time two\n\n" {
 		t.Fatalf("%q", got)
+	}
+}
+
+// restarted is a new agent on the same server.
+func (h *harness) restarted(t *testing.T) *harness {
+	next := newHarness(t)
+	next.d = h.d
+	next.r.Docker = h.d
+	next.r.ResultsFile = h.r.ResultsFile
+	next.ds = h.ds
+	return next
+}
+
+func TestFinishedRunIsNotRunAgainAfterARestart(t *testing.T) {
+	h := newHarness(t)
+	h.r.ResultsFile = filepath.Join(t.TempDir(), "results.pb")
+	ctx, stop := context.WithCancel(context.Background())
+	h.set(cronRun("bill", 1, "charge"))
+	h.r.Sync(ctx)
+	h.d.exit(t, "shop-web-cron-bill-1", 3)
+	first := h.wait(t, "cron_bill#1", agentv1.CronRunState_CRON_RUN_STATE_FAILED)
+	stop()
+
+	// slipd has not heard of it, and still lists the run.
+	next := h.restarted(t)
+	next.r.Sync(context.Background())
+	got := next.wait(t, "cron_bill#1", agentv1.CronRunState_CRON_RUN_STATE_FAILED)
+	if !proto.Equal(got, first) || got.GetExitCode() != 3 || got.GetOutput() == "" {
+		t.Fatalf("status = %v, want %v", got, first)
+	}
+	if len(h.d.created) != 1 {
+		t.Fatalf("the command ran again: %v", h.d.created)
+	}
+
+	// Once slipd has it, the result goes, and the next run is its own.
+	next.set(cronRun("bill", 2, "charge"))
+	next.r.Sync(context.Background())
+	next.wait(t, "cron_bill#2", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	if raw, err := os.ReadFile(h.r.ResultsFile); err != nil || len(raw) != 0 {
+		t.Fatalf("%d bytes of results kept, %v", len(raw), err)
+	}
+	next.d.exit(t, "shop-web-cron-bill-2", 0)
+	next.wait(t, "cron_bill#2", agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED)
+}
+
+func TestOutputIsTextAndBounded(t *testing.T) {
+	h := newHarness(t)
+	h.d.output = strings.Repeat("caf\xe9 au lait\n", 40_000)
+	h.set(cronRun("menu", 1, "print"))
+	h.r.Sync(context.Background())
+	h.d.exit(t, "shop-web-cron-menu-1", 0)
+	st := h.wait(t, "cron_menu#1", agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED)
+	if _, err := proto.Marshal(st); err != nil {
+		t.Fatalf("the report cannot be sent: %v", err)
+	}
+	if n := len(st.GetOutput()); n > cron.MaxOutput || n < cron.MaxOutput/2 || !strings.HasSuffix(st.GetOutput(), "caf\uFFFD au lait\n") {
+		t.Fatalf("%d bytes of output", n)
+	}
+}
+
+// slipd's clock decides when a run starts and what its start is, not this
+// server's, which is 20 minutes behind.
+func TestRunGoesBySlipdsClock(t *testing.T) {
+	h := newHarness(t)
+	h.r.MaxRunning = 4
+	slipd := time.Now().Add(20 * time.Minute)
+	h.r.Now = func() time.Time { return slipd }
+	due, later := cronRun("due", 1, "x"), cronRun("later", 1, "x")
+	due.NotBefore = timestamppb.New(slipd.Add(-time.Second))
+	later.NotBefore = timestamppb.New(slipd.Add(time.Minute))
+	// One the last agent started ten minutes ago, with 50 to go.
+	going := cronRun("going", 1, "x")
+	going.TimeoutSeconds = 3600
+	h.d.add("shop-web-cron-going-1", map[string]string{reconcile.LabelCron: "true", reconcile.LabelCronRun: "cron_going#1", reconcile.LabelNode: "n1"}).
+		Created = time.Now().Add(-10 * time.Minute).Unix()
+	h.set(due, later, going)
+	h.r.Sync(context.Background())
+	if st := h.wait(t, "cron_due#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING); !st.GetStartedAt().AsTime().Equal(slipd) {
+		t.Fatalf("started at %s, want %s", st.GetStartedAt().AsTime(), slipd)
+	}
+	st := h.wait(t, "cron_going#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	if d := slipd.Sub(st.GetStartedAt().AsTime()); d < 9*time.Minute || d > 11*time.Minute {
+		t.Fatalf("started %s ago", d)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.status["cron_later#1"] != nil {
+		t.Fatal("a run started before its time")
+	}
+}
+
+// A run whose time ran out while the agent was away, but which ended in time,
+// did not time out. One whose container never started did not run.
+func TestRunPickedUpAfterItsTime(t *testing.T) {
+	h := newHarness(t)
+	h.r.MaxRunning = 4
+	labels := func(k string) map[string]string {
+		return map[string]string{reconcile.LabelCron: "true", reconcile.LabelCronRun: k, reconcile.LabelNode: "n1"}
+	}
+	ended := h.d.add("shop-web-cron-ended-1", labels("cron_ended#1"))
+	ended.Created = time.Now().Add(-3 * time.Hour).Unix()
+	ended.exit <- 0
+	h.d.add("shop-web-cron-made-1", labels("cron_made#1")).State = "created"
+	h.set(cronRun("ended", 1, "x"), cronRun("made", 1, "x"))
+	h.r.Sync(context.Background())
+	h.wait(t, "cron_ended#1", agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED)
+	h.wait(t, "cron_made#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	h.d.exit(t, "shop-web-cron-made-1", 0)
+	h.wait(t, "cron_made#1", agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED)
+	h.d.mu.Lock()
+	defer h.d.mu.Unlock()
+	if !slices.Equal(h.d.created, []string{"shop-web-cron-made-1"}) {
+		t.Fatalf("created %v", h.d.created)
 	}
 }
