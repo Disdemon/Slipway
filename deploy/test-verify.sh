@@ -40,20 +40,26 @@ until curl -fsS -o /dev/null http://127.0.0.1:8099/; do
 	sleep 1
 done
 
-# refuses VERSION MESSAGE: the installer must stop with MESSAGE.
+# refuses VERSION MESSAGE [ARGUMENTS...]: the installer must stop with MESSAGE.
 refuses() {
-	echo "--- $1"
+	version="$1" message="$2"
+	shift 2
+	# --beside and --address do not go together.
+	[ $# -gt 0 ] || set -- --address 127.0.0.1
+	echo "--- $version $*"
 	if SLIPWAY_RELEASES_URL=http://127.0.0.1:8099/releases sh deploy/install.sh join \
-		--server slip.invalid:7443 --token none --address 127.0.0.1 --version "$1" >"$log" 2>&1; then
-		fail "install.sh installed $1"
+		--server slip.invalid:7443 --token none --version "$version" "$@" >"$log" 2>&1; then
+		fail "install.sh installed $version"
 	fi
-	grep -q "$2" "$log" || fail "install.sh stopped on $1, but did not say: $2"
+	grep -q "$message" "$log" || fail "install.sh stopped on $version, but did not say: $message"
 	[ ! -e /usr/local/bin/slip-agent ] || fail "slip-agent was installed"
 }
 refuses v9.9.1 "has no signature"
 refuses v9.9.2 "does not check out"
 refuses latest "there is no release\|could not look up"
 refuses "../v1" "is not a release"
+# From before --beside, which would go for the other proxy's ports.
+refuses v0.4.1 "cannot run beside Dokploy yet" --beside dokploy
 
 # A folder is no way around the check: without a signature it has to be asked
 # for, and with one it has to check out.

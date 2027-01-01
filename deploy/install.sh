@@ -161,6 +161,7 @@ preflight() {
 		;;
 	*) die "--beside is dokploy or coolify, or none to end it, not $BESIDE" ;;
 	esac
+	beside_release
 	[ -z "$UNSIGNED" ] || [ -n "$BINARIES" ] || die "--unsigned goes with --binaries; a download is always checked"
 	if [ -n "$BINARIES" ]; then
 		if [ -f "$BINARIES/SHA256SUMS.sigstore.json" ]; then
@@ -229,6 +230,18 @@ other_platform() {
 
 # title is how a platform writes its name.
 title() { case "$1" in dokploy) echo Dokploy ;; *) echo Coolify ;; esac; }
+
+# beside_release fails for a release from before --beside: it would not know the
+# setting and go for ports 80 and 443, which the other proxy has.
+beside_release() {
+	case "$BESIDE" in dokploy | coolify) ;; *) return 0 ;; esac
+	[ -z "$BINARIES" ] || [ "$VERSION" != "latest" ] || return 0
+	command -v curl >/dev/null 2>&1 || apt_install curl ca-certificates
+	resolve_latest
+	case "$VERSION" in
+	v0.[0-4].*) die "Slipway $VERSION cannot run beside $(title "$BESIDE") yet; that came with v0.5.0. Nothing was changed." ;;
+	esac
+}
 
 # beside_runs fails if the platform of --beside has no proxy here that can
 # hand Slipway its visitors.

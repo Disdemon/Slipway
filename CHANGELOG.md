@@ -4,30 +4,35 @@ Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one. A release that fixes a security problem has a
 "### Security" section, and only such a release: Slipway's update message looks for it.
 
-## Unreleased
+## v0.5.0
 
-- **New versions of apps arrive by themselves in the Marketplace.** The apps Slipway tests
-  used to change only with a new Slipway. Now a server fetches each new version once it has
-  passed its test, and checks that the test signed it. Without a network you have the ones that came
-  with your Slipway, as before. Community apps are looked at every week, and those that start
-  with a newer version move to it. Apps you run are offered the update and never change by
-  themselves. Admins can turn it off in **Settings → Templates**. See
-  [Where new versions come from](https://disdemon.github.io/Slipway/guides/templates/#where-new-versions-come-from).
-- **See what a slow request waited for.** Slipway can follow a request through all your apps
-  and show every query and every call with how long it took. A sentence at the top says what
-  stands out, such as the same query 24 times or the call where a failure began. Turn it on
-  in a project's new **Traces** tab: apps in Node.js, Python, Java and .NET need no change to
-  their code, and others can send traces with OpenTelemetry. It is off until you do, stays on
-  your servers, and keeps queries without their values. Also as `slip traces`, `trace = true` in
-  `slipway.toml`, and for AI tools. See
-  [Follow a slow request](https://disdemon.github.io/Slipway/guides/following-requests/).
-- **Websites without a container.** A landing page, documentation or a single-page app is
-  only files once it is built. Slipway can now serve those itself, so no program of yours
-  runs, uses memory or crashes, and a new version replaces the old one in one step. When a
-  build finds that an app is only files, its page suggests it. You keep builds, history,
-  rollback, previews and domains; there is no console and no private address. Also as `slip run --site` and `site = true` in
-  `slipway.toml`. See
-  [Websites without a container](https://disdemon.github.io/Slipway/guides/deploying/#websites-without-a-container).
+This release is about starting with the server you have. Slipway runs beside Dokploy or
+Coolify while you move your apps over one at a time, and it recreates your Railway
+projects too. It also shows why a request is slow, looks after your databases, serves
+websites without a container, and comes along on your phone.
+
+Look around in the [live demo](https://disdemon.github.io/Slipway/demo/), the real
+dashboard on made-up apps, or [install it](https://disdemon.github.io/Slipway/start/install/).
+
+### Before you upgrade
+
+Upgrade in **Settings → Updates** or with `slip upgrade latest`. Slipway upgrades
+itself and then your servers, a few at a time. If an upgrade fails, it is undone by
+itself. If it succeeds, **you cannot go back to v0.4.1**, because Slipway's own
+database has changed; your apps' databases are not touched. The upgrade restarts
+none of your apps and databases.
+
+Good to know:
+
+- **Moving over on the same server is new.** We test it against a copy of Dokploy's
+  set-up, but it has not had many real servers yet. Back up first, and begin with an app
+  that matters least.
+- **Your alert channels get one more message**, when a new version of Slipway is out.
+- **Once an hour, Slipway fetches the list of apps it tests from GitHub**, besides the
+  community's. Turn either off in **Settings → Templates**.
+
+### Move in
+
 - **Move from Dokploy or Coolify on the server you have.** Install Slipway beside it with
   `--beside dokploy` or `--beside coolify`. The old proxy keeps ports 80 and 443 and hands
   Slipway its visitors, so nothing goes offline. Recreate your apps, copy databases and files with
@@ -35,6 +40,23 @@ workflow fails for a tag without one. A release that fixes a security problem ha
   undone. When everything is over, Slipway takes the ports together with the certificates. Also as
   `slip nodes beside`. See
   [On the same server](https://disdemon.github.io/Slipway/guides/moving-in/#on-the-same-server).
+- **Move in from Railway.** Give Slipway a Railway token, and it recreates your projects,
+  apps, variables, databases and domains on your own server, while everything keeps
+  running there. The databases start empty, and you copy their data over with a button.
+  References between services keep working, and a scheduled service becomes a cron job.
+  It lists what cannot come along, such as files and sealed variables, which Railway
+  shows to nobody. Under **New project → Move them in**. See
+  [Move in](https://disdemon.github.io/Slipway/guides/moving-in/).
+
+### Build and run
+
+- **Websites without a container.** A landing page, documentation or a single-page app is
+  only files once it is built. Slipway can now serve those itself, so no program of yours
+  runs, uses memory or crashes, and a new version replaces the old one in one step. When a
+  build finds that an app is only files, its page suggests it. You keep builds, history,
+  rollback, previews and domains; there is no console and no private address. Also as `slip run --site` and `site = true` in
+  `slipway.toml`. See
+  [Websites without a container](https://disdemon.github.io/Slipway/guides/deploying/#websites-without-a-container).
 - **Look after a database without a console.** Its **Database** tab has four new things,
   also as `slip db password`, `login`, `upgrade` and `pool`:
   - **Change password** sets a new one in the database and in every service that takes it
@@ -47,6 +69,39 @@ workflow fails for a tag without one. A release that fixes a security problem ha
   - **Connection pool** has many apps and replicas share a few connections to PostgreSQL.
 
   See [Databases](https://disdemon.github.io/Slipway/guides/databases/#move-to-a-newer-version).
+- **Stop the old version before the new one starts.** A deploy normally runs the two side
+  by side for a moment, so nobody notices it. A chat bot answers everything twice then.
+  Turn the new setting on for such an app under Settings → Deploying, with
+  `slip run --stop-first`, or with `stop_first = true` in `slipway.toml`. The app is down
+  until the new version is up, and the old one starts again if the new one fails. Compose
+  files that say `order: stop-first` and apps moved in from Dokploy with that order get it
+  too. A server whose agent is not upgraded yet refuses such a deploy and says so.
+
+### See what is going on
+
+- **See what a slow request waited for.** Slipway can follow a request through all your apps
+  and show every query and every call with how long it took. A sentence at the top says what
+  stands out, such as the same query 24 times or the call where a failure began. Turn it on
+  in a project's new **Traces** tab: apps in Node.js, Python, Java and .NET need no change to
+  their code, and others can send traces with OpenTelemetry. It is off until you do, stays on
+  your servers, and keeps queries without their values. Also as `slip traces`, `trace = true` in
+  `slipway.toml`, and for AI tools. See
+  [Follow a slow request](https://disdemon.github.io/Slipway/guides/following-requests/).
+- **Slipway on your phone.** Install the dashboard from your browser and turn on
+  notifications: your phone or computer tells you when an app stops, a deploy fails or a
+  fix from the AI waits for your approval, and a tap opens it. Each person chooses for each device, under
+  **Settings → Your devices**. The messages are encrypted, so the browser maker's service
+  that carries them cannot read them. On a phone the dashboard now has a bar at the bottom,
+  within reach of a thumb. See
+  [Slipway on your phone](https://disdemon.github.io/Slipway/guides/on-your-phone/).
+- **Your alert channels tell you when a new version of Slipway is out**, by email, Slack,
+  Discord, Telegram or any other you set up, and whether it fixes a security problem. One
+  message for each version. Before, only the dashboard said so. A channel that gets only
+  some rules needs **New version of Slipway** added to them. See
+  [Upgrades](https://disdemon.github.io/Slipway/operations/upgrades/).
+
+### AI
+
 - **The AI can fix your code.** When a diagnosis finds the cause in your app's code, choose
   **Write the fix**. Claude reads the repository and writes the change, you read it in the
   dashboard, and approving it opens a pull request. Slipway does not run the code; if
@@ -55,36 +110,21 @@ workflow fails for a tag without one. A release that fixes a security problem ha
   Bitbucket. An existing GitHub App needs one more permission first: the dashboard says
   which, with a link. Also as `slip ai fix`. See
   [Fixes of your code](https://disdemon.github.io/Slipway/guides/ai/#fixes-of-your-code).
-- **Slipway on your phone.** Install the dashboard from your browser and turn on
-  notifications: your phone or computer tells you when an app stops, a deploy fails or a
-  fix from the AI waits for your approval, and a tap opens it. Each person chooses for each device, under
-  **Settings → Your devices**. The messages are encrypted, so the browser maker's service
-  that carries them cannot read them. On a phone the dashboard now has a bar at the bottom,
-  within reach of a thumb. See
-  [Slipway on your phone](https://disdemon.github.io/Slipway/guides/on-your-phone/).
-- **Move in from Railway.** Give Slipway a Railway token, and it recreates your projects,
-  apps, variables, databases and domains on your own server, while everything keeps
-  running there. The databases start empty, and you copy their data over with a button.
-  References between services keep working, and a scheduled service becomes a cron job.
-  It lists what cannot come along, such as files and sealed variables, which Railway
-  shows to nobody. Under **New project → Move them in**. See
-  [Move in](https://disdemon.github.io/Slipway/guides/moving-in/).
-- A "Backup failed" message about a database led to an empty page. It now opens the
-  database's own tab.
-- Moving in from Dokploy or Coolify: two apps that name each other in their variables now
-  both come along. Before, neither did.
-- **Your alert channels tell you when a new version of Slipway is out**, by email, Slack,
-  Discord, Telegram or any other you set up, and whether it fixes a security problem. One
-  message for each version. Before, only the dashboard said so. A channel that gets only
-  some rules needs **New version of Slipway** added to them. See
-  [Upgrades](https://disdemon.github.io/Slipway/operations/upgrades/).
-- **Stop the old version before the new one starts.** A deploy normally runs the two side
-  by side for a moment, so nobody notices it. A chat bot answers everything twice then.
-  Turn the new setting on for such an app under Settings → Deploying, with
-  `slip run --stop-first`, or with `stop_first = true` in `slipway.toml`. The app is down
-  until the new version is up, and the old one starts again if the new one fails. Compose
-  files that say `order: stop-first` and apps moved in from Dokploy with that order get it
-  too. A server whose agent is not upgraded yet refuses such a deploy and says so.
+
+### Marketplace
+
+- **New versions of apps arrive by themselves in the Marketplace.** The apps Slipway tests
+  used to change only with a new Slipway. Now a server fetches each new version once it has
+  passed its test, and checks that the test signed it. Without a network you have the ones that came
+  with your Slipway, as before. Community apps are looked at every week, and those that start
+  with a newer version move to it. Apps you run are offered the update and never change by
+  themselves. Admins can turn it off in **Settings → Templates**. See
+  [Where new versions come from](https://disdemon.github.io/Slipway/guides/templates/#where-new-versions-come-from).
+- Newer versions of Metabase and n8n. Apps you already installed are not changed until you
+  update them.
+
+### Fixed
+
 - **Database backups over 5 GiB.** A large database's backup failed at the end of its
   upload, because storage takes at most 5 GiB in one go, and the nightly base backup of
   point-in-time recovery did too. Backups over 1 GiB now go up in parts, and a dropped
@@ -92,6 +132,10 @@ workflow fails for a tag without one. A release that fixes a security problem ha
   well as Slipway itself. If your bucket's key is limited to certain actions, allow
   `s3:AbortMultipartUpload` and `s3:ListBucketMultipartUploads` too, so that Slipway can
   clean up after an upload that was cut off.
+- A "Backup failed" message about a database led to an empty page. It now opens the
+  database's own tab.
+- Moving in from Dokploy or Coolify: two apps that name each other in their variables now
+  both come along. Before, neither did.
 
 ## v0.4.1
 
