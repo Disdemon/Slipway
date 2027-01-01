@@ -100,7 +100,7 @@ export function Deployments({ service: s, deploys, builds, open, onOpen, onRollb
   // The version to go back to: the newest that worked before this one.
   const before = older.find((e) => e.deploy?.status === 'succeeded')
   // A git host of your own is known by its connection.
-  const own = builds.some((b) => !wellKnown(b.source.repository))
+  const own = builds.some((b) => b.source.repository && !wellKnown(b.source.repository))
   const connections = useResource(['git-connections', own], () => (own ? api.gitConnections() : Promise.resolve([]))).data
   const row = (e: Entry) => (
     <Row key={e.key} e={e} last={entries.slice(entries.indexOf(e) + 1).find((x) => x.deploy?.status === 'succeeded' && x.build?.commit)} connections={connections} service={s} current={current} broken={broken} before={e === before} open={open === e.key} onToggle={() => onOpen(open === e.key ? null : e.key)}
