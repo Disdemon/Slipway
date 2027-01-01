@@ -58,6 +58,13 @@ slip env unset web LOG_LEVEL
 
 You can also pass `-e KEY=VALUE` to `slip run`. Changing a variable is a health-gated deploy, so a bad value rolls back. See [Deploying services](/guides/deploying/).
 
+### In the dashboard
+
+A service's **Variables** tab shows them as a table. **Raw editor** shows the same as `KEY=VALUE` lines, to paste a whole `.env` file. A value with several lines, such as a private key, goes between double quotes there.
+
+- What you typed stays while you look at another tab of the service, and when a deploy happens meanwhile. Leaving the service asks first.
+- Saving sends only what you changed, so a variable a colleague added meanwhile stays. If you both changed the same one, the dashboard says so before you save.
+
 ## Secrets
 
 A secret is a variable that Slipway never shows again.
