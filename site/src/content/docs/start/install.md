@@ -65,6 +65,8 @@ slip --server https://slip.example.com login
 slip nodes                                          # the server shows as connected
 ```
 
+Use the `https://` address: with `http://`, others on the way can read your password, and `slip` warns you. An address without either is taken as `https://`.
+
 For CI, make an API token in Settings or with `slip tokens create ci`, and pass it as `SLIP_TOKEN`.
 
 ## Add servers
