@@ -28,6 +28,10 @@ func (k *keeperDocker) RemoveContainer(_ context.Context, id string) error {
 	return nil
 }
 
+func (k *keeperDocker) RemoveContainerVolumes(ctx context.Context, id string) error {
+	return k.RemoveContainer(ctx, id)
+}
+
 func container(id, state, volume string, labels map[string]string) docker.Container {
 	c := docker.Container{ID: id, State: state, Labels: labels, Mounts: make([]docker.Mounted, 1)}
 	c.Mounts[0].Type, c.Mounts[0].Name = "volume", volume

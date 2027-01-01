@@ -1,6 +1,7 @@
 # ADR-120: Beside another platform
 
-**Status:** Accepted, extended by [ADR-124](0124-removing-the-other-platform.md)
+**Status:** Accepted, extended by [ADR-124](0124-removing-the-other-platform.md) and
+[ADR-137](0137-moving-an-app-over.md)
 
 ## Context
 
@@ -34,7 +35,8 @@ do not arrive.
 (`service_origins`). For a database, the new container joins the old one's network for as long as
 its own tools copy, so nothing is opened to the internet. Files are copied by a helper container
 that has the old volume or folder read-only and no network. It looks for room before it deletes
-anything, and the new app is stopped meanwhile. Slipway never stops or changes the old app.
+anything, and the new app is stopped meanwhile. Slipway never changes the old app, and stops it only
+when somebody [moves it over](0137-moving-an-app-over.md).
 
 **Taking over the ports is one step, and is undone if it fails.** The agent copies usable
 certificates from Traefik's `acme.json` into Caddy's storage, stops the other proxy, keeps it from

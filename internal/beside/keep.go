@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -15,7 +16,9 @@ import (
 // Other platforms clean up after themselves with Docker's own prune commands,
 // which know nothing of Slipway: "clean volumes" in Dokploy deletes every
 // volume that no container has. A service that is stopped has none, so its data
-// would go. Such a volume gets a tiny container that holds on to it.
+// would go. Such a volume gets a tiny container that holds on to it. So do the
+// volumes and the images of an old app that Slipway stopped, or there would be
+// no way back to it after a night.
 
 const (
 	// keepImage runs the container that holds a volume.
@@ -24,6 +27,12 @@ const (
 	keepEvery = 20 * time.Second
 	// volumePrefix is how the names of Slipway's volumes begin.
 	volumePrefix = "slipway-"
+	// keepsImage is before the ID of an image in the label of the container
+	// that holds on to it. No volume's name has a colon.
+	keepsImage = "image:"
+	// holdPath is where the agent's own program is in such a container, which
+	// may have no other that does nothing.
+	holdPath = "/slipway-hold"
 )
 
 // KeeperDocker is what a Keeper needs from Docker. *docker.Client implements
@@ -36,6 +45,7 @@ type KeeperDocker interface {
 	CreateContainer(ctx context.Context, name string, cfg docker.ContainerConfig) (string, error)
 	StartContainer(ctx context.Context, id string) error
 	RemoveContainer(ctx context.Context, id string) error
+	RemoveContainerVolumes(ctx context.Context, id string) error
 }
 
 // Keeper keeps the volumes of Slipway that nothing uses from being cleaned up
@@ -44,7 +54,11 @@ type Keeper struct {
 	Docker KeeperDocker
 	// Needed is whether the other platform is still there; nil is yes.
 	Needed func() bool
-	Log    *slog.Logger
+	// Theirs are images and volumes of the other platform that have to stay
+	// too, and Program this agent's own, which does nothing as "hold".
+	Theirs  func() (images, volumes []string)
+	Program string
+	Log     *slog.Logger
 }
 
 // Run looks after the volumes until ctx ends.
@@ -86,6 +100,15 @@ func (k *Keeper) pass(ctx context.Context) error {
 	}
 	idle := map[string]bool{}
 	if k.Needed == nil || k.Needed() {
+		if k.Theirs != nil {
+			images, volumes := k.Theirs()
+			for _, v := range volumes {
+				idle[v] = !used[v]
+			}
+			for _, i := range images {
+				idle[keepsImage+i] = true
+			}
+		}
 		volumes, err := k.Docker.ListVolumes(ctx, nil)
 		if err != nil {
 			return err
@@ -101,18 +124,47 @@ func (k *Keeper) pass(ctx context.Context) error {
 			delete(idle, v)
 			continue
 		}
-		if err := k.Docker.RemoveContainer(ctx, c.ID); err != nil {
+		remove := k.Docker.RemoveContainer
+		if strings.HasPrefix(v, keepsImage) {
+			remove = k.Docker.RemoveContainerVolumes // some images ask for volumes
+		}
+		if err := remove(ctx, c.ID); err != nil {
 			return err
 		}
 	}
-	for v := range idle {
-		if err := k.hold(ctx, v); err != nil {
-			return fmt.Errorf("hold %s: %w", v, err)
+	var errs []error
+	for v, on := range idle {
+		if !on {
+			continue
+		}
+		hold := k.hold
+		if strings.HasPrefix(v, keepsImage) {
+			hold = k.holdImage
+		}
+		if err := hold(ctx, v); err != nil {
+			errs = append(errs, fmt.Errorf("hold %s: %w", v, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
+// holdImage runs a container of an image that does nothing.
+func (k *Keeper) holdImage(ctx context.Context, what string) error {
+	image := strings.TrimPrefix(what, keepsImage)
+	if there, err := k.Docker.ImageExists(ctx, image); err != nil || !there || k.Program == "" {
+		return err // gone already: there is nothing left to hold
+	}
+	return k.start(ctx, what, docker.ContainerConfig{
+		Image:      image,
+		Entrypoint: []string{holdPath},
+		Cmd:        []string{"hold"},
+		User:       "65534",
+		WorkingDir: "/",
+		HostConfig: docker.HostConfig{Mounts: []docker.Mount{{Type: "bind", Source: k.Program, Target: holdPath, ReadOnly: true}}},
+	})
+}
+
+// hold runs a container that has a volume.
 func (k *Keeper) hold(ctx context.Context, volume string) error {
 	there, err := k.Docker.ImageExists(ctx, keepImage)
 	if err != nil {
@@ -123,18 +175,20 @@ func (k *Keeper) hold(ctx context.Context, volume string) error {
 			return err
 		}
 	}
-	sum := sha256.Sum256([]byte(volume))
-	id, err := k.Docker.CreateContainer(ctx, "slipway-keep-"+hex.EncodeToString(sum[:6]), docker.ContainerConfig{
+	return k.start(ctx, volume, docker.ContainerConfig{
 		Image:      keepImage,
 		Entrypoint: []string{"sleep"},
 		Cmd:        []string{"infinity"},
-		Labels:     map[string]string{docker.LabelKeeps: volume},
-		HostConfig: docker.HostConfig{
-			NetworkMode:   "none",
-			RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"},
-			Mounts:        []docker.Mount{{Type: "volume", Source: volume, Target: "/kept", ReadOnly: true}},
-		},
+		HostConfig: docker.HostConfig{Mounts: []docker.Mount{{Type: "volume", Source: volume, Target: "/kept", ReadOnly: true}}},
 	})
+}
+
+func (k *Keeper) start(ctx context.Context, keeps string, cfg docker.ContainerConfig) error {
+	cfg.Labels = map[string]string{docker.LabelKeeps: keeps}
+	cfg.HostConfig.NetworkMode = "none"
+	cfg.HostConfig.RestartPolicy = docker.RestartPolicy{Name: "unless-stopped"}
+	sum := sha256.Sum256([]byte(keeps))
+	id, err := k.Docker.CreateContainer(ctx, "slipway-keep-"+hex.EncodeToString(sum[:6]), cfg)
 	if err != nil {
 		return err
 	}

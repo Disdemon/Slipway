@@ -3,6 +3,7 @@ package beside
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -93,6 +94,8 @@ type stopped struct {
 	// Container is the name of one that no service looks after.
 	Container string `json:"container,omitempty"`
 	Restart   string `json:"restart,omitempty"`
+	// Spec is what it was made with, if it may have to be made again.
+	Spec json.RawMessage `json:"spec,omitempty"`
 }
 
 // under reports whether a path is in a folder, or the folder itself.
@@ -254,6 +257,8 @@ func (m *Manager) begin(ctx context.Context, doing string, check func() error, d
 		return errors.New("something is being done to " + m.Title() + " already")
 	case m.step != Stay:
 		return errors.New("the ports are changing hands right now")
+	case m.moving():
+		return errors.New("an app is moving over right now")
 	case m.state.Gone:
 		return errors.New(m.Title() + " is gone already")
 	case !m.state.Ports:
@@ -505,6 +510,7 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	slices.Sort(folders)
 	theirs, folders = slices.Compact(theirs), slices.Compact(folders)
 	m.state.Volumes, m.state.Outside, m.state.Services = theirs, folders, services
+	m.state.Halted = nil // nothing of it starts again
 	err = m.save()
 	m.mu.Unlock()
 	if err != nil {
@@ -557,6 +563,13 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 			if slices.Contains(m.Platform.Networks, n.Name) && len(foreign) == 0 ||
 				projects[n.Labels[composeProject]] || projects[n.Labels[stackName]] {
 				fail("network "+n.Name, d.RemoveNetwork(ctx, n.Name))
+			}
+		}
+	}
+	if list, err := d.ListAllContainers(ctx); err == nil {
+		for _, c := range list {
+			if strings.HasPrefix(c.Labels[docker.LabelKeeps], keepsImage) {
+				fail(c.Name(), d.RemoveContainer(ctx, c.ID))
 			}
 		}
 	}

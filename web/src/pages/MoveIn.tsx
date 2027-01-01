@@ -6,7 +6,7 @@ import { ServiceTile } from '../logos'
 import { useMe } from '../me'
 import { Link, navigate, projectPath, servicePath } from '../router'
 import { Button, Card, ErrorNote, Field, Icon, Input, Page, Pill, Status } from '../ui'
-import { besideOf, CopyOld, SwitchDomain, useShared } from './Beside'
+import { besideOf, CopyOld, Lead, useShared } from './Beside'
 import { CopyDialog, CopyState, useCopy } from './CopyData'
 
 // Moving in from a Dokploy or Coolify server, or from Railway: read it, choose,
@@ -398,7 +398,7 @@ function SwitchLine({ at: { node, d } }: { at: NonNullable<ReturnType<typeof bes
     <span className="flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 py-0.5">
       <span className="wrap-anywhere">{d.host}</span>
       <span className={`inline-flex items-center gap-1 ${d.here ? 'text-emerald-300' : 'text-zinc-500'}`}>{d.here ? <><Icon name="check" className="size-3.5" />comes here</> : `goes to ${node.beside!.title}`}</span>
-      <SwitchDomain node={node} d={d} />
+      <Lead node={node} d={d} />
     </span>
   )
 }
@@ -470,8 +470,8 @@ function Next({ old, made, left, leads }: { old: Old; made: (Moved & { r: MoveIn
     ...(databases.length || files.length ? [['Copy the data to try with', <>{databases.length > 0 && <>Press <B>Copy data</B> beside {list(databases)}. </>}{files.length > 0 && <>Press <B>Copy files</B> beside {list(files.map(called))}. </>}It is copied on this server, and nothing is opened to the internet. You can do it again later.</>] as [string, ReactNode]] : []),
     ['Try each one', <>They have your real keys, so a test order can charge a real card and mail a real customer. {made.some((x) => x.r.try) ? <>Press <B>Try it</B> beside those that visitors reach.</> : null}</>],
     ...(databases.length ? [['Set up backups', <>Those of {there} did not come along. Choose a schedule in each database’s <B>Database</B> tab.</>] as [string, ReactNode]] : []),
-    ['Switch one app after the other', <>{databases.length || files.length ? <>Stop the app at {there}, but leave its database running (<Guide at="on-the-same-server">with a Compose file</Guide>). Press <B>Copy again</B> for what it saves, then <B>Switch here</B>. Apps that use the same database go together. </> : <>Press <B>Switch here</B> beside its domains. </>}<B>Switch back</B> undoes it. {hosts.length > 0 && <>{here === hosts.length ? 'All domains come here now.' : here ? `${here} of ${hosts.length} domains come here now.` : 'No domain comes here yet.'}</>}</>],
-    ...(crons.length ? [['Turn on the cron jobs', <>First turn off the schedule of {names(crons)} at {there}, or it runs twice. Then turn it on here, in the app’s <B>Cron jobs</B> tab.</>] as [string, ReactNode]] : []),
+    ['Move one app over after the other', <>Press <B>Move over</B> in a quiet moment. {databases.length || files.length ? <>It stops the app at {there}, copies what is new, and switches its domains. Apps that use the same database go together. </> : <>It switches its domains, and then stops the app at {there}. </>}If anything fails, the old one runs again. <Link to={`/servers/${old.node}`} className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">The server’s page</Link> lists all of them, and <Guide at="on-the-same-server">the guide</Guide> says more. {hosts.length > 0 && <>{here === hosts.length ? 'All domains come here now.' : here ? `${here} of ${hosts.length} domains come here now.` : 'No domain comes here yet.'}</>}</>],
+    ...(crons.length ? [['Turn on the cron jobs', <><B>Move over</B> offers that for {names(crons)}. If you leave it out, turn them on later in the app’s <B>Cron jobs</B> tab.</>] as [string, ReactNode]] : []),
     ['Let Slipway take the ports', <>Once all domains come here, open <Link to={`/servers/${old.node}`} className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">this server’s page</Link> and take over ports 80 and 443. {left.length ? <span className="text-amber-200">Keep {there}: {names(left)} {left.length === 1 ? 'is' : 'are'} only there.</span> : <>Remove {there} only when nothing you need is left there.</>}</>],
   ] : [
     ['Try each one', <>The list below says what runs. They have your real keys, so a test order can charge a real card and mail a real customer. {made.some((x) => x.r.try) ? <>Press <B>Try it</B> beside those that visitors reach.</> : null}</>],

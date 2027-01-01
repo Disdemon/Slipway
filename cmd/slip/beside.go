@@ -20,6 +20,15 @@ const besideUsage = `Usage:
   slip nodes beside <node-id>                Which domains lead to Slipway, and which do not
   slip nodes beside --here HOST <node-id>    Have a domain's visitors come to Slipway
   slip nodes beside --back HOST <node-id>    Have them go to the other platform again
+  slip nodes beside --apps <node-id>         What moves over together, and how that went
+  slip nodes beside --move APP [-p PROJECT] [-e ENV] [--jobs] <node-id>
+                                             Stop the old app, copy its data once more, start it here with
+                                             that, and switch its domains, with all that uses the same. If
+                                             anything fails the old one runs again. --jobs turns its cron
+                                             jobs on
+  slip nodes beside --move-back APP [-p PROJECT] [-e ENV] <node-id>
+                                             Start the old app again and send its domains there, also while
+                                             it moves
   slip nodes beside --take-ports [--yes] <node-id>
                                              Slipway takes ports 80 and 443; the other proxy stops
   slip nodes beside --give-back <node-id>    The other proxy starts again and gets them back
@@ -65,6 +74,13 @@ func nodesBeside(c *client, args []string, stdout, stderr io.Writer) error {
 	back := fs.String("back", "", "the domain whose visitors go to the other platform again")
 	take := fs.Bool("take-ports", false, "take ports 80 and 443")
 	give := fs.Bool("give-back", false, "give ports 80 and 443 back")
+	apps := fs.Bool("apps", false, "show what moves over together")
+	move := fs.String("move", "", "the app to move over, with all that uses the same")
+	moveBack := fs.String("move-back", "", "the app to stop moving, or to undo that")
+	var project, env string
+	fs.StringVar(&project, "p", "", "the app's project, if several have one of that name")
+	fs.StringVar(&env, "e", "", "its environment")
+	jobs := fs.Bool("jobs", false, "with --move: turn on its cron jobs")
 	look := fs.Bool("platform", false, "show all the other platform runs")
 	off := fs.Bool("turn-off", false, "stop the other platform")
 	on := fs.Bool("turn-on", false, "start it again")
@@ -75,12 +91,12 @@ func nodesBeside(c *client, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	asked := 0
-	for _, on := range []bool{*here != "", *back != "", *take, *give, *look, *off, *on, *del} {
+	for _, on := range []bool{*here != "", *back != "", *apps, *move != "", *moveBack != "", *take, *give, *look, *off, *on, *del} {
 		if on {
 			asked++
 		}
 	}
-	if fs.NArg() != 1 || asked > 1 || *data && !*del {
+	if fs.NArg() != 1 || asked > 1 || *data && !*del || *jobs && *move == "" || project+env != "" && *move+*moveBack == "" {
 		return errors.New(besideUsage)
 	}
 	id := fs.Arg(0)
@@ -97,6 +113,16 @@ func nodesBeside(c *client, args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	switch {
+	case *apps:
+		groups, err := oldGroups(c, id)
+		if err != nil {
+			return err
+		}
+		return printOldGroups(groups, stdout)
+	case *move != "":
+		return moveOld(c, id, movingApp{*move, project, env}, *jobs, stdout, stderr)
+	case *moveBack != "":
+		return backOld(c, id, movingApp{*moveBack, project, env}, stdout, stderr)
 	case *look:
 		p, err := oldPlatform(c, id)
 		if err != nil {

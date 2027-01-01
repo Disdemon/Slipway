@@ -154,6 +154,7 @@ type ControlPlane struct {
 	moveIns  moveIns
 	copies   dataCopies
 	ports    portMoves
+	oldMoves oldMoves
 	// portsAfter is how long the answer to whoever asked for them gets.
 	portsAfter time.Duration
 	restics    restics

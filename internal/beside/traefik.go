@@ -84,10 +84,11 @@ func render(p Platform, alias string, domains []string, plain func(string) bool)
 
 // Answer is what came back for a domain.
 type Answer struct {
-	// Body is what answered, and Default that it did so with Traefik's own
-	// certificate, which no browser accepts.
+	// Body is what answered, with Status, and Default that it did so with
+	// Traefik's own certificate, which no browser accepts.
 	Body    string
 	Default bool
+	Status  int
 }
 
 // ask is the default Probe.
@@ -116,7 +117,7 @@ func (m *Manager) ask(ctx context.Context, domain, path string) (Answer, error) 
 	if err != nil {
 		return Answer{}, err
 	}
-	out := Answer{Body: string(body)}
+	out := Answer{Body: string(body), Status: resp.StatusCode}
 	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
 		out.Default = strings.Contains(resp.TLS.PeerCertificates[0].Subject.CommonName, "TRAEFIK DEFAULT CERT")
 	}

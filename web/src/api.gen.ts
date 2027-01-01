@@ -1380,6 +1380,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nodes/{id}/beside/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What can move over on a shared server
+         * @description The apps and databases that moved in, by what goes together: those that use the same database or each other, or come from one Compose file. `why` says why one cannot move now, and `move` how its last one went.
+         */
+        get: operations["whatCanMoveOverOnSharedServer"];
+        put?: never;
+        /**
+         * Move an app over on a shared server
+         * @description Moves a service and what goes with it. The old apps stop, but not their databases, the data is copied once more, the apps here start with it, and the domains come here. If anything goes wrong the old apps start again and the domains stay with them. It answers when that begins; `move` in the list says how it goes. `jobs` turns on their cron jobs, which are off until then.
+         */
+        post: operations["moveAppOverOnSharedServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{id}/beside/apps/back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop or undo moving an app over
+         * @description Starts the old apps again and has the domains lead to them, also after the move is done. What was saved here since then stays here.
+         */
+        post: operations["stopOrUndoMovingAppOver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes/{id}/beside/domains": {
         parameters: {
             query?: never;
@@ -6927,6 +6971,15 @@ export interface components {
             projects: (components["schemas"]["MoveinProject"] | null)[];
             version?: string;
         };
+        /** @description Moves a service over from the other platform on its server. */
+        MoveOldRequest: {
+            /** @description Production if empty. */
+            environment?: string;
+            /** @description Turns on the cron jobs that are off until the move. */
+            jobs?: boolean;
+            project?: string;
+            service?: string;
+        };
         /** @description An environment of one. */
         MoveinEnvironment: {
             /** @description The name it gets. */
@@ -7170,6 +7223,67 @@ export interface components {
             /** @description What it is called at Cloudflare. */
             name: string;
             state: string;
+        };
+        /** @description Apps and databases that share something, so that they move over together. */
+        OldGroup: {
+            environment: string;
+            /** @description That it moved already. */
+            here?: boolean;
+            /** @description The domains that come along, and `jobs` the cron jobs that are off here, each as service/name. */
+            hosts: string[];
+            jobs: string[];
+            /** @description Its last one. */
+            move?: components["schemas"]["OldMove"] | null;
+            project: string;
+            services: components["schemas"]["OldGroupService"][];
+            warnings?: string[];
+            /** @description Says why it cannot move now, and `warnings` what to know before. */
+            why?: string;
+        };
+        /** @description What moves over together on a shared server. */
+        OldGroupList: {
+            groups: components["schemas"]["OldGroup"][];
+        };
+        /** @description Names a service, and with it all that moves over with it. */
+        OldGroupRequest: {
+            /** @description Production if empty. */
+            environment?: string;
+            project?: string;
+            service?: string;
+        };
+        /** @description A service of an OldGroup. */
+        OldGroupService: {
+            /** Format: date-time */
+            copied_at?: string | null;
+            /** @description That it has some to copy, and `copied_at` when that last was. */
+            data?: boolean;
+            database?: boolean;
+            name: string;
+        };
+        /** @description A move of apps that belong together. */
+        OldMove: {
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** @description The domains it switches, and `jobs` the cron jobs it turned on, each as service/name. */
+            hosts: string[];
+            id: string;
+            jobs?: string[];
+            message?: string;
+            /** @description `notes` say what did not come along, and `message` why it failed. */
+            notes?: string[];
+            /** @description Those that move, by name. */
+            services: string[];
+            /** Format: date-time */
+            started_at: string;
+            /** @description Running, undoing, done, failed or undone. */
+            status: string;
+            /** @description What it does now, or did when it failed: check, try, stop, copy, start or switch. */
+            step?: string;
+            /**
+             * Format: date-time
+             * @description Since when the old apps are stopped.
+             */
+            stopped_at?: string | null;
         };
         /** @description All there is of the other platform on a server. */
         OldPlatform: {
@@ -12566,6 +12680,123 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    whatCanMoveOverOnSharedServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The server's ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OldGroupList"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    moveAppOverOnSharedServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The server's ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "project": "shop",
+                 *       "service": "web",
+                 *       "jobs": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["MoveOldRequest"];
+            };
+        };
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OldGroup"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    stopOrUndoMovingAppOver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The server's ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "project": "shop",
+                 *       "service": "web"
+                 *     }
+                 */
+                "application/json": components["schemas"]["OldGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OldGroup"];
+                };
             };
             /** @description What is wrong. */
             default: {

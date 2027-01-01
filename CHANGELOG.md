@@ -66,6 +66,11 @@ that somebody typed into one.
 
 ### Moving in from Dokploy and Coolify
 
+- **Move an app over with one press**, on a server you share with Dokploy or Coolify. Slipway stops the
+  old app, copies its data once more, starts the new one with it, and then switches its domains. Apps
+  that use the same database go together. If anything fails, the old app runs again by itself, and
+  **Go back** undoes a move that is done. It is on the server's page, and in
+  `slip nodes beside --move`.
 - **An app's own folders on the server become volumes**, in Compose files too. They were left out
   before, and what people saved there was lost at the next deploy. **Copy files** brings them over.
   Apps you have already stay as they are.

@@ -15,6 +15,7 @@ on:
       - internal/controlplane/beside.go
       - internal/controlplane/datacopy.go
       - internal/controlplane/movein.go
+      - internal/controlplane/oldmoves.go
       - internal/controlplane/oldplatform.go
       - internal/docker/**
       - internal/movein/**

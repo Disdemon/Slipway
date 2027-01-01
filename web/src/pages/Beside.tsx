@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, type BesideDomain, type Node, type Service } from '../api'
 import { healthOf, useCluster } from '../cluster'
 import { queries, useResource } from '../live'
 import { useCan } from '../me'
 import { Link, servicePath } from '../router'
 import { ago, Button, Confirm, ErrorNote, Pill, StatusDot, toast } from '../ui'
+import { Doing, Ended, goesOn, groupOf, Groups, MoveOver, useOldGroups } from './MoveOver'
 import { NotCopied, notCopied, OldPlatformSteps } from './OldPlatform'
 import { Panel } from './Server'
 
@@ -114,6 +115,24 @@ export function SwitchDomain({ node, d }: { node: Node; d: BesideDomain }) {
   )
 }
 
+// Lead is the way for a domain to come here, or to go back: its app moves over
+// with all that it uses, unless only the domain can.
+export function Lead({ node, d }: { node: Node; d: BesideDomain }) {
+  const services = useCluster().data?.services
+  const app = appOf(services, d.host)
+  const g = app && groupOf(useOldGroups(node), app)
+  // Once one of its domains was switched by itself, the others are too.
+  const some = !!g && node.beside!.domains.some((x) => x.here && g.services.some((s) => s.name === appOf(services, x.host)?.name))
+  if (!g || !goesOn(g.move) && (d.here ? g.move?.status !== 'done' || !g.move.hosts.includes(d.host) : some)) return <SwitchDomain node={node} d={d} />
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {goesOn(g.move) && <Doing m={g.move!} there={node.beside!.title} />}
+      <MoveOver node={node} g={g} name={app!.name} />
+      <Ended g={g} there={node.beside!.title} />
+    </span>
+  )
+}
+
 // StillThere tells in an app's Domains tab that the domain's visitors do not
 // come here yet.
 export function StillThere({ host }: { host: string }) {
@@ -122,7 +141,7 @@ export function StillThere({ host }: { host: string }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5 text-xs text-zinc-300">
       <span className="flex items-center gap-2"><StatusDot tone={at.d.here ? 'ok' : 'warn'} />{at.d.here ? <>Its visitors come here, through {at.node.beside!.title}’s proxy.</> : <>Its visitors still reach the app at {at.node.beside!.title}.</>}</span>
-      <SwitchDomain node={at.node} d={at.d} />
+      <Lead node={at.node} d={at.d} />
     </div>
   )
 }
@@ -134,6 +153,7 @@ export function BesidePanel({ n }: { n: Node }) {
   const cluster = useCluster().data
   const b = n.beside
   useWatch(!!b?.moving)
+  const groups = useOldGroups(n)
   const old = useResource(['old-platform', n.id, String(!!b?.off)], () => admin && n.beside ? api.oldPlatform(n.id) : Promise.resolve(undefined)).data
   if (!b || !admin) return null
   const there = b.domains.filter((d) => !d.here)
@@ -163,9 +183,10 @@ export function BesidePanel({ n }: { n: Node }) {
           </>
         ) : (
           <>
-            <p className="max-w-3xl text-zinc-400">All visitors still arrive at {b.title}’s proxy, which passes them on to Slipway for the domains that lead here. Switch a domain when its app runs here and its data is copied. You can switch it back, but the old app will not have what was saved here in the meantime.</p>
+            <p className="max-w-3xl text-zinc-400">All visitors still arrive at {b.title}’s proxy, which passes them on to Slipway for the domains that lead here. {groups.length > 0 ? 'Try each app here first, then move it over: that stops the old one, copies its data and switches its domains. If anything fails, the old one runs again.' : 'Switch a domain when its app runs here and its data is copied. You can switch it back, but the old app will not have what was saved here in the meantime.'}</p>
+            <Groups node={n} groups={groups} />
             {b.domains.length > 0 && (
-              <ul className="divide-y divide-line rounded-xl border border-line">
+              <Domains fold={groups.length > 0}><ul className="divide-y divide-line rounded-xl border border-line">
                 {b.domains.map((d) => {
                   const app = appOf(cluster?.services, d.host), health = app && healthOf(app, cluster!.nodes)
                   const without = app ? empty.filter((a) => a.project === app.project && a.environment === app.environment && (a.service === app.name || cluster!.services.some((s) => together(s, app) && s.name === a.service && s.database))) : []
@@ -181,7 +202,7 @@ export function BesidePanel({ n }: { n: Node }) {
                   </li>
                   )
                 })}
-              </ul>
+              </ul></Domains>
             )}
             {b.others.length > 0 && <Hosts label={`Only at ${b.title}. Its own dashboard stays there.`} hosts={b.others} />}
           </>
@@ -224,6 +245,18 @@ export function BesidePanel({ n }: { n: Node }) {
           onConfirm={async () => { await change(false) }} onClose={() => setAsking('')} />
       )}
     </Panel>
+  )
+}
+
+// Domains are folded away where apps move over as a whole.
+function Domains({ fold, children }: { fold: boolean; children: ReactNode }) {
+  if (!fold) return children
+  return (
+    <details>
+      <summary className="w-fit cursor-pointer text-xs text-zinc-300 hover:text-zinc-100">Switch single domains yourself</summary>
+      <p className="mb-2 mt-2 max-w-3xl text-xs text-zinc-500">This stops nothing and copies nothing. Stop the old app and copy once more first, or what people save there last is lost.</p>
+      {children}
+    </details>
   )
 }
 

@@ -25,11 +25,13 @@ const (
 	portsTimeout = 2 * time.Minute
 	// portsReport is how long the node may take to say so by itself.
 	portsReport = 30 * time.Second
-	// copyPoll is how often a node is asked how a copy of files does.
-	copyPoll = 2 * time.Second
 	// maxBeside bounds the domains a node may report of another platform.
 	maxBeside = 1000
 )
+
+// copyPoll is how often a node is asked how a copy of files does; tests shorten
+// it.
+var copyPoll = 2 * time.Second
 
 // NodeBeside is the other platform on a node.
 type NodeBeside struct {
@@ -176,6 +178,13 @@ func (cp *ControlPlane) SwitchDomain(ctx context.Context, nodeID, host string, h
 		return NodeStatus{}, &conflictMessage{fmt.Sprintf("no app that runs in Slipway on this server has the domain %s. If it is starting, try again in a moment", host)}
 	case !here && st.Beside.Domains[i].Here && !st.Beside.Domains[i].Switched:
 		return NodeStatus{}, invalidArg("%s does not have the domain %s, so it cannot answer there", st.Beside.Title, host)
+	case cp.oldMoves.get(nodeID) != nil:
+		return NodeStatus{}, cp.oldMoves.busy(nodeID)
+	}
+	if !here {
+		if err := cp.movedHost(ctx, nodeID, host); err != nil {
+			return NodeStatus{}, err
+		}
 	}
 	change, err := cp.store.SwitchDomain(ctx, nodeID, host, here)
 	if err != nil {
@@ -248,6 +257,8 @@ func (cp *ControlPlane) TakePorts(ctx context.Context, nodeID string, take bool)
 		return NodeStatus{}, &conflictMessage{fmt.Sprintf("%s is turned off, so its proxy would reach nothing. Turn it on first", st.Beside.Title)}
 	case st.Beside.Ports == take:
 		return NodeStatus{}, &conflictMessage{"the ports are there already"}
+	case cp.oldMoves.get(nodeID) != nil:
+		return NodeStatus{}, cp.oldMoves.busy(nodeID)
 	case !cp.ports.begin(nodeID):
 		return NodeStatus{}, &conflictMessage{"the ports are changing hands right now"}
 	}
@@ -307,15 +318,19 @@ func (cp *ControlPlane) oldApp(ctx context.Context, svc state.Service) (*state.O
 
 // askOld asks a node about an app of the other platform on it.
 func (cp *ControlPlane) askOld(ctx context.Context, node string, req *agentv1.OldAppRequest) (*agentv1.OldAppReply, error) {
-	rep, err := cp.requests.ask(ctx, node, &agentv1.WatchRequestsResponse{Request: &agentv1.WatchRequestsResponse_OldApp{OldApp: req}})
+	return cp.askOldWithin(ctx, node, req, RequestTimeout)
+}
+
+func (cp *ControlPlane) askOldWithin(ctx context.Context, node string, req *agentv1.OldAppRequest, within time.Duration) (*agentv1.OldAppReply, error) {
+	rep, err := cp.requests.askWithin(ctx, node, &agentv1.WatchRequestsResponse{Request: &agentv1.WatchRequestsResponse_OldApp{OldApp: req}}, within)
 	if err != nil {
 		return nil, err
 	}
 	if rep.GetError() != "" {
-		return nil, errors.New(cleanMessage(rep.GetError()))
+		return nil, &oldSaid{cleanMessage(rep.GetError())}
 	}
 	if rep.GetOldApp() == nil {
-		return nil, errors.New("the server's agent is too old to do this; upgrade it")
+		return nil, errOldAgent
 	}
 	return rep.GetOldApp(), nil
 }
@@ -324,6 +339,17 @@ func (cp *ControlPlane) askOld(ctx context.Context, node string, req *agentv1.Ol
 // platform on its server: a database's through its own tools, another
 // service's as files. It returns once the copy has begun.
 func (cp *ControlPlane) CopyOld(ctx context.Context, project, env, name string) (DataCopy, error) {
+	svc, err := cp.store.GetService(ctx, project, env, name)
+	if err != nil {
+		return DataCopy{}, storeErr(err)
+	}
+	if on := cp.oldMoves.get(svc.NodeID); on != nil && on.of(svc.Project, svc.Environment, svc.Name) {
+		return DataCopy{}, on.busy()
+	}
+	return cp.copyOld(ctx, project, env, name)
+}
+
+func (cp *ControlPlane) copyOld(ctx context.Context, project, env, name string) (DataCopy, error) {
 	svc, err := cp.store.GetService(ctx, project, env, name)
 	if err != nil {
 		return DataCopy{}, storeErr(err)

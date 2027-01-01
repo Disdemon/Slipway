@@ -548,6 +548,12 @@ type Store interface {
 	// records that the data came over, and what of it did not.
 	OriginsOn(ctx context.Context, nodeID string) (map[string]Origin, error)
 	SetCopied(ctx context.Context, serviceID, note string, now time.Time) error
+	// AddOldMove records that apps move over from the other platform on a
+	// node, of which there is one at a time, and SaveOldMove how that goes.
+	// OldMoves are a node's, newest first; with no node, all that go on.
+	AddOldMove(ctx context.Context, m OldMove) (OldMove, error)
+	SaveOldMove(ctx context.Context, m OldMove) error
+	OldMoves(ctx context.Context, nodeID string) ([]OldMove, error)
 	Tunnels(ctx context.Context) ([]Tunnel, error)
 	AddTunnel(ctx context.Context, t Tunnel) error
 	RemoveTunnel(ctx context.Context, nodeID string) error

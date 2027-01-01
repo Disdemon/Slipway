@@ -342,6 +342,8 @@ export type MoveDNS = {
 export type BesideDomain = S['BesideDomain']
 export type OldPlatform = S['OldPlatform']
 export type OldPlatformApp = S['OldPlatformApp']
+export type OldGroup = S['OldGroup']
+export type OldMove = S['OldMove']
 export type Node = {
   id: string
   // How far its clock is ahead of Slipway's, or behind when negative; not
@@ -1440,6 +1442,11 @@ export const api = {
   // turns it off or on, or deletes it.
   oldPlatform: (node: string) => call<OldPlatform>('GET', `/api/v1/nodes/${encodeURIComponent(node)}/beside/platform`),
   changeOldPlatform: (node: string, change: S['OldPlatformRequest']) => call<OldPlatform>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/platform`, change),
+  // oldGroups is what moves over together there. moveOld moves a service over
+  // with its group, and backOld stops that, or undoes it.
+  oldGroups: (node: string) => call<S['OldGroupList']>('GET', `/api/v1/nodes/${encodeURIComponent(node)}/beside/apps`),
+  moveOld: (node: string, at: S['MoveOldRequest']) => call<OldGroup>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/apps`, at),
+  backOld: (node: string, at: S['OldGroupRequest']) => call<OldGroup>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/apps/back`, at),
   copyOld: (project: string, env: string, name: string) => call<DataCopy>('POST', svc(project, env, name, '/copy-old')),
   setDomainRules: (project: string, host: string, rules: EdgeRules) =>
     call<EdgeRules>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}/rules`, rules),

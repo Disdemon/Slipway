@@ -1,0 +1,81 @@
+# ADR-137: Moving an app over with one press
+
+- **Status:** Accepted
+- **Date:** 2027-01-01
+- **Amends:** [ADR-120](0120-beside-another-platform.md)
+
+## Context
+
+On a server shared with Dokploy or Coolify, moving one app took five steps in two dashboards, in the
+right order: stop the old app but not its database, copy again, switch each domain, and do so for
+all apps that use the same database at once. Done in another order, what people saved last is lost,
+and nobody notices. When something failed in between, the old app stayed stopped until somebody
+came back to it.
+
+ADR-120 said that Slipway never stops or changes an old app. That kept the old side safe, and left
+the risky part to people.
+
+## Decision
+
+**Somebody with the role Admin presses Move over, and Slipway does all of it.** It is the only time
+Slipway stops an old app by itself, and it starts that again whenever the move does not end well.
+
+**What uses the same moves together.** Apps and databases form a group when one names another: in a
+variable, in a path of a domain, in what it waits for, or as parts of one Compose file. The
+dashboard names the whole group before it begins. One group moves at a time on each server.
+
+**The steps:**
+
+1. Look at each domain as a visitor would, and keep what it answers.
+2. If data was never copied, copy it while the old app runs, and start the new one with it. Most of
+   what can go wrong goes wrong here, where nobody notices.
+3. Stop the old apps. Their databases go on, as they are copied from.
+4. Copy everything once more.
+5. Deploy the apps here again, so that what they do at their start, such as changing tables, is done
+   to the new data too. Wait until all run.
+6. Ask the server whether an old app runs again. If one does, it may have saved something since.
+7. Switch the domains, and wait until they arrive here and answer no worse than before.
+8. Turn on the cron jobs, if wanted.
+
+A group without data is switched first and stopped after, so nobody waits.
+
+**Any error, Stop, and a restart of slipd undo it.** The old apps start first and then get their
+domains back. slipd keeps each move in `old_moves` before it acts. One that it finds unfinished when
+it starts is undone, not carried on: nobody saw how its copy ended. While the server does not
+answer, slipd tries again.
+
+**The server does not rely on slipd either.** It stops an app for ten minutes, and slipd renews that
+every minute. If nothing comes, the agent starts the app again by itself, also after its own
+restart. It keeps what it needs for that in its own folder: how many replicas there were, and the
+service's definition in case the other platform removed it.
+
+**What was stopped cannot be cleaned away.** Dokploy deletes stopped containers, unused images and,
+if told to, unused volumes every day. So the agent holds the images and volumes of stopped apps with
+containers of its own, until the other platform is deleted.
+
+**Go back is there after a move as well**, until Slipway has the ports. It starts the old apps and
+then sends the domains there. What was saved here since stays here, and the dashboard says so. If an
+old app does not start any more, its domains stay here. A domain of a moved app cannot go back by
+itself, as its old app is stopped.
+
+## Consequences
+
+- Moving is one button, also in `slip nodes beside --move`. Single domains can still be switched by
+  hand.
+- An app is away for as long as one copy and one start take. That is no shorter than by hand, only
+  without the pauses.
+- During a move, the ports, the other platform, Docker updates and upgrades of Slipway have to wait.
+- The other platform does not know that Slipway stopped an app, and may still show it as running. A
+  push to a repository with Auto Deploy on there starts it again. During the move that ends the
+  move; afterwards nothing looks for it.
+- An app that names its database in none of its variables is not seen to use it, and moves without
+  it. The dashboard shows who moves together, and the guide says what to do if one is missing.
+
+## Alternatives considered
+
+- **Keeping the databases in step until the switch.** Nobody would wait. It needs settings in the old
+  database that most do not have, works differently for each engine, and covers no files.
+- **Carrying on after a restart of slipd.** It saves one try, and can switch visitors to data that
+  only half arrived.
+- **Turning off Auto Deploy through the old platform's API.** Slipway forgets the key after moving
+  in, and it should not need one that can change things.

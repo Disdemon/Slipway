@@ -1,12 +1,14 @@
 #!/bin/sh
 # End-to-end test of leaving a real Dokploy on one server, run by CI (see
-# .github/workflows/dokploy.yml and docs/adr/0120 and 0124). A container with
-# systemd is the server. Dokploy's own installer runs in it; its API makes
+# .github/workflows/dokploy.yml and docs/adr/0120, 0124 and 0137). A container
+# with systemd is the server. Dokploy's own installer runs in it; its API makes
 # apps, a database and a Compose app. Then, with visitors coming all the time:
-# install Slipway beside it, move in, copy the data, switch the domains, let
-# Dokploy clean up, take over the ports with the agent killed halfway, give
-# them back, take them again, restart the server, turn Dokploy off, on and
-# off, and delete it. In the end the server has only Slipway.
+# install Slipway beside it, move in, copy the data, switch some domains by
+# hand, move the other apps over with one press, which is broken off twice, let
+# Dokploy clean up, go back and move over again, take over the ports with the
+# agent killed halfway, give them back, take them again, restart the server,
+# turn Dokploy off, on and off, and delete it. In the end the server has only
+# Slipway.
 # Needs root, Docker and jq. Downloads Dokploy.
 # Usage: sudo deploy/test-dokploy.sh DIST [DOKPLOY_VERSION]
 set -eu
@@ -193,7 +195,7 @@ for s in $services; do
 done
 new_db() { on docker ps --format '{{.ID}} {{.Names}} {{.Image}}' | awk '$2 ~ /slipway/ && $2 ~ /main-db/ && $3 ~ /postgres/ { print $1; exit }'; }
 count() { on docker exec "$(new_db)" psql -h 127.0.0.1 -U shop -d "$1" -tAc "SELECT count(*) FROM $2"; }
-data() { [ "$(count shop orders)" = 42 ] && [ "$(count reports totals)" = 7 ]; }
+data() { [ "$(count shop orders)" = "${orders:-42}" ] && [ "$(count reports totals)" = 7 ]; }
 data || fail "the rows did not come over"
 new_wiki() { on docker ps --format '{{.ID}} {{.Names}}' | awk '$2 ~ /slipway/ && $2 ~ /wiki/ { print $1; exit }'; }
 notes() { [ "$(on docker exec "$(new_wiki)" cat /notes/one)" = kept ]; }
@@ -213,14 +215,63 @@ retry 30 "the old website does not answer" serves web.localhost "second web"
 
 step "switch the domains, one by one"
 from="$(lines)"
-for h in web docs.web docs-web wiki; do
+for h in docs.web docs-web; do
 	# It is stopped while its files are copied.
 	retry 90 "the app of $h did not start again after the copy" node ".beside.domains | map(.host) | index(\"$h.localhost\")"
 	api POST "/api/v1/nodes/$node/beside/domains" "{\"host\":\"$h.localhost\",\"here\":true}" >/dev/null || fail "switch $h"
 	retry 60 "$h never came here" sh -c "curl -sS -k --max-time 5 --resolve $h.localhost:443:$ip https://$h.localhost/ | grep -q ^first"
 done
-mine
 ! tail -n "+$from" "$work/visits.log" | grep LOST || fail "visitors were lost while domains were switched"
+
+step "move the others over with one press, broken off twice"
+apps="/api/v1/nodes/$node/beside/apps"
+# The website uses the database here, so the two go together.
+api PUT /api/v1/projects/shop/services/web/env '{"env":{"DATABASE_URL":"postgres://shop:x@main-db:5432/shop"}}' >/dev/null || fail "the website's variables"
+moved() { api GET "$apps" | jq -e ".groups[] | select(any(.services[]; .name == \"$1\")) | $2"; }
+press() { # SERVICE: move it over
+	retry 120 "$1 cannot move: $(moved "$1" .)" moved "$1" '.why == null and (.move == null or .move.finished_at)'
+	out="$(api POST "$apps" "{\"project\":\"shop\",\"service\":\"$1\"}")" || fail "move $1: $out"
+}
+back() { api POST "$apps/back" "{\"project\":\"shop\",\"service\":\"$1\"}" >/dev/null || fail "go back with $1"; }
+ends() { # SERVICE STATUS
+	retry 300 "the move of $1 never ended" moved "$1" '.move.finished_at'
+	moved "$1" ".move.status == \"$2\"" >/dev/null || fail "the move of $1: $(moved "$1" .move)"
+}
+# gap HOST FROM: the longest time without an answer from it since line FROM.
+gap() { tail -n "+$2" "$work/visits.log" | awk -v h="$1" '$3 == h && $2 == "ok" { if (last && $1 - last > max) max = $1 - last; last = $1 } END { printf "%d\n", max + 0.5 }'; }
+moved web '[.services[].name] | sort == ["main-db", "web"]' >/dev/null || fail "what goes together: $(moved web .)"
+press web
+retry 60 "the website never stopped" moved web '.move.stopped_at'
+back web
+ends web undone
+retry 30 "the old website did not come back" serves web.localhost "second web"
+press wiki
+retry 60 "the wiki never stopped" moved wiki '.move.stopped_at'
+on systemctl restart slipd
+retry 90 "the dashboard did not come back" at "$domain" /healthz
+retry 60 "nobody saw to the move" moved wiki '.move.finished_at'
+ends wiki failed
+moved wiki '.move.message | contains("restarted")' >/dev/null || fail "why it failed: $(moved wiki .move)"
+retry 30 "the old wiki did not come back" serves wiki.localhost "second wiki"
+psql_old shop "INSERT INTO orders VALUES (43)" >/dev/null
+new() { on docker ps --format '{{.ID}} {{.Names}}' | awk -v n="$1" '$2 ~ /slipway/ && $2 ~ "shop-" n { print $1; exit }'; }
+move_over() { # Both, and then they say again that they are the ones at Slipway.
+	for s in web wiki; do
+		from="$(lines)"
+		press "$s"
+		ends "$s" done
+		serves "$s.localhost" "second $s" || fail "$s did not bring what was saved last"
+		[ -z "$(old "$s")" ] || fail "the old $s still runs"
+		on docker exec "$(new "$s")" sh -c "echo 'first $s' >/usr/share/nginx/html/index.html"
+		echo "$s was away for $(gap "$s" "$from") seconds"
+		moved "$s" '.here' >/dev/null || fail "$s after the move: $(moved "$s" .)"
+	done
+}
+move_over
+orders=43
+data || fail "the last order did not come along"
+[ -n "$(old main-db)" ] || fail "the old database was stopped"
+mine
 
 # Dokploy cleans up each night, and its owner may press these any time.
 cleanup() {
@@ -236,6 +287,16 @@ dok settings.reloadTraefik '{}' >/dev/null
 sleep 5
 mine
 data || fail "a clean-up of Dokploy took the data"
+
+step "go back after that clean-up, and move over again"
+for s in web wiki; do
+	back "$s"
+	ends "$s" undone
+	retry 30 "the old $s did not come back" serves "$s.localhost" "second $s"
+done
+[ "$(on docker exec "$(old wiki)" cat /notes/one)" = kept ] || fail "the old wiki lost its folder"
+move_over
+mine
 
 step "take over the ports, with the agent killed halfway"
 from="$(lines)"

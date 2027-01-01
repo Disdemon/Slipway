@@ -65,6 +65,8 @@ var auditActions = map[string]string{
 	"POST /api/v1/nodes/{id}/beside/domains":                                   "node.beside.domain",
 	"POST /api/v1/nodes/{id}/beside/ports":                                     "node.beside.ports",
 	"POST /api/v1/nodes/{id}/beside/platform":                                  "node.beside.platform",
+	"POST /api/v1/nodes/{id}/beside/apps":                                      "node.beside.move",
+	"POST /api/v1/nodes/{id}/beside/apps/back":                                 "node.beside.move_back",
 	"POST /api/v1/projects/{project}/services/{name}/copy-old":                 "service.copy_old",
 	"POST /api/v1/projects/{project}/domains/{host}/clear-cache":               "domain.cache.clear",
 	"POST /api/v1/nodes/{id}/prune":                                            "node.prune",

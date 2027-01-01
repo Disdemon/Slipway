@@ -1,5 +1,5 @@
-import type { DataCopy, MoveInItem, MoveInSurvey, Node, OldPlatform, OldPlatformApp } from '../api'
-import { nodes } from './world'
+import type { DataCopy, MoveInItem, MoveInSurvey, Node, OldGroup, OldMove, OldPlatform, OldPlatformApp, Service } from '../api'
+import { key, nodes } from './world'
 
 // What the demo moves in: whatever address or token is typed, this is there.
 
@@ -60,6 +60,84 @@ export const olds = new Set<string>()
 
 export const copies = new Map<string, DataCopy>()
 
+// moves are the last ones, by the group's name, and stopped the old apps that
+// they stopped.
+const moves = new Map<string, OldMove>()
+const stopped = new Set<string>()
+type Find = (at: string) => Service
+type Later = (ms: number, f: () => void) => void
+type At = { project?: string; environment?: string; service?: string }
+
+// The bakery's apps share their databases, and the office's tools are each for
+// themselves.
+const shares = (at: string) => { const [p, e, n] = at.split('/'); return p === 'office-tools' ? `${p}/${e}/${n.split('-')[0]}` : `${p}/${e}` }
+
+export function groups(node: Node, find: Find): OldGroup[] {
+  const all = new Map<string, Service[]>()
+  for (const at of [...olds].sort()) {
+    let s: Service
+    try { s = find(at) } catch { continue } // deleted since
+    all.set(shares(at), [...all.get(shares(at)) ?? [], s])
+  }
+  const on = [...moves.entries()].find(([, m]) => !m.finished_at)
+  return [...all].flatMap(([name, list]): OldGroup[] => {
+    list.sort((a, b) => Number(!!a.database) - Number(!!b.database))
+    if (list[0].database) return []
+    const hosts = list.flatMap((s) => s.domains.map((d) => d.host)).filter((h) => node.beside?.domains.some((d) => d.host === h))
+    const here = hosts.filter((h) => node.beside!.ports || node.beside!.domains.some((d) => d.host === h && d.here)), move = moves.get(name)
+    const starting = list.find((s) => s.status?.state !== 'running')
+    const moved = hosts.length ? here.length === hosts.length : move?.status === 'done'
+    return [{
+      project: list[0].project, environment: list[0].environment, hosts: hosts.filter((h) => !here.includes(h)), jobs: [], ...(moved && { here: true }), ...(move && { move: { ...move } }),
+      services: list.map((s) => ({ name: s.name, ...(s.database && { database: true }), ...((s.database || s.spec.volumes?.length) && { data: true, copied_at: copies.get(key(s))?.finished_at }) })),
+      ...(!moved && (on && on[0] !== name ? { why: `${on[1].services[0]} is moving over right now, and one goes after the other` } : here.length && !on ? { why: `${here.join(', ')} comes here already, so copying again would lose what was saved here since. Switch it back first, or switch the others one by one` } : starting && !on && { why: `${starting.name} is still starting here` })),
+    }]
+  })
+}
+
+const groupAt = (node: Node, at: At, find: Find) => {
+  const e = at.environment || 'production', g = groups(node, find).find((x) => x.project === at.project && x.environment === e && x.services.some((s) => s.name === at.service))!
+  return { g, name: shares(`${g.project}/${e}/${g.services[0].name}`) }
+}
+const turnTo = (node: Node, hosts: string[], here: boolean) => { node.beside = { ...node.beside!, domains: node.beside!.domains.map((d) => hosts.includes(d.host) ? { host: d.host, here, switched: here } : d) } }
+
+// moveOver goes through the steps of a move, each a moment long.
+export function moveOver(node: Node, at: At, find: Find, later: Later): OldGroup {
+  const { g, name } = groupAt(node, at, find), now = () => new Date().toISOString()
+  const data = g.services.filter((s) => s.data), old = (n: string) => `${g.project}/${g.environment}/${n}`
+  const m: OldMove = { id: `move-${moves.size}`, status: 'running', step: 'check', services: g.services.map((s) => s.name), hosts: g.hosts, started_at: now() }
+  moves.set(name, m)
+  const copied = () => { for (const s of data) copies.set(key(find(old(s.name))), { status: 'succeeded', from: 'Dokploy', started_at: now(), finished_at: now() }) }
+  const stop = () => { m.stopped_at = now(); for (const s of g.services) if (!s.database) stopped.add(old(s.name)) }
+  const all: [OldMove['step'], number, (() => void)?][] = [
+    ['check', 900],
+    ...(data.some((s) => !s.copied_at) ? [['try', 2600, copied] as [string, number, () => void]] : []),
+    ...(data.length ? [['stop', 900, stop], ['copy', 2200, copied], ['start', 2200]] as [string, number, (() => void)?][] : []),
+    ['switch', 1600, () => turnTo(node, g.hosts, true)],
+    ...(data.length ? [] : [['stop', 900, stop] as [string, number, () => void]]),
+  ]
+  const next = () => {
+    const step = all.shift()
+    if (!step) return Object.assign(m, { status: 'done', step: undefined, finished_at: now() })
+    m.step = step[0]
+    later(step[1], () => { if (m.status === 'running') { step[2]?.(); next() } })
+  }
+  next()
+  return { ...g, move: { ...m } }
+}
+
+export function goBack(node: Node, at: At, find: Find, later: Later): OldGroup {
+  const { g, name } = groupAt(node, at, find), m = moves.get(name)!
+  if (m.status === 'undoing') return g
+  Object.assign(m, { status: 'undoing', step: 'back', finished_at: undefined })
+  later(2200, () => {
+    for (const s of m.services) stopped.delete(`${g.project}/${g.environment}/${s}`)
+    turnTo(node, m.hosts, false)
+    Object.assign(m, { status: 'undone', step: undefined, finished_at: new Date().toISOString() })
+  })
+  return g
+}
+
 // still are the domains that lead to the old server.
 export const still = new Set<string>()
 
@@ -70,7 +148,7 @@ const theirs: Pick<OldPlatform, 'off' | 'doing' | 'gone' | 'kept'> = {}
 export function platform(copyOf: (service: string) => DataCopy | undefined): OldPlatform {
   const app = (name: string, here: string, data: number): OldPlatformApp => {
     const moved = olds.has(here), copy = moved ? copyOf(here) : undefined, [project, environment, service] = here.split('/')
-    return { name, running: !theirs.off, folders: [], volumes: data ? [`${name}-data`] : [], ...(moved && { project, environment, service }), ...(copy?.status === 'succeeded' && { copied_at: copy.finished_at }) }
+    return { name, running: !theirs.off && !stopped.has(here), folders: [], volumes: data ? [`${name}-data`] : [], ...(moved && { project, environment, service }), ...(copy?.status === 'succeeded' && { copied_at: copy.finished_at }) }
   }
   const apps = onServer.flatMap((p) => p.environments.flatMap((e) => e.items.flatMap((i) => [app(`${p.here}-${e.here === 'production' ? '' : `${e.here}-`}${i.service}`, `${p.here}/${e.here}/${i.service}`, i.data.length)])))
   const core = ['dokploy', 'dokploy-postgres'].map((name) => ({ name, running: !theirs.off, volumes: [name], folders: [] }))

@@ -78,6 +78,9 @@ func (cp *ControlPlane) ChangeOldPlatform(ctx context.Context, nodeID, do string
 	default:
 		return OldPlatform{}, invalidArg("do is off, on or delete, not %q", do)
 	}
+	if err := cp.oldMoves.busy(nodeID); err != nil {
+		return OldPlatform{}, err
+	}
 	if do != "delete" && (len(volumes) > 0 || folder) {
 		return OldPlatform{}, invalidArg("volumes and folder are only for delete")
 	}

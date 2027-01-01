@@ -360,6 +360,15 @@ message OldAppRequest {
     ACTION_COPY = 3;
     // Say how the last such copy does.
     ACTION_PROGRESS = 4;
+    // Stop the old one, which starts again by itself when the lease ends.
+    ACTION_STOP = 5;
+    // Begin the lease anew, or end it with the old one stopped for good. An
+    // error if it runs again.
+    ACTION_HOLD = 6;
+    // Start the old one as it ran before a stop.
+    ACTION_START = 7;
+    // Look at hosts through the proxy that has the ports.
+    ACTION_ASK = 8;
   }
   Action action = 1;
   // What the other platform calls it, and the service of its Compose file.
@@ -370,6 +379,9 @@ message OldAppRequest {
   repeated OldFolder folders = 5;
   // For a leave: the network the reach answered with.
   string network = 6;
+  // For a stop and a hold; 0 for a hold that is for good.
+  int64 lease_seconds = 7;
+  repeated string hosts = 8;
 }
 
 // OldPlatformRequest is about all the other platform runs on the node.
@@ -427,9 +439,21 @@ message OldAppReply {
   // For a reach.
   string address = 1;
   string network = 2;
-  // For a copy: running, succeeded or failed, and why it failed.
+  // For a copy: running, succeeded or failed, and why it failed. For a stop
+  // and a hold stopped, for a start started, and for an ask asked.
   string state = 3;
   string message = 4;
+  // For an ask.
+  repeated OldHost hosts = 5;
+}
+
+// OldHost is what came back for a domain.
+message OldHost {
+  string host = 1;
+  // Its requests reach Slipway.
+  bool arrives = 2;
+  // What its first page answers with; 0 for nothing.
+  int32 status = 3;
 }
 
 message CheckSystemRequest {}

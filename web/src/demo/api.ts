@@ -6,7 +6,7 @@ import { answer } from './ask'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { counts, recent, search } from './logs'
-import { arrive, changePlatform, copies as dataCopies, oldProject, olds, oldServer, platform, still } from './movein'
+import { arrive, changePlatform, copies as dataCopies, goBack, groups, moveOver, oldProject, olds, oldServer, platform, still } from './movein'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
@@ -764,6 +764,9 @@ export const demo: Demo = {
     later(3000, () => dataCopies.set(k, { ...d, status: 'succeeded', finished_at: now() }))
     return d
   },
+  oldGroups: (id) => ({ groups: groups(nodes.find((x) => x.id === id)!, (at) => { const [p, e, n] = at.split('/'); return find(p, e, n) }) }),
+  moveOld: (id, at) => moveOver(nodes.find((x) => x.id === id)!, at, (at) => { const [p, e, n] = at.split('/'); return find(p, e, n) }, later),
+  backOld: (id, at) => goBack(nodes.find((x) => x.id === id)!, at, (at) => { const [p, e, n] = at.split('/'); return find(p, e, n) }, later),
   switchDomain: (id, host, here) => {
     const n = nodes.find((x) => x.id === id)!
     later(2500, () => { n.beside = { ...n.beside!, domains: n.beside!.domains.map((d) => d.host === host ? { host, here, switched: here } : d) } })

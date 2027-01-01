@@ -98,3 +98,63 @@ func TestTheOldPlatform(t *testing.T) {
 		t.Errorf("without --data: exit %d, sent %q", code, sent)
 	}
 }
+
+func TestMoveOldApps(t *testing.T) {
+	besidePoll = time.Millisecond
+	var sent []string
+	// moves are the answers after a move began, one after the other.
+	var moves []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		move := "null"
+		if r.Method == http.MethodPost {
+			b, _ := io.ReadAll(r.Body)
+			sent = append(sent, strings.TrimPrefix(r.URL.Path, "/api/v1/nodes/n1/beside/")+" "+strings.TrimSpace(string(b)))
+		} else if len(sent) > 0 && len(moves) > 0 {
+			move = moves[0]
+			moves = moves[1:]
+			if move == "away" {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+		}
+		_, _ = fmt.Fprintf(w, `{"groups":[
+			{"project":"shop","environment":"production","services":[{"name":"web"},{"name":"db"}],"hosts":["shop.example.com"],"jobs":["web/nightly"],"warnings":["Mind this."],"move":%s},
+			{"project":"shop","environment":"test","services":[{"name":"web"}],"hosts":[],"jobs":[],"why":"web is still starting here"}]}`, move)
+	}))
+	defer srv.Close()
+	const done = `{"status":"done","services":["web","db"],"hosts":["shop.example.com"],"notes":["A log stayed there."]}`
+	for _, tt := range []struct {
+		args  string
+		moves []string
+		code  int
+		want  []string
+		sent  string
+	}{
+		{args: "--apps n1", want: []string{"web, db  shop/production  not moved yet", "shop/test        cannot move now: web is still starting here"}},
+		{args: "--move web n1", code: 1, want: []string{"several have an app web: shop/production, shop/test. Say which one with -p and -e"}},
+		{args: "--move bot n1", code: 1, want: []string{"no app bot moved in"}},
+		{args: "--move web -e production --jobs n1", moves: []string{`{"status":"running","step":"copy"}`, "away", `{"status":"running","step":"switch"}`, done},
+			want: []string{"These move together: web, db.", "Mind this.", "Copying what was saved since...\nSwitching its domains...", "A log stayed there.", "web, db moved over. Visitors of shop.example.com come here. Undo it with --move-back web."},
+			sent: `apps {"environment":"production","jobs":true,"project":"shop","service":"web"}`},
+		{args: "--move db n1", moves: []string{`{"status":"undoing","step":"copy"}`, `{"status":"failed","step":"copy","message":"No room."}`}, code: 1,
+			want: []string{"Starting the old one again...", "the old one runs again. No room."}, sent: `apps {"environment":"production","project":"shop","service":"db"}`},
+		{args: "--move-back db n1", moves: []string{`{"status":"undoing","step":"back"}`, `{"status":"undone"}`}, want: []string{"The old one runs again"},
+			sent: `apps/back {"environment":"production","project":"shop","service":"db"}`},
+		{args: "--move-back db n1", moves: []string{`{"status":"done","message":"It stays here."}`}, code: 1, want: []string{"It stays here."},
+			sent: `apps/back {"environment":"production","project":"shop","service":"db"}`},
+		{args: "--jobs n1", code: 1, want: []string{"Usage"}},
+		{args: "--move web --apps n1", code: 1, want: []string{"Usage"}},
+	} {
+		sent, moves = nil, tt.moves
+		out, code := runCLI(t, srv, append([]string{"nodes", "beside"}, strings.Fields(tt.args)...)...)
+		if (code != 0) != (tt.code != 0) || strings.Join(sent, "|") != tt.sent {
+			t.Errorf("%s: exit %d, sent %q:\n%s", tt.args, code, sent, out)
+		}
+		for _, want := range tt.want {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: no %q in:\n%s", tt.args, want, out)
+			}
+		}
+	}
+}

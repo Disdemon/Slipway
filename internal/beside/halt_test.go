@@ -1,0 +1,177 @@
+package beside
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/proxy"
+)
+
+func TestHaltingAnApp(t *testing.T) {
+	defer func(d time.Duration) { haltWait = d }(haltWait)
+	haltWait = 50 * time.Millisecond
+	m, r := theirServer(t)
+	before := r.running()
+	web, wiki := App{Name: "shop-web"}, App{Name: "wiki", Part: "app"}
+	for _, a := range []App{web, wiki} {
+		if err := m.Halt(t.Context(), a, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Only these two stopped, and nothing starts the container again.
+	if got := r.running(); slices.Contains(got, "shop-web.1.x") || slices.Contains(got, "wiki-app-1") || len(got) != len(before)-2 {
+		t.Errorf("running %v", got)
+	}
+	if !slices.Contains(r.calls, "restart wiki-app-1 no") || slices.ContainsFunc(r.calls, func(c string) bool { return strings.Contains(c, "shop-db 0") }) {
+		t.Errorf("calls %v", r.calls)
+	}
+	if err := m.Hold(t.Context(), web, time.Minute); err != nil {
+		t.Error(err)
+	}
+	// The rest of the platform stays as it is while they move.
+	if err := m.TurnOff(t.Context()); err == nil || !strings.Contains(err.Error(), "moving over") {
+		t.Errorf("turned off meanwhile: %v", err)
+	}
+	// An agent that starts anew knows of them, and how they ran.
+	again, err := New("dokploy", r, m.NodeID, m.File, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.Root = m.Root
+	// A clean-up deleted the container meanwhile.
+	r.list = slices.DeleteFunc(r.list, func(c docker.Container) bool { return c.ID == "wiki-app-1" })
+	for _, a := range []App{web, wiki, {Name: "never-halted"}} {
+		if err := again.Unhalt(t.Context(), a); err != nil && a != wiki {
+			t.Error(a, err)
+		}
+	}
+	if !slices.Contains(r.running(), "shop-web.1.x") {
+		t.Errorf("running %v", r.running())
+	}
+	if !slices.Contains(r.calls, `recreate {"name":"wiki-app-1"}`) {
+		t.Errorf("the container was not made again: %v", r.calls)
+	}
+	if err := again.Hold(t.Context(), web, time.Minute); err == nil || !strings.Contains(err.Error(), "again") {
+		t.Errorf("it runs, and is held: %v", err)
+	}
+}
+
+func TestAHaltedAppStartsWhenNobodyAsksAnyMore(t *testing.T) {
+	m, r := theirServer(t)
+	now := time.Now()
+	m.Now = func() time.Time { return now }
+	web, wiki := App{Name: "shop-web"}, App{Name: "wiki", Part: "app"}
+	for _, a := range []App{web, wiki} {
+		if err := m.Halt(t.Context(), a, 10*time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(9 * time.Minute)
+	m.expire(t.Context())
+	if slices.Contains(r.running(), "shop-web.1.x") {
+		t.Error("it started before its time")
+	}
+	// One moved for good.
+	if err := m.Hold(t.Context(), wiki, 0); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Minute)
+	m.expire(t.Context())
+	if got := r.running(); !slices.Contains(got, "shop-web.1.x") || slices.Contains(got, "wiki-app-1") {
+		t.Errorf("running %v", got)
+	}
+	// slipd comes back and would go on with the move.
+	if err := m.Hold(t.Context(), web, time.Minute); err == nil {
+		t.Error("the move goes on although the old app runs")
+	}
+}
+
+func TestHaltingWhatItsOwnerStopped(t *testing.T) {
+	m, r := theirServer(t)
+	paused := App{Name: "shop-paused"}
+	if err := m.Halt(t.Context(), paused, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Unhalt(t.Context(), paused); err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(r.calls, func(c string) bool { return strings.HasPrefix(c, "scale shop-paused") }) {
+		t.Errorf("calls %v", r.calls)
+	}
+}
+
+func TestHaltingWhatDoesNotStop(t *testing.T) {
+	m, r := theirServer(t)
+	r.stuck = "wiki-app-1"
+	wiki := App{Name: "wiki", Part: "app"}
+	if err := m.Halt(t.Context(), wiki, time.Minute); err == nil || !strings.Contains(err.Error(), "does not stop") {
+		t.Errorf("%v", err)
+	}
+	// Once more, and how it ran is not forgotten for it.
+	r.stuck = ""
+	if err := m.Halt(t.Context(), wiki, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Unhalt(t.Context(), wiki); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.calls[len(r.calls)-2:]; !slices.Equal(got, []string{"restart wiki-app-1 unless-stopped", "start wiki-app-1"}) {
+		t.Errorf("calls %v", got)
+	}
+}
+
+func TestWhatAVisitorSees(t *testing.T) {
+	m := newManager(t, &fakeDocker{})
+	m.Probe = func(_ context.Context, host, path string) (Answer, error) {
+		switch {
+		case host == "down.example.com":
+			return Answer{}, errors.New("nobody answers")
+		case path == proxy.BesideCheck && host != "there.example.com":
+			return Answer{Status: 200, Body: m.token}, nil
+		case path == proxy.BesideCheck:
+			return Answer{Status: 404, Body: "not found"}, nil
+		}
+		return Answer{Status: http.StatusFound}, nil
+	}
+	got := m.Ask(t.Context(), []string{"shop.example.com", "there.example.com", "down.example.com", "*.example.com"})
+	if want := []Seen{{"shop.example.com", true, 302}, {"there.example.com", false, 302}, {"down.example.com", false, 0}, {"*.example.com", true, 302}}; !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestWhatAHaltedAppNeedsIsKept(t *testing.T) {
+	m, r := theirServer(t)
+	for i := range r.list {
+		if r.list[i].ID == "wiki-app-1" {
+			r.list[i].ImageID = "sha256:wiki"
+		}
+	}
+	if err := m.Halt(t.Context(), App{Name: "wiki", Part: "app"}, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	d := &keeperDocker{}
+	k := &Keeper{Docker: d, Needed: func() bool { return true }, Theirs: m.Halted, Program: os.Args[0], Log: slog.New(slog.DiscardHandler)}
+	pass := func(want ...string) {
+		t.Helper()
+		if err := k.pass(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := d.held(); !slices.Equal(got, want) {
+			t.Errorf("held %v, want %v", got, want)
+		}
+	}
+	pass("image:sha256:wiki", "wiki_data")
+	pass("image:sha256:wiki", "wiki_data")
+	if err := m.Unhalt(t.Context(), App{Name: "wiki", Part: "app"}); err != nil {
+		t.Fatal(err)
+	}
+	pass()
+}

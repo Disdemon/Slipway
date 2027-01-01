@@ -27,29 +27,55 @@ Slipway can run beside Dokploy or Coolify, take over from it, and then remove it
 
 4. **Move your apps in.** [Make a key](#1-make-a-key), open **Move in** and choose the one beside Slipway. Then [read it](#2-read-what-is-there) and [recreate](#3-recreate-it) what you want. Visitors still reach the old apps.
 5. **Copy the data.** Press **Copy data** beside a database and **Copy files** beside an app. It is copied on the server, and nothing is opened to the internet. The old ones are only read. Then try the apps, at the address under **Try it**.
-6. **Switch one app after the other.** Turn off **Auto Deploy** of the old app, or a push starts it again. Then stop it in Dokploy or Coolify, but leave its database running. Press **Copy again**, then **Switch here** beside its domain. Slipway says whether the old app still runs, and how old the copy is. Visitors come to the new one within seconds, and your DNS stays as it is. The app is offline from the stop to the switch, which takes about as long as the first copy did. An app that saves nothing needs no stop and no copy. **Apps that use the same database have to be stopped, copied and switched together**, or they write to two different ones.
-7. **Turn on the cron jobs.** Turn off the schedules of the app there first. Then turn them on here, in its **Cron jobs** tab.
+6. **Move one app over after the other.** Turn off **Auto Deploy** of the old app in Dokploy or Coolify, or a push starts it again. Then press **Move over** beside its domain, in a quiet moment. Slipway stops the old app, copies its data once more, starts the new one with it, and has its visitors come here. Your DNS stays as it is. The app is away for about as long as one copy and one start take. [What happens then](#moving-an-app-over) is below.
+7. **Look at it.** **Go back** undoes the move. Turn on the cron jobs in the app's **Cron jobs** tab, if you did not let the move do it.
 8. **Let Slipway take the ports.** When everything has moved, open the server's page and press **Take over ports 80 and 443**. The old proxy stops, and Slipway goes on with its certificates. All sites are away for a few seconds. If it does not work, the old proxy gets the ports back.
 9. **Turn the old platform off.** The same page lists what is only there, and whose data was never copied. Press **Turn Dokploy off**. All of it stops, which frees its memory, and nothing is deleted. Its scheduled backups stop as well. Slipway names the databases and apps that have no [backups here](/guides/databases/) yet. **Turn it on again** undoes it.
 10. **Delete it.** Wait about a week, so that a weekly job or a worker without a domain is missed in time. Then press **Delete Dokploy** and choose which of its data goes too. What you copied is ticked, and what you did not copy stays unless you tick it. This cannot be undone.
 
-If something is wrong after a switch, press **Switch back** and start the old app again. What people saved in the new one in the meantime stays there, and the old one will not have it. If you keep the switch, do not copy again: that replaces what people saved since.
+### Moving an app over
 
-Good to know:
+Apps that use the same database, or each other, move together with it. Slipway sees that in their variables, domains and Compose files, and names them all before it begins. If one that uses the same database is missing, do not press it: none of its variables names the database. Switch all of them together [by hand](#by-hand) then.
 
-- Slipway writes one file on the other side, `slipway.yml` in the folder of its proxy. It changes nothing else until you let it take the ports.
+1. If its data was never copied, it is copied first and tried here, while the old app runs.
+2. The old apps stop, but not their databases. **From here on visitors meet an error.**
+3. The data is copied once more, and replaces what is here. What you saved while trying is gone.
+4. The apps here start with it.
+5. Their domains come here, and Slipway looks whether they answer as well as before.
+
+An app that saves nothing is switched first and stopped after, so its visitors notice nothing.
+
+**If anything fails, the old apps start again by themselves** and keep their domains, and Slipway says why. That is also so if you press **Stop**, or if Slipway restarts in the middle. Even a server that loses its connection to Slipway starts them again after ten minutes.
+
+**Go back** works after the move too, until Slipway has the ports. What people saved here in the meantime stays here, and the old app will not have it. Once people use the new app, do not copy again: that replaces what they saved.
+
+Dokploy's daily clean-up deletes what belongs to stopped apps. Slipway keeps the images and volumes of those it stopped from it, until you delete Dokploy.
+
+### By hand
+
+Open **Switch single domains yourself** on the server's page to have only a domain come here. That stops nothing and copies nothing, so do it in this order:
+
+1. Stop the old app in Dokploy or Coolify, but leave its database running. With a Compose file they stop the database as well, and then it cannot be copied. Stop only the app instead, on the server: find its container with `docker ps` and use `docker stop NAME`.
+2. Press **Copy again** beside its data.
+3. Press **Switch here**. Do this at once for all apps that use the same database, or they write to two different ones.
+4. Turn off the app's schedules there, then turn on its cron jobs here.
+
+**Switch back** sends the visitors to the old app again. Start that first.
+
+### Good to know
+
+- Slipway writes one file on the other side, `slipway.yml` in the folder of its proxy. Until you let it take the ports it changes nothing else, and stops only what you move over.
 - Until then the old proxy also gets the certificates, and its limits count. By default it breaks off uploads that take longer than a minute.
 - Once Slipway has the ports, domains that are only at the old platform answer nobody, also the one of its dashboard. The page lists them before. Open Dokploy at port 3000 of the server's IP address then, and Coolify at port 8000. Look before whether that works, as a firewall may be in the way. **Give the ports back** undoes it. If Slipway's dashboard itself does not come back, run `sudo slip-agent ports back` on the server.
 - Slipway sends every visitor to HTTPS. If a domain had none before and is behind Cloudflare, set the SSL mode there to **Full** before Slipway takes the ports. With **Flexible**, its visitors go round in circles.
 - Coolify has to use Traefik as its proxy, which is what it installs. With Caddy it does not work.
 - While a database is copied, an app here that has it open in the middle of something is signed out of it after five seconds, as it would hold up the copy. It signs in again by itself.
-- A database that an app runs by itself, from an image Slipway has no databases for, is copied as files. Stop it there first: Slipway does not copy such files while they change.
-- With a Compose file, the old platform stops the database together with the app, and then it cannot be copied. Stop only the app instead, on the server: find its container with `docker ps` and use `docker stop NAME`.
+- A database that an app runs by itself, from an image Slipway has no databases for, is copied as files. **Move over** stops it first. Slipway does not copy such files while they change.
 - Backups that Dokploy or Coolify made on this server are in its folder. Copy them elsewhere before you delete it.
 - If you removed the old platform yourself, run the installer once more with `--beside none`.
 - Changed your mind about Slipway? [Remove it](/start/install/#remove-slipway): the old platform gets the ports back first.
 
-`slip nodes beside <node-id>` shows which domains lead where. From the command line you can also switch them, have Slipway take the ports, and turn the old platform off or delete it. Moving in and copying are in the dashboard.
+`slip nodes beside --apps <node-id>` lists what moves over together, and `--move APP` moves it. From the command line you can also switch single domains, have Slipway take the ports, and turn the old platform off or delete it. Moving in and copying are in the dashboard.
 
 The sections below go into more detail. On the same server, leave out "Bring the files over" and "Switch".
 

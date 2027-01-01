@@ -84,6 +84,9 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		err = repoint(args[1:], stdout)
 	case "ports":
 		err = ports(ctx, args[1:], stdout, logger)
+	case "hold":
+		// In a container that only keeps an image from a clean-up.
+		<-ctx.Done()
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "slip-agent "+version.Get().String())
 	case "help", "--help", "-h":
@@ -536,8 +539,12 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if neighbour != nil {
 		neighbour.Wake = poke
 		// What it cleans up must not be Slipway's.
-		keeper := &beside.Keeper{Docker: dockerClient, Needed: func() bool { return !neighbour.Gone() }, Log: logger}
+		keeper := &beside.Keeper{Docker: dockerClient, Needed: func() bool { return !neighbour.Gone() }, Theirs: neighbour.Halted, Log: logger}
+		if self, err := os.Executable(); err == nil {
+			keeper.Program = strings.TrimSuffix(self, " (deleted)") // as Linux calls it after an upgrade
+		}
 		go keeper.Run(ctx)
+		go neighbour.Watch(ctx)
 	}
 	if sleeper != nil {
 		sleeper.Wake = poke

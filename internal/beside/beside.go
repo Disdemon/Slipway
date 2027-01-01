@@ -159,6 +159,9 @@ type saved struct {
 	OffAt   time.Time `json:"off_at,omitzero"`
 	Stopped []stopped `json:"stopped,omitempty"`
 	Failed  string    `json:"failed,omitempty"`
+	// Halted are single apps that are stopped because they moved here, or are
+	// moving.
+	Halted []halted `json:"halted,omitempty"`
 	// Volumes and Outside are the volumes and folders of what was deleted,
 	// and Services the names of its swarm services.
 	Volumes  []string `json:"volumes,omitempty"`
@@ -428,6 +431,8 @@ func (m *Manager) begins(ctx context.Context, back bool, done chan error) error 
 	switch {
 	case m.step != Stay:
 		return errors.New("the ports are changing hands already")
+	case m.moving():
+		return errors.New("an app is moving over right now")
 	case m.state.Gone:
 		return errors.New(m.Title() + " is gone")
 	case back && (m.doing != "" || !m.state.OffAt.IsZero()):

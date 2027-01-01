@@ -198,6 +198,8 @@ func (cp *ControlPlane) askSystem(ctx context.Context, nodeID, what string, req 
 func (cp *ControlPlane) busyWith(nodeID string) string {
 	r := cp.reports.last(nodeID)
 	switch {
+	case cp.oldMoves.get(nodeID) != nil:
+		return "an app is moving over from the other platform there"
 	case slices.ContainsFunc(r.GetMoves(), func(m *agentv1.MoveStatus) bool {
 		return m.GetState() == agentv1.MoveState_MOVE_STATE_RUNNING || m.GetState() == agentv1.MoveState_MOVE_STATE_CHECKING
 	}):

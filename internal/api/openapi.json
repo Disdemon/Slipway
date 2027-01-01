@@ -6391,6 +6391,26 @@
     ],
     "type": "object"
    },
+   "MoveOldRequest": {
+    "description": "Moves a service over from the other platform on its server.",
+    "properties": {
+     "environment": {
+      "description": "Production if empty.",
+      "type": "string"
+     },
+     "jobs": {
+      "description": "Turns on the cron jobs that are off until the move.",
+      "type": "boolean"
+     },
+     "project": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "MoveinEnvironment": {
     "description": "An environment of one.",
     "properties": {
@@ -7197,6 +7217,199 @@
      "domains",
      "name",
      "state"
+    ],
+    "type": "object"
+   },
+   "OldGroup": {
+    "description": "Apps and databases that share something, so that they move over together.",
+    "properties": {
+     "environment": {
+      "type": "string"
+     },
+     "here": {
+      "description": "That it moved already.",
+      "type": "boolean"
+     },
+     "hosts": {
+      "description": "The domains that come along, and `jobs` the cron jobs that are off here, each as service/name.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "jobs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "move": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OldMove"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its last one."
+     },
+     "project": {
+      "type": "string"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/OldGroupService"
+      },
+      "type": "array"
+     },
+     "warnings": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "why": {
+      "description": "Says why it cannot move now, and `warnings` what to know before.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "environment",
+     "hosts",
+     "jobs",
+     "project",
+     "services"
+    ],
+    "type": "object"
+   },
+   "OldGroupList": {
+    "description": "What moves over together on a shared server.",
+    "properties": {
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/OldGroup"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "groups"
+    ],
+    "type": "object"
+   },
+   "OldGroupRequest": {
+    "description": "Names a service, and with it all that moves over with it.",
+    "properties": {
+     "environment": {
+      "description": "Production if empty.",
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OldGroupService": {
+    "description": "A service of an OldGroup.",
+    "properties": {
+     "copied_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "data": {
+      "description": "That it has some to copy, and `copied_at` when that last was.",
+      "type": "boolean"
+     },
+     "database": {
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "OldMove": {
+    "description": "A move of apps that belong together.",
+    "properties": {
+     "finished_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "hosts": {
+      "description": "The domains it switches, and `jobs` the cron jobs it turned on, each as service/name.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "id": {
+      "type": "string"
+     },
+     "jobs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "message": {
+      "type": "string"
+     },
+     "notes": {
+      "description": "`notes` say what did not come along, and `message` why it failed.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "services": {
+      "description": "Those that move, by name.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "started_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "status": {
+      "description": "Running, undoing, done, failed or undone.",
+      "type": "string"
+     },
+     "step": {
+      "description": "What it does now, or did when it failed: check, try, stop, copy, start or switch.",
+      "type": "string"
+     },
+     "stopped_at": {
+      "description": "Since when the old apps are stopped.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "hosts",
+     "id",
+     "services",
+     "started_at",
+     "status"
     ],
     "type": "object"
    },
@@ -18070,6 +18283,165 @@
      }
     },
     "summary": "Remove a server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/nodes/{id}/beside/apps": {
+   "get": {
+    "description": "The apps and databases that moved in, by what goes together: those that use the same database or each other, or come from one Compose file. `why` says why one cannot move now, and `move` how its last one went.",
+    "operationId": "whatCanMoveOverOnSharedServer",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OldGroupList"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "What can move over on a shared server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   },
+   "post": {
+    "description": "Moves a service and what goes with it. The old apps stop, but not their databases, the data is copied once more, the apps here start with it, and the domains come here. If anything goes wrong the old apps start again and the domains stay with them. It answers when that begins; `move` in the list says how it goes. `jobs` turns on their cron jobs, which are off until then.",
+    "operationId": "moveAppOverOnSharedServer",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "project": "shop",
+        "service": "web",
+        "jobs": true
+       },
+       "schema": {
+        "$ref": "#/components/schemas/MoveOldRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OldGroup"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Move an app over on a shared server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/nodes/{id}/beside/apps/back": {
+   "post": {
+    "description": "Starts the old apps again and has the domains lead to them, also after the move is done. What was saved here since then stays here.",
+    "operationId": "stopOrUndoMovingAppOver",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "project": "shop",
+        "service": "web"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/OldGroupRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OldGroup"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Stop or undo moving an app over",
     "tags": [
      "Servers"
     ],
@@ -33011,6 +33383,9 @@
     "turnServerTunnelOff",
     "switchDomainOnSharedServer",
     "takeOverPorts80And443OfSharedServer",
+    "whatCanMoveOverOnSharedServer",
+    "moveAppOverOnSharedServer",
+    "stopOrUndoMovingAppOver",
     "lookAtAllOfOtherPlatformOnSharedServer",
     "turnOtherPlatformOnSharedServerOffOrOnOrDeleteIt",
     "cleanUpServerOldImages",

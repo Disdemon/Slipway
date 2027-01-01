@@ -127,6 +127,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	go cp.keep(ctx, cp.secretStoreLoop)
 	go cp.keep(ctx, cp.failoverLoop)
 	go cp.keep(ctx, cp.careLoop)
+	go cp.keep(ctx, cp.resumeOldMoves)
 	previews := time.NewTicker(PreviewSweepInterval)
 	defer previews.Stop()
 	backups := time.NewTicker(BackupSweepInterval)

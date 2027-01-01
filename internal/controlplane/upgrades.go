@@ -136,6 +136,9 @@ func (cp *ControlPlane) StartUpgrade(ctx context.Context, to, by string) (*upgra
 	if u.cfg.Blocked != "" {
 		return nil, unavailableError{u.cfg.Blocked}
 	}
+	if m := cp.oldMoves.any(); m != nil {
+		return nil, fmt.Errorf("%w: %s is moving over from the other platform right now, and an upgrade would break that off; try again when it is done", ErrConflict, m.move.Services[0])
+	}
 	if to == "" {
 		rel, err := u.cfg.Source.Latest(ctx)
 		if err != nil {

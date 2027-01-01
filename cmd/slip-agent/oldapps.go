@@ -225,6 +225,22 @@ func (o *oldApps) app(ctx context.Context, r *agentv1.OldAppRequest) (*agentv1.O
 		return &agentv1.OldAppReply{}, o.forget(id, r.GetNetwork())
 	case agentv1.OldAppRequest_ACTION_COPY:
 		return o.copyFiles(ctx, app, r)
+	case agentv1.OldAppRequest_ACTION_STOP:
+		if r.GetLeaseSeconds() <= 0 {
+			return nil, errors.New("a stop needs a time after which the app starts again")
+		}
+		// Also when slipd hangs up meanwhile: halfway helps nobody.
+		return &agentv1.OldAppReply{State: "stopped"}, o.manager.Halt(context.WithoutCancel(ctx), app, time.Duration(r.GetLeaseSeconds())*time.Second)
+	case agentv1.OldAppRequest_ACTION_HOLD:
+		return &agentv1.OldAppReply{State: "stopped"}, o.manager.Hold(ctx, app, time.Duration(max(0, r.GetLeaseSeconds()))*time.Second)
+	case agentv1.OldAppRequest_ACTION_START:
+		return &agentv1.OldAppReply{State: "started"}, o.manager.Unhalt(context.WithoutCancel(ctx), app)
+	case agentv1.OldAppRequest_ACTION_ASK:
+		out := &agentv1.OldAppReply{State: "asked"}
+		for _, s := range o.manager.Ask(ctx, r.GetHosts()) {
+			out.Hosts = append(out.Hosts, &agentv1.OldHost{Host: s.Host, Arrives: s.Arrives, Status: int32(s.Status)}) //nolint:gosec // an HTTP status
+		}
+		return out, nil
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -242,7 +258,7 @@ func (o *oldApps) runs(ctx context.Context, folders []backup.OldFolder) (bool, e
 		return false, err
 	}
 	for _, c := range list {
-		if c.Labels[reconcile.LabelManaged] != "" || !c.Running() {
+		if c.Labels[reconcile.LabelManaged] != "" || c.Labels[docker.LabelKeeps] != "" || !c.Running() {
 			continue
 		}
 		for _, m := range c.Mounts {
@@ -256,19 +272,12 @@ func (o *oldApps) runs(ctx context.Context, folders []backup.OldFolder) (bool, e
 	return false, nil
 }
 
-// databaseFolders are where the images of databases keep their files.
-var databaseFolders = []string{"/var/lib/postgresql", "/home/postgres/pgdata", "/var/lib/mysql", "/var/lib/mariadb", "/data/db", "/bitnami/postgresql",
-	"/bitnami/mysql", "/bitnami/mariadb", "/bitnami/mongodb", "/var/lib/clickhouse", "/var/lib/influxdb", "/var/lib/influxdb2", "/var/opt/mssql",
-	"/usr/share/elasticsearch/data", "/usr/share/opensearch/data", "/var/lib/cassandra", "/var/lib/scylla", "/cockroach/cockroach-data",
-	"/opt/couchdb/data", "/var/lib/rabbitmq", "/qdrant/storage", "/meili_data", "/var/lib/questdb"}
-
 // databaseFolder is one of the folders that a database keeps its files in, or
 // "".
 func databaseFolder(folders []*agentv1.OldFolder) string {
 	for _, f := range folders {
-		at := strings.TrimSuffix(f.GetPath(), "/")
-		if slices.ContainsFunc(databaseFolders, func(d string) bool { return at == d || strings.HasPrefix(at, d+"/") }) {
-			return at
+		if backup.DatabaseFolder(f.GetPath()) {
+			return strings.TrimSuffix(f.GetPath(), "/")
 		}
 	}
 	return ""
