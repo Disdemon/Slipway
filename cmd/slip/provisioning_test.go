@@ -30,6 +30,8 @@ func TestProvisioningCLI(t *testing.T) {
 		case "POST /api/v1/cloud/servers":
 			w.WriteHeader(http.StatusCreated)
 			_, _ = io.WriteString(w, `{"name":"web-2","provider":"hetzner","region":"fsn1","size":"cx22","monthly":4.51,"currency":"EUR"}`)
+		case "GET /api/v1/nodes/n1/removal":
+			_, _ = io.WriteString(w, `{"destroys":true,"files":[]}`)
 		case "GET /api/v1/dns":
 			_, _ = io.WriteString(w, `{"configured":true,"zones":[{"name":"example.com"}],"hosts":[
 				{"host":"shop.example.com","project":"shop","service":"web","proxied":true,"state":"managed","records":["A 203.0.113.20"]},
@@ -76,5 +78,53 @@ func TestProvisioningCLI(t *testing.T) {
 	}
 	if _, code = runCLI(t, srv, "certs", "renew", "*.apps.example.com"); code != 0 || !strings.HasSuffix(calls[len(calls)-1], "/renew") {
 		t.Fatalf("renew: %v", calls)
+	}
+}
+
+// Files that are only on a server take a second word.
+func TestRemoveServerWithFilesCLI(t *testing.T) {
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.RequestURI())
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, `{"destroys":true,"files":[{"label":"shop/db","backed_up_at":"2026-12-30T10:00:00Z"},{"label":"shop/staging/files"}]}`)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	out, code := runCLI(t, srv, "nodes", "remove", "n1")
+	if code == 0 || len(calls) != 1 || !strings.Contains(out, "shop/db (last backup 2026-12-30") || !strings.Contains(out, "shop/staging/files (no backup)") || !strings.Contains(out, "--delete-data") {
+		t.Fatalf("%d, %v\n%s", code, calls, out)
+	}
+	out, code = runCLI(t, srv, "nodes", "remove", "--delete-data", "n1")
+	if code != 0 || calls[len(calls)-1] != "DELETE /api/v1/nodes/n1?losing=shop%2Fdb%2Cshop%2Fstaging%2Ffiles" || !strings.Contains(out, "destroyed") {
+		t.Fatalf("%d, %v\n%s", code, calls, out)
+	}
+}
+
+func TestLeftDatabasesCLI(t *testing.T) {
+	var calls []string
+	var body map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.RequestURI())
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, `{"databases":[{"id":"left_1","name":"db","database":{"engine":"postgres","version":"17"},"node_id":"n1","deleted_at":"2026-12-30T10:00:00Z"}]}`)
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"name":"db-old","project":"shop"}`)
+	}))
+	defer srv.Close()
+	if out, code := runCLI(t, srv, "db", "left", "--project", "shop"); code != 0 || !strings.Contains(out, "db") || !strings.Contains(out, "17") {
+		t.Fatalf("%d\n%s", code, out)
+	}
+	if out, code := runCLI(t, srv, "db", "left", "use", "--project", "shop", "--as", "db-old", "db"); code != 0 || body["name"] != "db-old" ||
+		!strings.HasPrefix(calls[len(calls)-1], "POST /api/v1/projects/shop/left-databases/left_1") {
+		t.Fatalf("%d, %v, %v\n%s", code, calls, body, out)
+	}
+	if out, code := runCLI(t, srv, "db", "left", "use", "--project", "shop", "nope"); code == 0 || !strings.Contains(out, "no deleted database nope") {
+		t.Fatalf("%d\n%s", code, out)
 	}
 }

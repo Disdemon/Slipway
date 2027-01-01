@@ -25,7 +25,8 @@ Commands:
                                        --expires 30d), or revoke one
   token create [--ttl 1h] [--uses 1]   Create a token for adding a server
   nodes                                List servers and whether they are connected
-  nodes remove [--keep] <node-id>      Remove a server; one Slipway made is destroyed at its provider
+  nodes remove [--keep] [--delete-data] <node-id>
+                                       Remove a server; one Slipway made is destroyed at its provider
                                        unless --keep
   cloud [token|options|create|rm]      Make servers at Hetzner or DigitalOcean (slip cloud help)
   dns [clear|token set|token rm]       DNS records for every domain through Cloudflare (slip dns help)
@@ -752,6 +753,7 @@ usage: slip drains [ls]
 ```text
 usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis|garage] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>
        slip db public [on|off] <name>
+       slip db left [use] [--as NAME] [--node NODE] [<name>]
        slip db password [--yes] NAME
        slip db login add NAME WHO
        slip db login rm NAME LOGIN
@@ -1086,7 +1088,8 @@ Usage:
   slip cloud rm <name>                          Destroy a server that has not joined
 
 A server that joined is removed with slip nodes remove, which destroys it at
-the provider once its services run elsewhere (--keep leaves it running).
+the provider once its services run elsewhere (--keep leaves it running). It is
+refused while services have files there, unless you add --delete-data.
 ```
 
 ## slip dns

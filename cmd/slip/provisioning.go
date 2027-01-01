@@ -25,7 +25,8 @@ const cloudUsage = `Usage:
   slip cloud rm <name>                          Destroy a server that has not joined
 
 A server that joined is removed with slip nodes remove, which destroys it at
-the provider once its services run elsewhere (--keep leaves it running).`
+the provider once its services run elsewhere (--keep leaves it running). It is
+refused while services have files there, unless you add --delete-data.`
 
 func cloudCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	switch {
