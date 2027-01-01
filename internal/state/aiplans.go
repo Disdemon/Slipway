@@ -125,10 +125,13 @@ type Plan struct {
 // PlanFilter picks plans. Zero fields match all.
 type PlanFilter struct {
 	Project, Environment, Service string
-	Diagnosis                     int
-	AlertID                       int64
-	Statuses                      []PlanStatus
-	Limit                         int
+	// Projects are those a member limited to some can reach, unless it is nil:
+	// see User.OnlyProjects.
+	Projects  []string
+	Diagnosis int
+	AlertID   int64
+	Statuses  []PlanStatus
+	Limit     int
 }
 
 const planColumns = `p.id, pr.name, e.name, p.service, p.diagnosis_number, coalesce(p.alert_id, 0), p.summary, p.steps, p.status,
@@ -204,6 +207,9 @@ func (s *PostgresStore) ListPlans(ctx context.Context, f PlanFilter) ([]Plan, er
 	if f.Project != "" {
 		add("pr.name = $%d", f.Project)
 		add("e.name = $%d", environmentName(f.Environment))
+	}
+	if f.Projects != nil {
+		add("pr.name = ANY($%d)", f.Projects)
 	}
 	if f.Service != "" {
 		add("p.service = $%d", f.Service)
