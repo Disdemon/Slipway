@@ -2,7 +2,7 @@
   "name": "@slipway/web",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.10.0",
   "scripts": {
     "api-types": "openapi-typescript ../internal/api/openapi.json -o src/api.gen.ts",
     "dev": "vite",

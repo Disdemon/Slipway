@@ -253,11 +253,10 @@ func (r *Runner) listed(k key) bool {
 func (r *Runner) setStatus(k key, state agentv1.BuildState, message string, log *logTail, variables bool, site *agentv1.FoundSite) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	st, ok := r.statuses[k]
-	if !ok {
+	if _, ok := r.statuses[k]; !ok {
 		return // no longer wanted
 	}
-	st = &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: state, Message: message, Variables: variables, Site: site}
+	st := &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: state, Message: message, Variables: variables, Site: site}
 	if log != nil {
 		st.LogTail, st.LogSize = log.snapshot()
 	}

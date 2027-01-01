@@ -32,7 +32,7 @@ func TestAuditCommand(t *testing.T) {
 		case "PUT /api/v1/audit/settings":
 			b, _ := io.ReadAll(r.Body)
 			gotRetention = string(b)
-			_, _ = io.WriteString(w, string(b))
+			_, _ = w.Write(b)
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL)
 			w.WriteHeader(http.StatusNotFound)

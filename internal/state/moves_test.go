@@ -73,8 +73,8 @@ func finishMove(t *testing.T, s *PostgresStore, name, to string) Service {
 }
 
 func TestMove(t *testing.T) {
-	s, svc := moveSetup(t)
-	svc = startMove(t, s, "files", "n2")
+	s, _ := moveSetup(t)
+	svc := startMove(t, s, "files", "n2")
 	if svc.OfflineForMove() || svc.NodeID != "n1" {
 		t.Fatalf("offline while preparing, or on %s", svc.NodeID)
 	}
