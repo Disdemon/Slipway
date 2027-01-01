@@ -252,6 +252,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Log:           logger,
 		StopTimeout:   10 * time.Second,
 		PullTimeout:   15 * time.Minute,
+		TrialsFile:    filepath.Join(*dataDir, "rollouts.json"),
 	}
 	// Websites without a container, which the proxy serves from there.
 	workloads.Sites = &sites.Store{Dir: filepath.Join(*dataDir, "proxy", reconcile.SitesDir)}

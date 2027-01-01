@@ -280,51 +280,69 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 
 	// A first deploy, with nothing serving, may wait out restarts.
 	patient := !slices.ContainsFunc(old, docker.Container.Running)
-	var stopped []docker.Container
+	name := containerName(spec.Name, hash, w.netKey(spec.Name))
+	// Written down first: whatever happens from here on can be undone by an
+	// agent that knows nothing else.
+	left, _ := w.trial(spec.Name)
+	t := trial{Container: name, Stopped: left.Stopped}
 	stopFirst := spec.StopsFirst()
+	if stopFirst {
+		for _, c := range old {
+			if c.Running() {
+				t.Stopped = append(t.Stopped, c.ID)
+			}
+		}
+	}
+	w.setTrial(spec.Name, t)
 	if stopFirst {
 		old = slices.Clone(old)
 		for i, c := range old {
 			if !c.Running() {
 				continue
 			}
-			if err := w.Runtime.StopContainer(ctx, c.ID, w.StopTimeout); err != nil {
-				w.restart(ctx, spec.Name, stopped)
-				return "", fmt.Errorf("stop old container: %w", err)
-			}
-			stopped = append(stopped, c)
 			old[i].State = "exited"
-		}
-	}
-	fail := func(id string, err error) (string, error) {
-		if id != "" {
-			w.capture(ctx, spec.Name, id)
-			if w.BeforeRemove != nil {
-				w.BeforeRemove(ctx, docker.Container{ID: id, Created: time.Now().Unix(),
-					Labels: map[string]string{LabelWorkload: spec.Name}})
-			}
-			if rmErr := w.Runtime.RemoveContainer(ctx, id); rmErr != nil {
-				w.Log.Warn("remove failed container", "workload", spec.Name, "container", short(id), "err", rmErr)
+			if err := w.Runtime.StopContainer(ctx, c.ID, w.StopTimeout); err != nil {
+				return w.failRollout(ctx, spec.Name, "", old, fmt.Errorf("stop old container: %w", err))
 			}
 		}
-		w.restart(ctx, spec.Name, stopped)
-		return "", err
 	}
 
-	name := containerName(spec.Name, hash, w.netKey(spec.Name))
 	cfg := w.containerConfig(spec, image, hash)
 	w.addTrace(ctx, spec, image, &cfg)
 	id, err := w.Runtime.CreateContainer(ctx, name, cfg)
 	if err != nil {
-		return fail("", err)
+		return w.failRollout(ctx, spec.Name, "", old, err)
 	}
 	if err := w.Runtime.StartContainer(ctx, id); err != nil {
-		return fail(id, fmt.Errorf("start: %w", err))
+		return w.failRollout(ctx, spec.Name, id, old, fmt.Errorf("start: %w", err))
 	}
 	w.Log.Info("workload starting", "workload", spec.Name, "container", short(id), "image", image, "stop_first", stopFirst)
-	if err := w.waitHealthy(ctx, spec, id, r, patient); err != nil {
-		return fail(id, err)
+	return w.prove(ctx, spec, id, name, r, old, patient)
+}
+
+// resume goes on with a rollout that the last agent did not finish: c gets
+// its health check from the start.
+func (w *Workloads) resume(ctx context.Context, spec workload.Spec, r route, c docker.Container, old []docker.Container) (string, error) {
+	w.Log.Info("finishing the deploy the agent was stopped in", "workload", spec.Name, "container", short(c.ID))
+	if !c.Running() {
+		if err := w.Runtime.StartContainer(ctx, c.ID); err != nil {
+			return w.failRollout(ctx, spec.Name, c.ID, old, fmt.Errorf("start: %w", err))
+		}
 	}
+	if err := w.joinNetwork(ctx, spec, c); err != nil {
+		w.Log.Warn("connect the new container to its network", "workload", spec.Name, "err", err)
+	}
+	// Patient: if the whole server restarted, what the app needs did too.
+	return w.prove(ctx, spec, c.ID, c.Name(), r, old, true)
+}
+
+// prove waits for a new container to pass its health check, then has it
+// serve in place of the old ones.
+func (w *Workloads) prove(ctx context.Context, spec workload.Spec, id, name string, r route, old []docker.Container, patient bool) (string, error) {
+	if err := w.waitHealthy(ctx, spec, id, r, patient); err != nil {
+		return w.failRollout(ctx, spec.Name, id, old, err)
+	}
+	w.endTrial(spec.Name)
 
 	// Move traffic before the old container goes away.
 	w.setServing(spec.Name, name)
@@ -336,8 +354,35 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 	if err := w.removeAll(ctx, old); err != nil {
 		return id, err
 	}
-	w.Log.Info("workload started", "workload", spec.Name, "container", short(id), "image", image)
+	w.Log.Info("workload started", "workload", spec.Name, "container", short(id), "image", spec.Image)
 	return id, nil
+}
+
+// failRollout takes back a rollout that failed with err, and returns that. id
+// is the new container, or empty without one.
+func (w *Workloads) failRollout(ctx context.Context, name, id string, old []docker.Container, err error) (string, error) {
+	if ctx.Err() != nil {
+		// The agent is stopping, which says nothing about the new version.
+		// The next one goes on from the trial.
+		return "", ctx.Err()
+	}
+	t, _ := w.trial(name)
+	if id != "" {
+		w.capture(ctx, name, id)
+		if w.BeforeRemove != nil {
+			w.BeforeRemove(ctx, docker.Container{ID: id, Created: time.Now().Unix(),
+				Labels: map[string]string{LabelWorkload: name}})
+		}
+		if rmErr := w.Runtime.RemoveContainer(ctx, id); rmErr != nil {
+			// The next pass removes it. Until then it counts for nothing.
+			w.Log.Warn("remove failed container", "workload", name, "container", short(id), "err", rmErr)
+			t.Failed = true
+			w.setTrial(name, t)
+			return "", err
+		}
+	}
+	w.startAgain(ctx, name, t.Stopped, old)
+	return "", err
 }
 
 // capture keeps the end of a failed container's output, which goes away
@@ -358,18 +403,6 @@ func (w *Workloads) capture(ctx context.Context, name, id string) {
 		w.captured = map[string]string{}
 	}
 	w.captured[name] = logs
-}
-
-// restart starts containers that a stop-first rollout stopped, after the
-// new one failed.
-func (w *Workloads) restart(ctx context.Context, workloadName string, stopped []docker.Container) {
-	for _, c := range stopped {
-		if err := w.Runtime.StartContainer(ctx, c.ID); err != nil {
-			w.Log.Warn("restart previous container", "workload", workloadName, "container", short(c.ID), "err", err)
-			continue
-		}
-		w.Log.Info("previous container restarted", "workload", workloadName, "container", short(c.ID))
-	}
 }
 
 func containerName(workloadName, hash, net string) string {
