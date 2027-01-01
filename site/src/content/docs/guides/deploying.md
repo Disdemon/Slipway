@@ -114,7 +114,7 @@ slip builds limit site 2h     # stop a build of this app after two hours
 
 In the dashboard, a build that waits or runs has **Cancel build** next to it, and the limit is **Time limit** under a service's source. Nothing is deployed when a build is canceled or stopped: the app keeps running what it ran.
 
-A build may take an hour unless you set another limit, from a minute to a day. One that takes longer is stuck more often than slow, and it holds up the builds behind it.
+A build may take an hour unless you set another limit, from a minute to a day. One that hangs would hold up the builds behind it.
 
 If the server that builds goes offline, builds that wait go to another server that builds. Without another they wait for it, and fail after a day.
 
