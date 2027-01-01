@@ -2,11 +2,14 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,7 +94,10 @@ func (f *fakeControlPlane) SaveStatusPage(_ context.Context, p state.StatusPage)
 
 func (f *fakeControlPlane) DeleteStatusPage(context.Context, int64) error { return nil }
 
-func (f *fakeControlPlane) StatusDomains(context.Context) ([]string, error) {
+func (f *fakeControlPlane) StatusDomains(ctx context.Context) ([]string, error) {
+	if f.statusDomains != nil {
+		return f.statusDomains(ctx)
+	}
 	return []string{"status.acme.test"}, nil
 }
 
@@ -227,6 +233,48 @@ func TestProbeExchange(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/uptime/probe", body))
 	if rec.Code != http.StatusUnauthorized || body.Len() != size {
 		t.Errorf("a stranger: %d, and %d bytes were read", rec.Code, size-body.Len())
+	}
+}
+
+// A database that does not answer holds the dashboard up for a moment, not
+// each of its requests in turn.
+func TestStatusDomainsWithoutTheDatabase(t *testing.T) {
+	defer func(d time.Duration) { statusAsk = d }(statusAsk)
+	statusAsk = 100 * time.Millisecond
+	var asked atomic.Int32
+	hangs := func(ctx context.Context) ([]string, error) {
+		asked.Add(1)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(5 * time.Second):
+			return nil, errors.New("the database is away")
+		}
+	}
+	cp := &fakeControlPlane{statusDomains: hangs}
+	var d statusDomains
+	is := func(want bool) {
+		t.Helper()
+		if got := d.has(t.Context(), cp, "status.acme.test"); got != want {
+			t.Errorf("a status page's domain: %v, want %v", got, want)
+		}
+	}
+	is(false)
+	cp.statusDomains = nil
+	is(true) // not remembered as none
+
+	cp.statusDomains = hangs
+	asked.Store(0)
+	d.at = d.at.Add(-time.Minute)
+	start := time.Now()
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() { is(true) })
+	}
+	wg.Wait()
+	is(true)
+	if took := time.Since(start); took > time.Second || asked.Load() != 1 {
+		t.Errorf("21 requests took %s and asked %d times", took, asked.Load())
 	}
 }
 
