@@ -115,11 +115,7 @@ func (s *PostgresStore) FinishPreDeploy(ctx context.Context, serviceID string, n
 	if status != PreDeploySucceeded && status != PreDeployFailed {
 		return false, fmt.Errorf("state: a pre-deploy command cannot finish as %q", status)
 	}
-	// Postgres takes no NUL in text.
-	output = strings.ReplaceAll(strings.ToValidUTF8(output, "�"), "\x00", "")
-	if len(output) > MaxPreDeployOutput {
-		output = strings.ToValidUTF8(output[len(output)-MaxPreDeployOutput:], "")
-	}
+	output = forText(output)
 	tag, err := s.pool.Exec(ctx,
 		`UPDATE deploys SET pre_deploy = $3, pre_deploy_output = $4
 		 WHERE service_id = $1 AND number = $2 AND status = 'pending' AND pre_deploy = ''`,
@@ -128,6 +124,16 @@ func (s *PostgresStore) FinishPreDeploy(ctx context.Context, serviceID string, n
 		return false, err
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// forText makes what a command wrote fit to store: its end, without the NUL
+// that Postgres takes in no text.
+func forText(output string) string {
+	output = strings.ReplaceAll(strings.ToValidUTF8(output, "�"), "\x00", "")
+	if len(output) > MaxPreDeployOutput {
+		output = strings.ToValidUTF8(output[len(output)-MaxPreDeployOutput:], "")
+	}
+	return output
 }
 
 // GetPreDeployLog implements Store.

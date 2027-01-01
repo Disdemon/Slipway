@@ -2821,6 +2821,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/deploys/{number}/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show what the container of a failed deploy wrote
+         * @description The end of it, kept as the container itself is removed.
+         */
+        get: operations["showWhatContainerOfFailedDeployWrote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/deploys/{number}/pre-deploy": {
         parameters: {
             query?: never;
@@ -3676,6 +3696,26 @@ export interface paths {
          * @description After how many minutes without a visitor; 0 is never.
          */
         put: operations["setWhenServiceSleeps"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change what a service is built from
+         * @description Another repository, branch, folder, Dockerfile or builder. It builds, and runs what it ran until the build is done.
+         */
+        put: operations["changeWhatServiceIsBuiltFrom"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5676,6 +5716,8 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             finished_at?: string | null;
+            /** @description True when what the container of a failed deploy wrote was kept. */
+            has_output?: boolean;
             message?: string;
             number: number;
             /**
@@ -5716,6 +5758,12 @@ export interface components {
             error?: string;
             message?: string;
             service?: string;
+        };
+        /** @description The end of what the container of a failed deploy wrote. */
+        DeployOutput: {
+            deploy: number;
+            message?: string;
+            output: string;
         };
         /** @description The body of GET /api/v1/deploys, and next the before= of the next older page, if there may be one. */
         DeployPage: {
@@ -7648,6 +7696,8 @@ export interface components {
             ports?: components["schemas"]["Port"][];
             /** @description A command run before a new version rolls out, such as a database migration. Nil means none. */
             pre_deploy?: components["schemas"]["PreDeploy"] | null;
+            /** @description The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. Slipway sets it. */
+            restarted?: number;
             /** @description A new service's secrets; those of a service that exists are changed with its variables. */
             secrets?: {
                 [key: string]: string;
@@ -8350,6 +8400,8 @@ export interface components {
             ports?: components["schemas"]["Port"][];
             /** @description A command run before a new version rolls out, such as a database migration. Nil means none. */
             pre_deploy?: components["schemas"]["PreDeploy"] | null;
+            /** @description The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. Slipway sets it. */
+            restarted?: number;
             /** @description Set for a website made of files only, which the edge proxy serves without a container. */
             site?: components["schemas"]["Site"] | null;
             /** @description Has the old container stop before the new one starts, for a program of which two must never run at once. StopsFirst says whether that is so. */
@@ -16280,6 +16332,45 @@ export interface operations {
             };
         };
     };
+    showWhatContainerOfFailedDeployWrote: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+                /** @description The deploy's number. */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployOutput"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     showOutputOfDeployPreDeployCommand: {
         parameters: {
             query?: {
@@ -18753,6 +18844,61 @@ export interface operations {
                  */
                 "application/json": {
                     after_minutes?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeWhatServiceIsBuiltFrom: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "repository": "https://github.com/acme/shop",
+                 *       "branch": "main",
+                 *       "context": "api"
+                 *     }
+                 */
+                "application/json": {
+                    branch?: string;
+                    builder?: string;
+                    context?: string;
+                    dockerfile?: string;
+                    git_token?: string | null;
+                    repository?: string;
                 };
             };
         };

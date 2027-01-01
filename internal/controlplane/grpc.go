@@ -273,6 +273,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 	cp.hub.runsTunnel(nodeID, req.GetTunnel())
 	cp.hub.runsCopies(nodeID, req.GetDatabaseCopies())
 	cp.hub.stopsFirst(nodeID, req.GetStopFirst())
+	cp.hub.restarts(nodeID, req.GetRestarts())
 	cp.hub.servesSites(nodeID, req.GetSites())
 	cp.hub.recordsTraces(nodeID, req.GetTraces())
 	if err := cp.store.SetNodeRestic(ctx, nodeID, req.GetRestic()); err != nil {
@@ -434,6 +435,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		}
 		w.FailedSpecHash = clean(w.GetFailedSpecHash())
 		w.FailedMessage = cleanMessage(w.GetFailedMessage())
+		w.FailedOutput = state.TrimOutput(cleanLog(w.GetFailedOutput()))
 		if t := w.GetTrouble(); t != nil {
 			t.UnansweredError = cleanMessage(t.GetUnansweredError())
 		}
@@ -612,7 +614,7 @@ func cleanLogsStatus(l *agentv1.LogsStatus) {
 	}
 }
 
-// cleanLog keeps a build log's lines and tabs, drops other control
+// cleanLog keeps a build log's lines and tabs, drops colours and other control
 // characters, and bounds it.
 func cleanLog(s string) string {
 	s = strings.Map(func(r rune) rune {
@@ -623,7 +625,7 @@ func cleanLog(s string) string {
 			return -1
 		}
 		return r
-	}, strings.ToValidUTF8(s, ""))
+	}, unescape(strings.ToValidUTF8(s, "")))
 	const maxBytes = 64 << 10
 	if len(s) > maxBytes {
 		s = strings.ToValidUTF8(s[len(s)-maxBytes:], "")
@@ -641,7 +643,7 @@ func cleanMessage(s string) string {
 			return -1
 		}
 		return r
-	}, s)
+	}, unescape(s))
 	const maxRunes = 1000
 	if r := []rune(s); len(r) > maxRunes {
 		s = string(r[:maxRunes]) + "…"
@@ -681,7 +683,7 @@ func clean(s string) string {
 			return -1
 		}
 		return r
-	}, s)
+	}, unescape(s))
 	const maxRunes = 253
 	if r := []rune(s); len(r) > maxRunes {
 		s = string(r[:maxRunes])

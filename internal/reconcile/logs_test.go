@@ -65,6 +65,12 @@ func TestFailedRolloutKeepsItsLogs(t *testing.T) {
 	if _, ok := h.rt.containers["c02"]; ok {
 		t.Fatal("the failed container is still there")
 	}
+	if st := h.status.GetWorkloads()[0]; st.GetFailedDeploy() != 2 || st.GetFailedOutput() != "output of c02\n" {
+		t.Fatalf("slipd is told %v", st)
+	}
+	if got := lastOf("first line\nsecond\nthird\n", 15); got != "second\nthird\n" {
+		t.Fatalf("the end is %q", got)
+	}
 
 	// A request gets the serving container's output and the failed one's.
 	rep, err := h.w.Logs(context.Background(), &agentv1.LogsRequest{Workload: "web", Lines: 50_000})

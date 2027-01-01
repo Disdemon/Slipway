@@ -760,7 +760,7 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 		if err == nil && opts.New {
 			return kindError(ErrConflict, fmt.Errorf("%s has a service named %s already: pick another name", scopeLabel(project, env), spec.Name))
 		}
-		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{buildFollows: opts.BuildFollows})
+		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{buildFollows: opts.Build != nil})
 		if err != nil {
 			return err
 		}
@@ -771,11 +771,73 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 				return err
 			}
 		}
-		token := opts.GitToken
-		if token == nil && svc.Git != nil && svc.Git.Repository != had {
-			token = new(string) // it goes to no other repository
+		return s.sourceSet(ctx, tx, &svc, had, opts.GitToken, opts.Build, now, &change)
+	})
+	return svc, change, err
+}
+
+// sourceSet finishes a change to what a service is built from: its token,
+// which goes to no other repository than the one it was given for, and its
+// build, if there is to be one.
+func (s *PostgresStore) sourceSet(ctx context.Context, tx pgx.Tx, svc *Service, had string, token *string, build *BuildRequest, now time.Time, change *Change) error {
+	if token == nil && svc.Git != nil && svc.Git.Repository != had {
+		token = new(string)
+	}
+	if err := s.setGitSecrets(ctx, tx, svc, token); err != nil || build == nil {
+		return err
+	}
+	// The same push can arrive twice: a build of the commit under way is
+	// enough.
+	if build.Trigger == TriggerPush && svc.Build.Status.Active() && svc.Build.Commit == build.Commit {
+		return nil
+	}
+	var built Change
+	b, err := s.queueBuildTx(ctx, tx, *svc, *build, now, &built)
+	if err != nil {
+		return err
+	}
+	svc.Build = b.BuildSummary
+	built.Rebuilt = []Service{*svc}
+	change.merge(built)
+	return bumpNodes(ctx, tx, built.Nodes)
+}
+
+// SourceChange is what a service is to be built from.
+type SourceChange struct {
+	Git GitSource
+	// Token, if not nil, replaces the service's git token; "" removes it.
+	// Nil keeps it, for the same repository.
+	Token *string
+	// Build, if set, is queued with the change.
+	Build *BuildRequest
+}
+
+// SetSource implements Store.
+func (s *PostgresStore) SetSource(ctx context.Context, project, env, name string, src SourceChange, now time.Time) (Service, Change, error) {
+	var svc Service
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		old, err := s.getService(ctx, tx, project, env, name, true)
+		if err != nil {
+			return err
 		}
-		return s.setGitSecrets(ctx, tx, &svc, token)
+		if old.Database != nil {
+			return kindError(ErrInvalid, fmt.Errorf("%s is a database, which is not built from git", old.Label()))
+		}
+		g, err := src.Git.Normalized()
+		if err != nil {
+			return kindError(ErrInvalid, err)
+		}
+		had := ""
+		if old.Git != nil {
+			had = old.Git.Repository
+		}
+		settings := settingsOf(old)
+		settings.git = &g
+		if svc, change, err = s.putServiceTx(ctx, tx, old.Project, old.Environment, old.Spec, settings, now, deployMeta{buildFollows: src.Build != nil}); err != nil {
+			return err
+		}
+		return s.sourceSet(ctx, tx, &svc, had, src.Token, src.Build, now, &change)
 	})
 	return svc, change, err
 }
@@ -878,10 +940,13 @@ type deployMeta struct {
 	// they were looked up.
 	exactImage bool
 	// buildFollows is true when the caller queues a build of the service
-	// itself after the change.
+	// itself, which takes the changed variables with it.
 	buildFollows bool
 	// upgrade is true when a database moves to the data of another version.
 	upgrade bool
+	// restart is true when new containers are the point of the deploy, though
+	// nothing else about the service changes.
+	restart bool
 }
 
 // putServiceTx creates or replaces a service and places it. It makes a new
@@ -975,6 +1040,16 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	}
 	if spec.Site, err = withFound(ctx, tx, spec); err != nil {
 		return svc, change, err
+	}
+	// Only a restart makes new containers of the same version. A rollback goes
+	// back to the restart of the deploy it restores, whose containers may still
+	// run. What runs once runs again with every deploy, and files served without
+	// a container have nothing to restart.
+	switch {
+	case meta.restart && spec.Once == nil && spec.Site == nil:
+		spec.Restarted = existing.Deploy.Number + 1
+	case meta.rollbackOf == 0:
+		spec.Restarted = existing.Spec.Restarted
 	}
 	svc.Spec = spec
 	svc.PinnedNode = pinnedNode
@@ -1224,6 +1299,13 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	for _, n := range previewNodes {
 		change.Nodes = appendNode(change.Nodes, n)
 	}
+	// A build of the source it had would put its image over the one it is
+	// given now.
+	if found && existing.Git != nil && svc.Git == nil {
+		if err := cancelBuilds(ctx, tx, existing, active, 0, noLongerBuilt, now, &change); err != nil {
+			return svc, change, err
+		}
+	}
 	changes := describeChange(existing, found, svc)
 	if deploy {
 		if meta.changes == nil {
@@ -1287,7 +1369,7 @@ func (s *PostgresStore) rebuild(ctx context.Context, tx pgx.Tx, before Service, 
 	if err != nil {
 		return err
 	}
-	b, nodes, err := s.queueBuildTx(ctx, tx, svc, BuildRequest{Commit: commit, Trigger: TriggerChange}, now)
+	b, err := s.queueBuildTx(ctx, tx, svc, BuildRequest{Commit: commit, Trigger: TriggerChange}, now, change)
 	if errors.Is(err, ErrInvalid) {
 		return nil
 	}
@@ -1298,9 +1380,10 @@ func (s *PostgresStore) rebuild(ctx context.Context, tx pgx.Tx, before Service, 
 		if err := requeueWaiting(ctx, tx, svc.ID, before.Build.Number, now); err != nil {
 			return err
 		}
-	}
-	for _, n := range nodes {
-		change.Nodes = appendNode(change.Nodes, n)
+		// It did not end: it waits on under another number.
+		change.Ended = slices.DeleteFunc(change.Ended, func(e EndedBuild) bool {
+			return e.Service.ID == svc.ID && e.Build.Number == before.Build.Number
+		})
 	}
 	svc.Build = b.BuildSummary
 	change.Rebuilt = append(change.Rebuilt, svc)

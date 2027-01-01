@@ -133,7 +133,7 @@ func TestCleanInfo(t *testing.T) {
 		long[i] = 'é'
 	}
 	got := cleanInfo(&agentv1.NodeInfo{Hostname: "web\x1b[31m-1\n", Os: string(long)})
-	if got.Hostname != "web[31m-1" {
+	if got.Hostname != "web-1" {
 		t.Errorf("Hostname = %q", got.Hostname)
 	}
 	if n := len([]rune(got.OS)); n != 253 {

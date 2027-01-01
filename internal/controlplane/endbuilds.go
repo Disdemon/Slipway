@@ -130,7 +130,7 @@ func (cp *ControlPlane) outdated(ctx context.Context, svc state.Service, commit,
 		return false
 	}
 	for _, b := range builds {
-		if b.Commit == commit {
+		if b.Commit == commit || b.Commit == head {
 			return true
 		}
 	}

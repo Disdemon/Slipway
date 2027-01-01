@@ -110,7 +110,11 @@ func TestProtoRoundTrip(t *testing.T) {
 	s.Ports = append(s.Ports, Port{HostPort: 53, ContainerPort: 53, Protocol: "udp", HostIP: "127.0.0.1"})
 	s.MemoryBytes = 64 << 20
 	s.CPUMillis = 500
-	if got := FromProto(s.Proto()); got.Hash() != s.Hash() {
+	s.Restarted = 7
+	if s.Hash() == valid().Hash() {
+		t.Fatal("a restart does not change the hash")
+	}
+	if got := FromProto(s.Proto()); got.Hash() != s.Hash() || got.Restarted != 7 {
 		t.Fatalf("round trip changed the spec:\n got %+v\nwant %+v", got, s)
 	}
 }

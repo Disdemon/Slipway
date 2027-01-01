@@ -994,6 +994,10 @@ message WatchDesiredStateRequest {
   // The largest SignedDesiredState the agent takes, in bytes. An agent that
   // does not say takes 4 MiB.
   uint32 max_state_bytes = 22;
+  // The agent makes new containers for another Workload.restarted. slipd gives
+  // no such version to an agent that does not say so, which would keep the ones
+  // it has.
+  bool restarts = 23;
 }
 
 message WatchDesiredStateResponse {
@@ -1307,6 +1311,14 @@ message BuilderSettings {
   // Images in the node's registry that services use, so they are kept past
   // the registry's retention.
   repeated string keep_images = 3;
+  // The services there are. The images of others go, but for those to keep.
+  // Unset by a slipd from before it, which says nothing of who is gone.
+  ExistingWorkloads existing = 4;
+}
+
+// ExistingWorkloads names the workloads of every service.
+message ExistingWorkloads {
+  repeated string names = 1;
 }
 
 // Build is one image to build from a git repository.
@@ -1574,6 +1586,10 @@ message Workload {
   // part of the spec. See
   // docs/adr/0131-data-outlives-what-it-was-made-for.md.
   string needs_volume = 36;
+  // The number of the deploy that last restarted it. It is part of the spec, so
+  // another number means new containers of the same version. See
+  // docs/adr/0134-a-restart-restarts.md.
+  uint32 restarted = 37;
 }
 
 // Trace is how a workload's requests are recorded.
@@ -2047,6 +2063,9 @@ message WorkloadStatus {
   uint64 finished_deploy = 13;
   // What Patroni in the container said, for one of two copies of a database.
   DatabaseCopy copy = 14;
+  // The end of what the container of the failed rollout wrote, as the
+  // container is removed.
+  string failed_output = 15;
 }
 
 // DatabaseCopy is how one of two copies of a database does. See

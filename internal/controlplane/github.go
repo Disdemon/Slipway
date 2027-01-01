@@ -485,7 +485,10 @@ func (cp *ControlPlane) appPushHook(ctx context.Context, body []byte) HookResult
 	if err := json.Unmarshal(body, &push); err != nil || push.Repository.FullName == "" {
 		return HookResult{Status: http.StatusBadRequest, Message: "the payload is not a push event"}
 	}
-	return cp.pushHook(ctx, "", repoURL(push.Repository.FullName), push.Neutral())
+	repository := repoURL(push.Repository.FullName)
+	ctx, done := cp.deliveryTurn(ctx, repository)
+	defer done()
+	return cp.pushHook(ctx, "", repository, push.Neutral())
 }
 
 func (cp *ControlPlane) appPullRequestHook(ctx context.Context, body []byte) HookResult {
@@ -497,7 +500,10 @@ func (cp *ControlPlane) appPullRequestHook(ctx context.Context, body []byte) Hoo
 	if c == nil {
 		return HookResult{Status: http.StatusOK, Message: "ignored: " + why}
 	}
-	return cp.changeForAll(ctx, repoURL(ev.PullRequest.Base.Repo.FullName), c)
+	repository := repoURL(ev.PullRequest.Base.Repo.FullName)
+	ctx, done := cp.deliveryTurn(ctx, repository)
+	defer done()
+	return cp.changeForAll(ctx, repository, c)
 }
 
 // mergeResults joins the answers for several projects into one: the worst
@@ -554,9 +560,10 @@ func (cp *ControlPlane) forkAllowed(ctx context.Context, svc state.Service, c *g
 }
 
 // githubDeployment reports a build to GitHub's Deployments API, through the
-// GitHub App only. With id 0 it makes the deployment first, for build
-// number of svc, and records it. It runs in the background.
-func (cp *ControlPlane) githubDeployment(svc state.Service, number int, id int64, commit string, st gitsource.DeploymentStatus) {
+// GitHub App only. With create it makes the deployment first, for build number
+// of svc, and records it; without, a build that has none is left alone. It
+// runs in the background, after what was told of the build before.
+func (cp *ControlPlane) githubDeployment(svc state.Service, number int, commit string, create bool, st gitsource.DeploymentStatus) {
 	if svc.Git == nil {
 		return
 	}
@@ -565,7 +572,7 @@ func (cp *ControlPlane) githubDeployment(svc state.Service, number int, id int64
 		return
 	}
 	cp.statusWG.Add(1)
-	go func() {
+	cp.telling.do(fmt.Sprintf("build %s %d", svc.ID, number), func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -575,6 +582,10 @@ func (cp *ControlPlane) githubDeployment(svc state.Service, number int, id int64
 				cp.log.Warn("GitHub App token", "account", owner, "err", err)
 			}
 			return
+		}
+		id, err := cp.store.BuildGitHubDeployment(ctx, svc.ID, number)
+		if err != nil || id == 0 && !create {
+			return // the build is gone, or was not reported
 		}
 		if id == 0 {
 			id, err = cp.github.CreateDeployment(ctx, token, owner, repo, gitsource.Deployment{
@@ -595,7 +606,7 @@ func (cp *ControlPlane) githubDeployment(svc state.Service, number int, id int64
 		if err := cp.github.SetDeploymentStatus(ctx, token, owner, repo, id, st); err != nil {
 			cp.log.Warn("set GitHub deployment status", "service", svc.Label(), "deployment", id, "err", err)
 		}
-	}()
+	})
 }
 
 // serviceURL is a service's first public address, if it has one.

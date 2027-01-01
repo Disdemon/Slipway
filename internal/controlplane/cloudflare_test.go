@@ -111,6 +111,8 @@ func (f *fakeClouds) serveExtras(w http.ResponseWriter, r *http.Request, path st
 		ok(map[string]any{"id": tid, "name": req.Name, "status": "inactive"})
 	case f.down:
 		refuse(http.StatusBadGateway, "Bad gateway")
+	case strings.HasSuffix(path, "/cfd_tunnel") && r.Method == http.MethodGet:
+		ok([]any{})
 	case r.Method == http.MethodGet && strings.HasSuffix(id, "/token"):
 		ok("token-of-" + strings.TrimSuffix(id, "/token"))
 	case r.Method == http.MethodDelete && strings.HasSuffix(id, "/connections"):
@@ -499,6 +501,49 @@ func TestReplicasAndTunnels(t *testing.T) {
 	_, want := h.hostRecords(host, []cloudflare.Zone{zone}, map[string]state.NodeAddress{"n1": {IPv4: "203.0.113.1"}, "n9": {IPv4: "203.0.113.9"}}, both, nil)
 	if len(want) != 1 || want[0].Content != "203.0.113.9" {
 		t.Errorf("records %+v", want)
+	}
+}
+
+// Whether the token may make tunnels is known before somebody tries.
+func TestMayTunnel(t *testing.T) {
+	ctx := context.Background()
+	h := newCloudflare(t, "n1")
+	may := func() string {
+		t.Helper()
+		st, err := h.DNSStatus(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Tunnels == nil {
+			return "unknown"
+		}
+		return fmt.Sprint(*st.Tunnels)
+	}
+	if got := may(); got != "unknown" {
+		t.Errorf("without a token: %s", got)
+	}
+	h.f.set(func() { h.f.deny = "cfd_tunnel" })
+	h.token()
+	if got := may(); got != "false" {
+		t.Errorf("a token that may not: %s", got)
+	}
+	// Somebody gives the token the permission at Cloudflare.
+	h.f.set(func() { h.f.deny = "" })
+	h.now = h.now.Add(zonesTTL)
+	h.reconcileDNS(ctx)
+	if got := may(); got != "true" {
+		t.Errorf("once it may: %s", got)
+	}
+	h.f.set(func() { h.f.down = true })
+	h.token()
+	if got := may(); got != "unknown" {
+		t.Errorf("while Cloudflare does not answer: %s", got)
+	}
+	if err := h.DeleteDNSToken(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := may(); got != "unknown" {
+		t.Errorf("without a token again: %s", got)
 	}
 }
 

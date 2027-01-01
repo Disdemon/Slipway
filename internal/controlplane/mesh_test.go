@@ -197,6 +197,10 @@ func TestRegistryState(t *testing.T) {
 	if keep := docFor("node-a").GetBuilder().GetKeepImages(); !slices.Equal(keep, []string{b.Image}) {
 		t.Fatalf("keep %v", keep)
 	}
+	// And is told whose images may stay at all.
+	if names := docFor("node-a").GetBuilder().GetExisting().GetNames(); !slices.Equal(names, []string{"default-site"}) {
+		t.Fatalf("existing %v", names)
+	}
 
 	// Only a builder gets a registry certificate, for its mesh address.
 	agents := &agentService{cp: cp}

@@ -18,6 +18,9 @@ import (
 	"sync"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/fileutil"
@@ -93,6 +96,9 @@ type Runner struct {
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
 	Changed func() <-chan struct{}
+	// Connected reports whether slipd answers. No build starts while it does
+	// not: most need something of it. Nil means yes.
+	Connected func() bool
 	// Secrets returns a build's repository token and variables.
 	Secrets func(ctx context.Context, workload string, number uint64) (*agentv1.GetBuildSecretsResponse, error)
 	// Source writes the source uploaded for a build, a gzipped tar
@@ -113,7 +119,7 @@ type Runner struct {
 	Registry func() string
 	// Pushing, if set, is called before an image is pushed there, and what
 	// it returns once it is.
-	Pushing func() (done func())
+	Pushing func(ctx context.Context, waiting func()) (done func(), err error)
 	// Arch picks the Railpack CLI to download; empty means this machine's.
 	Arch string
 	// OnStatus receives the status of every build in the desired state
@@ -134,8 +140,10 @@ type Runner struct {
 	ReadyTimeout time.Duration
 	PullTimeout  time.Duration
 	// RetryWait is how long the first wait before another try lasts; 5s by
-	// default.
+	// default. Patience is how long a build waits for a Docker or a slipd that
+	// does not answer; 10 minutes by default.
 	RetryWait time.Duration
+	Patience  time.Duration
 
 	mu       sync.Mutex
 	statuses map[key]*agentv1.BuildStatus
@@ -171,6 +179,9 @@ func (r *Runner) defaults() {
 	}
 	if r.RetryWait == 0 {
 		r.RetryWait = 5 * time.Second
+	}
+	if r.Patience == 0 {
+		r.Patience = 10 * time.Minute
 	}
 	if r.Log == nil {
 		r.Log = slog.Default()
@@ -214,11 +225,75 @@ func (r *Runner) Pass(ctx context.Context) bool {
 		r.stopDaemon(ctx)
 	}
 	job := r.track(ds.GetBuilds())
-	if job == nil || settings == nil {
+	if job == nil || settings == nil || r.away() {
 		return false
 	}
 	r.run(ctx, settings, job)
 	return true
+}
+
+// away reports whether slipd does not answer.
+func (r *Runner) away() bool { return r.Connected != nil && !r.Connected() }
+
+// dockerTries is how often something is tried that Docker answers with an
+// error, and buildTries how often a build is that Docker ended.
+const (
+	dockerTries = 3
+	buildTries  = 2
+)
+
+// patiently does what a build needs before its first step, and tries again
+// while whoever it asks is away: slipd or Docker may only be restarting, and
+// every build that waits would fail for it, one after the other.
+func (r *Runner) patiently(ctx context.Context, log io.Writer, who string, tries int, away func(error) bool, do func() error) error {
+	until := time.Now().Add(r.Patience)
+	said := false
+	for try := 1; ; try++ {
+		err := do()
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		gone := away(err)
+		if gone && time.Now().After(until) || !gone && try >= tries {
+			return err
+		}
+		if gone && !said {
+			said = true
+			fmt.Fprintf(log, "%s does not answer. Waiting for it.\n", who)
+		}
+		r.Log.Warn("build: trying again", "who", who, "err", err)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(min(time.Duration(try)*r.RetryWait, 30*time.Second)):
+		}
+	}
+}
+
+// slipdAway reports whether an error is of a slipd that does not answer,
+// rather than what it answered.
+func (r *Runner) slipdAway(err error) bool {
+	code := status.Code(err)
+	return r.away() || code == codes.Unavailable || code == codes.DeadlineExceeded || code == codes.Canceled
+}
+
+// dockerAway reports whether Docker does not answer.
+func (r *Runner) dockerAway(ctx context.Context) bool {
+	_, err := r.Docker.Info(ctx)
+	return err != nil && ctx.Err() == nil
+}
+
+// cutOffError is how a build ended whose command did not end by itself, as when
+// Docker restarts and ends BuildKit with everything in it. It says nothing
+// about the build.
+type cutOffError struct{ error }
+
+func (e cutOffError) Unwrap() error { return e.error }
+
+// cutOff reports whether that is how a build ended.
+func (r *Runner) cutOff(ctx context.Context, err error) bool {
+	var cut cutOffError
+	return errors.As(err, &cut) || r.dockerAway(ctx)
 }
 
 // track forgets builds no longer in the desired state, queues new ones, and
@@ -351,7 +426,16 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 			}
 		}
 	}()
-	site, err := r.build(buildCtx, settings, job, log)
+	var site *agentv1.FoundSite
+	var err error
+	for try := 1; ; try++ {
+		if site, err = r.build(buildCtx, settings, job, log); err == nil || buildCtx.Err() != nil || try == buildTries || !r.cutOff(buildCtx, err) {
+			break
+		}
+		r.Log.Warn("build cut off, starting again", "workload", k.workload, "build", k.number, "err", err)
+		log.flush()
+		fmt.Fprintf(log, "\nDocker ended this build, as when it restarts. Starting again.\n\n")
+	}
 	close(reportDone)
 	reporting.Wait()
 
@@ -395,8 +479,11 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 	} else {
 		fmt.Fprintf(log, "Building %s at %s\n", job.GetRepository(), job.GetCommit())
 	}
-	daemon, err := r.ensureDaemon(ctx, settings, log)
-	if err != nil {
+	var daemon string
+	if err := r.patiently(ctx, log, "Docker", dockerTries, func(error) bool { return r.dockerAway(ctx) }, func() (err error) {
+		daemon, err = r.ensureDaemon(ctx, settings, log)
+		return err
+	}); err != nil {
 		return nil, fmt.Errorf("start BuildKit: %w", err)
 	}
 	var secrets *agentv1.GetBuildSecretsResponse
@@ -404,7 +491,10 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 		if r.Secrets == nil {
 			return nil, errors.New("this agent cannot fetch repository tokens or build variables")
 		}
-		if secrets, err = r.Secrets(ctx, job.GetWorkload(), job.GetNumber()); err != nil {
+		if err := r.patiently(ctx, log, "slipd", 1, r.slipdAway, func() (err error) {
+			secrets, err = r.Secrets(ctx, job.GetWorkload(), job.GetNumber())
+			return err
+		}); err != nil {
 			return nil, fmt.Errorf("get the build's secrets: %w", err)
 		}
 	}
@@ -463,7 +553,12 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 // directory, with its Dockerfile or with Railpack.
 func (r *Runner) buildUpload(ctx context.Context, daemon string, job *agentv1.Build, vars buildVars, log *logTail) (*agentv1.FoundSite, error) {
 	fmt.Fprintf(log, "Fetching the uploaded source\n")
-	dir, cleanup, err := r.fetchSource(ctx, job)
+	var dir string
+	var cleanup func()
+	err := r.patiently(ctx, log, "slipd", 1, r.slipdAway, func() (err error) {
+		dir, cleanup, err = r.fetchSource(ctx, job)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("fetch the uploaded source: %w", err)
 	}
@@ -512,7 +607,9 @@ func (r *Runner) buildImage(ctx context.Context, daemon string, job *agentv1.Bui
 	case execErr != nil && loadErr != nil:
 		return fmt.Errorf("load the image into Docker: %w", loadErr)
 	case execErr != nil:
-		return fmt.Errorf("run buildctl: %w", execErr)
+		return cutOffError{fmt.Errorf("run buildctl: %w", execErr)}
+	case code > 128: // ended by a signal
+		return cutOffError{failure(log, code)}
 	case code != 0:
 		return failure(log, code)
 	case loadErr != nil:
@@ -573,7 +670,11 @@ func (r *Runner) push(ctx context.Context, image string, log io.Writer) error {
 		}
 	}()
 	if r.Pushing != nil {
-		defer r.Pushing()()
+		done, err := r.Pushing(ctx, func() { fmt.Fprintf(log, "Waiting for the registry to be done deleting old images\n") })
+		if err != nil {
+			return err
+		}
+		defer done()
 	}
 	if err := r.Docker.PushImage(ctx, remote); err != nil {
 		return fmt.Errorf("push the image to the registry: %w", err)

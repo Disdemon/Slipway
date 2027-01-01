@@ -248,6 +248,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		StopFirst:       true,
 		Sites:           true,
 		Traces:          true,
+		Restarts:        true,
 		Dashboard:       a.Dashboard,
 		MaxStateBytes:   maxStateBytes,
 	})

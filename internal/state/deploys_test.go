@@ -112,6 +112,53 @@ func TestDeploysAndAutomaticRollback(t *testing.T) {
 
 // Whether the old version stops first is the service's: turning it on is no
 // deploy, and going back to a version from before it keeps it.
+// A restart changes the spec, for only another one gets new containers. Nothing
+// else does by it: the same settings again make no deploy, and a restart that
+// fails goes back to the containers from before it.
+func TestRedeployRestarts(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	same := workload.Spec{Name: "web", Image: "app:1"}
+	svc, _ := put(t, s, "default", same, "")
+	first := svc.Spec.Hash()
+	finish(t, s, svc, 1, DeploySucceeded, "")
+	again := func(want int) Service {
+		t.Helper()
+		svc, _, err := s.Redeploy(ctx, "default", "", "web", t0)
+		if err != nil || svc.Deploy.Number != want || svc.Spec.Restarted != want {
+			t.Fatalf("restart: deploy %d, restarted %d, %v; want %d", svc.Deploy.Number, svc.Spec.Restarted, err, want)
+		}
+		return svc
+	}
+	svc = again(2)
+	restarted := svc.Spec.Hash()
+	if restarted == first {
+		t.Fatal("a restart leaves the spec as it is, so no container changes")
+	}
+	finish(t, s, svc, 2, DeploySucceeded, "")
+
+	// Whoever sends the settings knows nothing of restarts.
+	if svc, _ = put(t, s, "default", same, ""); svc.Deploy.Number != 2 || svc.Spec.Hash() != restarted {
+		t.Fatalf("the same settings made deploy %d", svc.Deploy.Number)
+	}
+	svc, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Env: map[string]string{"A": "1"}}, t0)
+	if err != nil || svc.Deploy.Number != 3 || svc.Spec.Restarted != 2 {
+		t.Fatalf("a change after a restart: %+v, restarted %d, %v", svc.Deploy, svc.Spec.Restarted, err)
+	}
+	before := svc.Spec.Hash()
+	finish(t, s, svc, 3, DeploySucceeded, "")
+	if out := finish(t, s, again(4), 4, DeployFailed, "it crashed"); out.RolledBackTo != 3 || out.Service.Spec.Hash() != before {
+		t.Fatalf("rolled back to %d, restarted %d", out.RolledBackTo, out.Service.Spec.Restarted)
+	}
+
+	// What runs once runs again with every deploy.
+	once, _ := put(t, s, "default", workload.Spec{Name: "setup", Image: "app:1", Once: &workload.Once{}}, "")
+	finish(t, s, once, 1, DeploySucceeded, "")
+	if svc, _, err := s.Redeploy(ctx, "default", "", "setup", t0); err != nil || svc.Deploy.Number != 2 || svc.Spec.Restarted != 0 {
+		t.Fatalf("one that runs once: %+v, restarted %d, %v", svc.Deploy, svc.Spec.Restarted, err)
+	}
+}
+
 func TestStopFirstOutlivesRollback(t *testing.T) {
 	s := openStore(t)
 	enroll(t, s, "n1", t0)

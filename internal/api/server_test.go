@@ -72,6 +72,8 @@ type fakeControlPlane struct {
 	cronDeleted   string
 	scaledTo      int
 	watched       []string
+	source        state.GitSource
+	sourceToken   *string
 	ciWait        *bool
 	ciTimeout     time.Duration
 	canceledBuild int

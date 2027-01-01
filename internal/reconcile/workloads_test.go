@@ -460,6 +460,41 @@ func TestCreatesPullsAndIsIdempotent(t *testing.T) {
 	assertCalls(t, h.rt.takeCalls())
 }
 
+// A restart is new containers of the same version, which take over like any
+// other deploy's. Another deploy of a spec that runs is none.
+func TestRestart(t *testing.T) {
+	h := newHarness()
+	h.set(1, web("nginx"))
+	h.desired.Deploys = map[string]uint64{"web": 1}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	h.rt.takeCalls()
+	h.set(2, web("nginx"))
+	h.desired.Deploys = map[string]uint64{"web": 2}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+
+	again := web("nginx")
+	again.Restarted = 3
+	h.set(3, again)
+	h.desired.Deploys = map[string]uint64{"web": 3}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	calls := h.rt.takeCalls()
+	for _, want := range []string{"create c02 slipway-web-" + again.Hash()[:8], "start c02", "remove c01"} {
+		if !slices.Contains(calls, want) {
+			t.Errorf("no %q in %q", want, calls)
+		}
+	}
+	if st := h.status.GetWorkloads()[0]; st.GetSpecHash() != again.Hash() || st.GetContainerId() != "c02" {
+		t.Errorf("status %v", st)
+	}
+}
+
 // A workload that moves to another server stops, stays as it is, and starts
 // again if the move fails.
 func TestKeptStoppedForAMove(t *testing.T) {

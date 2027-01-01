@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -221,15 +220,8 @@ func (s *PostgresStore) ReleaseBuild(ctx context.Context, serviceID string, numb
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx,
-			`UPDATE builds SET status = 'canceled', message = $3, finished_at = $4
-			 WHERE service_id = $1 AND number < $2 AND status IN ('queued', 'running') RETURNING coalesce(node_id, '')`,
-			serviceID, number, fmt.Sprintf("superseded by build #%d", number), now)
-		if err != nil {
-			return err
-		}
-		nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
+		if err := cancelBuilds(ctx, tx, svc, []string{string(BuildQueued), string(BuildRunning)}, number,
+			fmt.Sprintf("superseded by build #%d", number), now, &change); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx,
@@ -238,9 +230,7 @@ func (s *PostgresStore) ReleaseBuild(ctx context.Context, serviceID string, numb
 			serviceID, number, builder, len(svc.BuildVars) > 0); err != nil {
 			return err
 		}
-		nodes = append(nodes, builder)
-		slices.Sort(nodes)
-		change.Nodes = slices.DeleteFunc(slices.Compact(nodes), func(n string) bool { return n == "" })
+		change.Nodes = appendNode(change.Nodes, builder)
 		if b, err = scanBuild(tx.QueryRow(ctx, "SELECT "+buildCols+" FROM builds b WHERE b.service_id = $1 AND b.number = $2", serviceID, number), false); err != nil {
 			return err
 		}

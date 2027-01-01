@@ -608,6 +608,17 @@ func TestWildcardCertificates(t *testing.T) {
 	if len(doc.GetProxy().GetCertificates()) != 0 {
 		t.Fatalf("certificate sent to a server that does not need it")
 	}
+	// The server with the dashboard needs it for that, though no route says so.
+	enrollTestNode(t, cp, "n1")
+	if err := cp.store.SetNodeDashboard(ctx, "n1", "panel.apps.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	for node, want := range map[string]int{"n1": 1, "n2": 0} {
+		doc = &agentv1.DesiredState{NodeId: node}
+		if err := cp.certificateState(ctx, doc); err != nil || len(doc.GetProxy().GetCertificates()) != want {
+			t.Fatalf("%s got %d certificates, %v", node, len(doc.GetProxy().GetCertificates()), err)
+		}
+	}
 	if err := cp.RenewWildcard(ctx, "*.apps.example.com"); err != nil {
 		t.Fatal(err)
 	}

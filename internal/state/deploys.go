@@ -54,6 +54,16 @@ type Deploy struct {
 	FinishedAt *time.Time    `json:"finished_at,omitempty"`
 	// Changes says what the deploy changed, by name; never a value.
 	Changes []string `json:"changes,omitempty"`
+	// HasOutput is true when what the container of a failed deploy wrote was
+	// kept.
+	HasOutput bool `json:"has_output,omitempty"`
+}
+
+// DeployOutput is the end of what the container of a failed deploy wrote.
+type DeployOutput struct {
+	Deploy  int    `json:"deploy"`
+	Message string `json:"message,omitempty"`
+	Output  string `json:"output"`
 }
 
 // DeployOutcome is what FinishDeploy did.
@@ -119,7 +129,7 @@ func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name stri
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy, scan
+		`SELECT `+deployCols+`
 		 FROM deploys WHERE service_id = $1 ORDER BY number DESC LIMIT $2`, serviceID, limit)
 	if err != nil {
 		return nil, err
@@ -127,11 +137,14 @@ func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name stri
 	return pgx.CollectRows(rows, scanDeploy)
 }
 
+// deployCols are the columns scanDeploy reads.
+const deployCols = `number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy, scan, output <> ''`
+
 func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 	var d Deploy
 	var status, pre string
 	var spec, changes []byte
-	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt, &changes, &pre, &d.Scan); err != nil {
+	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt, &changes, &pre, &d.Scan, &d.HasOutput); err != nil {
 		return d, err
 	}
 	_ = json.Unmarshal(changes, &d.Changes)
@@ -146,7 +159,7 @@ func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 // deployToRestore finds the deploy a rollback goes to: number to, which must
 // have succeeded, or the newest succeeded deploy before the latest one.
 func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deploy, error) {
-	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy, scan
+	sql := `SELECT ` + deployCols + `
 		FROM deploys WHERE service_id = $1 `
 	var rows pgx.Rows
 	var err error
@@ -296,6 +309,26 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 	return out, err
 }
 
+// SaveDeployOutput implements Store.
+func (s *PostgresStore) SaveDeployOutput(ctx context.Context, serviceID string, number int, output string) error {
+	_, err := s.pool.Exec(ctx, "UPDATE deploys SET output = $3 WHERE service_id = $1 AND number = $2", serviceID, number, forText(output))
+	return err
+}
+
+// GetDeployOutput implements Store.
+func (s *PostgresStore) GetDeployOutput(ctx context.Context, project, env, name string, number int) (DeployOutput, error) {
+	id, err := serviceID(ctx, s.pool, project, env, name)
+	if err != nil {
+		return DeployOutput{}, err
+	}
+	out := DeployOutput{Deploy: number}
+	err = s.pool.QueryRow(ctx, "SELECT message, output FROM deploys WHERE service_id = $1 AND number = $2", id, number).Scan(&out.Message, &out.Output)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, kindError(ErrNotFound, fmt.Errorf("%s has no deploy #%d", serviceLabel(project, env, name), number))
+	}
+	return out, err
+}
+
 // changeService locks a service, lets edit change its spec, and saves it
 // with its other settings kept. When the context says so, the change is held
 // for review instead.
@@ -339,7 +372,7 @@ func (s *PostgresStore) changeService(ctx context.Context, project, env, name st
 
 // Redeploy implements Store.
 func (s *PostgresStore) Redeploy(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error) {
-	return s.changeService(ctx, project, env, name, now, deployMeta{force: true, message: "redeploy"},
+	return s.changeService(ctx, project, env, name, now, deployMeta{force: true, restart: true, message: "redeploy"},
 		func(cur Service, _ *workload.Spec, _ *serviceSettings) error {
 			if cur.Spec.Image == "" {
 				return kindError(ErrInvalid, fmt.Errorf("%s has no image yet; build it first", cur.Label()))
@@ -450,7 +483,7 @@ func (s *PostgresStore) oneDeploy(ctx context.Context, project, env, name, where
 		return Deploy{}, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy, scan
+		`SELECT `+deployCols+`
 		 FROM deploys WHERE service_id = $1 AND `+where, serviceID, n)
 	if err != nil {
 		return Deploy{}, err

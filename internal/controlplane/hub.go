@@ -44,6 +44,9 @@ type hub struct {
 	// noStopFirst marks those whose agent starts the new container of a
 	// service that asks for the old one to stop first beside it.
 	noStopFirst map[string]bool
+	// noRestarts marks those whose agent keeps the containers of a service that
+	// is restarted.
+	noRestarts map[string]bool
 	// noSites marks those whose agent would run the image of a website that
 	// needs no container.
 	noSites map[string]bool
@@ -81,6 +84,7 @@ func newHub() *hub {
 		noPaths:      map[string]bool{},
 		noContainer:  map[string]bool{},
 		noStopFirst:  map[string]bool{},
+		noRestarts:   map[string]bool{},
 		noSites:      map[string]bool{},
 		traces:       map[string]bool{},
 		noTunnel:     map[string]bool{},
@@ -247,6 +251,22 @@ func (h *hub) lacksStopFirst(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noStopFirst[nodeID]
+}
+
+// restarts records whether a node's agent makes new containers for a service
+// that is restarted.
+func (h *hub) restarts(nodeID string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.noRestarts[nodeID] = !ok
+}
+
+// lacksRestarts reports whether a node is connected with an agent that would
+// keep the ones it has.
+func (h *hub) lacksRestarts(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noRestarts[nodeID]
 }
 
 // runsTunnel records whether a node's agent runs a tunnel.

@@ -47,6 +47,10 @@ type dnsState struct {
 	hosts   map[string]HostDNS
 	checked time.Time
 	err     string
+	// mayTunnel is whether the token may make tunnels, nil if unknown, as of
+	// mayTunnelAt.
+	mayTunnel   *bool
+	mayTunnelAt time.Time
 	// tunnels is what Cloudflare last said about each, by tunnel ID, shipped
 	// what the servers were last told of them, and next when to look again.
 	tunnels map[string]seenTunnel
@@ -91,6 +95,9 @@ type DNSStatus struct {
 	Hosts      []HostDNS         `json:"hosts"`
 	CheckedAt  *time.Time        `json:"checked_at,omitempty"`
 	Error      string            `json:"error,omitempty"`
+	// Tunnels is whether the token may make tunnels, and left out while that
+	// is not known.
+	Tunnels *bool `json:"tunnels,omitempty"`
 }
 
 func (cp *ControlPlane) cloudflare(token string) *cloudflare.Client {
@@ -152,6 +159,7 @@ func (cp *ControlPlane) SaveDNSToken(ctx context.Context, token string) (DNSStat
 	}
 	cp.dns.mu.Lock()
 	cp.dns.zones, cp.dns.zonesAt = zones, cp.now()
+	cp.dns.mayTunnel, cp.dns.mayTunnelAt = nil, time.Time{}
 	cp.dns.mu.Unlock()
 	cp.dnsBusy.Lock()
 	cp.dns.looked = time.Time{}
@@ -175,6 +183,7 @@ func (cp *ControlPlane) DeleteDNSToken(ctx context.Context) error {
 	}
 	cp.dns.mu.Lock()
 	cp.dns.zones, cp.dns.hosts, cp.dns.err = nil, nil, ""
+	cp.dns.mayTunnel, cp.dns.mayTunnelAt = nil, time.Time{}
 	cp.dns.mu.Unlock()
 	return nil
 }
@@ -211,7 +220,7 @@ func (cp *ControlPlane) DNSStatus(ctx context.Context) (DNSStatus, error) {
 		t := cp.dns.checked
 		st.CheckedAt = &t
 	}
-	st.Error = cp.dns.err
+	st.Error, st.Tunnels = cp.dns.err, cp.dns.mayTunnel
 	return st, nil
 }
 
@@ -280,6 +289,7 @@ func (cp *ControlPlane) reconcileDNS(ctx context.Context) {
 	}
 	cp.dnsBusy.Lock()
 	defer cp.dnsBusy.Unlock()
+	cp.askMayTunnel(ctx, c)
 	tunnels, err := cp.dnsTunnels(ctx)
 	var hosts map[string]HostDNS
 	next := dnsInterval
@@ -299,6 +309,37 @@ func (cp *ControlPlane) reconcileDNS(ctx context.Context) {
 	}
 	cp.dns.err = ""
 	cp.dns.hosts = hosts
+}
+
+// askMayTunnel finds out now and then whether the token may make tunnels, so
+// that the dashboard can say so before somebody tries. One account of those
+// whose zones it sees is enough.
+func (cp *ControlPlane) askMayTunnel(ctx context.Context, c *cloudflare.Client) {
+	cp.dns.mu.Lock()
+	known := !cp.dns.mayTunnelAt.IsZero() && cp.now().Sub(cp.dns.mayTunnelAt) < zonesTTL
+	cp.dns.mu.Unlock()
+	if known {
+		return
+	}
+	zones, err := cp.zones(ctx, c)
+	if err != nil {
+		return // the pass that follows says why
+	}
+	var may *bool
+	for _, a := range accountsOf(zones) {
+		ok, err := c.MayTunnel(ctx, a.ID)
+		if err != nil {
+			cp.log.Info("dns: ask whether the token may make tunnels", "err", err)
+			may = nil
+			break
+		}
+		if may = &ok; ok {
+			break
+		}
+	}
+	cp.dns.mu.Lock()
+	defer cp.dns.mu.Unlock()
+	cp.dns.mayTunnel, cp.dns.mayTunnelAt = may, cp.now()
 }
 
 // dnsTunnels returns the tunnels, with those of servers that were removed

@@ -344,7 +344,10 @@ func (cp *ControlPlane) dispatchHook(ctx context.Context, project, repository st
 		// A service's webhook speaks of its own repository, whatever the
 		// payload names.
 		return cp.checksChanged(ctx, repository, hook.Checked)
-	case hook.Change != nil:
+	}
+	ctx, done := cp.deliveryTurn(ctx, repository)
+	defer done()
+	if hook.Change != nil {
 		if svc != nil {
 			return cp.pullRequest(ctx, *svc, hook.Change)
 		}

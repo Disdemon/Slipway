@@ -457,8 +457,26 @@ type failure struct {
 	logs string
 }
 
-// FailedLogLines is how much of a failed container's output is kept.
-const FailedLogLines = 300
+// FailedLogLines is how much of a failed container's output is kept. Every
+// report says the end of it, until slipd has settled the deploy: up to
+// maxFailedOutput bytes, and maxFailedOutputs for all workloads.
+const (
+	FailedLogLines   = 300
+	maxFailedOutput  = 16 << 10
+	maxFailedOutputs = 512 << 10
+)
+
+// lastOf is the end of a text, from the start of a line, in at most n bytes.
+func lastOf(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[len(s)-n:]
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[i+1:]
+	}
+	return strings.ToValidUTF8(s, "")
+}
 
 // LogReader reads a container's output. *docker.Client implements it; a
 // Runtime that does not keeps no logs of failed rollouts.
@@ -568,6 +586,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 
 	var errs []error
 	report := &agentv1.ReportStatusRequest{Generation: desired.Generation}
+	outputs := 0 // bytes of failed containers' output in it
 	wanted := map[string]bool{}
 	for _, spec := range specs {
 		if ctx.Err() != nil {
@@ -603,6 +622,9 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 				st.State = agentv1.WorkloadState_WORKLOAD_STATE_FAILED
 			}
 			st.Message = err.Error()
+		}
+		if outputs += len(st.GetFailedOutput()); outputs > maxFailedOutputs {
+			st.FailedOutput = ""
 		}
 		report.Workloads = append(report.Workloads, st)
 	}
@@ -996,6 +1018,7 @@ func (w *Workloads) reportFailure(st *agentv1.WorkloadStatus, f failure) {
 	st.FailedSpecHash = f.hash
 	st.FailedDeploy = f.deploy
 	st.FailedMessage = f.message
+	st.FailedOutput = lastOf(f.logs, maxFailedOutput)
 	st.Message = "deploy failed: " + f.message
 	if st.State == agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED {
 		st.State = agentv1.WorkloadState_WORKLOAD_STATE_FAILED

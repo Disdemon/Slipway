@@ -398,7 +398,14 @@ func TestUsedVolumesAreFilledIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Down(ctx, 2); err != nil {
+	// Back to before migration 0082, which fills them in.
+	since := 0
+	for _, mig := range m.migrations {
+		if mig.Version >= 82 {
+			since++
+		}
+	}
+	if _, err := m.Down(ctx, since); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.pool.Exec(ctx, "DELETE FROM used_volumes"); err != nil {

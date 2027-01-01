@@ -75,7 +75,7 @@ func TestMergeLogsLeavesNoHoles(t *testing.T) {
 		lines = append(lines, e.Server+":"+e.Line)
 	}
 	// a10 is older than what b looked back to: it waits for the next page.
-	if want := "b:b20 alpha:a30[0m\tend b:b40"; strings.Join(lines, " ") != want {
+	if want := "b:b20 alpha:a30\tend b:b40"; strings.Join(lines, " ") != want {
 		t.Errorf("lines = %q", lines)
 	}
 	if got.MoreBefore == nil || got.MoreBefore.UnixNano() != 20 {

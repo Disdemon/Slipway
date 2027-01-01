@@ -31,14 +31,35 @@ func TestExpired(t *testing.T) {
 		tags = append(tags, "b"+strconv.Itoa(n)+"-0123456789ab")
 	}
 	tags = append(tags, "latest", "b-x", "bad")
-	keep := map[string]bool{"shop-web:b2-0123456789ab": true}
+	keep := kept{images: map[string]bool{"shop-web:b2-0123456789ab": true}}
 	got := expired("shop-web", tags, keep)
 	want := []string{"b1-0123456789ab", "b3-0123456789ab", "b4-0123456789ab"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("expired %q, want %q", got, want)
 	}
-	if got := expired("shop-web", tags[:Keep], nil); len(got) != 0 {
+	if got := expired("shop-web", tags[:Keep], kept{}); len(got) != 0 {
 		t.Fatalf("within retention: %q", got)
+	}
+	// Those of a service that is there stay as they did; those of one that is
+	// gone go, but for what another service runs.
+	keep.workloads = map[string]bool{"shop-web": true}
+	if got := expired("shop-web", tags, keep); !slices.Equal(got, want) {
+		t.Fatalf("of a service that is there, expired %q", got)
+	}
+	keep.workloads = map[string]bool{"shop-api": true}
+	if got := expired("shop-web", tags, keep); len(got) != 13 || slices.Contains(got, "b2-0123456789ab") || slices.Contains(got, "latest") {
+		t.Fatalf("of a service that is gone, expired %q", got)
+	}
+}
+
+func TestKeeping(t *testing.T) {
+	k := keeping(&agentv1.BuilderSettings{KeepImages: []string{"slipway.local/shop-web:b2-0123456789ab", "nginx:1"}})
+	if k.workloads != nil || !maps.Equal(k.images, map[string]bool{"shop-web:b2-0123456789ab": true}) {
+		t.Errorf("an older slipd: %+v", k)
+	}
+	// None at all is not the same as not knowing.
+	if k := keeping(&agentv1.BuilderSettings{Existing: &agentv1.ExistingWorkloads{}}); k.workloads == nil {
+		t.Errorf("no services: %+v", k)
 	}
 }
 
@@ -312,7 +333,7 @@ func TestDeleteExpiredKeepsImagesThatKeptTagsName(t *testing.T) {
 		w.Header().Set("Docker-Content-Digest", digests[ref])
 	}))
 	defer srv.Close()
-	keep := map[string]bool{"shop-web:b2-0123456789ab": true}
+	keep := kept{images: map[string]bool{"shop-web:b2-0123456789ab": true}}
 
 	// What a kept tag names cannot be told: nothing is deleted.
 	broken = "b14-0123456789ab"
@@ -331,13 +352,63 @@ func TestDeleteExpiredKeepsImagesThatKeptTagsName(t *testing.T) {
 
 func TestCleanUpWaitsForPushes(t *testing.T) {
 	r := &Registry{}
-	done := r.Pushing()
-	if r.pushing.TryLock() {
+	done, err := r.Pushing(t.Context(), func() { t.Error("waits for nothing") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.alone(); ok {
 		t.Fatal("the clean-up may run while an image is pushed")
 	}
 	done()
-	if !r.pushing.TryLock() {
+	cleaned, ok := r.alone()
+	if !ok {
 		t.Fatal("the clean-up may not run once it is pushed")
+	}
+	// A push waits for a clean-up, and gives up with its build.
+	waits := 0
+	short, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	if _, err := r.Pushing(short, func() { waits++ }); !errors.Is(err, context.DeadlineExceeded) || waits != 1 {
+		t.Fatalf("pushed during a clean-up: %v, said so %d times", err, waits)
+	}
+	got := make(chan error)
+	go func() {
+		done, err := r.Pushing(t.Context(), func() {})
+		if err == nil {
+			done()
+		}
+		got <- err
+	}()
+	cleaned()
+	if err := <-got; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Deploys wait for a pass, so a pass does not wait for the clean-up.
+func TestCleanUpHoldsNothingUp(t *testing.T) {
+	now := t0
+	asked, answer := make(chan struct{}), make(chan struct{})
+	r := &Registry{NodeID: "node-1", Dir: t.TempDir(), Log: slog.New(slog.DiscardHandler), Now: func() time.Time { return now },
+		TLSFiles: func() ([]byte, []byte, []byte, error) {
+			asked <- struct{}{}
+			<-answer
+			return nil, nil, nil, errors.New("no")
+		}}
+	r.cleanUp(t.Context(), "10.240.0.1:5445", &agentv1.BuilderSettings{})
+	<-asked // it is under way, and cleanUp returned
+	now = now.Add(2 * gcEvery)
+	r.cleanUp(t.Context(), "10.240.0.1:5445", &agentv1.BuilderSettings{}) // no second one beside it
+	close(answer)
+	done, err := r.Pushing(t.Context(), func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done()
+	select {
+	case <-asked:
+		t.Fatal("two clean-ups")
+	default:
 	}
 }
 

@@ -113,7 +113,7 @@ func TestCronFlow(t *testing.T) {
 	report(&agentv1.CronRunStatus{JobId: jobID, Number: 1, State: agentv1.CronRunState_CRON_RUN_STATE_FAILED, ExitCode: 2,
 		Output: "\x1b[31mno\x1b[0m\n"})
 	run, err := cp.GetCronRun(ctx, "shop", "", "web", "report", 1)
-	if err != nil || run.Status != state.CronFailed || run.ExitCode == nil || *run.ExitCode != 2 || run.NodeID != "n1" || run.Output != "[31mno[0m\n" {
+	if err != nil || run.Status != state.CronFailed || run.ExitCode == nil || *run.ExitCode != 2 || run.NodeID != "n1" || run.Output != "no\n" {
 		t.Fatalf("run: %+v %v", run, err)
 	}
 

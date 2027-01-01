@@ -70,6 +70,10 @@ type Spec struct {
 	Site *Site `json:"site,omitempty"`
 	// Trace has what the workload does for each request recorded.
 	Trace *Trace `json:"trace,omitempty"`
+	// Restarted is the number of the deploy that last restarted it. Nothing
+	// else of the spec changes in a restart, and only another spec gets new
+	// containers. Slipway sets it. See docs/adr/0134-a-restart-restarts.md.
+	Restarted int `json:"restarted,omitempty"`
 }
 
 // StopsFirst reports whether a new version starts only once the old one has
@@ -616,6 +620,7 @@ func (s Spec) Proto() *agentv1.Workload {
 		CpuReservedMillis:   s.CPUReserved,
 
 		StopFirst: s.StopFirst,
+		Restarted: uint32(s.Restarted),
 		Site:      s.Site.toProto(),
 		Trace:     s.Trace.toProto(),
 	}
@@ -671,6 +676,7 @@ func FromProto(w *agentv1.Workload) Spec {
 		CPUReserved:    w.GetCpuReservedMillis(),
 
 		StopFirst: w.GetStopFirst(),
+		Restarted: int(w.GetRestarted()),
 		Site:      siteFromProto(w.GetSite()),
 		Trace:     traceFromProto(w.GetTrace()),
 	}

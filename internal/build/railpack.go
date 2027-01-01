@@ -216,10 +216,13 @@ func (r *Runner) plan(ctx context.Context, daemon string, job *agentv1.Build, wo
 			return "", nil, ctx.Err()
 		}
 		if err != nil {
-			return "", nil, fmt.Errorf("run buildctl: %w", err)
+			return "", nil, cutOffError{fmt.Errorf("run buildctl: %w", err)}
 		}
 		if code == 0 {
 			break
+		}
+		if code > 128 {
+			return "", nil, cutOffError{failure(log, code)}
 		}
 		err, passing := planFailure(failure(log, code))
 		if !passing || try == planTries {

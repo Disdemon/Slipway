@@ -50,9 +50,8 @@ type ServiceOptions struct {
 	// BuildVars, if not nil, replaces which variables the builds get; nil
 	// keeps what the service has.
 	BuildVars map[string]BuildScope
-	// BuildFollows says the caller queues a build after this change, which
-	// takes the variables with it: the change queues none of its own.
-	BuildFollows bool
+	// Build, if set, is queued with the change: both are made, or neither.
+	Build *BuildRequest
 	// GitToken, if not nil, replaces the service's git token; "" removes it.
 	// Nil keeps it.
 	GitToken *string

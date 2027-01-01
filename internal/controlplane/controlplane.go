@@ -240,6 +240,11 @@ type ControlPlane struct {
 	planPollEvery time.Duration
 	// statusWG tracks commit statuses and comments being sent, for tests.
 	statusWG sync.WaitGroup
+	// telling sends what is told to git hosts about one build or commit in
+	// order, so that the last of it is what stays.
+	telling inOrder
+	// repoTurns has one change from a repository handled at a time.
+	repoTurns turns
 	// commentMu keeps preview comments from being written at once.
 	commentMu sync.Mutex
 
@@ -703,9 +708,15 @@ func (cp *ControlPlane) removeNode(ctx context.Context, id string, losing []stri
 // notify tells the nodes a store change affected to fetch their new desired
 // state.
 func (cp *ControlPlane) notify(change state.Change) {
-	// Services built again because their build variables changed.
+	for _, e := range change.Ended {
+		cp.buildEnded(e.Service, e.Build)
+	}
 	for _, svc := range change.Rebuilt {
-		cp.buildQueued(svc, svc.Build.Number, svc.Build.Commit, state.TriggerChange)
+		if svc.Build.Status == state.BuildWaiting {
+			cp.buildHeld(svc, svc.Build.Number, svc.Build.Commit)
+		} else {
+			cp.buildQueued(svc, svc.Build.Number, svc.Build.Commit, state.TriggerChange)
+		}
 	}
 	for _, n := range change.NotRebuilt {
 		cp.log.Info("not built with changed build variables", "service", n.Service.Label(), "reason", n.Reason)

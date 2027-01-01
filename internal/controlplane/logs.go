@@ -571,13 +571,13 @@ func mergeLogs(nodes []state.Node, replies []*agentv1.LogSearchReply, problems [
 	return out
 }
 
-// cleanLine keeps a line's tabs and drops other control characters, such as
-// a terminal's colour codes' escapes.
+// cleanLine keeps a line's tabs and drops colours and other control
+// characters.
 func cleanLine(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r < 0x20 && r != '\t' || r == 0x7f {
 			return -1
 		}
 		return r
-	}, strings.ToValidUTF8(s, ""))
+	}, unescape(strings.ToValidUTF8(s, "")))
 }

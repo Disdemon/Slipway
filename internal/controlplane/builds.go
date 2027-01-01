@@ -133,7 +133,8 @@ func (cp *ControlPlane) prepareUpload(existing *state.Service, git state.GitSour
 // queueBuild queues a build and tells the node and the commit.
 func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req state.BuildRequest) (state.Build, error) {
 	// The same push can arrive twice, through a repository webhook and the
-	// GitHub App: a build of the commit under way is enough.
+	// GitHub App: a build of the commit under way is enough. The deliveries
+	// take turns, so the service is as the first left it.
 	if svc.Build.Status.Active() && svc.Build.Commit == req.Commit && req.Trigger == state.TriggerPush {
 		return state.Build{BuildSummary: svc.Build}, nil
 	}
@@ -151,13 +152,22 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 	return b, nil
 }
 
+// buildEnded tells of a build whose place something else took.
+func (cp *ControlPlane) buildEnded(svc state.Service, b state.Build) {
+	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
+	cp.log.Info("build ended", "service", svc.Label(), "build", b.Number, "commit", b.Commit, "reason", b.Message)
+	desc := fmt.Sprintf("Build #%d was not finished: %s", b.Number, b.Message)
+	cp.commitStatus(svc, b.Commit, gitsource.StatusSuccess, desc)
+	cp.reportBuild(svc, b, gitsource.DeployInactive, desc)
+}
+
 // buildQueued announces a build that was queued.
 func (cp *ControlPlane) buildQueued(svc state.Service, number int, commit, trigger string) {
 	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
 	cp.log.Info("build queued", "service", svc.Label(), "build", number,
 		"commit", commit, "trigger", trigger, "node_id", svc.NodeID)
 	cp.commitStatus(svc, commit, gitsource.StatusPending, fmt.Sprintf("Building as build #%d", number))
-	cp.githubDeployment(svc, number, 0, commit, gitsource.DeploymentStatus{
+	cp.githubDeployment(svc, number, commit, true, gitsource.DeploymentStatus{
 		State: gitsource.DeployInProgress, Description: fmt.Sprintf("Building as build #%d", number)})
 }
 
@@ -186,6 +196,9 @@ func (cp *ControlPlane) build(ctx context.Context, svc state.Service, commit, tr
 		return cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: trigger})
 	}
 	if commit == "" {
+		turn, done := cp.inTurn(ctx, svc.Git.Repository, turnWait)
+		defer done()
+		ctx = turn
 		token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
 		if err != nil {
 			return state.Build{}, err
@@ -560,6 +573,20 @@ func (cp *ControlPlane) deployCommitStatus(ctx context.Context, svc state.Servic
 	if svc.Git == nil {
 		return
 	}
+	// Deploys it took the place of never came to an end of their own, and
+	// neither would what their commits say.
+	over, err := cp.store.SupersededBuilds(ctx, svc.ID, number)
+	if err != nil {
+		cp.log.Warn("look up superseded builds", "service", svc.Label(), "err", err)
+	}
+	for _, b := range over {
+		st, on, desc := gitsource.StatusSuccess, gitsource.DeployInactive, fmt.Sprintf("Deploy #%d was superseded by deploy #%d", b.Deploy, number)
+		if b.Image == svc.Spec.Image && status == state.DeploySucceeded {
+			on, desc = gitsource.DeploySuccess, fmt.Sprintf("Deployed as deploy #%d", number)
+		}
+		cp.commitStatus(svc, b.Commit, st, desc)
+		cp.reportBuild(svc, b, on, desc)
+	}
 	b, err := cp.store.BuildForDeploy(ctx, svc.ID, number)
 	if err != nil {
 		return // not a build's deploy, such as a rollback
@@ -580,25 +607,23 @@ func (cp *ControlPlane) deployCommitStatus(ctx context.Context, svc state.Servic
 
 // reportBuild sets the state of a build's GitHub deployment, if it has one.
 func (cp *ControlPlane) reportBuild(svc state.Service, b state.Build, st, description string) {
-	if b.GitHubDeployment == 0 {
-		return
-	}
 	ds := gitsource.DeploymentStatus{State: st, Description: description}
 	if st == gitsource.DeploySuccess {
 		ds.EnvironmentURL, ds.AutoInactive = serviceURL(svc), true
 	}
-	cp.githubDeployment(svc, b.Number, b.GitHubDeployment, b.Commit, ds)
+	cp.githubDeployment(svc, b.Number, b.Commit, false, ds)
 }
 
 // commitStatus sets a commit status in the background, for a service built
 // from a repository Slipway has a token for: on GitHub, its own or the GitHub
-// App's; elsewhere, its own or its git connection's.
+// App's; elsewhere, its own or its git connection's. Those of one commit
+// arrive in order.
 func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description string) {
 	if svc.Git == nil || svc.Git.Repository == state.UploadRepository {
 		return
 	}
 	cp.statusWG.Add(1)
-	go func() {
+	cp.telling.do("commit "+svc.ID+" "+commit, func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -618,5 +643,5 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		if err != nil {
 			cp.log.Warn("set commit status", "service", svc.Label(), "commit", commit, "err", err)
 		}
-	}()
+	})
 }

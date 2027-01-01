@@ -66,6 +66,9 @@ func (cp *ControlPlane) CreatePreview(ctx context.Context, project string, of Pr
 		if git, err = git.Normalized(); err != nil {
 			return PreviewMade{}, &invalidArgError{err}
 		}
+		turn, done := cp.inTurn(ctx, git.Repository, turnWait)
+		defer done()
+		ctx = turn
 		token, err := cp.gitToken(ctx, svc.ID, git)
 		if err != nil {
 			return PreviewMade{}, err

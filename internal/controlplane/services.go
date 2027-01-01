@@ -490,13 +490,16 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 			return ServiceView{}, err
 		}
 	}
+	if opts.Git != nil {
+		turn, done := cp.inTurn(ctx, opts.Git.Repository, turnWait)
+		defer done()
+		ctx = turn
+	}
 	commit, err := cp.prepareGit(ctx, project, env, spec.Name, &opts)
 	if err != nil {
 		return ServiceView{}, err
 	}
-	// The build queued below is of the newer source, so the store is not to
-	// queue one for the variables alone.
-	opts.BuildFollows = commit != ""
+	opts.Build = cp.sourceBuild(ctx, opts.Git, commit)
 	gated := false
 	if old, err := cp.store.GetService(ctx, project, env, spec.Name); err == nil && old.Git != nil && old.Git.Waits() {
 		gated = true
@@ -506,14 +509,7 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 		return ServiceView{}, storeErr(err)
 	}
 	cp.changed(svc, change)
-	if svc.Git != nil {
-		// Only when the gate is new does a webhook it has need more events.
-		if svc.Git.Waits() && !gated {
-			cp.refreshHook(svc.Git.Repository)
-		} else {
-			cp.hookRepository(svc.Git.Repository)
-		}
-	}
+	cp.hookSource(svc, gated)
 	if len(change.Nodes) > 0 || svc.NodeID == "" {
 		source := spec.Image
 		if svc.Git != nil {
@@ -522,22 +518,75 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 		cp.log.Info("service set", "service", svc.Label(), "source", source,
 			"node_id", svc.NodeID, "pinned", opts.PinnedNode != "", "domains", len(svc.Domains))
 	}
-	if commit != "" {
-		trigger := state.TriggerChange
-		// Built because a push applied its file: it waits for CI as any
-		// pushed commit does.
-		if svc.Git.Waits() && isFromPush(ctx) {
-			trigger = state.TriggerPush
-		}
-		b, err := cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: trigger})
-		if err != nil {
-			return ServiceView{}, err
-		}
-		svc.Build = b.BuildSummary
-	}
 	view := cp.view(svc, cp.reports.workloads(svc.NodeID))
 	view.Notes = notRebuiltNotes(change)
 	return view, nil
+}
+
+// sourceBuild is the build a change to a service's source queues, or nil if
+// there is no commit to build.
+func (cp *ControlPlane) sourceBuild(ctx context.Context, git *state.GitSource, commit string) *state.BuildRequest {
+	if commit == "" {
+		return nil
+	}
+	b := &state.BuildRequest{Commit: commit, Trigger: state.TriggerChange, Offline: cp.offlineFor(ctx, ReplicaFailover)}
+	// Built because a push applied its file: it waits for CI as any pushed
+	// commit does.
+	if git.Waits() && isFromPush(ctx) {
+		b.Trigger = state.TriggerPush
+	}
+	return b
+}
+
+// hookSource has the repository of a service tell of its pushes. gated says
+// whether the service waited for CI before.
+func (cp *ControlPlane) hookSource(svc state.Service, gated bool) {
+	if svc.Git == nil {
+		return
+	}
+	// Only when the gate is new does a webhook it has need more events.
+	if svc.Git.Waits() && !gated {
+		cp.refreshHook(svc.Git.Repository)
+	} else {
+		cp.hookRepository(svc.Git.Repository)
+	}
+}
+
+// SetSource changes what a service is built from: another repository, branch,
+// folder, Dockerfile or builder. What the change does not name besides, such
+// as the paths it watches, stays. It builds when the source is another one,
+// and runs what it ran until the build is done.
+func (cp *ControlPlane) SetSource(ctx context.Context, project, env, name string, git state.GitSource, token *string) (ServiceView, error) {
+	ctx, done := cp.inTurn(ctx, git.Repository, turnWait)
+	defer done()
+	old, err := cp.store.GetService(ctx, project, env, name)
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	if (state.GitSource{Repository: git.Repository}).Uploaded() {
+		return ServiceView{}, invalidArg("say which repository %s is built from", old.Label())
+	}
+	gated := false
+	if old.Git != nil {
+		gated = old.Git.Waits()
+		if git.Watch == nil {
+			git.Watch = old.Git.Watch
+		}
+	}
+	opts := state.ServiceOptions{Git: &git, GitToken: token}
+	commit, err := cp.prepareGit(ctx, project, env, name, &opts)
+	if err != nil {
+		return ServiceView{}, err
+	}
+	svc, change, err := cp.store.SetSource(ctx, project, env, name,
+		state.SourceChange{Git: *opts.Git, Token: token, Build: cp.sourceBuild(ctx, opts.Git, commit)}, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.changed(svc, change)
+	cp.hookSource(svc, gated)
+	cp.log.Info("source set", "service", svc.Label(), "repository", svc.Git.Repository, "branch", svc.Git.Branch, "builds", commit != "")
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }
 
 // notRebuiltNotes tells whoever made a change which services still run an

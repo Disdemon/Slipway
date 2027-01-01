@@ -256,6 +256,8 @@ type ControlPlane interface {
 	CleanUpMoves(ctx context.Context, project, env, name string, force bool, seen []string) (controlplane.ServiceView, error)
 	MoveDNS(ctx context.Context, project, env, name string) (controlplane.MoveDNS, error)
 	SetWatch(ctx context.Context, project, env, name string, watch []string) (controlplane.ServiceView, error)
+	// SetSource changes what a service is built from, and builds it.
+	SetSource(ctx context.Context, project, env, name string, git state.GitSource, token *string) (controlplane.ServiceView, error)
 	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration) (controlplane.ServiceView, error)
 	SetBuildTimeout(ctx context.Context, project, env, name string, timeout time.Duration) (controlplane.ServiceView, error)
 	CancelBuild(ctx context.Context, project, env, name string, number int) (state.Build, error)
@@ -297,6 +299,8 @@ type ControlPlane interface {
 	FreeDomain(ctx context.Context, project, env, name string) (controlplane.FreeDomain, error)
 	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy) (controlplane.ServiceView, error)
 	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (state.PreDeployLog, error)
+	// GetDeployOutput returns what the container of a failed deploy wrote.
+	GetDeployOutput(ctx context.Context, project, env, name string, number int) (state.DeployOutput, error)
 	ScanSettings(ctx context.Context) (state.ScanSettings, error)
 	SetScanSettings(ctx context.Context, set state.ScanSettings) (state.ScanSettings, error)
 	ImageScans(ctx context.Context) ([]state.ServiceScan, error)
@@ -550,6 +554,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move/cancel", deploy(s.cancelMove))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move/cleanup", deploy(s.cleanUpMoves))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/move/dns", view(s.moveDNS))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/source", deploy(s.setSource))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/watch", deploy(s.setWatch))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/wait-for-ci", deploy(s.setCIGate))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/build-limit", deploy(s.setBuildLimit))
@@ -566,6 +571,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/image", deploy(holdable(s.setImage)))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pre-deploy", deploy(holdable(s.setPreDeploy)))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys/{number}/pre-deploy", view(s.getPreDeployLog))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys/{number}/output", view(s.getDeployOutput))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds", deploy(s.build))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", view(s.listBuilds))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/branches", deploy(s.listBranches))

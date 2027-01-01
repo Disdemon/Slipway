@@ -2879,6 +2879,10 @@
        "null"
       ]
      },
+     "has_output": {
+      "description": "True when what the container of a failed deploy wrote was kept.",
+      "type": "boolean"
+     },
      "message": {
       "type": "string"
      },
@@ -2987,6 +2991,25 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "DeployOutput": {
+    "description": "The end of what the container of a failed deploy wrote.",
+    "properties": {
+     "deploy": {
+      "type": "integer"
+     },
+     "message": {
+      "type": "string"
+     },
+     "output": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deploy",
+     "output"
+    ],
     "type": "object"
    },
    "DeployPage": {
@@ -8823,6 +8846,10 @@
       ],
       "description": "A command run before a new version rolls out, such as a database migration. Nil means none."
      },
+     "restarted": {
+      "description": "The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. Slipway sets it.",
+      "type": "integer"
+     },
      "secrets": {
       "additionalProperties": {
        "type": "string"
@@ -11050,6 +11077,10 @@
        }
       ],
       "description": "A command run before a new version rolls out, such as a database migration. Nil means none."
+     },
+     "restarted": {
+      "description": "The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. Slipway sets it.",
+      "type": "integer"
      },
      "site": {
       "anyOf": [
@@ -23960,6 +23991,76 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/deploys/{number}/output": {
+   "get": {
+    "description": "The end of it, kept as the container itself is removed.",
+    "operationId": "showWhatContainerOfFailedDeployWrote",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The deploy's number.",
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployOutput"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show what the container of a failed deploy wrote",
+    "tags": [
+     "Deploys and builds"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/deploys/{number}/pre-deploy": {
    "get": {
     "operationId": "showOutputOfDeployPreDeployCommand",
@@ -28269,6 +28370,105 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/source": {
+   "put": {
+    "description": "Another repository, branch, folder, Dockerfile or builder. It builds, and runs what it ran until the build is done.",
+    "operationId": "changeWhatServiceIsBuiltFrom",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "repository": "https://github.com/acme/shop",
+        "branch": "main",
+        "context": "api"
+       },
+       "schema": {
+        "properties": {
+         "branch": {
+          "type": "string"
+         },
+         "builder": {
+          "type": "string"
+         },
+         "context": {
+          "type": "string"
+         },
+         "dockerfile": {
+          "type": "string"
+         },
+         "git_token": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "repository": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change what a service is built from",
+    "tags": [
+     "Deploys and builds"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/switch": {
    "post": {
     "operationId": "pointServicesAtRestoredDatabase",
@@ -32488,6 +32688,7 @@
     "deployAgain",
     "rollBack",
     "showOutputOfDeployPreDeployCommand",
+    "showWhatContainerOfFailedDeployWrote",
     "listKnownHolesInServiceImage",
     "lookForKnownHolesNow",
     "acceptKnownHoles",
@@ -32497,6 +32698,7 @@
     "showBuildAndItsLog",
     "cancelBuild",
     "setHowLongBuildMayTake",
+    "changeWhatServiceIsBuiltFrom",
     "setWhichPathsStartBuild",
     "setWhetherPushesWaitForCi",
     "showWebhookForPushes",

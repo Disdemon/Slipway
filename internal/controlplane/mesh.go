@@ -181,7 +181,11 @@ func (cp *ControlPlane) registryState(ctx context.Context, doc *agentv1.DesiredS
 		if err != nil {
 			return err
 		}
-		doc.Builder.KeepImages = keep
+		names, err := cp.store.WorkloadNames(ctx)
+		if err != nil {
+			return err
+		}
+		doc.Builder.KeepImages, doc.Builder.Existing = keep, &agentv1.ExistingWorkloads{Names: names}
 	}
 	return nil
 }

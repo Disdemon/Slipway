@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -25,9 +26,38 @@ var manifestTypes = []string{
 	"application/vnd.docker.distribution.manifest.v2+json",
 }
 
+// kept is what of the registry stays.
+type kept struct {
+	// images in use, as repository:tag.
+	images map[string]bool
+	// workloads of the services there are; nil when nobody said.
+	workloads map[string]bool
+}
+
+func keeping(b *agentv1.BuilderSettings) kept {
+	k := kept{images: map[string]bool{}}
+	for _, img := range b.GetKeepImages() {
+		if name, ok := strings.CutPrefix(img, workload.BuiltImageRegistry+"/"); ok {
+			k.images[name] = true
+		}
+	}
+	if b.GetExisting() != nil {
+		k.workloads = map[string]bool{}
+		for _, name := range b.GetExisting().GetNames() {
+			k.workloads[name] = true
+		}
+	}
+	return k
+}
+
 // expired returns the tags of a repository to delete: all builds but the
-// Keep newest, except those in keep. Tags that are not builds stay.
-func expired(repo string, tags []string, keep map[string]bool) []string {
+// Keep newest, or all of a service that is gone, except those in use. Tags
+// that are not builds stay.
+func expired(repo string, tags []string, keep kept) []string {
+	newest := Keep
+	if keep.workloads != nil && !keep.workloads[repo] {
+		newest = 0
+	}
 	type build struct {
 		tag    string
 		number int
@@ -41,7 +71,7 @@ func expired(repo string, tags []string, keep map[string]bool) []string {
 	sort.Slice(builds, func(i, j int) bool { return builds[i].number > builds[j].number })
 	var out []string
 	for i, b := range builds {
-		if i < Keep || keep[repo+":"+b.tag] {
+		if i < newest || keep.images[repo+":"+b.tag] {
 			continue
 		}
 		out = append(out, b.tag)
@@ -68,22 +98,66 @@ func buildNumber(tag string) (int, bool) {
 const collectTimeout = 30 * time.Minute
 
 // Pushing keeps the clean-up away while a build pushes, which could lose
-// layers of the image to it, and waits for one that is under way. The caller
-// calls done once it has pushed.
-func (r *Registry) Pushing() (done func()) {
-	r.pushing.Lock()
-	return r.pushing.Unlock
+// layers of the image to it, and waits for one that is under way, after
+// calling waiting. The caller calls done once it has pushed.
+func (r *Registry) Pushing(ctx context.Context, waiting func()) (done func(), err error) {
+	if done, ok := r.alone(); ok {
+		return done, nil
+	}
+	waiting()
+	select {
+	case r.turn() <- struct{}{}:
+		return func() { <-r.turn() }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// alone is for a push or a clean-up, if neither goes on.
+func (r *Registry) alone() (done func(), ok bool) {
+	select {
+	case r.turn() <- struct{}{}:
+		return func() { <-r.turn() }, true
+	default:
+		return nil, false
+	}
+}
+
+// turn holds a token while an image is pushed, or the clean-up runs.
+func (r *Registry) turn() chan struct{} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.busy == nil {
+		r.busy = make(chan struct{}, 1)
+	}
+	return r.busy
+}
+
+// cleanUp deletes old images in the background if it is time and no build
+// pushes: it can take long, and deploys do not wait for it.
+func (r *Registry) cleanUp(ctx context.Context, address string, builder *agentv1.BuilderSettings) {
+	if r.now().Sub(r.lastGC) < gcEvery {
+		return
+	}
+	done, ok := r.alone()
+	if !ok {
+		return
+	}
+	// Tried again in an hour, failed or not.
+	r.lastGC = r.now()
+	go func() {
+		defer done()
+		ctx, cancel := context.WithTimeout(ctx, collectTimeout)
+		defer cancel()
+		if err := r.collect(ctx, address, keeping(builder)); err != nil && ctx.Err() == nil {
+			r.Log.Warn("registry retention", "err", err)
+		}
+	}()
 }
 
 // collect deletes the images past retention and frees their space. It runs
 // only while no build pushes.
-func (r *Registry) collect(ctx context.Context, address string, keepImages []string) error {
-	keep := map[string]bool{}
-	for _, img := range keepImages {
-		if name, ok := strings.CutPrefix(img, workload.BuiltImageRegistry+"/"); ok {
-			keep[name] = true
-		}
-	}
+func (r *Registry) collect(ctx context.Context, address string, keep kept) error {
 	c, err := r.client()
 	if err != nil {
 		return err
@@ -124,7 +198,7 @@ func (r *Registry) collect(ctx context.Context, address string, keepImages []str
 // deleteExpired deletes a repository's images past retention, and returns how
 // many. Two builds of the same code are one image with two tags, and deleting
 // it takes every tag along: one that a kept tag names stays.
-func deleteExpired(ctx context.Context, c *http.Client, base, repo string, keep map[string]bool) (int, error) {
+func deleteExpired(ctx context.Context, c *http.Client, base, repo string, keep kept) (int, error) {
 	var list struct {
 		Tags []string `json:"tags"`
 	}

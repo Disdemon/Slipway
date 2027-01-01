@@ -123,6 +123,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/projects/{project}/services/{name}/move":                     "service.move",
 	"POST /api/v1/projects/{project}/services/{name}/move/cancel":              "service.move_cancel",
 	"POST /api/v1/projects/{project}/services/{name}/move/cleanup":             "service.move_cleanup",
+	"PUT /api/v1/projects/{project}/services/{name}/source":                    "service.source",
 	"PUT /api/v1/projects/{project}/services/{name}/watch":                     "service.watch",
 	"PUT /api/v1/projects/{project}/services/{name}/wait-for-ci":               "service.wait_for_ci",
 	"PUT /api/v1/projects/{project}/services/{name}/build-limit":               "service.build_limit",

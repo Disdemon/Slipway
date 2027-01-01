@@ -830,6 +830,7 @@ func (c *Change) merge(o Change) {
 		c.Rebuilt = slices.DeleteFunc(c.Rebuilt, func(have Service) bool { return have.ID == r.ID })
 		c.Rebuilt = append(c.Rebuilt, r)
 	}
+	c.Ended = append(c.Ended, o.Ended...)
 	for _, r := range o.NotRebuilt {
 		c.NotRebuilt = slices.DeleteFunc(c.NotRebuilt, func(have NotRebuilt) bool { return have.Service.ID == r.Service.ID })
 		c.NotRebuilt = append(c.NotRebuilt, r)

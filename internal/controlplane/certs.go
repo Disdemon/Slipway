@@ -247,23 +247,28 @@ func (cp *ControlPlane) shipCertificates(ctx context.Context) {
 }
 
 // certificateState adds to a node's desired state the issued wildcard
-// certificates that cover its routes.
+// certificates that cover its routes, its status pages and the dashboard.
 func (cp *ControlPlane) certificateState(ctx context.Context, doc *agentv1.DesiredState) error {
-	if len(doc.GetRoutes()) == 0 && len(doc.GetStatusDomains()) == 0 {
-		return nil
-	}
 	list, err := cp.store.WildcardCerts(ctx)
+	if err != nil || len(list) == 0 {
+		return err
+	}
+	dashboards, err := cp.store.Dashboards(ctx)
 	if err != nil {
 		return err
+	}
+	// The server knows the dashboard's installed domain by itself, so it is in
+	// none of what slipd tells it.
+	domains := slices.Concat(doc.GetStatusDomains(), []string{dashboards[doc.GetNodeId()]})
+	for _, r := range doc.GetRoutes() {
+		domains = append(domains, r.GetDomain())
 	}
 	now := cp.now()
 	for _, w := range list {
 		if w.CertPEM == "" || w.NotAfter == nil || !now.Before(*w.NotAfter) {
 			continue
 		}
-		used := slices.ContainsFunc(doc.GetRoutes(), func(r *agentv1.Route) bool { return certs.Covers(w.Name, r.GetDomain()) }) ||
-			slices.ContainsFunc(doc.GetStatusDomains(), func(d string) bool { return certs.Covers(w.Name, d) })
-		if !used {
+		if !slices.ContainsFunc(domains, func(d string) bool { return certs.Covers(w.Name, d) }) {
 			continue
 		}
 		if doc.Proxy == nil {

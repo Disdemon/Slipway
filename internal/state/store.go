@@ -264,12 +264,20 @@ type NotRebuilt struct {
 // the caller can tell them.
 type Change struct {
 	Nodes []string
-	// Rebuilt are the services the change queued a build for, because it
-	// changed what their builds get.
+	// Rebuilt are the services the change queued a build for: it changed
+	// their source, or what their builds get.
 	Rebuilt []Service
+	// Ended are the builds the change ended before they were done.
+	Ended []EndedBuild
 	// NotRebuilt are services whose builds would now get different
 	// variables, which the change did not build again.
 	NotRebuilt []NotRebuilt
+}
+
+// EndedBuild is a build that ended because something else took its place.
+type EndedBuild struct {
+	Service Service
+	Build   Build
 }
 
 // Store holds the control plane's state.
@@ -415,6 +423,10 @@ type Store interface {
 	// RecordSkip records a push that did not build a service, for the
 	// timeline.
 	RecordSkip(ctx context.Context, serviceID string, p SkippedPush, now time.Time) error
+	// SetSource changes what a service is built from and queues the build
+	// given, keeping the rest of the service. It runs what it ran until that
+	// build is done.
+	SetSource(ctx context.Context, project, env, name string, src SourceChange, now time.Time) (Service, Change, error)
 	// SetWatch changes the paths a service watches, building nothing.
 	SetWatch(ctx context.Context, project, env, name string, watch []string, now time.Time) (Service, error)
 	// SetCIGate turns waiting for CI on or off for a service built from git,
@@ -683,6 +695,10 @@ type Store interface {
 	SetPreDeployRunner(ctx context.Context, serviceID string, number int, from, to string, replica int) (bool, error)
 	// GetPreDeployLog returns what a deploy's pre-deploy command did.
 	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (PreDeployLog, error)
+	// SaveDeployOutput keeps what the container of a failed deploy wrote, and
+	// GetDeployOutput returns it.
+	SaveDeployOutput(ctx context.Context, serviceID string, number int, output string) error
+	GetDeployOutput(ctx context.Context, project, env, name string, number int) (DeployOutput, error)
 	// SetPreDeploy sets or, with nil, removes a service's pre-deploy command
 	// and deploys the change.
 	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy, now time.Time) (Service, Change, error)
@@ -747,6 +763,12 @@ type Store interface {
 	SetBuildTimeout(ctx context.Context, project, env, name string, timeout time.Duration, now time.Time) (Service, error)
 	// BuildForDeploy returns the build that made a deploy.
 	BuildForDeploy(ctx context.Context, serviceID string, deploy int) (Build, error)
+	// SupersededBuilds returns the builds whose deploys a deploy took the
+	// place of before they were done.
+	SupersededBuilds(ctx context.Context, serviceID string, deploy int) ([]Build, error)
+	// BuildGitHubDeployment returns the GitHub deployment recorded for a
+	// build, or 0.
+	BuildGitHubDeployment(ctx context.Context, serviceID string, number int) (int64, error)
 	// ActiveBuilds returns the running and the oldest queued builds of a
 	// node, MaxJobsSent at most.
 	ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error)
@@ -756,6 +778,8 @@ type Store interface {
 	// RegistryKeep returns the images built on a builder that services use
 	// now, which its registry keeps past retention.
 	RegistryKeep(ctx context.Context, nodeID string) ([]string, error)
+	// WorkloadNames returns the workload of every service.
+	WorkloadNames(ctx context.Context) ([]string, error)
 	// RecentDeployImages returns the images of the services' newest deploys
 	// and of their last KeepDeploys that succeeded.
 	RecentDeployImages(ctx context.Context, serviceIDs []string) ([]string, error)

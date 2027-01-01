@@ -587,6 +587,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		NodeID:      a.NodeID(),
 		Current:     a.Current,
 		Changed:     a.Changed,
+		Connected:   a.Connected,
 		Secrets:     a.BuildSecrets,
 		Source:      a.BuildSource,
 		SourceDir:   filepath.Join(*dataDir, "build-sources"),

@@ -211,6 +211,60 @@ func TestStopFirstOldAgent(t *testing.T) {
 	}
 }
 
+// Nor a restart, for which it would keep the container it has.
+func TestRestartOldAgent(t *testing.T) {
+	now := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	cp, _ := predeployCluster(t, &now, []string{"n1"})
+	ctx := context.Background()
+	cp.hub.restarts("n1", false)
+	restart := func(name string) state.Service {
+		t.Helper()
+		if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: name, Image: "app:1"}, state.ServiceOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := cp.Redeploy(ctx, "shop", "", name); err != nil {
+			t.Fatal(err)
+		}
+		_ = given(t, cp, "n1")
+		svc, err := cp.store.GetService(ctx, "shop", "", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	if svc := restart("web"); svc.Deploy.Status != state.DeployFailed || !strings.Contains(svc.Deploy.Message, "too old for restarting a service") {
+		t.Errorf("the restart is %s: %s", svc.Deploy.Status, svc.Deploy.Message)
+	}
+	cp.hub.restarts("n1", true)
+	svc := restart("api")
+	if svc.Deploy.Status != state.DeployPending {
+		t.Errorf("a new agent refused it: %s", svc.Deploy.Message)
+	}
+	// The container from before it does not count as the restart.
+	report := func(hash string) state.DeployStatus {
+		t.Helper()
+		agent := &agentService{cp: cp}
+		if _, err := agent.ReportStatus(context.WithValue(ctx, nodeIDKey{}, "n1"), &agentv1.ReportStatusRequest{Workloads: []*agentv1.WorkloadStatus{{
+			Name: svc.WorkloadName(), State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, SpecHash: hash}}}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := cp.store.GetService(ctx, "shop", "", "api")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Deploy.Status
+	}
+	w := svc.Workload()
+	old := w
+	old.Restarted = 0
+	if got := report(old.Hash()); got != state.DeployPending {
+		t.Errorf("with the old container the restart is %s", got)
+	}
+	if got := report(w.Hash()); got != state.DeploySucceeded {
+		t.Errorf("with the new one it is %s", got)
+	}
+}
+
 // Nor a website without a container, whose image it would run.
 func TestSiteOldAgent(t *testing.T) {
 	now := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)

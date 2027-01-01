@@ -42,6 +42,21 @@ func TestSetPreDeploy(t *testing.T) {
 	}
 }
 
+func (f *fakeControlPlane) GetDeployOutput(_ context.Context, _, _, _ string, number int) (state.DeployOutput, error) {
+	return state.DeployOutput{Deploy: number, Output: "Error: no DATABASE_URL\n"}, nil
+}
+
+func TestGetDeployOutput(t *testing.T) {
+	const url = "/api/v1/projects/default/services/web/deploys/"
+	rec := serve(t, &fakeControlPlane{}, http.MethodGet, url+"2/output", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"output":"Error: no DATABASE_URL\n"`) {
+		t.Fatalf("output: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, &fakeControlPlane{}, http.MethodGet, url+"x/output", ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("deploy x: %d", rec.Code)
+	}
+}
+
 func TestGetPreDeployLog(t *testing.T) {
 	const url = "/api/v1/projects/default/services/web/deploys/"
 	rec := serve(t, &fakeControlPlane{}, http.MethodGet, url+"2/pre-deploy", "")

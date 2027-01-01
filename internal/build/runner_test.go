@@ -45,6 +45,8 @@ type fakeDocker struct {
 	// rewrites are the files written over with "> $F".
 	rewrites []string
 	scripts  []string
+	// createFails, if set, is why no container is made.
+	createFails error
 	// buildctl handles a build command: what it writes and its exit code.
 	buildctl func(cmd []string, stdout, stderr io.Writer) int
 }
@@ -108,6 +110,9 @@ func (f *fakeDocker) PullImage(_ context.Context, ref string) error {
 func (f *fakeDocker) CreateContainer(_ context.Context, name string, cfg docker.ContainerConfig) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.createFails != nil {
+		return "", f.createFails
+	}
 	f.nextID++
 	id := fmt.Sprintf("bk%d", f.nextID)
 	f.containers[id] = docker.Container{ID: id, Names: []string{"/" + name}, State: "created", Labels: cfg.Labels}

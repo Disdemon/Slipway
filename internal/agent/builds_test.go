@@ -154,7 +154,7 @@ func TestBuildFromGitDeploys(t *testing.T) {
 		}
 	}
 	report([]*agentv1.BuildStatus{{Workload: "default-web", Number: 1, State: agentv1.BuildState_BUILD_STATE_RUNNING, LogTail: "#1 load\x1b[0m\n", LogSize: 9}})
-	if b := waitBuild(1, state.BuildRunning); b.Log != "#1 load[0m\n" || b.LogSize != 9 {
+	if b := waitBuild(1, state.BuildRunning); b.Log != "#1 load\n" || b.LogSize != 9 {
 		t.Fatalf("running build %+v", b)
 	}
 	report([]*agentv1.BuildStatus{{Workload: "default-web", Number: 1, State: agentv1.BuildState_BUILD_STATE_SUCCEEDED, LogTail: "done\n", LogSize: 20}})
