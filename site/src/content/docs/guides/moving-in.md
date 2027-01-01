@@ -16,13 +16,13 @@ Slipway can run beside Dokploy or Coolify, take over from it, and then remove it
 2. **Ask whether the server is ready.** This changes nothing. It says what would be in the way, and how to solve it.
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --check --beside dokploy
+   curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --check --beside dokploy
    ```
 
 3. **Install Slipway beside it.** Use `--beside coolify` for Coolify. Point the domain for Slipway's dashboard at the server first, or leave out `--domain` to get a free one.
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com --beside dokploy
+   curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --domain slip.example.com --beside dokploy
    ```
 
 4. **Move your apps in.** [Make a key](#1-make-a-key), open **Move in** and choose the one beside Slipway. Then [read it](#2-read-what-is-there) and [recreate](#3-recreate-it) what you want. Visitors still reach the old apps.

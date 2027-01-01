@@ -61,7 +61,7 @@ It checks the signature of `SHA256SUMS`, then every listed file that is in the f
 
 ## Check the installer before running it
 
-The [install command](/start/install/) pipes `install.sh` from the repository's `main` branch into a shell, so it trusts GitHub and HTTPS for the script itself. To check the script first, take the one from the release:
+The [install command](/start/install/) pipes the `install.sh` of the latest release into a shell, so it trusts GitHub and HTTPS for the script itself. It is signed like the rest of the release. To check it first:
 
 ```sh
 VERSION=v0.1.0
