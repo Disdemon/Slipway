@@ -71,13 +71,20 @@ async function barriers(page) {
     const same = (v, n) => v.id === 'target-size' && n.html.includes('its fields')
     return violations.flatMap((v) => v.nodes.filter((n) => !same(v, n)).map((n) => `${v.id}: ${n.target.join(' ')} ${n.any[0]?.message ?? n.all[0]?.message ?? v.help}`))
   })
-  const found = await measure()
-  // A button that was busy a moment ago may start to change after the wait
-  // above, while axe looks. What is wrong stays wrong, so it is measured again.
-  if (!found.some((f) => f.startsWith('color-contrast'))) return found
-  await page.waitForTimeout(700)
-  return measure()
+  let found = await measure()
+  // A button that was busy a moment ago, or is again with each new log line,
+  // may change while axe looks. What is wrong stays wrong, so colors are
+  // measured again, and only what every look finds counts.
+  for (let i = 0; i < 3 && found.some((f) => f.startsWith('color-contrast')); i++) {
+    await page.waitForTimeout(700)
+    const again = new Set((await measure()).map(place))
+    found = found.filter((f) => !f.startsWith('color-contrast') || again.has(place(f)))
+  }
+  return found
 }
+
+// place is what axe found and where, without the colors it measured.
+const place = (f) => f.split(' Element has ')[0]
 
 async function walk(size, where, list) {
   const page = await open(size, where)
