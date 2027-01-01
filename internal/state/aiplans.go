@@ -251,6 +251,7 @@ func (s *PostgresStore) MovePlan(ctx context.Context, id int64, from []PlanStatu
 		   decided_at = CASE WHEN $4 <> '' AND $3 IN ('running', 'denied') THEN $5 ELSE decided_at END,
 		   auto = CASE WHEN $3 = 'running' AND status <> 'undoing' THEN $6 ELSE auto END,
 		   undone_by = CASE WHEN $3 = 'undoing' THEN $4 ELSE undone_by END,
+		   started_at = CASE WHEN $3 IN ('running', 'undoing') THEN $5 ELSE started_at END,
 		   finished_at = CASE WHEN $3 IN ('denied', 'expired') THEN $5 ELSE finished_at END
 		 WHERE id = $1 AND status = ANY($2)`, id, st, status, decidedBy, now, auto)
 	if err != nil {
@@ -297,7 +298,7 @@ func (s *PostgresStore) ExpirePlans(ctx context.Context, before, stale, now time
 	}
 	_, err := s.pool.Exec(ctx,
 		`UPDATE ai_plans SET status = 'failed', message = 'slipd stopped while it ran; check the service.', finished_at = $2
-		 WHERE status IN ('running', 'undoing') AND coalesce(decided_at, created_at) < $1`, stale, now)
+		 WHERE status IN ('running', 'undoing') AND coalesce(started_at, decided_at, created_at) < $1`, stale, now)
 	return err
 }
 
