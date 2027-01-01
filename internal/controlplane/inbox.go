@@ -83,7 +83,7 @@ func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) 
 			!a.StartedAt.After(read.To))
 	}
 	if state.RoleRank(u.Role) >= state.RoleRank(state.RoleDeveloper) {
-		plans, err := cp.store.ListPlans(ctx, state.PlanFilter{Limit: 100, Statuses: []state.PlanStatus{state.PlanProposed, state.PlanRunning,
+		plans, err := cp.store.ListPlans(ctx, state.PlanFilter{Limit: 100, Projects: u.OnlyProjects(), Statuses: []state.PlanStatus{state.PlanProposed, state.PlanRunning,
 			state.PlanSucceeded, state.PlanFailed, state.PlanDenied, state.PlanUndoing, state.PlanUndone}})
 		if err != nil {
 			return Inbox{}, err
@@ -91,7 +91,7 @@ func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) 
 		for _, p := range plans {
 			// One a policy approved never waited for anyone. It is news only
 			// if Slipway started it, about an alert.
-			if !u.CanReach(p.Project) || p.Auto && p.AlertID == 0 {
+			if p.Auto && p.AlertID == 0 {
 				continue
 			}
 			add(InboxItem{ID: "plan:" + strconv.FormatInt(p.ID, 10), Kind: InboxApproval, Subject: state.Service{Project: p.Project, Environment: p.Environment, Name: p.Service}.Label(),

@@ -155,6 +155,27 @@ func TestInbox(t *testing.T) {
 	if r, err := cp.store.InboxRead(ctx, admin.ID); err != nil || r.Items["alert:1"] || !r.Items["update:v0.2.0"] {
 		t.Errorf("after pruning: %+v, %v", r, err)
 	}
+
+	// However many plans other projects have since, theirs is there.
+	now = now.Add(time.Minute)
+	if _, err := cp.store.CreatePlan(ctx, state.Plan{Project: "blog", Service: "site", Steps: []state.PlanStep{}, Status: state.PlanProposed}, now); err != nil {
+		t.Fatal(err)
+	}
+	for range 101 {
+		plan(0)
+	}
+	ids, _ = box(blogger)
+	expect("someone in a quieter project", ids, "approval blog/site open", "alert disk_full server box-1 open")
+	none := state.User{Role: state.RoleDeveloper}
+	for _, c := range []struct {
+		u    state.User
+		want string
+	}{{admin, "shop"}, {blogger, "blog"}, {none, ""}} {
+		plans, err := cp.ListPlans(ctx, state.PlanFilter{Projects: c.u.OnlyProjects(), Limit: 1})
+		if err != nil || len(plans) != min(len(c.want), 1) || len(plans) == 1 && plans[0].Project != c.want {
+			t.Errorf("the newest plan for %s: %+v, %v; want one of %q", c.u.Email, plans, err, c.want)
+		}
+	}
 }
 
 // A failed build makes no deploy, and still has to reach someone.

@@ -162,7 +162,7 @@ func (cp *ControlPlane) sendDueAlerts(ctx context.Context) error {
 		cp.sender.mu.Lock()
 		cp.sender.busy[t.ID()] = true
 		cp.sender.mu.Unlock()
-		cp.sender.wg.Go(func() { cp.sendInOrder(ctx, t, messages, send) })
+		cp.sender.wg.Go(func() { cp.pass(func() { cp.sendInOrder(ctx, t, messages, send) }) })
 	}
 	return nil
 }

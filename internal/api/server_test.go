@@ -30,6 +30,8 @@ type fakeControlPlane struct {
 	stackContent string
 	noHooks      bool
 	hooking      sync.Mutex // deliveries come at the same time
+	// statusDomains are the status pages' domains, in place of the usual one.
+	statusDomains func(context.Context) ([]string, error)
 
 	failovers    [][]string
 	cared        []string

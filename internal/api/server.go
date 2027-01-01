@@ -373,7 +373,8 @@ type ControlPlane interface {
 	ListProbes(ctx context.Context) ([]state.Probe, error)
 	CreateProbe(ctx context.Context, name string) (controlplane.NewProbe, error)
 	DeleteProbe(ctx context.Context, id string) error
-	ProbeExchange(ctx context.Context, token, address string, results []uptime.Result) ([]uptime.Check, error)
+	ProbeByToken(ctx context.Context, token string) (state.Probe, error)
+	ProbeExchange(ctx context.Context, p state.Probe, address string, results []uptime.Result) ([]uptime.Check, error)
 	ListStatusPages(ctx context.Context) ([]state.StatusPage, error)
 	SaveStatusPage(ctx context.Context, p state.StatusPage) (state.StatusPage, error)
 	DeleteStatusPage(ctx context.Context, id int64) error

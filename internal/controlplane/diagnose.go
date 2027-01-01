@@ -132,7 +132,7 @@ func (cp *ControlPlane) Diagnose(ctx context.Context, project, env, name string,
 	cp.emit(EventDiagnosis, svc.Project, svc.Environment, svc.Name)
 
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		rctx, cancel := context.WithTimeout(context.Background(), DiagnosisTimeout)
 		defer cancel()
@@ -148,7 +148,7 @@ func (cp *ControlPlane) Diagnose(ctx context.Context, project, env, name string,
 			defer cancel()
 			cp.proposePlan(pctx, settings, svc, d, out.Result, out.Prompt, redact)
 		}
-	}()
+	})
 	return d, nil
 }
 

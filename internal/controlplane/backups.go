@@ -308,14 +308,14 @@ func (cp *ControlPlane) settleBackups(ctx context.Context, nodeID string, prev m
 		}
 		if backup.Kind == state.KindBackup && backup.Trigger == state.BackupSchedule {
 			cp.statusWG.Add(1)
-			go func() {
+			go cp.pass(func() {
 				defer cp.statusWG.Done()
 				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 				defer cancel()
 				if err := cp.expireBackups(ctx, svc); err != nil {
 					cp.log.Warn("remove old backups", "service", svc.Label(), "err", err)
 				}
-			}()
+			})
 		}
 	}
 	return errors.Join(errs...)

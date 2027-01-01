@@ -235,6 +235,9 @@ type ControlPlane struct {
 	// planPollEvery, if set, is how often a plan's deploys are checked, for
 	// tests.
 	investigated investigations
+	// autoPlans is held while a plan that runs without a person is counted
+	// and started.
+	autoPlans sync.Mutex
 	// writers are the code fixes the AI is writing.
 	writers       writers
 	planPollEvery time.Duration

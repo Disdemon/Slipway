@@ -255,11 +255,11 @@ func (cp *ControlPlane) StartControlPlaneBackup(ctx context.Context) error {
 }
 
 func (cp *ControlPlane) startCPBackup(ctx context.Context, trigger string) {
-	go func() {
+	go cp.pass(func() {
 		if _, err := cp.BackUpControlPlane(context.WithoutCancel(ctx), trigger); err != nil && !errors.Is(err, ErrConflict) {
 			cp.log.Error("control-plane backup", "trigger", trigger, "err", err)
 		}
-	}()
+	})
 }
 
 // BackUpControlPlane backs the control plane up now, and waits for it.
@@ -344,7 +344,7 @@ func (cp *ControlPlane) scheduleControlPlaneBackups(ctx context.Context) {
 	t := time.NewTicker(cpBackupCheck)
 	defer t.Stop()
 	for {
-		cp.nightlyCPBackup(ctx)
+		cp.pass(func() { cp.nightlyCPBackup(ctx) })
 		select {
 		case <-ctx.Done():
 			return

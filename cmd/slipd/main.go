@@ -247,18 +247,15 @@ func run(cfg config, logger *slog.Logger) error {
 	mux.Handle("/", apiHandler)
 	// A status page's domain reaches only its page (ADR-041).
 	handler := api.StatusHosts(cp, logger, mux)
-	httpSrv := &http.Server{
-		Addr:              cfg.apiAddr,
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	httpSrv := api.NewServer(handler)
+	httpSrv.Addr = cfg.apiAddr
 	var sockSrv *http.Server
 	var sockLis net.Listener
 	if cfg.socket != "" {
 		if sockLis, err = listenSocket(cfg.socket); err != nil {
 			return err
 		}
-		sockSrv = &http.Server{Handler: api.BehindProxy(handler), ReadHeaderTimeout: 10 * time.Second}
+		sockSrv = api.NewServer(api.BehindProxy(handler))
 	}
 	if cfg.tlsCert == "" && !loopback(cfg.apiAddr) {
 		logger.Warn("the dashboard and API listen beyond loopback without HTTPS; passwords and tokens cross the network in the clear. "+

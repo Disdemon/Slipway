@@ -572,7 +572,7 @@ func (cp *ControlPlane) githubDeployment(svc state.Service, number int, commit s
 		return
 	}
 	cp.statusWG.Add(1)
-	cp.telling.do(fmt.Sprintf("build %s %d", svc.ID, number), func() {
+	cp.tell(fmt.Sprintf("build %s %d", svc.ID, number), func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()

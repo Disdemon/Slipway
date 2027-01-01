@@ -85,8 +85,9 @@ An API token can no longer turn on two-factor sign-in, which would lock its memb
 
 What does not need a sign-in cannot use up the disk or the memory: refused requests are
 written to the audit log up to a number per hour, with the rest counted; a webhook's body is
-read only after its address is known, and only a few large ones at a time; unfinished
-sign-ins make room for new ones of the same network.
+read only after its address is known, and only a few large ones at a time; what anyone not
+signed in sends has half a minute to arrive, and a connection without a request is closed
+after five; unfinished sign-ins make room for new ones of the same network.
 
 ### Viewers and Compose files
 

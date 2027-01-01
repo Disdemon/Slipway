@@ -68,15 +68,12 @@ type SaveFileRequest struct {
 }
 
 func (s *server) saveFile(w http.ResponseWriter, r *http.Request) {
-	note := auditNoteFrom(r.Context())
-	// Until the path is known, and in place of the text after that.
-	note.set("request", map[string]any{"bytes": r.ContentLength})
 	var req SaveFileRequest
 	// JSON writes some characters as six.
 	if !decodeStrict(w, r, &req, 6*files.MaxText+64<<10) {
 		return
 	}
-	note.set("request", map[string]any{"path": req.Path, "bytes": len(req.Text), "version": req.Version})
+	auditNoteFrom(r.Context()).set("request", map[string]any{"path": req.Path, "bytes": len(req.Text), "version": req.Version})
 	if len(req.Text) > files.MaxText {
 		writeError(w, http.StatusRequestEntityTooLarge, "the text is longer than 1 MiB; upload it as a file instead")
 		return

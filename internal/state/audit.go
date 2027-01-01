@@ -117,6 +117,12 @@ func (s *PostgresStore) AppendAudit(ctx context.Context, e AuditEntry) (AuditEnt
 	return e, err
 }
 
+// storable returns s as Postgres can store it: bytes that are not UTF-8, and
+// NUL, become the replacement character, which shows that something was there.
+func storable(s string) string {
+	return strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", "\ufffd"), "\ufffd")
+}
+
 func (s *PostgresStore) appendAudit(ctx context.Context, tx pgx.Tx, e AuditEntry) (AuditEntry, error) {
 	b, err := s.keys.box(auditScope)
 	if err != nil {
@@ -129,6 +135,11 @@ func (s *PostgresStore) appendAudit(ctx context.Context, tx pgx.Tx, e AuditEntry
 		e.ActorKind, e.Actor = ActorSystem, "slipd"
 	}
 	e.At = e.At.UTC().Truncate(time.Microsecond)
+	// One byte Postgres does not take, as in a User-Agent, would lose the whole
+	// entry, and what it is about has been done.
+	for _, f := range []*string{&e.ActorKind, &e.ActorID, &e.Actor, &e.Token, &e.Address, &e.UserAgent, &e.Action, &e.Project, &e.Environment, &e.Target} {
+		*f = storable(*f)
+	}
 	e.Actor, e.Token, e.Address, e.UserAgent = clip(e.Actor, 320), clip(e.Token, 100), clip(e.Address, 100), clip(e.UserAgent, 300)
 	var details bytes.Buffer
 	if len(e.Details) == 0 || json.Compact(&details, e.Details) != nil || details.Len() > 64<<10 {

@@ -623,7 +623,7 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		return
 	}
 	cp.statusWG.Add(1)
-	cp.telling.do("commit "+svc.ID+" "+commit, func() {
+	cp.tell("commit "+svc.ID+" "+commit, func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()

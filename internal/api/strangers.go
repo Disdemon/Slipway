@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,9 +28,59 @@ const (
 	smallHook = 256 << 10
 	// hookSlots is how many larger ones are read at once.
 	hookSlots = 6
-	hookRead  = 30 * time.Second
 	hookWait  = 10 * time.Second
 )
+
+// strangerRead is how long the body of a request may take to arrive, webhooks'
+// too, until it is known who sent it.
+var strangerRead = 30 * time.Second
+
+// NewServer serves h, the API and what is beside it, and does not wait for
+// ever for those who are not signed in.
+func NewServer(h http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           hurryStrangers(h),
+		ReadHeaderTimeout: 10 * time.Second,
+		// Longer than the 2 minutes Caddy keeps a connection it does not use:
+		// it must not send a request on one that is closing.
+		IdleTimeout: 5 * time.Minute,
+	}
+}
+
+// hurryStrangers gives the body of a request strangerRead to arrive. The limit
+// is lifted once it has, and by noHurry. A request without a body gets none:
+// there it would end what the request is answered with, such as the event
+// stream.
+func hurryStrangers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil && r.Body != http.NoBody {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(strangerRead))
+			hurried := *r
+			hurried.Body = &hurriedBody{r.Body, w}
+			r = &hurried
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// noHurry lifts the limit of hurryStrangers: a member may take their time, as
+// with source or a file that is uploaded.
+func noHurry(w http.ResponseWriter) {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
+}
+
+type hurriedBody struct {
+	io.ReadCloser
+	w http.ResponseWriter
+}
+
+func (b *hurriedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF {
+		noHurry(b.w)
+	}
+	return n, err
+}
 
 // refusals counts the refused sign-ins written to the audit log.
 type refusals struct {
@@ -68,9 +119,11 @@ func strangerDetails(body any) any {
 	return nil
 }
 
+// cut returns at most the first n bytes of s, without half a character at the
+// end.
 func cut(s string, n int) string {
 	if len(s) > n {
-		return s[:n]
+		return strings.ToValidUTF8(s[:n], "")
 	}
 	return s
 }
@@ -97,9 +150,10 @@ func (s *server) hookBody(w http.ResponseWriter, r *http.Request, kind, id strin
 			return nil, false
 		}
 	}
+	// Lifted once it is read in full, and not before: net/http would wait for
+	// the rest of one that stalled before it sends the answer.
 	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Now().Add(hookRead))
-	defer func() { _ = rc.SetReadDeadline(time.Time{}) }()
+	_ = rc.SetReadDeadline(time.Now().Add(strangerRead))
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
 	var large *http.MaxBytesError
 	switch {
@@ -107,6 +161,8 @@ func (s *server) hookBody(w http.ResponseWriter, r *http.Request, kind, id strin
 		writeError(w, http.StatusRequestEntityTooLarge, "the payload is too large")
 	case err != nil:
 		writeError(w, http.StatusBadRequest, "the payload did not arrive in full")
+	default:
+		_ = rc.SetReadDeadline(time.Time{})
 	}
 	return body, err == nil
 }

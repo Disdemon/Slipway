@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -62,6 +63,8 @@ func HTTPHandler(api http.Handler, log *slog.Logger, opts Options) http.Handler 
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
+		// A member's request may take its time to arrive: see api.NewServer.
+		_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 		o := opts
 		if o.DashboardURL == "" && r.Host != "" {
 			o.DashboardURL = Origin(r)

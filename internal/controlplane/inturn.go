@@ -112,6 +112,12 @@ func (o *inOrder) do(key string, f func()) {
 	}
 }
 
+// tell tells a git host something in the background, after what was told before
+// with the same key.
+func (cp *ControlPlane) tell(key string, f func()) {
+	cp.telling.do(key, func() { cp.pass(f) })
+}
+
 func (o *inOrder) work(key string) {
 	for {
 		o.mu.Lock()

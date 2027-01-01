@@ -122,7 +122,7 @@ func (s *server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	if e := q.Get("error"); e != "" {
 		msg := "the sign-in was cancelled"
 		if e != "access_denied" {
-			msg = "the provider refused the sign-in: " + truncate(e+" "+q.Get("error_description"), 200)
+			msg = "the provider refused the sign-in: " + strings.TrimSpace(cut(e+" "+q.Get("error_description"), 200))
 		}
 		s.ssoPage(w, http.StatusUnauthorized, "", msg)
 		return
@@ -155,13 +155,6 @@ func (s *server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	note.actor(ns.User)
 	setSessionCookie(w, r, ns.Cookie, ns.ExpiresAt)
 	s.ssoPage(w, http.StatusOK, next, "")
-}
-
-func truncate(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return strings.TrimSpace(s)
 }
 
 // ssoMessage is what the sign-in page says when single sign-on fails.

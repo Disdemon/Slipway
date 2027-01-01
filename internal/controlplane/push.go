@@ -198,9 +198,11 @@ func (cp *ControlPlane) pushPlan(ctx context.Context, p state.Plan) {
 	label := state.Service{Project: p.Project, Environment: p.Environment, Name: p.Service}.Label()
 	m := PushMessage{Title: "Needs your approval: " + label, Body: p.Summary, Path: "/approvals#plan-" + strconv.FormatInt(p.ID, 10), Item: "plan:" + strconv.FormatInt(p.ID, 10)}
 	ctx = context.WithoutCancel(ctx)
-	go cp.pushTo(ctx, m, webpush.UrgencyHigh, func(d state.Device, u state.User) bool {
-		return d.Wanted(state.WantApprovals) && state.RoleRank(u.Role) >= state.RoleRank(state.RoleDeveloper) && u.CanReach(p.Project) &&
-			(p.Code || !strings.EqualFold(u.Email, p.RequestedBy))
+	go cp.pass(func() {
+		cp.pushTo(ctx, m, webpush.UrgencyHigh, func(d state.Device, u state.User) bool {
+			return d.Wanted(state.WantApprovals) && state.RoleRank(u.Role) >= state.RoleRank(state.RoleDeveloper) && u.CanReach(p.Project) &&
+				(p.Code || !strings.EqualFold(u.Email, p.RequestedBy))
+		})
 	})
 }
 

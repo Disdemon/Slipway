@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -38,6 +39,25 @@ func TestData(t *testing.T) {
 	if rec := call("c-dev", "PUT", "/query-stats", `{"on":true}`); rec.Code != http.StatusOK || cp.queryStats == nil || !*cp.queryStats {
 		t.Errorf("counting: %d %s", rec.Code, rec.Body)
 	}
+	// What is refused, or not understood, is not in the log either.
+	for _, c := range []struct {
+		cookie, method, path, body string
+		want                       int
+	}{
+		{"c-viewer", "POST", "change", `{"table":"pets","action":"update","values":{"name":"Private Name"}}`, 403},
+		{"c-viewer", "POST", "query", `{"sql":"SELECT 'Private Name'"}`, 403},
+		{"c-dev", "POST", "query", `{"sql":"ALTER USER ann PASSWORD 'hunter2'","writes":true}`, 400},
+		{"c-dev", "POST", "rows", `{"table":"pets","column":"name","op":"eq","value":"ann@example.com","limit":5}`, 400},
+		{"c-viewer", "PUT", "/files/content", `{"path":"/data/a","text":"Private Name"}`, 403},
+		{"c-viewer", "POST", "/files/upload?path=/data/a", `{"name":"Private Name"}`, 403},
+	} {
+		if rec := call(c.cookie, c.method, c.path, c.body); rec.Code != c.want {
+			t.Errorf("%s %s: %d, want %d", c.method, c.path, rec.Code, c.want)
+		}
+		if e := cp.audits[len(cp.audits)-1]; e.Status != c.want || string(e.Details) != fmt.Sprintf(`{"request":{"bytes":%d}}`, len(c.body)) {
+			t.Errorf("%s %s: the log has %d %s", c.method, c.path, e.Status, e.Details)
+		}
+	}
 	rec := call("c-dev", "POST", "rows?environment=staging", `{"table":"pets","column":"name","op":"eq","value":"ann@example.com","sort":"id"}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"rows":[[null]]`) {
 		t.Errorf("rows: %d %s", rec.Code, rec.Body)
@@ -60,8 +80,8 @@ func TestData(t *testing.T) {
 	for _, e := range cp.audits {
 		if e.Status < 300 {
 			actions[e.Action] = true
-			log.Write(e.Details)
 		}
+		log.Write(e.Details)
 	}
 	if !actions["database.query_stats"] || !actions["service.data.view"] || !actions["service.data.query"] || !actions["service.data.change"] {
 		t.Errorf("audited %v", actions)
