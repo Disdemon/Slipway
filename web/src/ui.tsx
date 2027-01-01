@@ -3,6 +3,8 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Menu as BaseMenu } from '@base-ui/react/menu'
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
 import { dayClock, exact } from './clock'
+import { useUnsaved } from './drafts'
+import { here } from './router'
 
 export type Tone = 'ok' | 'busy' | 'warn' | 'bad' | 'idle'
 
@@ -374,19 +376,22 @@ export function Overlay({ children, onClose, focus, label, className }: {
 }
 
 // Modal is a dialog over the page. Escape or a click outside closes it, but
-// a slip of the mouse does not throw away what somebody typed.
-export function Modal({ title, children, onClose, wide }: { title: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean }) {
+// a slip of the mouse does not throw away what somebody typed. With keep it
+// shows what is not shown again, and only its own button closes it.
+export function Modal({ title, children, onClose, wide, keep }: { title: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean; keep?: boolean }) {
   const body = useRef<HTMLDivElement>(null)
   const typed = useRef(false)
+  const [at] = useState(here)
+  useUnsaved(!!keep, { at, what: 'what is shown only once' })
   return (
     <Overlay className={`my-auto rounded-2xl ${wide ? 'max-w-xl' : 'max-w-md'}`}
-      onClose={(e) => (e.reason === 'outside-press' && typed.current ? e.cancel() : onClose())}
+      onClose={(e) => (keep || (e.reason === 'outside-press' && typed.current) ? e.cancel() : onClose())}
       // The body's first field, or a button marked data-autofocus, is a better
       // start than the close button.
       focus={() => body.current?.querySelector<HTMLElement>('[data-autofocus]') ?? body.current?.querySelector<HTMLElement>('input:not([type=radio]), textarea, select, input')}>
       <div className="flex items-center justify-between px-6 pb-1 pt-5">
         <Dialog.Title className="text-lg font-semibold tracking-tight">{title}</Dialog.Title>
-        <Dialog.Close aria-label="Close" className="rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="x" /></Dialog.Close>
+        {!keep && <Dialog.Close aria-label="Close" className="rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="x" /></Dialog.Close>}
       </div>
       <div ref={body} onInput={() => { typed.current = true }} className="px-6 pb-6 pt-4">{children}</div>
     </Overlay>
@@ -470,18 +475,26 @@ export function Loading({ rows = 3, className = 'p-6' }: { rows?: number; classN
   )
 }
 
+type Toast = { text: string; kind: 'done' | 'note' | 'failed' }
+const say = (detail: Toast) => void window.dispatchEvent(new CustomEvent('slipway:toast', { detail }))
+
 // toast says in the corner that something was done, for a few seconds.
-export const toast = (text: string) => void window.dispatchEvent(new CustomEvent('slipway:toast', { detail: text }))
+export const toast = (text: string) => say({ text, kind: 'done' })
+// toastNote says something that is neither done nor wrong.
+export const toastNote = (text: string) => say({ text, kind: 'note' })
+// toastError says that something did not work. It stays longer.
+export const toastError = (e: unknown, about = '') => say({ text: (about && `${about}: `) + (e instanceof Error ? e.message : String(e)), kind: 'failed' })
 
 export function Toaster() {
-  const [list, setList] = useState<{ id: number; text: string }[]>([])
+  const [list, setList] = useState<(Toast & { id: number })[]>([])
+  const drop = (id: number) => setList((l) => l.filter((x) => x.id !== id))
   useEffect(() => {
     let id = 0
     const on = (e: Event) => {
-      const t = { id: ++id, text: (e as CustomEvent<string>).detail }
+      const t = { id: ++id, ...(e as CustomEvent<Toast>).detail }
       // Saying the same again replaces it.
       setList((l) => [...l.filter((x) => x.text !== t.text).slice(-2), t])
-      window.setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), 3500)
+      window.setTimeout(() => drop(t.id), t.kind === 'failed' ? 12_000 : 3500)
     }
     window.addEventListener('slipway:toast', on)
     return () => window.removeEventListener('slipway:toast', on)
@@ -489,8 +502,10 @@ export function Toaster() {
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar)+1.25rem)] z-50 flex flex-col items-center gap-2 px-4">
       {list.map((t) => (
-        <div key={t.id} className="toast-in flex max-w-full items-center gap-2 rounded-xl border border-line-strong bg-raised px-3.5 py-2 text-sm text-zinc-100 shadow-xl shadow-black/40">
-          <Icon name="check" className="size-4 shrink-0 text-emerald-300" /><span className="min-w-0 break-words">{t.text}</span>
+        <div key={t.id} role={t.kind === 'failed' ? 'alert' : undefined} className={`toast-in flex max-w-full items-center gap-2 rounded-xl border bg-raised px-3.5 py-2 text-sm text-zinc-100 shadow-xl shadow-black/40 ${t.kind === 'failed' ? 'border-rose-500/50' : 'border-line-strong'}`}>
+          {t.kind === 'done' ? <Icon name="check" className="size-4 shrink-0 text-emerald-300" /> : t.kind === 'failed' && <Icon name="alert" className="size-4 shrink-0 text-rose-300" />}
+          <span className="min-w-0 break-words">{t.text}</span>
+          {t.kind === 'failed' && <button type="button" aria-label="Close" onClick={() => drop(t.id)} className="pointer-events-auto -mr-1 rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="x" className="size-3.5" /></button>}
         </div>
       ))}
     </div>
@@ -589,15 +604,28 @@ export function Icon({ name, className = '' }: { name: IconName; className?: str
   )
 }
 
-// copy puts text on the clipboard.
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false)
+// copy puts text on the clipboard, and says whether it is there. A browser
+// may refuse, and has no clipboard at all on a page without https.
+export async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const notCopied = 'Your browser did not allow copying. Select the text and copy it yourself.'
+
+export function CopyButton({ text, label = 'Copy', size = 'sm', variant = 'ghost' }: { text: string; label?: string } & Pick<ButtonProps, 'size' | 'variant'>) {
+  const [done, setDone] = useState('')
   return (
-    <Button variant="ghost" size="sm" onClick={async () => {
-      await navigator.clipboard?.writeText(text).catch(() => {})
-      setDone(true)
-      window.setTimeout(() => setDone(false), 1200)
-    }}>{done ? 'Copied' : label}</Button>
+    <Button variant={variant} size={size} onClick={async () => {
+      const there = await copy(text)
+      if (!there) toastError(notCopied)
+      setDone(there ? 'Copied' : 'Not copied')
+      window.setTimeout(() => setDone(''), there ? 1200 : 4000)
+    }}>{done || label}</Button>
   )
 }
 

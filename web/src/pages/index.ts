@@ -1,4 +1,5 @@
 import { lazy, type ComponentType } from 'react'
+import { needed } from '../needed'
 
 // Each page is a file of its own, so that opening the dashboard does not wait
 // for all of them.
@@ -7,7 +8,7 @@ const loads: (() => Promise<unknown>)[] = []
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function page<K extends string, C extends ComponentType<any>>(load: () => Promise<Record<K, C>>, name: K) {
   loads.push(load)
-  return lazy(async () => ({ default: (await load())[name] }))
+  return lazy(async () => ({ default: (await needed(load))[name] }))
 }
 
 export const Home = page(() => import('./Home'), 'Home')
@@ -31,18 +32,9 @@ export const PasswordGate = page(() => import('./Members'), 'PasswordGate')
 export const TwoFactorGate = page(() => import('./Members'), 'TwoFactorGate')
 
 // fetchPages gets the other pages once the open one is there, so that going
-// to them is instant.
+// to them is instant. One that does not come is asked for again when it is
+// needed.
 export function fetchPages() {
   const t = window.setTimeout(() => loads.forEach((load) => void load().catch(() => {})), 2500)
   return () => window.clearTimeout(t)
 }
-
-// After an upgrade an open dashboard asks for files that are gone: it loads
-// again, once, which brings the new ones.
-window.addEventListener('vite:preloadError', (e) => {
-  const key = 'slipway.reloadedAt'
-  if (Date.now() - Number(sessionStorage.getItem(key) ?? 0) < 60_000) return
-  e.preventDefault()
-  sessionStorage.setItem(key, String(Date.now()))
-  location.reload()
-})

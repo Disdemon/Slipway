@@ -21,6 +21,11 @@ export function Shortcuts() {
   const armed = useRef(0)
   const project = route.page === 'project' ? route : undefined
   useEffect(() => {
+    const on = () => setHelp(true)
+    window.addEventListener('slipway:shortcuts', on)
+    return () => window.removeEventListener('slipway:shortcuts', on)
+  }, [])
+  useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || overlayOpen() || typing(e)) return
       const key = e.key.toLowerCase()

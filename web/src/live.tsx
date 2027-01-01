@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { hashKey, QueryClient, useQuery, type Query, type QueryKey } from '@tanstack/react-query'
 import { APIError } from './api'
+import { untilBack } from './back'
 
 // What was fetched is kept, so that going back to a page shows it at once and
 // then refreshes. A failure is shown at once, and focusing the window asks
@@ -15,9 +16,15 @@ export const queries = new QueryClient({
 // view fetches what it shows again. A missed event only means the next one,
 // or the reconnect, brings the page up to date.
 
-type Live = { version: number; connected: boolean }
+type Live = {
+  version: number
+  connected: boolean
+  // away is since when slipd does not answer, and retry asks it at once.
+  away?: number
+  retry: () => void
+}
 
-const LiveContext = createContext<Live>({ version: 0, connected: false })
+const LiveContext = createContext<Live>({ version: 0, connected: false, retry: () => {} })
 
 // refresh fetches again what is shown, and marks the rest as old. A first
 // fetch that is under way may have missed the change, so it starts again.
@@ -26,10 +33,17 @@ function refresh() {
   void queries.invalidateQueries()
 }
 
-export function LiveProvider({ children }: { children: ReactNode }) {
-  const [live, setLive] = useState<Live>({ version: 0, connected: false })
+// LiveProvider keeps the stream open. When it ends, because slipd restarts or
+// the network is gone, it opens another once check says that slipd answers and
+// the member is still signed in. The browser's own retry gives up for good on
+// the first answer that is not a stream, such as the proxy's 502.
+export function LiveProvider({ check, children }: { check: () => Promise<boolean>; children: ReactNode }) {
+  const wait = useRef<ReturnType<typeof untilBack>>(undefined)
+  const [live, setLive] = useState<Live>({ version: 0, connected: false, retry: () => wait.current?.now() })
   useEffect(() => {
     let timer: number | undefined
+    let es: EventSource | undefined
+    let gone = false
     const changed = () => {
       refresh()
       setLive((l) => ({ ...l, version: l.version + 1 }))
@@ -39,18 +53,42 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer)
       timer = window.setTimeout(changed, 150)
     }
-    const es = new EventSource('/api/v1/events')
-    es.addEventListener('hello', () => {
-      refresh()
-      setLive((l) => ({ version: l.version + 1, connected: true }))
-    })
-    es.addEventListener('change', bump)
-    es.onerror = () => setLive((l) => ({ ...l, connected: false }))
-    return () => {
-      window.clearTimeout(timer)
-      es.close()
+    const lost = () => {
+      if (gone) return
+      setLive((l) => ({ ...l, connected: false, away: l.away ?? Date.now() }))
+      wait.current?.stop()
+      wait.current = untilBack(async () => (await check()) && !gone && open())
     }
-  }, [])
+    // open says whether the stream began.
+    const open = () => new Promise<boolean>((done) => {
+      const stream = new EventSource('/api/v1/events')
+      es = stream
+      let began = false
+      const ended = () => {
+        window.clearTimeout(slow)
+        stream.close()
+        done(false)
+        if (began) lost()
+      }
+      const slow = window.setTimeout(ended, 15_000)
+      stream.addEventListener('hello', () => {
+        window.clearTimeout(slow)
+        began = true
+        refresh()
+        setLive((l) => ({ ...l, version: l.version + 1, connected: true, away: undefined }))
+        done(true)
+      })
+      stream.addEventListener('change', bump)
+      stream.onerror = ended
+    })
+    void open().then((ok) => { if (!ok) lost() })
+    return () => {
+      gone = true
+      window.clearTimeout(timer)
+      wait.current?.stop()
+      es?.close()
+    }
+  }, [check])
   return <LiveContext.Provider value={live}>{children}</LiveContext.Provider>
 }
 

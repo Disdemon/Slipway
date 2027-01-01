@@ -1,10 +1,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { AwayBanner, Broken, Leaving, NoAnswer } from './Away'
 import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type User } from './api'
 import { useCluster } from './cluster'
 import { LiveProvider, queries, useLive, useResource } from './live'
 import { Palette } from './Palette'
 import { Shortcuts } from './Shortcuts'
-import { Link, navigate, useRoute } from './router'
+import { dropDrafts, forgetTyped } from './drafts'
+import { leave, Link, navigate, useRoute } from './router'
 import { InboxButton, InboxPanel, useInbox } from './Inbox'
 import { MeContext } from './me'
 import { Alerts, AppPage, ApprovalsPage, AuditPage, ConnectPage, DuplicateHost, EverythingPage, Home, Login, Marketplace, MoveInPage, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
@@ -16,16 +18,16 @@ import { PhoneBar } from './PhoneBar'
 import { badge, follow, forget, keep } from './device'
 import { TabTitle } from './TabTitle'
 import { setTheme, type ThemeChoice } from './theme'
-import { ErrorNote, Icon, Loading, Menu, MenuItem, StatusDot, Toaster, MenuChoice, type IconName } from './ui'
+import { Icon, Loading, Menu, MenuItem, StatusDot, Toaster, MenuChoice, type IconName } from './ui'
 
 type Session =
   | { kind: 'loading' }
-  | { kind: 'error'; message: string }
+  | { kind: 'away' }
   | { kind: 'signedOut'; setup: boolean; options?: SignInOptions }
   | { kind: 'signedIn'; user: User; totpSetup?: boolean }
 
 export function App() {
-  return <Suspense fallback={<main className="min-h-screen bg-canvas" />}><Gate /></Suspense>
+  return <Broken><Suspense fallback={<main className="min-h-screen bg-canvas" />}><Gate /><Leaving /></Suspense></Broken>
 }
 
 // Gate shows the dashboard to who is signed in, and asks the others to.
@@ -35,52 +37,60 @@ function Gate() {
   // Who was signed in last. What was fetched for them is dropped when they
   // sign out, and for somebody else the dashboard starts over.
   const who = useRef<string>(undefined)
-  const check = useCallback(() => {
+  // check looks who is signed in, and says whether slipd answered. While it
+  // does not, the page that is there stays.
+  const check = useCallback(() =>
     api
       .session()
       .then((s) => {
-        if (s.user && who.current && s.user.id !== who.current) return window.location.reload()
+        if (s.user && who.current && s.user.id !== who.current) {
+          dropDrafts()
+          window.location.reload()
+          return true
+        }
         keepBrand(s.brand)
         if (s.user) who.current = s.user.id
-        else queries.clear()
+        else {
+          queries.clear()
+          forgetTyped()
+        }
         setSession(s.user
           ? { kind: 'signedIn', user: s.user, totpSetup: s.totp_setup_required }
           : { kind: 'signedOut', setup: s.setup_needed, options: s.sign_in })
+        return true
       })
-      .catch((e: unknown) => setSession({ kind: 'error', message: e instanceof Error ? e.message : String(e) }))
-  }, [])
+      .catch(() => {
+        setSession((s) => (s.kind === 'loading' ? { kind: 'away' } : s))
+        return false
+      }), [])
   useEffect(() => {
-    check()
+    void check()
     setUnauthorizedHandler(check)
   }, [check])
 
   switch (session.kind) {
     case 'loading':
       return <main className="min-h-screen bg-canvas" />
-    case 'error':
-      return (
-        <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
-          <div className="max-w-md"><ErrorNote>Cannot reach slipd: {session.message}</ErrorNote></div>
-        </main>
-      )
+    case 'away':
+      return <NoAnswer check={check} />
     case 'signedOut': {
       // Signing in may lead to a password change or two-factor setup first.
       const signedIn = () => check()
       return session.setup ? <Setup onSignedIn={signedIn} /> : <Login onSignedIn={signedIn} options={session.options} />
     }
     case 'signedIn': {
-      const signOut = async () => {
+      const signOut = () => leave('', async () => {
         await forget()
         await api.logout().catch(() => {})
         navigate('/')
-        check()
-      }
+        void check()
+      })
       if (session.user.must_change_password) return <PasswordGate user={session.user} onDone={check} onSignOut={signOut} />
       if (session.totpSetup) return <TwoFactorGate onDone={check} onSignOut={signOut} />
       if (route.page === 'connect') return <ConnectPage user={session.user} onSignOut={async () => { await forget(); await api.logout().catch(() => {}); check() }} />
       return (
         <MeContext.Provider value={session.user}>
-          <LiveProvider>
+          <LiveProvider check={check}>
             <Shell user={session.user} onUser={(user) => setSession({ kind: 'signedIn', user })} onSignOut={signOut} />
           </LiveProvider>
         </MeContext.Provider>
@@ -164,8 +174,9 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
       {inboxOpen && <InboxPanel box={inbox} onClose={() => setInboxOpen(false)} />}
       {menu && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setMenu(false)} />}
       <div className="flex min-w-0 flex-1 flex-col">
+        <AwayBanner />
         {route.page !== 'settings' && <TwoFactorBanner user={user} />}
-        <main className="min-h-0 flex-1 overflow-y-auto"><Suspense fallback={<div className="p-6 sm:p-10"><Loading rows={5} /></div>}>{page}</Suspense></main>
+        <main className="min-h-0 flex-1 overflow-y-auto"><Suspense fallback={<div className="p-6 sm:p-10"><Loading rows={5} /></div>}><Broken at={where}>{page}</Broken></Suspense></main>
         <PhoneBar unread={inbox.unread} inbox={inboxOpen} menu={menu} onMenu={() => setMenu(true)} />
       </div>
       <Palette onSignOut={onSignOut} />
@@ -244,7 +255,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
               <MenuItem onClick={() => { navigate('/settings#appearance') }}><Icon name="sun" className="text-zinc-500" />Themes and text size</MenuItem>
               <MenuItem onClick={() => { navigate('/settings#devices') }}><Icon name="phone" className="text-zinc-500" />Your devices</MenuItem>
               <MenuItem onClick={() => { navigate('/settings#account') }}><Icon name="user" className="text-zinc-500" />Your account</MenuItem>
-              <MenuItem hint={<kbd className="font-sans">?</kbd>} onClick={() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })) }}><Icon name="keyboard" className="text-zinc-500" />Keyboard shortcuts</MenuItem>
+              <MenuItem hint={<kbd className="font-sans">?</kbd>} onClick={() => { window.dispatchEvent(new Event('slipway:shortcuts')) }}><Icon name="keyboard" className="text-zinc-500" />Keyboard shortcuts</MenuItem>
               <MenuItem onClick={onSignOut}><Icon name="logout" className="text-zinc-500" />Sign out</MenuItem>
         </Menu>
       </div>
