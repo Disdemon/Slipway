@@ -205,6 +205,9 @@ func (s *PostgresStore) SetShared(ctx context.Context, project, env string, ch E
 			if ch.Env != nil {
 				shared.Spec.Env = maps.Clone(ch.Env)
 			}
+			if len(ch.ChangeEnv) > 0 {
+				shared.Spec.Env = patch(shared.Spec.Env, ch.ChangeEnv)
+			}
 			shared.Secrets = patch(shared.Secrets, ch.Secrets)
 			return shared, nil
 		})

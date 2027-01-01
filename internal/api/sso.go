@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/Disdemon/Slipway/internal/auth"
@@ -316,7 +317,8 @@ func (s *server) ssoSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // SSOProviderRequest is the body of PUT /api/v1/sso/{provider}. An empty
-// client_secret keeps the saved one.
+// client_secret keeps the saved one. With PATCH, what is left out stays as it
+// is.
 type SSOProviderRequest struct {
 	Name         string   `json:"name"`
 	ClientID     string   `json:"client_id"`
@@ -331,8 +333,28 @@ type SSOProviderRequest struct {
 
 func (s *server) saveSSOProvider(w http.ResponseWriter, r *http.Request) {
 	var req SSOProviderRequest
+	var cur state.SSOProvider
+	if r.Method == http.MethodPatch {
+		list, err := s.auth.ListSSOProviders(r.Context(), s.base(r))
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		i := slices.IndexFunc(list, func(p auth.SSOProviderView) bool { return p.ID == r.PathValue("provider") })
+		if i < 0 {
+			writeError(w, http.StatusNotFound, "that provider is not set up")
+			return
+		}
+		cur = list[i].SSOProvider
+		req = SSOProviderRequest{Name: cur.Name, ClientID: cur.ClientID, Issuer: cur.Issuer, TrustEmail: cur.TrustEmail, JoinRole: cur.JoinRole}
+	}
 	if !decodeStrict(w, r, &req, 16<<10) {
 		return
+	}
+	for _, l := range []struct{ to, from *[]string }{{&req.JoinDomains, &cur.JoinDomains}, {&req.JoinOrgs, &cur.JoinOrgs}, {&req.JoinProjects, &cur.JoinProjects}} {
+		if *l.to == nil {
+			*l.to = *l.from
+		}
 	}
 	v, err := s.auth.SaveSSOProvider(r.Context(), principalFrom(r.Context()).User, state.SSOProvider{ID: r.PathValue("provider"),
 		Name: req.Name, ClientID: req.ClientID, ClientSecret: req.ClientSecret, Issuer: req.Issuer, TrustEmail: req.TrustEmail,

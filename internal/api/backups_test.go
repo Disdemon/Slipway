@@ -75,6 +75,11 @@ func (f *fakeControlPlane) SetVolumeBackup(_ context.Context, project, env, name
 	return controlplane.ServiceView{}, nil
 }
 
+func (f *fakeControlPlane) ChangeBackupSchedule(_ context.Context, project, env, name string, ch state.BackupScheduleChange) (controlplane.ServiceView, error) {
+	f.schedule = &ch
+	return controlplane.ServiceView{}, nil
+}
+
 func TestVolumeBackupRoute(t *testing.T) {
 	f := &fakeControlPlane{}
 	rec := serve(t, f, http.MethodPut, "/api/v1/projects/shop/services/web/volume-backup", `{"schedule":"daily","keep":3,"stop":true}`)

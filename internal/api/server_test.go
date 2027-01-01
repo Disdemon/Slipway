@@ -158,6 +158,10 @@ type fakeControlPlane struct {
 
 	gotEnv     string
 	setSecrets map[string]*string
+	changeEnv  map[string]*string
+	newOnly    bool
+	projects   []state.Project
+	schedule   *state.BackupScheduleChange
 	createdEnv [2]string
 	deletedEnv string
 }
@@ -209,6 +213,9 @@ func (f *fakeControlPlane) CreateProject(_ context.Context, name string) (state.
 }
 
 func (f *fakeControlPlane) ListProjects(context.Context) ([]state.Project, error) {
+	if f.projects != nil {
+		return f.projects, nil
+	}
 	return []state.Project{{ID: "prj_default", Name: "default"}}, nil
 }
 
@@ -222,6 +229,7 @@ func (f *fakeControlPlane) DeleteProject(_ context.Context, name string, service
 
 func (f *fakeControlPlane) PutService(_ context.Context, project, env string, spec workload.Spec, opts state.ServiceOptions) (controlplane.ServiceView, error) {
 	pinned := opts.PinnedNode
+	f.newOnly = opts.New
 	f.setDomains = opts.Domains
 	if project != "default" {
 		return controlplane.ServiceView{}, controlplane.ErrNotFound

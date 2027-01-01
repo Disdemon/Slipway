@@ -373,6 +373,9 @@ func (s *PostgresStore) SetEnv(ctx context.Context, project, env, name string, c
 		if ch.Env != nil {
 			spec.Env = ch.Env
 		}
+		if len(ch.ChangeEnv) > 0 {
+			spec.Env = patch(spec.Env, ch.ChangeEnv)
+		}
 		if len(ch.Secrets) > 0 {
 			secrets := maps.Clone(settings.secrets)
 			if secrets == nil {

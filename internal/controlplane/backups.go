@@ -451,6 +451,18 @@ func backupJobs(jobs []state.BackupJob, services []state.Service) []*agentv1.Bac
 	return out
 }
 
+// ChangeBackupSchedule changes how often a service is backed up and how many
+// backups it keeps, and nothing else of it.
+func (cp *ControlPlane) ChangeBackupSchedule(ctx context.Context, project, env, name string, ch state.BackupScheduleChange) (ServiceView, error) {
+	svc, err := cp.store.ChangeBackupSchedule(ctx, project, env, name, ch, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.emit(EventService, project, env, name)
+	cp.log.Info("backup schedule changed", "service", svc.Label(), "keep", svc.BackupKeep())
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+}
+
 // SetVolumeBackup sets how a service's volumes are backed up.
 func (cp *ControlPlane) SetVolumeBackup(ctx context.Context, project, env, name string, v state.VolumeBackup) (ServiceView, error) {
 	svc, err := cp.store.SetVolumeBackup(ctx, project, env, name, v, cp.now())

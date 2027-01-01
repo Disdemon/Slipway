@@ -888,6 +888,32 @@
     ],
     "type": "object"
    },
+   "BackupScheduleRequest": {
+    "description": "For a database, file storage or a service with volumes. What is left out stays as it is.",
+    "properties": {
+     "keep": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "schedule": {
+      "description": "Hourly, daily, weekly or empty for none.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "stop": {
+      "description": "Stops a service with volumes while they are copied.",
+      "type": [
+       "boolean",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
    "BackupStorageRequest": {
     "description": "An empty secret key keeps the stored one.",
     "properties": {
@@ -3572,7 +3598,7 @@
     "type": "object"
    },
    "DrillSettingsRequest": {
-    "description": "",
+    "description": "The body of PUT .../services/{name}/drill, and of PATCH, where what is left out stays as it is.",
     "properties": {
      "at": {
       "type": "string"
@@ -5884,7 +5910,7 @@
     "type": "object"
    },
    "MemberRequest": {
-    "description": "",
+    "description": "The body of PUT /api/v1/members/{id}, and of PATCH, where what is left out stays as it is.",
     "properties": {
      "all_projects": {
       "type": "boolean"
@@ -8244,7 +8270,7 @@
     "type": "object"
    },
    "PreviewSettingsRequest": {
-    "description": "Zero values take the defaults: a TTL of 72 hours and at most 5 previews.",
+    "description": "Zero values take the defaults: a TTL of 72 hours and at most 5 previews. With PATCH, what is left out stays as it is.",
     "properties": {
      "base": {
       "description": "The environment previews copy; empty means production.",
@@ -8577,6 +8603,10 @@
      },
      "name": {
       "type": "string"
+     },
+     "new": {
+      "description": "Refuses a name that is taken, instead of changing the service that has it.",
+      "type": "boolean"
      },
      "once": {
       "anyOf": [
@@ -9351,7 +9381,7 @@
     "type": "object"
    },
    "SSOProviderRequest": {
-    "description": "An empty client_secret keeps the saved one.",
+    "description": "An empty client_secret keeps the saved one. With PATCH, what is left out stays as it is.",
     "properties": {
      "client_id": {
       "type": "string"
@@ -10291,11 +10321,20 @@
     "type": "object"
    },
    "SetEnvRequest": {
-    "description": "`env` replaces the service's variables; leaving it out keeps them. `secrets` sets the secrets named, removing those set to null, and keeps the rest; their values are never returned. `build` sets which of the variables named the builds get: \"runtime\", \"build\" or \"build-only\"; the others keep theirs.",
+    "description": "`env` replaces the service's variables; leaving it out keeps them. `change_env` sets only the variables named, and removes those set to null. `secrets` sets the secrets named, removing those set to null, and keeps the rest; their values are never returned. `build` sets which of the variables named the builds get: \"runtime\", \"build\" or \"build-only\"; the others keep theirs.",
     "properties": {
      "build": {
       "additionalProperties": {
        "type": "string"
+      },
+      "type": "object"
+     },
+     "change_env": {
+      "additionalProperties": {
+       "type": [
+        "string",
+        "null"
+       ]
       },
       "type": "object"
      },
@@ -10346,6 +10385,15 @@
    "SetSharedRequest": {
     "description": "As SetEnvRequest, for the variables every service of the environment can refer to.",
     "properties": {
+     "change_env": {
+      "additionalProperties": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "type": "object"
+     },
      "env": {
       "additionalProperties": {
        "type": "string"
@@ -11252,7 +11300,7 @@
     "type": "object"
    },
    "StatusPageRequest": {
-    "description": "The body of POST and PUT /api/v1/status-pages.",
+    "description": "The body of POST and PUT /api/v1/status-pages, and of PATCH, where what is left out stays as it is.",
     "properties": {
      "accent": {
       "type": "string"
@@ -16927,6 +16975,50 @@
     ],
     "x-role": "Admin"
    },
+   "patch": {
+    "description": "What you leave out stays as it is.",
+    "operationId": "changeHowLongLogsAreKept",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "retention_days": 14
+       },
+       "schema": {
+        "$ref": "#/components/schemas/LogSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LogSettingsView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change how long logs are kept",
+    "tags": [
+     "Logs, metrics and alerts"
+    ],
+    "x-role": "Admin"
+   },
    "put": {
     "operationId": "setHowLongLogsAreKept",
     "requestBody": {
@@ -17086,8 +17178,9 @@
     ],
     "x-role": "Admin"
    },
-   "put": {
-    "operationId": "changeMemberRoleAndProjects",
+   "patch": {
+    "description": "What you leave out stays as it is.",
+    "operationId": "changeMemberRoleOrProjects",
     "parameters": [
      {
       "description": "Its ID, as in the list.",
@@ -17131,7 +17224,58 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Change a member's role and projects",
+    "summary": "Change a member's role or projects",
+    "tags": [
+     "Members and tokens"
+    ],
+    "x-role": "Admin"
+   },
+   "put": {
+    "operationId": "setMemberRoleAndProjects",
+    "parameters": [
+     {
+      "description": "Its ID, as in the list.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MemberRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/User"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Set a member's role and projects",
     "tags": [
      "Members and tokens"
     ],
@@ -20310,6 +20454,58 @@
     ],
     "x-role": "Viewer"
    },
+   "patch": {
+    "description": "What you leave out stays as it is.",
+    "operationId": "changeSettingsOfPreviewEnvironments",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PreviewSettingsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Project"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change the settings of preview environments",
+    "tags": [
+     "Projects and environments"
+    ],
+    "x-role": "Developer"
+   },
    "post": {
     "description": "Asked again, it brings the preview up to date and starts its time over.",
     "operationId": "previewBranchOrImage",
@@ -20367,7 +20563,7 @@
     "x-role": "Developer"
    },
    "put": {
-    "description": "Or change their settings.",
+    "description": "Or set all their settings.",
     "operationId": "turnOnPreviewEnvironments",
     "parameters": [
      {
@@ -20810,7 +21006,7 @@
     "x-role": "Viewer"
    },
    "put": {
-    "description": "Anything you leave out goes back to its default. To change one thing of a service you already have, use the route for it, such as Set the image.",
+    "description": "Anything you leave out goes back to its default. To change one thing of a service you already have, use the route for it, such as Set the image. With `new`, a name that is taken is refused instead.",
     "operationId": "createOrReplaceService",
     "parameters": [
      {
@@ -21022,6 +21218,81 @@
     "summary": "Scale a service automatically",
     "tags": [
      "Services"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/backup-schedule": {
+   "patch": {
+    "description": "For a database, file storage or a service with folders. What you leave out stays as it is, and nothing is deployed.",
+    "operationId": "changeWhenServiceIsBackedUp",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "schedule": "daily",
+        "keep": 7
+       },
+       "schema": {
+        "$ref": "#/components/schemas/BackupScheduleRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change when a service is backed up",
+    "tags": [
+     "Databases, files and backups"
     ],
     "x-role": "Developer"
    }
@@ -23425,6 +23696,75 @@
    }
   },
   "/api/v1/projects/{project}/services/{name}/drill": {
+   "patch": {
+    "description": "What you leave out stays as it is.",
+    "operationId": "changeRestoreTests",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DrillSettingsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change the restore tests",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
    "put": {
     "operationId": "setRestoreTests",
     "parameters": [
@@ -23639,7 +23979,7 @@
   },
   "/api/v1/projects/{project}/services/{name}/env": {
    "put": {
-    "description": "`env` replaces every variable the service has: send them all, or leave it out. `secrets` changes only those you name.",
+    "description": "`env` replaces every variable the service has: send them all, or leave it out. `change_env` and `secrets` change only those you name; null removes one.",
     "operationId": "setVariablesAndSecrets",
     "parameters": [
      {
@@ -28161,7 +28501,7 @@
     "x-role": "Viewer"
    },
    "put": {
-    "description": "`env` replaces every shared variable: send them all, or leave it out. `secrets` changes only those you name.",
+    "description": "`env` replaces every shared variable: send them all, or leave it out. `change_env` and `secrets` change only those you name; null removes one.",
     "operationId": "setSharedVariables",
     "parameters": [
      {
@@ -29902,6 +30242,58 @@
     ],
     "x-role": "Admin"
    },
+   "patch": {
+    "description": "What you leave out stays as it is.",
+    "operationId": "changeSingleSignOnProvider",
+    "parameters": [
+     {
+      "description": "The provider, as in the list of providers.",
+      "in": "path",
+      "name": "provider",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SSOProviderRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SSOProviderView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change a single sign-on provider",
+    "tags": [
+     "Members and tokens"
+    ],
+    "x-role": "Admin"
+   },
    "put": {
     "operationId": "setUpSingleSignOnProvider",
     "parameters": [
@@ -30072,7 +30464,8 @@
     ],
     "x-role": "Admin"
    },
-   "put": {
+   "patch": {
+    "description": "What you leave out stays as it is.",
     "operationId": "changeStatusPage",
     "parameters": [
      {
@@ -30118,6 +30511,57 @@
      }
     },
     "summary": "Change a status page",
+    "tags": [
+     "Uptime and status pages"
+    ],
+    "x-role": "Admin"
+   },
+   "put": {
+    "operationId": "replaceStatusPage",
+    "parameters": [
+     {
+      "description": "Its ID, as in the list.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StatusPageRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatusPage"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Replace a status page",
     "tags": [
      "Uptime and status pages"
     ],
@@ -31231,6 +31675,7 @@
     "compareTwoEnvironments",
     "copyChangesFromAnotherEnvironment",
     "turnOnPreviewEnvironments",
+    "changeSettingsOfPreviewEnvironments",
     "turnOffPreviewEnvironments",
     "previewBranchOrImage",
     "listProjectPreviews",
@@ -31370,12 +31815,14 @@
     "backUpNow",
     "restoreBackup",
     "downloadBackup",
+    "changeWhenServiceIsBackedUp",
     "setBackupsOfServiceFolders",
     "copyDatabaseFromAnotherServer",
     "seeHowLastCopyWent",
     "copyServiceDataFromOtherPlatformOnItsServer",
     "testRestoreNow",
     "setRestoreTests",
+    "changeRestoreTests",
     "keepSecondCopyOfDatabaseOnAnotherServer",
     "goBackToOneCopy",
     "makeSecondCopyMainOne",
@@ -31463,6 +31910,7 @@
     "forgetMailServer",
     "showHowLongLogsAreKept",
     "setHowLongLogsAreKept",
+    "changeHowLongLogsAreKept",
     "listLogDrains",
     "addLogDrain",
     "testLogDrain",
@@ -31484,6 +31932,7 @@
     "removeProbe",
     "listStatusPages",
     "addStatusPage",
+    "replaceStatusPage",
     "changeStatusPage",
     "deleteStatusPage",
     "readStatusPageAsJson",
@@ -31583,7 +32032,8 @@
     "tradeEmailAndPasswordForToken",
     "listMembers",
     "addMember",
-    "changeMemberRoleAndProjects",
+    "setMemberRoleAndProjects",
+    "changeMemberRoleOrProjects",
     "giveMemberNewPassword",
     "turnOffMemberTwoFactorSignIn",
     "removeMember",
@@ -31600,6 +32050,7 @@
     "goBackToSlipwayLogo",
     "showSingleSignOn",
     "setUpSingleSignOnProvider",
+    "changeSingleSignOnProvider",
     "removeSingleSignOnProvider"
    ],
    "x-slug": "team"

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -28,6 +29,7 @@ func (s *server) uptimeRoutes(mux *http.ServeMux, view, deploy, admin func(http.
 	mux.HandleFunc("GET /api/v1/status-pages", view(s.listStatusPages))
 	mux.HandleFunc("POST /api/v1/status-pages", admin(s.saveStatusPage))
 	mux.HandleFunc("PUT /api/v1/status-pages/{id}", admin(s.saveStatusPage))
+	mux.HandleFunc("PATCH /api/v1/status-pages/{id}", admin(s.saveStatusPage))
 	mux.HandleFunc("DELETE /api/v1/status-pages/{id}", admin(s.deleteStatusPage))
 	mux.HandleFunc("POST /api/v1/status-pages/{id}/incidents", admin(s.openIncident))
 	mux.HandleFunc("GET /api/v1/incidents", view(s.listIncidents))
@@ -198,7 +200,8 @@ func (s *server) listStatusPages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"pages": list})
 }
 
-// StatusPageRequest is the body of POST and PUT /api/v1/status-pages.
+// StatusPageRequest is the body of POST and PUT /api/v1/status-pages, and of
+// PATCH, where what is left out stays as it is.
 type StatusPageRequest struct {
 	Slug        string              `json:"slug"`
 	Title       string              `json:"title"`
@@ -218,8 +221,27 @@ func (s *server) saveStatusPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var req StatusPageRequest
+	var groups []state.StatusGroup
+	if r.Method == http.MethodPatch {
+		list, err := s.cp.ListStatusPages(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		i := slices.IndexFunc(list, func(p state.StatusPage) bool { return p.ID == id })
+		if i < 0 {
+			writeError(w, http.StatusNotFound, "no such status page")
+			return
+		}
+		p := list[i]
+		groups = p.Groups
+		req = StatusPageRequest{Slug: p.Slug, Title: p.Title, Domain: p.Domain, Description: p.Description, LogoURL: p.LogoURL, Accent: p.Accent}
+	}
 	if !decodeStrict(w, r, &req, 64<<10) {
 		return
+	}
+	if req.Groups == nil {
+		req.Groups = groups
 	}
 	p, err := s.cp.SaveStatusPage(r.Context(), state.StatusPage{ID: id, Slug: req.Slug, Title: req.Title, Domain: req.Domain,
 		Description: req.Description, LogoURL: req.LogoURL, Accent: req.Accent, Groups: req.Groups})

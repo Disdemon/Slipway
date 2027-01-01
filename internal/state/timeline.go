@@ -89,6 +89,7 @@ var timelineActions = map[string]string{
 	"service.copy_done":      "Copying the old data into %s ended",
 	"backup.restore":         "Restore of %s started",
 	"backup.volume_settings": "Volume backups of %s changed",
+	"backup.schedule":        "Backup schedule of %s changed",
 	"database.public":        "Public access to %s changed",
 	"database.switch":        "Services switched to %s",
 	"pitr.restore":           "Point-in-time restore of %s started",
