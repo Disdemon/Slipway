@@ -58,14 +58,14 @@ export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; si
           <h3 className="text-sm font-medium text-zinc-200">Give {s.name} an address</h3>
           <p className="mt-1 text-sm text-zinc-400">{s.path_of?.length ? 'Its own domain, beside the address above.' : 'Nobody can open it from the internet yet. Your other services can still reach it.'}</p>
         </div>
-        <AddDomain s={s} managed={managed} onAdded={added} />
+        <AddDomain s={s} onAdded={added} />
       </div>
     )
   }
   return (
     <div className="space-y-6 p-6">
       {canEdit && (adding
-        ? <AddDomain s={s} managed={managed} onAdded={added} onCancel={() => setAdding(false)} />
+        ? <AddDomain s={s} onAdded={added} onCancel={() => setAdding(false)} />
         : <div className="flex justify-end"><Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add domain</Button></div>)}
       {error && <ErrorNote>{error}</ErrorNote>}
       <ReachedAt s={s} />

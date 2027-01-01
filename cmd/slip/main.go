@@ -38,7 +38,8 @@ Commands:
                                        Remove a server; one Slipway made is destroyed at its provider
                                        unless --keep
   cloud [token|options|create|rm]      Make servers at Hetzner or DigitalOcean (slip cloud help)
-  dns [clear|token set|token rm]       DNS records for every domain through Cloudflare (slip dns help)
+  dns [check|clear|token set|token rm] DNS records for every domain through Cloudflare (slip dns help)
+  address [add|main|rm] <domain>       The domains the dashboard opens at (slip address help)
   certs [add|renew|rm]                 Wildcard certificates slipd issues (slip certs help)
   nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
                                        Let a server build images from git
@@ -269,6 +270,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cloudCommand(c, args[1:], stdout, stderr)
 	case args[0] == "dns":
 		err = dnsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "address":
+		err = addressCommand(c, args[1:], stdout, stderr)
 	case args[0] == "sso":
 		err = ssoCommand(c, args[1:], stdout, stderr)
 	case args[0] == "certs":

@@ -23,6 +23,8 @@ type fakeSlipd struct {
 	// GET .../deploys/2/pre-deploy answers.
 	preDeploy    map[string]any
 	preDeployLog string
+	// deployOutput is what GET .../deploys/2/output answers.
+	deployOutput string
 }
 
 func (f *fakeSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -39,6 +41,8 @@ func (f *fakeSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&f.preDeploy)
 		_, _ = io.WriteString(w, `{"project":"default","name":"web","node_id":"node-1",
 			"deploy":{"number":2,"status":"pending"}}`)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/projects/default/services/web/deploys/2/output":
+		_, _ = io.WriteString(w, f.deployOutput)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/projects/default/services/web/deploys/2/pre-deploy":
 		_, _ = io.WriteString(w, f.preDeployLog)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/projects/default/services/web/rollback":
@@ -168,6 +172,22 @@ func TestRunSendsThePreDeployCommandAndShowsItsFailure(t *testing.T) {
 	out, code = runCLI(t, srv, "deploys", "--output", "2", "web")
 	if code != 0 || !strings.Contains(out, "npm run migrate (failed)") || !strings.Contains(out, "relation users already exists") {
 		t.Fatalf("exit %d:\n%s", code, out)
+	}
+}
+
+// A CI job shows why the app did not start, and not only that it did not.
+func TestAFailedDeployShowsWhatTheAppWrote(t *testing.T) {
+	f := &fakeSlipd{steps: [][]map[string]any{{
+		d(3, "pending", map[string]any{"rollback_of": 1, "automatic": true}),
+		d(2, "failed", map[string]any{"message": "the container exited with code 1", "has_output": true}),
+		d(1, "succeeded", nil),
+	}}, deployOutput: `{"deploy":2,"output":"Error: no DATABASE_URL\n"}`}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	for _, args := range [][]string{{"run", "--name", "web", "--image", "app:2"}, {"deploys", "--output", "2", "web"}} {
+		if out, _ := runCLI(t, srv, args...); !strings.Contains(out, "before it failed:\nError: no DATABASE_URL\n") {
+			t.Errorf("%v:\n%s", args, out)
+		}
 	}
 }
 

@@ -141,6 +141,8 @@ export type PreDeploy = { command: string; timeout_seconds?: number }
 // PreDeployLog is what a deploy's pre-deploy command did; output is the end
 // of what it printed, once it finished.
 export type PreDeployLog = S['PreDeployLog']
+// DeployOutput is the end of what the container of a failed deploy wrote.
+export type DeployOutput = S['DeployOutput']
 export type PreDeployStatus = 'succeeded' | 'failed'
 
 export type DeployStatus = 'pending' | 'succeeded' | 'failed' | 'superseded'
@@ -154,7 +156,7 @@ export type ImageScan = S['ImageScan']
 export type ScanSettings = S['ScanSettings']
 export type ServiceScan = S['ServiceScan']
 
-export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[] }
+export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[]; has_output?: boolean }
 
 // waiting and ci_failed are builds held by CI (ADR-052): neither was built.
 export type BuildStatus = 'waiting' | 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'ci_failed'
@@ -435,7 +437,14 @@ export type HostDNS = {
   cache_cleared_at?: string
   cache_error?: string
 }
-export type DNSStatus = { configured: boolean; updated_at?: string; zones: { id: string; name: string; account?: { id: string; name: string } }[]; hosts: HostDNS[]; checked_at?: string; error?: string }
+export type DNSStatus = { configured: boolean; updated_at?: string; zones: { id: string; name: string; account?: { id: string; name: string } }[]; hosts: HostDNS[]; checked_at?: string; error?: string
+  // tunnels is whether the token may make tunnels, if that is known.
+  tunnels?: boolean
+}
+// The addresses of the dashboard itself (ADR-133). state is missing for the one
+// Slipway was installed with, which always works.
+export type PanelAddress = Narrow<S['PanelAddress'], { state?: 'waiting' | 'working' | 'failing'; dns?: HostDNS }>
+export type PanelAddresses = Narrow<S['PanelAddresses'], { addresses: PanelAddress[] }>
 export type WildcardCert = { name: string; auto: boolean; not_after?: string; issued_at?: string; status: 'pending' | 'issued' | 'failed'; message?: string; next_try?: string }
 
 // An image cleanup on a server (ADR-025).
@@ -1444,6 +1453,12 @@ export const api = {
   dns: () => call<DNSStatus>('GET', '/api/v1/dns'),
   setDNSToken: (token: string) => call<DNSStatus>('PUT', '/api/v1/dns', { token }),
   deleteDNSToken: () => call<void>('DELETE', '/api/v1/dns'),
+  // For somebody who just changed something at Cloudflare.
+  checkDNS: () => call<DNSStatus>('POST', '/api/v1/dns/check'),
+  addresses: () => call<PanelAddresses>('GET', '/api/v1/addresses'),
+  addAddress: (domain: string) => call<PanelAddresses>('PUT', `/api/v1/addresses/${encodeURIComponent(domain)}`),
+  removeAddress: (domain: string) => call<PanelAddresses>('DELETE', `/api/v1/addresses/${encodeURIComponent(domain)}`),
+  setMainAddress: (domain: string) => call<PanelAddresses>('POST', `/api/v1/addresses/${encodeURIComponent(domain)}/main`),
   certificates: () => call<{ certificates: WildcardCert[] }>('GET', '/api/v1/certificates').then((r) => r.certificates),
   addCertificate: (name: string) => call<WildcardCert>('POST', '/api/v1/certificates', { name }),
   removeCertificate: (name: string) => call<void>('DELETE', `/api/v1/certificates/${encodeURIComponent(name)}`),
@@ -1489,6 +1504,11 @@ export const api = {
     call<Service>('PUT', held(svc(project, env, name, '/pre-deploy')), p),
   preDeployLog: (project: string, env: string, name: string, deploy: number) =>
     call<PreDeployLog>('GET', svc(project, env, name, `/deploys/${deploy}/pre-deploy`)),
+  deployOutput: (project: string, env: string, name: string, deploy: number) =>
+    call<DeployOutput>('GET', svc(project, env, name, `/deploys/${deploy}/output`)),
+  // Builds from it, and keeps everything else about the service.
+  setSource: (project: string, env: string, name: string, source: { repository: string; branch?: string; context?: string; dockerfile?: string; builder?: string; git_token?: string }) =>
+    call<Service>('PUT', svc(project, env, name, '/source'), source),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
   setAutoscale: (project: string, env: string, name: string, a: Autoscale) => call<Service>('PUT', svc(project, env, name, '/autoscale'), a),

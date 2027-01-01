@@ -1,5 +1,5 @@
 import {
-  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Device, type Engine, type Failover, type FailoverStatus, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Preview, type Project, type RecordQuery, type RepositoryLook,
+  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type DataCopy, type Device, type DNSStatus, type Engine, type Failover, type FailoverStatus, type HeldChanges, type HeldService, type HostDNS, type InboxItem, type Move, type Node, type PanelAddress, type Preview, type Project, type RecordQuery, type RepositoryLook,
   type SecretStore, type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type Upgrade, type WildcardCert, type MetricsRange,
 } from '../api'
 import { answer } from './ask'
@@ -37,6 +37,17 @@ function records<T extends ReturnType<typeof recordOf> & { created_at: string; s
     .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit)
   return { list, next: list.length === limit ? list[limit - 1].created_at : undefined }
 }
+// The demo's dashboard was given a domain some time ago.
+const addresses: PanelAddress[] = [
+  { url: 'https://203-0-113-10.sslip.io', domain: '203-0-113-10.sslip.io', installed: true, main: false },
+  { url: 'https://slipway.example.com', domain: 'slipway.example.com', main: true, state: 'working', checked_at: ago(6 * MIN) },
+]
+const addressList = () => ({ addresses: clone(addresses), server: '203.0.113.10', node: 'fra-1' })
+const mainAddress = (main: PanelAddress) => { for (const a of addresses) a.main = a === main }
+const dns = (): DNSStatus => ({
+  configured: true, updated_at: ago(100 * DAY), checked_at: ago(4 * MIN), zones: [{ id: 'zone', name: 'example.com', account: { id: 'acc', name: 'Acme' } }], tunnels: true,
+  hosts: [...hosts(), ...addresses.filter((a) => !a.installed).map((a): HostDNS => ({ host: a.domain, project: '', environment: '', service: '', kind: 'dashboard', proxied: false, zone: 'example.com', state: 'managed', records: ['A 203.0.113.10'] }))],
+})
 const later = (ms: number, f: () => void) => window.setTimeout(() => { f(); changed() }, ms)
 const range = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY, '30d': 30 * DAY }
 
@@ -318,7 +329,25 @@ export const demo: Demo = {
   nodeMetrics: (id, r) => load(nodeOf(id), r),
   nodeTimeline: (id, r) => event((x) => x.node === id, { range: r, limit: 200 }).events,
   cloud: () => ({ providers: [{ id: 'hetzner', title: 'Hetzner Cloud', configured: false }, { id: 'digitalocean', title: 'DigitalOcean', configured: false }], servers: [] }),
-  dns: () => ({ configured: true, updated_at: ago(100 * DAY), checked_at: ago(4 * MIN), zones: [{ id: 'zone', name: 'example.com', account: { id: 'acc', name: 'Acme' } }], hosts: hosts() }),
+  dns,
+  checkDNS: dns,
+  addresses: () => addressList(),
+  addAddress: (domain) => {
+    if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(domain)) throw new APIError(`${domain} is not a domain`, 400)
+    if (addresses.some((a) => a.domain === domain)) throw new APIError(`the dashboard already has ${domain}`, 409)
+    const zone = domain.endsWith('.example.com')
+    const a: PanelAddress = { url: `https://${domain}`, domain, main: false, state: 'waiting', checked_at: now(), message: 'The name has no address yet.', ...(zone && { dns: { host: domain, project: '', environment: '', service: '', kind: 'dashboard', proxied: false, zone: 'example.com', state: 'managed', records: ['A 203.0.113.10'] } }) }
+    addresses.push(a)
+    wrote('address.add', undefined, undefined, domain)
+    if (zone) later(7000, () => { if (addresses.includes(a)) { Object.assign(a, { state: 'working', message: undefined, checked_at: now() }); mainAddress(a) } })
+    return addressList()
+  },
+  removeAddress: (domain) => {
+    const gone = addresses.findIndex((a) => a.domain === domain && !a.installed)
+    if (gone >= 0 && addresses.splice(gone, 1)[0].main) mainAddress(addresses[0])
+    return addressList()
+  },
+  setMainAddress: (domain) => { mainAddress(addresses.find((a) => a.domain === domain)!); return addressList() },
   projectDNS: (project) => ({ configured: true, updated_at: ago(100 * DAY), checked_at: ago(4 * MIN), zones: [{ id: 'zone', name: 'example.com', account: { id: 'acc', name: 'Acme' } }], hosts: hosts(project) }),
   setDomainCloudflare: (project, host, c) => { for (const s of services) if (s.project === project) for (const d of s.domains) if (d.host === host) Object.assign(d, c) },
   clearCache: () => {},
@@ -431,6 +460,11 @@ export const demo: Demo = {
   deploys: (p, e, n) => deploys.get(key(find(p, e, n))) ?? [],
   builds: (p, e, n) => (builds.get(key(find(p, e, n))) ?? []).map((b) => ({ ...b, log: undefined })),
   build: (p, e, n, number) => { const b = builds.get(key(find(p, e, n)))?.find((b) => b.number === number); return b ? logOf(b) : refuse('there is no such build') },
+  deployOutput: (p, e, n, deploy) => ({ deploy, message: deploys.get(key(find(p, e, n)))?.find((d) => d.number === deploy)?.message, output: [
+    'shop-api 4.12.0 starting', 'connected to shop-db (postgres 17)', 'listening on :8080', 'GET /healthz 500 3ms',
+    'Error: column "loyalty_points" of relation "customers" does not exist', '    at Parser.parseErrorMessage (/app/node_modules/pg-protocol/dist/parser.js:285:98)', '    at async healthz (/app/src/health.js:14:5)', 'GET /healthz 500 2ms',
+  ].join('\n') + '\n' }),
+  setSource: (p, e, n, source) => { const s = find(p, e, n); s.git = { ...s.git, ...source, git_token: undefined, branch: source.branch || 'main' } as NonNullable<Service['git']>; startBuild(s, { trigger: 'change' }); return s },
   preDeployLog: (p, e, n, deploy) => { const s = find(p, e, n); return { deploy, command: s.spec.pre_deploy?.command, ...(s.spec.pre_deploy && { status: 'succeeded' as const, output: 'Everything is up to date.\n' }) } },
   redeploy: (p, e, n) => { const s = find(p, e, n); startDeploy(s, { message: 'redeploy' }); return s },
   rollback: (p, e, n, to) => {

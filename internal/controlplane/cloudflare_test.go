@@ -527,14 +527,23 @@ func TestMayTunnel(t *testing.T) {
 	if got := may(); got != "false" {
 		t.Errorf("a token that may not: %s", got)
 	}
-	// Somebody gives the token the permission at Cloudflare.
+	// Somebody gives the token the permission at Cloudflare. It is seen in a
+	// while, or at once if they say so.
 	h.f.set(func() { h.f.deny = "" })
+	h.reconcileDNS(ctx)
+	if got := may(); got != "false" {
+		t.Errorf("it asks on every pass: %s", got)
+	}
 	h.now = h.now.Add(zonesTTL)
 	h.reconcileDNS(ctx)
 	if got := may(); got != "true" {
 		t.Errorf("once it may: %s", got)
 	}
-	h.f.set(func() { h.f.down = true })
+	h.f.set(func() { h.f.deny, h.f.accounts = "cfd_tunnel", 2 })
+	if st, err := h.CheckDNS(ctx); err != nil || len(st.Zones) != 2 || st.Tunnels == nil || *st.Tunnels {
+		t.Errorf("looking again: %+v, %v", st, err)
+	}
+	h.f.set(func() { h.f.deny, h.f.down = "", true })
 	h.token()
 	if got := may(); got != "unknown" {
 		t.Errorf("while Cloudflare does not answer: %s", got)
@@ -544,6 +553,9 @@ func TestMayTunnel(t *testing.T) {
 	}
 	if got := may(); got != "unknown" {
 		t.Errorf("without a token again: %s", got)
+	}
+	if _, err := h.CheckDNS(ctx); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("looking without a token: %v", err)
 	}
 }
 

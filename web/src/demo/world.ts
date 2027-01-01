@@ -204,7 +204,7 @@ function shop() {
   // An earlier version of api never answered, so the one before it stayed.
   const api = deploys.get(keyOf(project, PROD, 'api'))!
   const bad = api.find((d) => d.number === 37)!, back = api.find((d) => d.number === 38)!, good = api.find((d) => d.number === 36)!
-  Object.assign(bad, { status: 'failed', message: 'GET /healthz answered 500 for 60 seconds' })
+  Object.assign(bad, { status: 'failed', message: 'GET /healthz answered 500 for 60 seconds', has_output: true })
   Object.assign(back, { rollback_of: 36, automatic: true, spec: good.spec, changes: [], created_at: bad.finished_at, finished_at: iso(Date.parse(bad.finished_at!) + 6000), message: 'Deploy #37 did not become healthy' })
   builds.set(key(services[1]), builds.get(key(services[1]))!.filter((b) => b.deploy !== 38))
 

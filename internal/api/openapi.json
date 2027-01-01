@@ -2705,6 +2705,13 @@
       },
       "type": "array"
      },
+     "tunnels": {
+      "description": "Whether the token may make tunnels, and left out while that is not known.",
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
      "updated_at": {
       "format": "date-time",
       "type": [
@@ -16544,6 +16551,39 @@
      }
     },
     "summary": "Connect Cloudflare DNS",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/dns/check": {
+   "post": {
+    "description": "Which zones the token sees now, whether it may make tunnels, and whether the records are right.",
+    "operationId": "lookAtCloudflareAgain",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DNSStatus"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Look at Cloudflare again",
     "tags": [
      "Domains and certificates"
     ],
@@ -32758,7 +32798,8 @@
     "makeAddressMainOne",
     "showDnsConnection",
     "connectCloudflareDns",
-    "disconnectDns"
+    "disconnectDns",
+    "lookAtCloudflareAgain"
    ],
    "x-slug": "domains"
   },

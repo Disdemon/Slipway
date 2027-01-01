@@ -217,6 +217,8 @@ type ControlPlane interface {
 	AddressCheckArrived(word string) bool
 	SaveDNSToken(ctx context.Context, token string) (controlplane.DNSStatus, error)
 	DeleteDNSToken(ctx context.Context) error
+	// CheckDNS looks at Cloudflare again at once.
+	CheckDNS(ctx context.Context) (controlplane.DNSStatus, error)
 	Wildcards(ctx context.Context) ([]state.WildcardCert, error)
 	AddWildcard(ctx context.Context, name string) (state.WildcardCert, error)
 	RemoveWildcard(ctx context.Context, name string) error
@@ -715,6 +717,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/dns", admin(s.getDNS))
 	mux.HandleFunc("PUT /api/v1/dns", admin(s.setDNS))
 	mux.HandleFunc("DELETE /api/v1/dns", admin(s.deleteDNS))
+	mux.HandleFunc("POST /api/v1/dns/check", admin(s.checkDNS))
 	mux.HandleFunc("GET /api/v1/certificates", admin(s.listCertificates))
 	mux.HandleFunc("POST /api/v1/certificates", admin(s.addCertificate))
 	mux.HandleFunc("DELETE /api/v1/certificates/{name}", admin(s.removeCertificate))

@@ -889,6 +889,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dns/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look at Cloudflare again
+         * @description Which zones the token sees now, whether it may make tunnels, and whether the records are right.
+         */
+        post: operations["lookAtCloudflareAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -5650,6 +5670,8 @@ export interface components {
             configured: boolean;
             error?: string;
             hosts: components["schemas"]["HostDNS"][];
+            /** @description Whether the token may make tunnels, and left out while that is not known. */
+            tunnels?: boolean | null;
             /** Format: date-time */
             updated_at?: string | null;
             zones: components["schemas"]["Zone"][];
@@ -11346,6 +11368,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lookAtCloudflareAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DNSStatus"];
+                };
             };
             /** @description What is wrong. */
             default: {

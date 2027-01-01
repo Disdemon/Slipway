@@ -70,7 +70,8 @@ function takeSSOError() {
 
 // Second is the step after a right password: a code, a passkey, or either
 // (ADR-022, ADR-045).
-type Second = { totp: boolean; passkey?: PasskeyChallenge }
+// at is the address the member's passkeys belong to, if it is another one.
+type Second = { totp: boolean; passkey?: PasskeyChallenge; at?: string }
 
 export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; options?: SignInOptions }) {
   const [email, setEmail] = useState('')
@@ -85,7 +86,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
       onSignedIn((await api.login(email, password, second ? code : undefined)).user)
     } catch (err) {
       if (err instanceof APIError && err.status === 401 && (err.totpRequired || err.body.passkey_required) && !second) {
-        setSecond({ totp: err.totpRequired, passkey: err.body.passkey as PasskeyChallenge | undefined })
+        setSecond({ totp: err.totpRequired, passkey: err.body.passkey as PasskeyChallenge | undefined, at: err.body.passkey_at as string | undefined })
         throw new CodeAsked()
       }
       throw err
@@ -130,9 +131,14 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
             <Button type="submit" variant="primary" busy={busy} className="h-10 w-full">Verify</Button>
           </form>
         )}
-        {!second.totp && !second.passkey && (
-          <ErrorNote>Passkeys work only at {options?.dashboard_url ?? 'the dashboard\'s own address'}. Sign in there.</ErrorNote>
-        )}
+        {!second.passkey && (second.totp ? second.at && (
+          <p className="text-xs text-zinc-500">Your passkey belongs to <a className="break-all text-zinc-300 underline" href={second.at}>{second.at}</a> and works only there.</p>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-zinc-300">Your passkey belongs to {second.at ? <span className="break-all font-mono text-xs">{second.at}</span> : 'another address of this dashboard'} and works only there. Once signed in, you can add one for this address too, under Settings.</p>
+            {(second.at ?? options?.dashboard_url) && <Button variant="primary" className="h-10 w-full" onClick={() => location.assign((second.at ?? options?.dashboard_url)!)}>Sign in there</Button>}
+          </div>
+        ))}
         <button type="button" className="text-xs text-zinc-500 hover:text-zinc-300" onClick={back}>
           Back to email and password
         </button>

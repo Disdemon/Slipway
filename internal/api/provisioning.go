@@ -195,6 +195,15 @@ func (s *server) deleteDNS(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *server) checkDNS(w http.ResponseWriter, r *http.Request) {
+	st, err := s.cp.CheckDNS(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
 func (s *server) listCertificates(w http.ResponseWriter, r *http.Request) {
 	list, err := s.cp.Wildcards(r.Context())
 	if err != nil {

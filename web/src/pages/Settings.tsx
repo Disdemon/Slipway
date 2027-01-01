@@ -26,8 +26,9 @@ import { TwoFactorCard } from './TwoFactor'
 import { ChangePasswordForm, MembersCard } from './Members'
 import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
 import { PasskeysCard, SSOCard } from './SignInMethods'
+import { AddressCard } from './Address'
 
-type Section = 'account' | 'appearance' | 'devices' | 'tools' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'scanning' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
+type Section = 'account' | 'appearance' | 'devices' | 'tools' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'scanning' | 'templates' | 'backups' | 'notifications' | 'address' | 'logs' | 'ai' | 'updates'
 
 // group starts a part of the list.
 const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean; group?: string }[] = [
@@ -44,7 +45,8 @@ const sections: { id: Section; label: string; icon: IconName; about: string; adm
   { id: 'scanning', label: 'Image scanning', icon: 'shield', about: 'Known security holes in what your apps are made of.', admin: true },
   { id: 'backups', label: 'Backups', icon: 'disk', about: 'Where backups go, and a copy of Slipway itself.', admin: true },
   { id: 'notifications', label: 'Alerts and email', icon: 'bell', about: 'What Slipway warns about, and the server it sends email with.', admin: true },
-  { id: 'logs', group: 'Slipway', label: 'Logs and audit', icon: 'terminal', about: 'How long logs are kept, and who did what.', admin: true },
+  { id: 'address', group: 'Slipway', label: 'Address', icon: 'home', about: 'The domain this dashboard opens at.', admin: true },
+  { id: 'logs', label: 'Logs and audit', icon: 'terminal', about: 'How long logs are kept, and who did what.', admin: true },
   { id: 'ai', label: 'AI', icon: 'sparkle', about: 'Diagnosis, and what it may change without asking.', admin: true },
   { id: 'updates', label: 'Updates', icon: 'refresh', about: 'The version of Slipway that runs.', admin: true },
 ]
@@ -203,11 +205,12 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
     team: <><MembersCard user={user} /><SSOCard user={user} /></>,
     git: <><GitHubCard /><GitHostsCard admin={admin} /></>,
     registries: <RegistriesCard />,
-    servers: <><CloudCard /><DNSCard /><CertificatesCard /></>,
+    servers: <><DNSCard /><CloudCard /><CertificatesCard /></>,
     scanning: <ScanningCards />,
     templates: <CataloguesCard />,
     backups: <><BackupStorageCard /><ControlPlaneBackupCard /></>,
     notifications: <><RulesCard title="Alerts" /><EmailCard /></>,
+    address: <AddressCard />,
     logs: <><LogsCard /><LogDrainsCard /><AuditCard /></>,
     ai: <><AICard /><AIPoliciesCard /></>,
     updates: <UpgradeCard />,

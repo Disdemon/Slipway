@@ -3,7 +3,8 @@ import { api, type Node, type Service } from '../api'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link } from '../router'
-import { Button, Confirm, ErrorNote, Field, Icon, Modal, Status, toast } from '../ui'
+import { Button, Confirm, ErrorNote, Field, Icon, Modal, Status, toast, toastError } from '../ui'
+import { cloudflareTokens } from './Provisioning'
 import { Panel } from './Server'
 
 const states = {
@@ -20,9 +21,22 @@ export function TunnelPanel({ n, here }: { n: Node; here: Service[] }) {
   const admin = useCan('admin')
   const dns = useResource(admin ? ['dns'] : ['dns', 'none'], () => (admin ? api.dns() : Promise.resolve(undefined)))
   const [asking, setAsking] = useState<'' | 'on' | 'off'>('')
+  const [checking, setChecking] = useState(false)
   const t = n.tunnel
   if (!admin) return null
   const configured = !!dns.data?.configured
+  const mayNot = configured && dns.data?.tunnels === false
+  const check = async () => {
+    setChecking(true)
+    try {
+      if ((await api.checkDNS()).tunnels === false) toastError('The token still may not make tunnels')
+      dns.reload()
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setChecking(false)
+    }
+  }
   // Its apps' domains that visitors reach past the tunnel.
   // The dashboard's own is one of them: closing its ports would lock everyone out.
   const own = n.system?.control_plane ? (dns.data?.hosts ?? []).filter((h) => h.kind && !h.tunnel).map((h) => h.host) : []
@@ -44,8 +58,9 @@ export function TunnelPanel({ n, here }: { n: Node; here: Service[] }) {
             <p className="min-w-0 max-w-2xl text-zinc-400">
               Off. With a tunnel, visitors come in through Cloudflare, so you can close ports 80 and 443. It also works behind a home router.
               {dns.data && !configured && ' It needs a Cloudflare token.'}
+              {mayNot && <span className="mt-1.5 block text-amber-200">Your Cloudflare token may not make tunnels. <a href={cloudflareTokens} target="_blank" rel="noreferrer" className="underline underline-offset-2">Edit it at Cloudflare</a> and add Account · Cloudflare Tunnel · Edit.</span>}
             </p>
-            {dns.data && (configured
+            {dns.data && (mayNot ? <Button busy={checking} onClick={check}>Check again</Button> : configured
               ? <Button disabled={!n.connected} title={n.connected ? undefined : 'The server is not connected'} onClick={() => setAsking('on')}>Use a tunnel</Button>
               : <Link to="/settings#servers" className="inline-flex items-center gap-1.5 text-sm text-accent-strong hover:underline">Connect Cloudflare <Icon name="chevron" className="size-3.5 -rotate-90" /></Link>)}
           </div>

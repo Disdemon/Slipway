@@ -244,6 +244,7 @@ func cloudCreate(c *client, args []string, stdout, stderr io.Writer) error {
 
 const dnsUsage = `Usage:
   slip dns                  What Slipway did about each domain's DNS records
+  slip dns check            Look at Cloudflare again now, after you changed something there
   slip dns clear <project> <domain>
                             Clear Cloudflare's cache of a domain; each deploy does so by itself
   slip dns token set        Save a Cloudflare API token, read from standard input
@@ -257,7 +258,9 @@ clear the cache and Cloudflare Tunnel:Edit for slip nodes tunnel.`
 func dnsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	switch {
 	case len(args) == 0 || args[0] == "status":
-		return dnsStatus(c, stdout)
+		return dnsStatus(c, http.MethodGet, "/api/v1/dns", stdout)
+	case len(args) == 1 && args[0] == "check":
+		return dnsStatus(c, http.MethodPost, "/api/v1/dns/check", stdout)
 	case len(args) == 3 && args[0] == "clear":
 		if err := c.do(http.MethodPost, "/api/v1/projects/"+url.PathEscape(args[1])+"/domains/"+url.PathEscape(args[2])+"/clear-cache", nil, nil); err != nil {
 			return err
@@ -285,7 +288,7 @@ func dnsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	return errors.New(dnsUsage)
 }
 
-func dnsStatus(c *client, stdout io.Writer) error {
+func dnsStatus(c *client, method, path string, stdout io.Writer) error {
 	var st struct {
 		Configured bool `json:"configured"`
 		Zones      []struct {
@@ -306,8 +309,9 @@ func dnsStatus(c *client, stdout io.Writer) error {
 		} `json:"hosts"`
 		CheckedAt *time.Time `json:"checked_at"`
 		Error     string     `json:"error"`
+		Tunnels   *bool      `json:"tunnels"`
 	}
-	if err := c.do(http.MethodGet, "/api/v1/dns", nil, &st); err != nil {
+	if err := c.do(method, path, nil, &st); err != nil {
 		return err
 	}
 	if !st.Configured {
@@ -321,6 +325,9 @@ func dnsStatus(c *client, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "Cloudflare zones: %s\n", strings.Join(zones, ", "))
 	if st.Error != "" {
 		fmt.Fprintf(stdout, "Last check failed: %s\n", st.Error)
+	}
+	if st.Tunnels != nil && !*st.Tunnels {
+		fmt.Fprintln(stdout, "The token may not make tunnels. That takes the permission Account, Cloudflare Tunnel: Edit.")
 	}
 	if len(st.Hosts) == 0 {
 		fmt.Fprintln(stdout, "No domains yet.")

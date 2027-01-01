@@ -143,6 +143,7 @@ var groups = []group{
 		{"GET /dns", "Show the DNS connection", "", ""},
 		{"PUT /dns", "Connect Cloudflare DNS", "", ""},
 		{"DELETE /dns", "Disconnect DNS", "", ""},
+		{"POST /dns/check", "Look at Cloudflare again", "Which zones the token sees now, whether it may make tunnels, and whether the records are right.", ""},
 	}},
 	{"data", "Databases, files and backups", "What is in a service's databases and folders, and the copies kept of it.", []described{
 		{"GET " + service + "/data/health", "Show how a database is doing", "Its size, connections, largest tables, what runs now, and the statements that took the most time. Values are left out of those.", ""},

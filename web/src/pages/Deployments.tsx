@@ -4,7 +4,7 @@ import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link } from '../router'
 import { securityPath } from './Holes'
-import { Button, ErrorNote, Icon, Pill, Status, Time, duration, shortCommit, type Tone } from '../ui'
+import { Button, CopyButton, ErrorNote, Icon, Pill, Status, Time, duration, shortCommit, type Tone } from '../ui'
 
 // An entry is one change on its way out: a build and the deploy it made, a
 // deploy that needed no build, or a build that never became one.
@@ -221,6 +221,7 @@ function Details({ e, service: s }: { e: Entry; service: Service }) {
         {d?.scan && d.scan !== 'waiting' && line('Image scan', d.scan === 'skipped' ? 'It could not run, so the deployment went ahead.' : <Link to={securityPath(s, d.number)} className="text-accent-strong underline underline-offset-2">{d.scan === 'passed' ? 'Nothing that stops it' : 'Stopped it'}</Link>)}
         {d?.spec.pre_deploy && <PreDeployResult d={d} service={s} />}
       </dl>
+      {d?.has_output && <FailedOutput d={d} service={s} />}
       {b && !heldByCI(b) && <BuildLog project={s.project} env={s.environment} name={s.name} number={b.number} />}
     </div>
   )
@@ -250,6 +251,25 @@ function PreDeployResult({ d, service: s }: { d: Deploy; service: Service }) {
         </pre>
       )}
     </div>
+  )
+}
+
+// FailedOutput is the end of what the container of a failed deploy wrote: most
+// often the reason. The container itself is gone.
+function FailedOutput({ d, service: s }: { d: Deploy; service: Service }) {
+  const { data, error } = useResource(['deploy-output', s.project, s.environment, s.name, d.number], () => api.deployOutput(s.project, s.environment, s.name, d.number))
+  const end = useRef<HTMLPreElement>(null)
+  useEffect(() => { if (end.current) end.current.scrollTop = end.current.scrollHeight }, [data])
+  return (
+    <section aria-label="Container output" className="space-y-1.5 border-t border-line px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <h4 className="text-xs font-medium text-zinc-300">What the app wrote before it failed</h4>
+        {data && <CopyButton text={data.output} />}
+      </div>
+      {error ? <ErrorNote>{error}</ErrorNote> : (
+        <pre ref={end} tabIndex={0} className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-sunken p-2.5 font-mono text-xs text-zinc-300">{data ? data.output : 'Loading…'}</pre>
+      )}
+    </section>
   )
 }
 

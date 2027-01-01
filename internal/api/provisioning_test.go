@@ -121,6 +121,10 @@ func (f *fakeControlPlane) SaveDNSToken(_ context.Context, token string) (contro
 	return controlplane.DNSStatus{Configured: true}, nil
 }
 
+func (f *fakeControlPlane) CheckDNS(ctx context.Context) (controlplane.DNSStatus, error) {
+	return f.DNSStatus(ctx)
+}
+
 func (f *fakeControlPlane) DeleteDNSToken(context.Context) error {
 	f.prov.dnsToken = ""
 	return nil
@@ -212,6 +216,9 @@ func TestProvisioningRoutes(t *testing.T) {
 	}
 	if rec := serve(t, f, http.MethodGet, "/api/v1/dns", ""); rec.Code != http.StatusOK {
 		t.Fatalf("dns status: %d", rec.Code)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/dns/check", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"configured":true`) {
+		t.Fatalf("looking again: %d %s", rec.Code, rec.Body)
 	}
 	if rec := serve(t, f, http.MethodDelete, "/api/v1/dns", ""); rec.Code != http.StatusNoContent || f.prov.dnsToken != "" {
 		t.Fatalf("dns delete: %d", rec.Code)

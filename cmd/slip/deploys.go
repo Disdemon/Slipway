@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -30,6 +32,9 @@ type deployView struct {
 	Spec       workload.Spec `json:"spec"`
 	CreatedAt  time.Time     `json:"created_at"`
 	FinishedAt *time.Time    `json:"finished_at"`
+	// HasOutput is set when what the container of a failed deploy wrote was
+	// kept.
+	HasOutput bool `json:"has_output"`
 }
 
 // pollInterval is how often waiting commands ask about a deploy.
@@ -80,6 +85,11 @@ func waitForDeploy(c *client, svc svcRef, number int, timeout time.Duration, std
 					fmt.Fprintf(stdout, "Its output could not be read: %v\n", err)
 				}
 			}
+			if d.HasOutput {
+				if err := failedOutput(c, svc, number, stdout); err != nil {
+					fmt.Fprintf(stdout, "What the app wrote could not be read: %v\n", err)
+				}
+			}
 			if latest := deploys[0]; latest.Number > number && latest.Automatic {
 				fmt.Fprintf(stdout, "Rolled back to deploy #%d, which kept serving throughout.\n", latest.RollbackOf)
 			} else {
@@ -93,6 +103,18 @@ func waitForDeploy(c *client, svc svcRef, number int, timeout time.Duration, std
 		}
 		time.Sleep(pollInterval)
 	}
+}
+
+// failedOutput prints the end of what the container of a failed deploy wrote.
+func failedOutput(c *client, svc svcRef, number int, stdout io.Writer) error {
+	var out struct {
+		Output string `json:"output"`
+	}
+	if err := c.do(http.MethodGet, svc.path("/deploys/"+strconv.Itoa(number)+"/output"), nil, &out); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "What the app wrote before it failed:\n%s\n", strings.TrimRight(out.Output, "\n"))
+	return nil
 }
 
 // reportDeploy prints what a run or rollback started and waits for it
@@ -119,19 +141,28 @@ func listDeploys(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("deploys", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	scope := addScopeFlags(fs)
-	output := fs.Int("output", 0, "print what deploy N's pre-deploy command printed")
+	output := fs.Int("output", 0, "print what deploy N's pre-deploy command printed, and its app if it failed")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
 		return errors.New("deploys needs exactly one service name")
 	}
-	if *output != 0 {
-		return preDeployLog(c, scope.ref(fs.Arg(0)), *output, stdout)
-	}
 	deploys, err := getDeploys(c, scope.ref(fs.Arg(0)))
 	if err != nil {
 		return err
+	}
+	if *output != 0 {
+		i := slices.IndexFunc(deploys, func(d deployView) bool { return d.Number == *output })
+		if i < 0 || !deploys[i].HasOutput {
+			return preDeployLog(c, scope.ref(fs.Arg(0)), *output, stdout)
+		}
+		if deploys[i].PreDeployStatus != "" {
+			if err := preDeployLog(c, scope.ref(fs.Arg(0)), *output, stdout); err != nil {
+				return err
+			}
+		}
+		return failedOutput(c, scope.ref(fs.Arg(0)), *output, stdout)
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "DEPLOY\tSTATUS\tIMAGE\tCREATED\tTOOK\tNOTE")

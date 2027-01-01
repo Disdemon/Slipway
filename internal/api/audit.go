@@ -176,6 +176,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/addresses/{domain}/main":                                     "address.main",
 	"PUT /api/v1/dns":                                                          "dns.token.set",
 	"DELETE /api/v1/dns":                                                       "dns.token.delete",
+	"POST /api/v1/dns/check":                                                   "dns.check",
 	"POST /api/v1/certificates":                                                "certificate.add",
 	"PUT /api/v1/projects/{project}/domains/{host}":                            "domain.set",
 	"PUT /api/v1/projects/{project}/domains/{host}/rules":                      "domain.rules",

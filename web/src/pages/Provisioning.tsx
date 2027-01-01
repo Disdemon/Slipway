@@ -1,7 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { api, type CloudProvider, type CloudServer, type DNSStatus, type HostDNS, type WildcardCert } from '../api'
 import { fullDay } from '../clock'
+import { useCluster } from '../cluster'
 import { useResource } from '../live'
+import { Link, serverPath } from '../router'
 import { Button, Card, Code, Confirm, Empty, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, Loading } from '../ui'
 
 // Cloud servers, DNS records and wildcard certificates (ADR-044).
@@ -88,6 +90,78 @@ function TokenForm({ label, help, save, onDone, onCancel }: {
   )
 }
 
+// The permissions of a Cloudflare token. Cloudflare's page takes the first
+// three from the link; it has no name for the fourth there.
+const permissions: { scope: string; name: string; level: string; why: string; key?: string; optional?: boolean }[] = [
+  { scope: 'Zone', name: 'Zone', level: 'Read', why: 'To see which domains you have', key: 'zone' },
+  { scope: 'Zone', name: 'DNS', level: 'Edit', why: 'To point them at your servers', key: 'dns' },
+  { scope: 'Zone', name: 'Cache Purge', level: 'Purge', why: 'To clear what Cloudflare stored, after a deploy', key: 'cache', optional: true },
+  { scope: 'Account', name: 'Cloudflare Tunnel', level: 'Edit', why: 'For servers without open ports', optional: true },
+]
+export const cloudflareTokens = 'https://dash.cloudflare.com/profile/api-tokens'
+const filledIn = `${cloudflareTokens}?permissionGroupKeys=${encodeURIComponent(JSON.stringify(permissions.flatMap((p) => (p.key ? [{ key: p.key, type: p.level.toLowerCase() }] : []))))}&accountId=%2A&zoneId=all&name=Slipway`
+
+// CloudflareToken leads through making a token and saves it.
+function CloudflareToken({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
+  const number = (n: number) => <span className="grid size-6 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold text-zinc-300 ring-1 ring-line-strong">{n}</span>
+  return (
+    <ol className="space-y-4 pt-1">
+      <li className="flex gap-3">
+        {number(1)}
+        <div className="min-w-0 flex-1 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h3 className="pt-0.5 text-sm font-medium text-zinc-200">Make a token at Cloudflare</h3>
+            <a href={filledIn} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-3 text-sm font-medium text-zinc-100 hover:bg-hover max-md:h-10">
+              Open Cloudflare <Icon name="external" className="size-3.5" />
+            </a>
+          </div>
+          <ul className="divide-y divide-line rounded-lg border border-line text-xs">
+            {permissions.map((p) => (
+              <li key={p.name} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2">
+                <span className="min-w-0 flex-1 basis-52 text-zinc-200">{p.scope} · {p.name} · {p.level}<span className="block text-zinc-500">{p.why}{p.optional && ', optional'}</span></span>
+                {p.key ? <span className="text-zinc-500">filled in for you</span> : <span className="text-amber-300">add this one yourself</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-zinc-500">Check that the list there says the same, then choose Continue to summary and Create Token.</p>
+        </div>
+      </li>
+      <li className="flex gap-3">
+        {number(2)}
+        <div className="min-w-0 flex-1">
+          <h3 className="pt-0.5 text-sm font-medium text-zinc-200">Paste it here</h3>
+          <TokenForm label="Cloudflare API token" help="Slipway checks first that it works." save={api.setDNSToken} onDone={onDone} onCancel={onCancel} />
+        </div>
+      </li>
+    </ol>
+  )
+}
+
+const tunnelWord = { starting: 'starting', connected: 'on', disconnected: 'not connected', failed: 'does not work', stopping: 'turning off' } as const
+
+// Tunnels says whether servers can use a tunnel, and leads to each.
+function Tunnels({ may }: { may?: boolean }) {
+  const nodes = useCluster().data?.nodes ?? []
+  if (may === false && !nodes.some((n) => n.tunnel)) {
+    return (
+      <p className="text-sm text-zinc-400">
+        <span className="text-zinc-200">Tunnels:</span> the token may not make any. <a href={cloudflareTokens} target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">Edit it at Cloudflare</a>, add <b className="font-medium text-zinc-300">Account · Cloudflare Tunnel · Edit</b>, and check again here. You need one only for servers without open ports, such as one at home.
+      </p>
+    )
+  }
+  if (!nodes.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-zinc-400">
+      Tunnels:
+      {nodes.map((n) => (
+        <Link key={n.id} to={serverPath(n.id)} className="rounded-md border border-line bg-raised/60 px-2 py-0.5 text-xs text-zinc-200 hover:border-line-strong hover:bg-hover">
+          {n.hostname} <span className={n.tunnel?.state === 'connected' ? 'text-emerald-300' : n.tunnel ? 'text-amber-300' : 'text-zinc-500'}>{n.tunnel ? tunnelWord[n.tunnel.state] : 'off'}</span>
+        </Link>
+      ))}
+    </div>
+  )
+}
+
 const dnsTone: Record<HostDNS['state'], 'ok' | 'warn' | 'bad' | 'idle' | 'busy'> = {
   managed: 'ok', conflict: 'warn', no_zone: 'idle', no_address: 'warn', waiting: 'busy', error: 'bad',
 }
@@ -101,10 +175,25 @@ export function DNSCard() {
   const res = useResource(['dns'], api.dns)
   const [editing, setEditing] = useState(false)
   const [remove, setRemove] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [error, setError] = useState('')
   const st: DNSStatus | undefined = res.data
+  const check = async () => {
+    setChecking(true)
+    setError('')
+    try {
+      await api.checkDNS()
+      res.reload()
+    } catch (e) {
+      setError(errText(e))
+    } finally {
+      setChecking(false)
+    }
+  }
   return (
     <Card title={<span className="flex items-center gap-2"><Icon name="globe" className="size-4 text-zinc-400" /> Cloudflare</span>} actions={st?.configured && !editing && (
       <>
+        <Button size="sm" variant="ghost" busy={checking} onClick={check} title="Look at Cloudflare again now">Check again</Button>
         <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Change token</Button>
         <Button size="sm" variant="ghost" onClick={() => setRemove(true)}>Remove</Button>
       </>
@@ -116,10 +205,7 @@ export function DNSCard() {
               With a Cloudflare API token, your domains there point at the right server by themselves, also when an app moves or scales. What Cloudflare stored of a domain is cleared after each deploy, and a server can let visitors in
               without open ports. Slipway never changes a record it did not create.
             </p>
-            <TokenForm label="Cloudflare API token"
-              help={<>Create one at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">Cloudflare → My Profile → API Tokens</a>.
-                Needed: <b>Zone:Read</b> and <b>DNS:Edit</b>. Optional: <b>Cache Purge:Purge</b> to clear stored files after a deploy, and <b>Cloudflare Tunnel:Edit</b> for tunnels.</>}
-              save={api.setDNSToken} onDone={() => { setEditing(false); res.reload() }} onCancel={st.configured ? () => setEditing(false) : undefined} />
+            <CloudflareToken onDone={() => { setEditing(false); res.reload() }} onCancel={st.configured ? () => setEditing(false) : undefined} />
           </>
         ) : (
           <>
@@ -128,6 +214,8 @@ export function DNSCard() {
               {st.checked_at && <span className="text-zinc-500"> · checked <Time iso={st.checked_at} /></span>}
             </div>
             {st.error && <ErrorNote>{st.error}</ErrorNote>}
+            {error && <ErrorNote>{error}</ErrorNote>}
+            <Tunnels may={st.tunnels} />
           </>
         )}
       </div>

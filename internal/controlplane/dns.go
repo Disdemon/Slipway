@@ -169,6 +169,27 @@ func (cp *ControlPlane) SaveDNSToken(ctx context.Context, token string) (DNSStat
 	return cp.DNSStatus(ctx)
 }
 
+// CheckDNS looks at Cloudflare again at once: which zones the token sees now,
+// what it may do, and whether the records are right. It is for somebody who
+// just changed something there.
+func (cp *ControlPlane) CheckDNS(ctx context.Context) (DNSStatus, error) {
+	c, err := cp.dnsClient(ctx)
+	if err != nil {
+		return DNSStatus{}, err
+	}
+	if c == nil {
+		return DNSStatus{}, &invalidArgError{errors.New("there is no Cloudflare token yet")}
+	}
+	cp.dns.mu.Lock()
+	cp.dns.zonesAt, cp.dns.mayTunnelAt = time.Time{}, time.Time{}
+	cp.dns.mu.Unlock()
+	cp.dnsBusy.Lock()
+	cp.dns.looked = time.Time{}
+	cp.dnsBusy.Unlock()
+	cp.reconcileDNS(ctx)
+	return cp.DNSStatus(ctx)
+}
+
 // DeleteDNSToken forgets the Cloudflare token. The records Slipway made
 // stay at Cloudflare; it no longer changes them.
 func (cp *ControlPlane) DeleteDNSToken(ctx context.Context) error {

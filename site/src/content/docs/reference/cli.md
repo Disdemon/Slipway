@@ -29,7 +29,8 @@ Commands:
                                        Remove a server; one Slipway made is destroyed at its provider
                                        unless --keep
   cloud [token|options|create|rm]      Make servers at Hetzner or DigitalOcean (slip cloud help)
-  dns [clear|token set|token rm]       DNS records for every domain through Cloudflare (slip dns help)
+  dns [check|clear|token set|token rm] DNS records for every domain through Cloudflare (slip dns help)
+  address [add|main|rm] <domain>       The domains the dashboard opens at (slip address help)
   certs [add|renew|rm]                 Wildcard certificates slipd issues (slip certs help)
   nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
                                        Let a server build images from git
@@ -1100,6 +1101,7 @@ refused while services have files there, unless you add --delete-data.
 ```text
 Usage:
   slip dns                  What Slipway did about each domain's DNS records
+  slip dns check            Look at Cloudflare again now, after you changed something there
   slip dns clear <project> <domain>
                             Clear Cloudflare's cache of a domain; each deploy does so by itself
   slip dns token set        Save a Cloudflare API token, read from standard input
@@ -1109,6 +1111,23 @@ With a token, every domain in a zone the token can edit gets A and AAAA
 records to the servers that serve it. Slipway never changes a record it did
 not create. The token needs Zone:Read and DNS:Edit, and Cache Purge:Purge to
 clear the cache and Cloudflare Tunnel:Edit for slip nodes tunnel.
+```
+
+## slip address
+
+```text
+Usage:
+  slip address              The dashboard's addresses, and whether each works
+  slip address add <domain> Open the dashboard at another domain too; it becomes the main
+                            address once it leads here
+  slip address main <domain>
+                            Use one for links, webhooks and invitations
+  slip address rm <domain>  Stop using one
+
+The address Slipway was installed with always works. A domain in a Cloudflare
+zone that Slipway knows (slip dns) gets its record by itself; for another one,
+slip address says which record to add. Only an Owner can change addresses.
+A passkey belongs to the address it was made at.
 ```
 
 ## slip certs
