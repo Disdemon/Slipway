@@ -129,9 +129,9 @@ they carry none of its labels.
   same files, which is no different from `docker exec`.
 - A job is part of its environment. Preview and copied environments do
   not copy jobs, so a preview never sends the production newsletter.
-- A run that finished while the agent could not report it, and whose
-  container was removed, can run again after the agent restarts. That
-  needs the agent to stop in a window of a few seconds.
+- A run that finished while the agent could not report it is not run
+  again: the agent keeps its result until slipd has it
+  ([ADR-126](0126-servers-that-restart-run-long-or-run-busy.md)).
 - slipway.toml does not declare jobs yet; that is a later step.
 
 ## Alternatives considered

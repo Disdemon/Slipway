@@ -192,6 +192,7 @@ These rules are built in and on by default:
 | `restart_loop` | a container restarted 3 or more times in 10 minutes | number, window |
 | `node_offline` | a server has not been connected for 2 minutes | duration |
 | `disk_full` | a server's disk is more than 90% full | percentage, duration |
+| `clock_off` | a server's clock has been more than a minute off for 10 minutes. `sudo timedatectl set-ntp true` on the server sets it right and keeps it so | duration |
 | `memory_high` | a container uses more than 90% of its memory limit | percentage, duration |
 | `cpu_high` | a service uses more than 90% of its CPU for 10 minutes: of its limit, or of its server's CPUs if it has none | percentage, duration |
 | `out_of_memory` | a service, or a process in it, ran out of memory in the last 30 minutes | |
@@ -232,7 +233,7 @@ slip alerts rule memory_high reset --project shop       # inherit again
 
 - Each value is the project's if it has one, else the one for everyone, else the built-in one. Both pages and `slip alerts rules` say which.
 - A project can switch a rule off, not on: a rule that is off for everyone stays off.
-- `disk_full`, `node_offline` and `update_available` are not about one project, so only Admins change them.
+- `disk_full`, `clock_off`, `node_offline` and `update_available` are not about one project, so only Admins change them.
 - A duration is how long the condition must hold before the alert is sent. An alert already firing stays until the condition ends.
 - A restart loop's window is from 2 minutes to 1 hour.
 - An error rate's window is from 1 minute to 1 hour. Its alert resolves at half the percentage. Services in maintenance do not alert.
