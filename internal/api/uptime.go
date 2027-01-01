@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"slices"
@@ -162,22 +165,55 @@ func (s *server) deleteProbe(w http.ResponseWriter, r *http.Request) {
 // ProbeRequest is the body of POST /api/v1/uptime/probe: a probe's results
 // since its last call. The answer lists the checks it runs.
 type ProbeRequest struct {
-	Results []uptime.Result `json:"results"`
+	Results ProbeResults `json:"results"`
+}
+
+// ProbeResults are as many results as a probe keeps, at most.
+type ProbeResults []uptime.Result
+
+// UnmarshalJSON stops at one too many: an empty result is two bytes as JSON
+// and over a hundred here.
+func (p *ProbeResults) UnmarshalJSON(b []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	switch t, err := dec.Token(); {
+	case err != nil || t == nil:
+		return err
+	case t != json.Delim('['):
+		return errors.New("results is a list")
+	}
+	for dec.More() {
+		if len(*p) == uptime.MaxPending {
+			return fmt.Errorf("send at most %d results at once", uptime.MaxPending)
+		}
+		var r uptime.Result
+		if err := dec.Decode(&r); err != nil {
+			return err
+		}
+		*p = append(*p, r)
+	}
+	return nil
 }
 
 func (s *server) probeExchange(w http.ResponseWriter, r *http.Request) {
+	// Whose it is first: what a stranger sends is not read.
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	var req ProbeRequest
-	if !decodeStrict(w, r, &req, 2<<20) {
-		return
-	}
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	checks, err := s.cp.ProbeExchange(r.Context(), strings.TrimSpace(token), host, req.Results)
+	probe, err := s.cp.ProbeByToken(r.Context(), strings.TrimSpace(token))
 	if errors.Is(err, controlplane.ErrUnauthenticated) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="slipway-probe"`)
 		writeError(w, http.StatusUnauthorized, "send the probe's token as Authorization: Bearer <token>")
 		return
 	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var req ProbeRequest
+	if !decodeStrict(w, r, &req, 2<<20) {
+		return
+	}
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	checks, err := s.cp.ProbeExchange(r.Context(), probe, host, req.Results)
 	if err != nil {
 		s.fail(w, err)
 		return

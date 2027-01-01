@@ -594,20 +594,22 @@ func (cp *ControlPlane) DeleteProbe(ctx context.Context, id string) error {
 	return nil
 }
 
-// ProbeExchange records a probe's results and returns its checks. The
-// token is the probe's; address is where it called from.
-func (cp *ControlPlane) ProbeExchange(ctx context.Context, token, address string, results []uptime.Result) ([]uptime.Check, error) {
-	if !strings.HasPrefix(token, ProbeTokenPrefix) || len(results) > uptime.MaxPending {
-		return nil, ErrUnauthenticated
+// ProbeByToken returns the probe a token is of, or ErrUnauthenticated.
+func (cp *ControlPlane) ProbeByToken(ctx context.Context, token string) (state.Probe, error) {
+	if !strings.HasPrefix(token, ProbeTokenPrefix) {
+		return state.Probe{}, ErrUnauthenticated
 	}
 	sum := sha256.Sum256([]byte(token))
 	p, err := cp.store.ProbeByHash(ctx, sum[:])
 	if errors.Is(err, state.ErrNotFound) {
-		return nil, ErrUnauthenticated
+		return p, ErrUnauthenticated
 	}
-	if err != nil {
-		return nil, err
-	}
+	return p, err
+}
+
+// ProbeExchange records a probe's results and returns its checks. address is
+// where it called from.
+func (cp *ControlPlane) ProbeExchange(ctx context.Context, p state.Probe, address string, results []uptime.Result) ([]uptime.Check, error) {
 	if err := cp.store.TouchProbe(ctx, p.ID, address, cp.now()); err != nil {
 		return nil, err
 	}

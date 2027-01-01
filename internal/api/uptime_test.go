@@ -60,10 +60,14 @@ func (f *fakeControlPlane) CreateProbe(_ context.Context, name string) (controlp
 
 func (f *fakeControlPlane) DeleteProbe(context.Context, string) error { return nil }
 
-func (f *fakeControlPlane) ProbeExchange(_ context.Context, token, address string, results []uptime.Result) ([]uptime.Check, error) {
+func (f *fakeControlPlane) ProbeByToken(_ context.Context, token string) (state.Probe, error) {
 	if token != fakeProbeToken {
-		return nil, controlplane.ErrUnauthenticated
+		return state.Probe{}, controlplane.ErrUnauthenticated
 	}
+	return state.Probe{ID: "probe_1"}, nil
+}
+
+func (f *fakeControlPlane) ProbeExchange(_ context.Context, _ state.Probe, address string, results []uptime.Result) ([]uptime.Check, error) {
 	f.probeResults, f.probeAddress = results, address
 	return []uptime.Check{{ID: 1, Kind: "http", Target: "https://api.example.com/", Interval: 60, Timeout: 10}}, nil
 }
@@ -198,6 +202,31 @@ func TestProbeExchange(t *testing.T) {
 	}
 	if len(f.probeResults) != 1 || f.probeResults[0].Error != "timed out" || f.probeAddress != "203.0.113.7" {
 		t.Fatalf("results: %+v from %s", f.probeResults, f.probeAddress)
+	}
+
+	// No more at once than a probe keeps, and no fields slipd does not know.
+	many := func(n int) string {
+		return `{"results":[` + strings.TrimSuffix(strings.Repeat("{},", n), ",") + `]}`
+	}
+	if rec := exchange(fakeProbeToken, many(uptime.MaxPending)); rec.Code != http.StatusOK || len(f.probeResults) != uptime.MaxPending {
+		t.Errorf("as many as it keeps: %d, %d results", rec.Code, len(f.probeResults))
+	}
+	for _, body := range []string{many(uptime.MaxPending + 1), `{"results":[{"bogus":1}]}`, `{"results":{}}`, `{"results":[{}`} {
+		if rec := exchange(fakeProbeToken, body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%.40s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	if rec := exchange(fakeProbeToken, `{"results":null}`); rec.Code != http.StatusOK || len(f.probeResults) != 0 {
+		t.Errorf("none: %d %s", rec.Code, rec.Body)
+	}
+
+	// What comes without a probe's token is not read.
+	body := strings.NewReader(many(500_000))
+	size := body.Len()
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/uptime/probe", body))
+	if rec.Code != http.StatusUnauthorized || body.Len() != size {
+		t.Errorf("a stranger: %d, and %d bytes were read", rec.Code, size-body.Len())
 	}
 }
 
