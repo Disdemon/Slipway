@@ -35,12 +35,19 @@ type fakeDocker struct {
 	list     []docker.Container
 	services []docker.SwarmService
 	details  map[string]docker.ContainerDetails
-	calls    []string
 	err      error
 	away     bool
+
+	// Apart from mu, which those who call it may hold.
+	callMu sync.Mutex
+	calls  []string
 }
 
-func (f *fakeDocker) call(s string) { f.calls = append(f.calls, s) }
+func (f *fakeDocker) call(s string) {
+	f.callMu.Lock()
+	defer f.callMu.Unlock()
+	f.calls = append(f.calls, s)
+}
 
 func (f *fakeDocker) ListAllContainers(context.Context) ([]docker.Container, error) {
 	f.mu.Lock()
@@ -48,7 +55,16 @@ func (f *fakeDocker) ListAllContainers(context.Context) ([]docker.Container, err
 	return slices.Clone(f.list), f.err
 }
 func (f *fakeDocker) SwarmServices(context.Context) ([]docker.SwarmService, error) {
-	return f.services, nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := slices.Clone(f.services)
+	for i := range out {
+		if r := out[i].Spec.Mode.Replicated; r != nil {
+			own := *r
+			out[i].Spec.Mode.Replicated = &own
+		}
+	}
+	return out, nil
 }
 func (f *fakeDocker) ListNetworks(context.Context, map[string]string) ([]docker.Network, error) {
 	return nil, nil

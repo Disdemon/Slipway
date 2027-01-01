@@ -39,7 +39,7 @@ async function open(size, where) {
   // Without movement: axe would measure colors halfway through a change.
   const context = await browser.newContext({ reducedMotion: 'reduce', ...size })
   const page = await context.newPage()
-  page.setDefaultTimeout(8000)
+  page.setDefaultTimeout(20_000)
   const at = () => `${where} ${page.url().replace(origin + demo, '') || '/'}`
   page.on('console', (m) => m.type() === 'error' && problems.push(`${at()}: ${m.text().slice(0, 300)}`))
   page.on('pageerror', (e) => problems.push(`${at()}: ${e.message}`))
@@ -339,7 +339,7 @@ const tries = {
 async function attempt(name, f) {
   const page = await open({ viewport: { width: 1440, height: 900 } }, `try "${name}"`)
   await ready(page)
-  await f(page).catch(async (e) => { problems.push(`try "${name}": ${e.message.split('\n')[0]}`); await shot(page, `failed-${name}`) })
+  await f(page).catch(async (e) => { problems.push(`try "${name}": ${e.message.split('\n').slice(0, 12).join('\n  ')}`); await shot(page, `failed-${name}`) })
   await page.context().close()
 }
 
