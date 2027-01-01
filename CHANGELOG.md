@@ -6,10 +6,10 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## v0.5.0
 
-This release is about starting with the server you have. Slipway runs beside Dokploy or
-Coolify while you move your apps over one at a time, and it recreates your Railway
-projects too. It also shows why a request is slow, looks after your databases, serves
-websites without a container, and comes along on your phone.
+This release makes it easier to start with the server you already have. Slipway runs
+beside Dokploy or Coolify while you move your apps over one at a time, and it can
+recreate your Railway projects too. It also shows why a request is slow, looks after your
+databases, serves websites without a container, and works on your phone.
 
 Look around in the [live demo](https://disdemon.github.io/Slipway/demo/), the real
 dashboard on made-up apps, or [install it](https://disdemon.github.io/Slipway/start/install/).
@@ -18,34 +18,40 @@ dashboard on made-up apps, or [install it](https://disdemon.github.io/Slipway/st
 
 Upgrade in **Settings → Updates** or with `slip upgrade latest`. Slipway upgrades
 itself and then your servers, a few at a time. If an upgrade fails, it is undone by
-itself. If it succeeds, **you cannot go back to v0.4.1**, because Slipway's own
+itself. After one that worked, **you cannot go back to v0.4.1**, because Slipway's own
 database has changed; your apps' databases are not touched. The upgrade restarts
 none of your apps and databases.
 
 Good to know:
 
-- **Moving over on the same server is new.** We test it against a copy of Dokploy's
-  set-up, but it has not had many real servers yet. Back up first, and begin with an app
-  that matters least.
+- **Some of this has had little real use yet.** Our tests use stand-ins: we have not yet
+  moved over from a real Dokploy or Coolify server or a real Railway account, let the AI
+  fix a real repository, or had notifications on a real phone. Back up first, and begin
+  with the app that matters least.
+- **Large database backups and the stop-first setting need upgraded servers**, not only an
+  upgraded Slipway. If a server was skipped because it was offline, upgrade it later.
 - **Your alert channels get one more message**, when a new version of Slipway is out.
-- **Once an hour, Slipway fetches the list of apps it tests from GitHub**, besides the
-  community's. Turn either off in **Settings → Templates**.
+- **Slipway fetches one more list from GitHub, once an hour:** new versions of the apps it
+  tests. It already fetched the list of community apps. Admins can turn off each of them
+  in **Settings → Templates**.
 
 ### Move in
 
 - **Move from Dokploy or Coolify on the server you have.** Install Slipway beside it with
   `--beside dokploy` or `--beside coolify`. The old proxy keeps ports 80 and 443 and hands
-  Slipway its visitors, so nothing goes offline. Recreate your apps, copy databases and files with
-  one press each, and switch one domain at a time, without touching your DNS. Every switch can be
-  undone. When everything is over, Slipway takes the ports together with the certificates. Also as
+  Slipway its visitors, so installing it takes nothing offline. Recreate your apps, copy each
+  database and each app's files with a button, and switch one domain at a time, without
+  touching your DNS. Every switch can be undone. When everything has moved, Slipway takes over
+  the ports and the certificates; all sites are away for a few seconds then. Also as
   `slip nodes beside`. See
   [On the same server](https://disdemon.github.io/Slipway/guides/moving-in/#on-the-same-server).
 - **Move in from Railway.** Give Slipway a Railway token, and it recreates your projects,
   apps, variables, databases and domains on your own server, while everything keeps
   running there. The databases start empty, and you copy their data over with a button.
   References between services keep working, and a scheduled service becomes a cron job.
-  It lists what cannot come along, such as files and sealed variables, which Railway
-  shows to nobody. Under **New project → Move them in**. See
+  It lists what cannot come along, such as files, and sealed variables, which Railway
+  shows to nobody. **An app that uses a Railway bucket goes on using it**, so deleting a file
+  while you try it out deletes the real one. Under **New project → Move them in**. See
   [Move in](https://disdemon.github.io/Slipway/guides/moving-in/).
 
 ### Build and run
@@ -60,7 +66,7 @@ Good to know:
 - **Look after a database without a console.** Its **Database** tab has four new things,
   also as `slip db password`, `login`, `upgrade` and `pool`:
   - **Change password** sets a new one in the database and in every service that takes it
-    from the variables, and tells you who has the old one typed in.
+    from the variables, and tells you which services still have the old one typed in.
   - **Look-only logins** for a colleague or a reporting tool, which see all the data and can
     change nothing.
   - **New version** moves PostgreSQL, MySQL, MariaDB or Redis to a newer major version. You
@@ -70,7 +76,7 @@ Good to know:
 
   See [Databases](https://disdemon.github.io/Slipway/guides/databases/#move-to-a-newer-version).
 - **Stop the old version before the new one starts.** A deploy normally runs the two side
-  by side for a moment, so nobody notices it. A chat bot answers everything twice then.
+  by side for a moment, so nobody notices it. A chat bot would answer everything twice then.
   Turn the new setting on for such an app under Settings → Deploying, with
   `slip run --stop-first`, or with `stop_first = true` in `slipway.toml`. The app is down
   until the new version is up, and the old one starts again if the new one fails. Compose
@@ -113,12 +119,12 @@ Good to know:
 
 ### Marketplace
 
-- **New versions of apps arrive by themselves in the Marketplace.** The apps Slipway tests
-  used to change only with a new Slipway. Now a server fetches each new version once it has
-  passed its test, and checks that the test signed it. Without a network you have the ones that came
-  with your Slipway, as before. Community apps are looked at every week, and those that start
-  with a newer version move to it. Apps you run are offered the update and never change by
-  themselves. Admins can turn it off in **Settings → Templates**. See
+- **The Marketplace gets new versions of apps between releases of Slipway.** Before, you
+  had to upgrade Slipway to get them. When a new version of an app that Slipway tests
+  passes its test, it is signed and published, and your Slipway checks the signature.
+  Community apps are tried with newer versions every week, and the Marketplace moves to
+  those that start. Apps you already run never change by themselves: you are offered the
+  update. Without internet access you keep the versions that came with your Slipway. See
   [Where new versions come from](https://disdemon.github.io/Slipway/guides/templates/#where-new-versions-come-from).
 - Newer versions of Metabase and n8n. Apps you already installed are not changed until you
   update them.
