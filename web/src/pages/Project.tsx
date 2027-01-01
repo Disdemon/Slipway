@@ -42,6 +42,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { project: name, env } = route
   // An app of the marketplace has its own page, which knows where it goes.
   const create = (c: Creating) => c.kind === 'template' ? navigate(marketPath(c.template, `${name}/${env}`)) : setCreating(c)
+  const back = creating?.query === undefined ? undefined : () => setCreating({ kind: 'search', query: creating.query })
   // The C key opens it from anywhere in the project.
   useEffect(() => {
     const on = () => deploy && setCreating((c) => c ?? { kind: 'search' })
@@ -128,25 +129,25 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       )}
 
       {creating?.kind === 'search' && environment && (
-        <CreateBox env={env} onPick={create} onClose={() => setCreating(null)}
+        <CreateBox env={env} query={creating.query} onPick={create} onClose={() => setCreating(null)}
           onNewEnv={() => { setCreating(null); setNewEnv(true) }} onExport={() => { setCreating(null); setExporting(true) }}
           onSave={services.length > 0 && !environment.preview ? () => { setCreating(null); setSaving(true) } : undefined} project={name} />
       )}
       {(creating?.kind === 'image' || creating?.kind === 'git') && environment && (
-        <CreateService kind={creating.kind} initial={creating} onDatabase={(engine) => setCreating({ kind: 'database', engine })}
-          onCompose={(source, branch, path) => setCreating({ kind: 'compose', source, branch, path })} project={name} env={env} nodes={data.nodes} services={services} onClose={() => setCreating(null)} onCreated={(svc) => {
+        <CreateService kind={creating.kind} initial={creating} onBack={back} onDatabase={(engine) => setCreating({ kind: 'database', engine, query: creating.query })}
+          onCompose={(source, branch, path) => setCreating({ kind: 'compose', source, branch, path, query: creating.query })} project={name} env={env} nodes={data.nodes} services={services} onClose={() => setCreating(null)} onCreated={(svc) => {
           reload()
           navigate(servicePath(name, env, svc))
         }} />
       )}
       {creating?.kind === 'database' && environment && (
-        <CreateDatabase initial={creating.engine} project={name} env={env} taken={services.map((s) => s.name)} onClose={() => setCreating(null)} onCreated={(svc) => {
+        <CreateDatabase initial={creating.engine} project={name} env={env} taken={services.map((s) => s.name)} onBack={back} onClose={() => setCreating(null)} onCreated={(svc) => {
           reload()
           navigate(servicePath(name, env, svc, 'database'))
         }} />
       )}
       {creating?.kind === 'compose' && environment && (
-        <CreateStack initial={creating} project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
+        <CreateStack initial={creating} project={name} env={env} onBack={back} onClose={() => setCreating(null)} onCreated={reload} />
       )}
       {saving && <SaveTemplate project={name} env={env} onClose={() => setSaving(false)} />}
       {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}

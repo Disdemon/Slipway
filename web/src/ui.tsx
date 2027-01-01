@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu as BaseMenu } from '@base-ui/react/menu'
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
@@ -352,10 +352,11 @@ export function Time({ iso }: { iso?: string | null }) {
 // but.
 export const overlayOpen = (but?: Element | null) => [...document.querySelectorAll('[role=dialog], [role=menu]')].some((e) => e !== but)
 
-// opener is what had the focus when something opened over the page, and what
-// to go back to if that is gone by then: the button of the menu it was in, or
-// what opened the dialog before it. It is read while rendering, as a field with
-// autoFocus has the focus already when effects run.
+// useOpener gives the focus back to what had it when a dialog opened, once the
+// dialog is gone. If that is gone too it goes to the button of the menu it was
+// in, or to what opened the dialog before it. It is read while rendering, as a
+// field with autoFocus has the focus already when effects run. It gives a ref
+// for the dialog.
 let openers: Element[] = []
 function useOpener() {
   const [list] = useState(() => {
@@ -365,7 +366,17 @@ function useOpener() {
     openers = [from, button, ...(from?.closest('[role=dialog]') ? openers : [])].filter((e): e is Element => !!e && e !== document.body)
     return openers
   })
-  return () => list.find((e): e is HTMLElement => e instanceof HTMLElement && e.isConnected)
+  const box = useRef<Element>(null)
+  useLayoutEffect(() => () => queueMicrotask(() => {
+    if (box.current?.isConnected) return
+    const to = list.find((e): e is HTMLElement => e instanceof HTMLElement && e.isConnected)
+    // A dialog that took this one's place has the focus and keeps it.
+    const others = [...document.querySelectorAll('[role=dialog]')]
+    if (to && (!others.length || others.some((e) => e.contains(to)))) to.focus({ preventScroll: true })
+  }), [list])
+  return (e: Element | null) => {
+    if (e) box.current = e
+  }
 }
 
 // Overlay is a box over the page, with everything behind it out of reach.
@@ -377,13 +388,13 @@ export function Overlay({ children, onClose, focus, label, className }: {
   label?: string
   className: string
 }) {
-  const opener = useOpener()
+  const box = useOpener()
   return (
     <Dialog.Root open onOpenChange={(open, e) => !open && onClose(e)}>
       <Dialog.Portal>
         <Dialog.Backdrop forceRender className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Viewport className="fixed inset-0 z-50 flex justify-center overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <Dialog.Popup aria-label={label} initialFocus={() => focus() ?? true} finalFocus={() => opener() ?? true}
+          <Dialog.Popup ref={box} aria-label={label} initialFocus={() => focus() ?? true} finalFocus={false}
             className={`pop-in h-fit max-h-full w-full overflow-y-auto border border-line-strong bg-panel text-zinc-100 shadow-2xl shadow-black/60 outline-none ${className}`}>
             {children}
           </Dialog.Popup>
@@ -395,20 +406,25 @@ export function Overlay({ children, onClose, focus, label, className }: {
 
 // Modal is a dialog over the page. Escape or a click outside closes it, but
 // a slip of the mouse does not throw away what somebody typed. With keep it
-// shows what is not shown again, and only its own button closes it.
-export function Modal({ title, children, onClose, wide, keep }: { title: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean; keep?: boolean }) {
+// shows what is not shown again, and only its own button closes it. onBack goes
+// to the dialog before it.
+export function Modal({ title, children, onClose, onBack, wide, keep }: { title: ReactNode; children: ReactNode; onClose: () => void; onBack?: () => void; wide?: boolean; keep?: boolean }) {
   const body = useRef<HTMLDivElement>(null)
   const typed = useRef(false)
   const [at] = useState(here)
   useUnsaved(!!keep, { at, what: 'what is shown here now, as it is not shown again' })
   return (
-    <Overlay className={`my-auto rounded-2xl ${wide ? 'max-w-xl' : 'max-w-md'}`}
+    // What is in a wide one comes and goes, so its top stays where it is.
+    <Overlay className={`rounded-2xl ${wide ? 'mb-auto max-w-xl sm:mt-[min(10vh,5rem)] sm:max-h-[calc(100%-min(10vh,5rem))]' : 'my-auto max-w-md'}`}
       onClose={(e) => (keep || (e.reason === 'outside-press' && typed.current) ? e.cancel() : onClose())}
       // The body's first field, or a button marked data-autofocus, is a better
       // start than the close button.
       focus={() => body.current?.querySelector<HTMLElement>('[data-autofocus]') ?? body.current?.querySelector<HTMLElement>('input:not([type=radio]), textarea, select, input')}>
       <div className="flex items-center justify-between px-6 pb-1 pt-5">
-        <Dialog.Title className="text-lg font-semibold tracking-tight">{title}</Dialog.Title>
+        <div className="flex min-w-0 items-center gap-1">
+          {onBack && <button type="button" aria-label="Back" title="Back" onClick={onBack} className="-ml-2 rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="arrow" className="size-4 rotate-180" /></button>}
+          <Dialog.Title className="min-w-0 text-lg font-semibold tracking-tight">{title}</Dialog.Title>
+        </div>
         {!keep && <Dialog.Close aria-label="Close" className="rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="x" /></Dialog.Close>}
       </div>
       <div ref={body} onInput={() => { typed.current = true }} className="px-6 pb-6 pt-4">{children}</div>

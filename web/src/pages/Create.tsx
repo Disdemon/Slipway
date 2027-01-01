@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, type Engine, type Found, type FoundImage, type FoundRepository, type GitHubRepository, type Service, type Template } from '../api'
+import { draftsUnder, dropDraft, useDraft } from '../drafts'
 import { useResource } from '../live'
 import { ServiceTile } from '../logos'
-import { Icon, Modal, Pill, Time, type IconName } from '../ui'
+import { projectPath } from '../router'
+import { Icon, Modal, Pill, Time, toastNote, type IconName } from '../ui'
 import { createChoices, type CreateKind } from './Canvas'
 import { engines } from './Database'
 import { AppLogo, isOwn, isTested, score, useTemplates } from './Marketplace'
@@ -21,9 +23,36 @@ export type Creating = {
   branch?: string
   // path is a Compose file's in the repository.
   path?: string
+  // query is what was searched for, to go back to. Without it there is no way
+  // back: it was not found in the Create box.
+  query?: string
   // foreign is a repository found on GitHub that is not yours, or an image
   // that is not an official one.
   foreign?: boolean
+}
+
+// Unfinished is a form of the Create box that was closed with something typed.
+// It is kept as any other draft, and offered when the box opens again.
+export type Unfinished = { creating: Creating; source: string }
+const unfinishedKey = (project: string, env: string) => `create ${project}/${env} `
+
+// useUnfinished is the state of such a form. done forgets it; the close it
+// gives says that it is kept.
+export function useUnfinished<T extends Unfinished>(project: string, env: string, start: () => T, typed: (v: T) => boolean, onClose: () => void) {
+  const [key] = useState(() => {
+    const { kind, source = '' } = start().creating
+    return `${unfinishedKey(project, env)}${kind} ${source}`
+  })
+  const [value, set] = useDraft(key, { at: projectPath(project, env), what: 'the service you were adding', typed }, start)
+  return {
+    value,
+    put: (next: Partial<T> | ((v: T) => Partial<T>)) => set((v) => ({ ...v, ...(typeof next === 'function' ? next(v) : next) })),
+    done: () => dropDraft(key),
+    close: () => {
+      if (typed(value)) toastNote('What you typed is kept. Open Create to go on.')
+      onClose()
+    },
+  }
 }
 
 type Option = { id: string; group: string; tile: ReactNode; title: ReactNode; text?: string; meta?: ReactNode; pick: () => void }
@@ -74,8 +103,9 @@ async function ownRepositories(): Promise<GitHubRepository[]> {
   return lists.flat()
 }
 
-export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, onClose }: {
+export function CreateBox({ env, query: start = '', onPick: picked, onNewEnv, onExport, onSave, project, onClose }: {
   env: string
+  query?: string
   onPick: (c: Creating) => void
   onNewEnv: () => void
   onExport: () => void
@@ -83,7 +113,9 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, on
   project: string
   onClose: () => void
 }) {
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(start)
+  const onPick = (c: Creating) => picked({ ...c, query })
+  const [unfinished] = useState(() => draftsUnder<Unfinished>(unfinishedKey(project, env)))
   const [at, setAt] = useState(0)
   const id = useId()
   const templates = useTemplates().list
@@ -101,7 +133,11 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, on
     const words = low.split(/\s+/)
     const has = (text: string) => words.every((w) => text.toLowerCase().includes(w))
     if (!q) {
-      return createChoices.map((c) => ({ id: c.kind, group: '', tile: plain(c.icon), title: c.title, text: c.text, pick: () => onPick({ kind: c.kind }) }))
+      return [
+        ...createChoices.flatMap((c) => unfinished.filter(({ creating }) => creating.kind === c.kind).map(({ creating, source }) => ({
+          id: `draft ${c.kind} ${creating.source}`, group: 'Not finished', tile: plain(c.icon), title: source.replace(/^https:\/\//, '') || c.title, text: 'Go on with what you typed', pick: () => onPick(creating) }))),
+        ...createChoices.map((c) => ({ id: c.kind, group: unfinished.length ? 'New' : '', tile: plain(c.icon), title: c.title, text: c.text, pick: () => onPick({ kind: c.kind }) })),
+      ]
     }
     const own = (mine ?? []).filter((r) => has(r.full_name)).slice(0, 5)
     // By name, or if none is called that, by what they are for.

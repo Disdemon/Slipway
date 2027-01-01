@@ -9,6 +9,7 @@ import { AppUpdateDialog } from './AppUpdate'
 import { plural } from '../cluster'
 import { readEnv } from '../dotenv'
 import { AppMark, hasMark } from '../logos'
+import { useUnfinished, type Creating, type Unfinished } from './Create'
 import { RepoPicker } from './GitHub'
 
 // Compose stacks: a Compose file deployed as services. See ADR-019.
@@ -24,29 +25,24 @@ const guessName = (src: string) =>
     .replace(/^[^a-z]+|-+$/g, '')
     .slice(0, 32)
 
-export function CreateStack({ initial, project, env, onClose, onCreated }: {
-  initial?: { source?: string; branch?: string; path?: string }
+type Typed = Unfinished & { from: 'git' | 'paste'; branch: string; path: string; content: string; vars: string; name: string; named: boolean }
+
+export function CreateStack({ initial, project, env, onBack, onClose, onCreated }: {
+  initial: Creating
   project: string
   env: string
+  onBack?: () => void
   onClose: () => void
   onCreated: () => void
 }) {
-  const [from, setFrom] = useState<'git' | 'paste'>('git')
-  const [repo, setRepo] = useState(initial?.source ?? '')
-  const [branch, setBranch] = useState(initial?.branch || 'main')
-  const [path, setPath] = useState(initial?.path ?? '')
-  const [content, setContent] = useState('')
-  const [vars, setVars] = useState('')
-  const [name, setName] = useState(() => guessName(initial?.source ?? ''))
-  const [named, setNamed] = useState(false)
+  const form = useUnfinished<Typed>(project, env, () => ({ creating: initial, source: initial.source ?? '', from: 'git', branch: initial.branch || 'main', path: initial.path ?? '',
+    content: '', vars: '', name: guessName(initial.source ?? ''), named: false }), (v) => !!(v.content.trim() || v.vars.trim()), onClose)
+  const { value: { from, source: repo, branch, path, content, vars, name }, put } = form
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState<Stack | null>(null)
 
-  const onRepo = (v: string) => {
-    setRepo(v)
-    if (!named) setName(guessName(v))
-  }
+  const onRepo = (source: string) => put((v) => ({ source, name: v.named ? v.name : guessName(source) }))
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -59,6 +55,7 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
         ? { git: { repository: repo.trim(), branch: branch.trim() || 'main', path: path.trim() || undefined }, variables }
         : { content, variables })
       setDone(st)
+      form.done()
       onCreated()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -76,41 +73,41 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
   }
   const ready = from === 'git' ? repo.trim() !== '' : content.trim() !== ''
   return (
-    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="layers" className="size-5 text-zinc-400" />Deploy a Compose file</span>} onClose={onClose}>
+    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="layers" className="size-5 text-zinc-400" />Deploy a Compose file</span>} onBack={onBack} onClose={form.close}>
       <form onSubmit={submit} className="space-y-4">
-        <div><Tabs value={from} onChange={setFrom} tabs={[{ id: 'git', label: 'From a repository' }, { id: 'paste', label: 'Paste it' }]} /></div>
+        <div><Tabs value={from} onChange={(from) => put({ from })} tabs={[{ id: 'git', label: 'From a repository' }, { id: 'paste', label: 'Paste it' }]} /></div>
         {from === 'git' ? (
           <>
-            <RepoPicker selected={repo} onPick={(r) => { onRepo(r.url); setBranch(r.default_branch || 'main') }} />
+            <RepoPicker selected={repo} onPick={(r) => { onRepo(r.url); put({ branch: r.default_branch || 'main' }) }} />
             <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
               <Field label="Repository" hint={<>Services that use <code>build:</code> are built from it, and every push to the branch applies the file again.</>}>
                 <Input mono value={repo} onChange={(e) => onRepo(e.target.value)} placeholder="https://github.com/you/app" />
               </Field>
-              <Field label="Branch"><Input mono value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
+              <Field label="Branch"><Input mono value={branch} onChange={(e) => put({ branch: e.target.value })} /></Field>
             </div>
             <Field label="Compose file (optional)" hint="Its path in the repository. Empty means compose.yaml or docker-compose.yml at the root.">
-              <Input mono value={path} onChange={(e) => setPath(e.target.value)} placeholder="deploy/compose.yaml" />
+              <Input mono value={path} onChange={(e) => put({ path: e.target.value })} placeholder="deploy/compose.yaml" />
             </Field>
           </>
         ) : (
           <Field label="Compose file" hint={<>Services that use <code>build:</code> only work from a repository. Pasted here, they are left out.</>}>
-            <Editor value={content} onChange={setContent} language="yaml" wrap aria-label="Compose file"
+            <Editor value={content} onChange={(content) => put({ content })} language="yaml" wrap aria-label="Compose file"
               placeholder={'services:\n  web:\n    image: nginx:1.27\n    ports: ["8080:80"]'}
               className="h-80 w-full resize-y rounded-xl border border-line bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
           </Field>
         )}
         <Field label="Its .env file (optional)" hint={<>The values its file takes as <code>{'${NAME}'}</code>. They are kept as secrets, and used again whenever the file is applied.</>}>
-          <textarea value={vars} onChange={(e) => setVars(e.target.value)} spellCheck={false} rows={3} placeholder={'DB_PASSWORD=...'}
+          <textarea value={vars} onChange={(e) => put({ vars: e.target.value })} spellCheck={false} rows={3} placeholder={'DB_PASSWORD=...'}
             className="w-full resize-y rounded-lg border border-line-strong/70 bg-canvas px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 hover:border-line-strong focus:border-accent focus:outline-none" />
         </Field>
         <Field label="Stack name" hint="Each of its services becomes a service of its own; the stack only keeps them in step with the file.">
-          <Input mono value={name} onChange={(e) => { setNamed(true); setName(e.target.value.toLowerCase()) }} placeholder="app" />
+          <Input mono value={name} onChange={(e) => put({ named: true, name: e.target.value.toLowerCase() })} placeholder="app" />
         </Field>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex items-center justify-between gap-3 pt-2 max-sm:flex-col max-sm:items-stretch">
           <span className="text-xs text-zinc-500">Postgres, MySQL, MariaDB, MongoDB and Redis with a password become databases with backups.</span>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button variant="ghost" onClick={() => { form.done(); onClose() }}>Cancel</Button>
             <Button variant="accent" type="submit" busy={busy} disabled={!ready}><Icon name="rocket" /> Deploy</Button>
           </div>
         </div>

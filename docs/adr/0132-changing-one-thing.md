@@ -30,7 +30,8 @@ a service refuses a name that is taken, instead of replacing the service that ha
 **What is typed stays until it is saved or given up.** The variables, a config file, the
 watch paths and the pre-deploy command are kept in the page's memory while somebody moves
 within the service, and never in the browser's storage, as they may be secrets. Leaving the
-service asks first.
+service asks first. The form for a new service is kept the same way: closing it keeps what
+was typed, the Create box offers to go on with it, and only Cancel gives it up.
 
 ## Consequences
 
