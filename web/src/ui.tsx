@@ -94,7 +94,7 @@ export function Button({ variant = 'secondary', size = 'md', busy, className = '
     <button
       type="button"
       disabled={disabled || busy}
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium transition active:scale-[0.98] disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${sizes} ${disabled && !busy && styles === main ? 'border border-line bg-raised text-zinc-500' : `disabled:opacity-50 ${styles}`} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium transition active:scale-[0.98] disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${sizes} ${disabled && !busy && (styles === main || variant === 'danger') ? 'border border-line bg-raised text-zinc-500' : `disabled:opacity-50 ${styles}`} ${className}`}
       {...rest}
     >
       {busy && <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />}

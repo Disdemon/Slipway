@@ -194,7 +194,7 @@ Slipway uses the tools of this database's version, so choose one that is as new 
 Deleting a database stops it. Its data stays on the server, and Slipway keeps its passwords.
 
 - A new database of the same name starts empty. It never gets the data of the one before. This is also so with `slip up` and Compose files.
-- To have the deleted one back, choose **Use its data** under **Create → Database**, or:
+- To have the deleted one back, choose **Bring it back** under **Create → Database**, or:
 
 ```sh
 slip db left --project shop                       # deleted databases whose data is still there

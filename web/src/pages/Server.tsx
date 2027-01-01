@@ -420,7 +420,7 @@ function RemoveServer({ n, onClose }: { n: Node; onClose: () => void }) {
       disabled={!data || (files.length > 0 && agreed !== asked)}
       body={
         <div className="space-y-3">
-          <p>{files.length ? 'Services without files move to other servers' : 'Its services move to other servers'}, and this server can no longer connect.</p>
+          <p>{files.length ? 'Apps without files' : 'Its apps'} move to other servers, and {n.hostname} can no longer connect to Slipway.{data && !data.destroys && ' The server itself keeps running until you cancel it where you rent it.'}</p>
           {error && <ErrorNote>{error}</ErrorNote>}
           {data?.destroys && (
             <>
@@ -436,17 +436,17 @@ function RemoveServer({ n, onClose }: { n: Node; onClose: () => void }) {
               <p className="text-zinc-200">These have files that are only on this server:</p>
               <ul className="space-y-1.5">
                 {files.map((f) => (
-                  <li key={f.label} className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <li key={f.label} className="flex justify-between gap-x-4 max-sm:flex-col sm:flex-wrap sm:items-baseline">
                     <span className="min-w-0 break-all font-medium text-zinc-100">{f.label}{f.old_copy && <span className="font-normal text-zinc-400">, an older copy</span>}</span>
                     <span className="text-xs">{f.backed_up_at ? <>Backed up <Time iso={f.backed_up_at} /></> : <span className="text-amber-300">No backup</span>}</span>
                   </li>
                 ))}
               </ul>
               <p>{n.connected ? 'To keep them, cancel and move each one to another server first. ' : 'If the server is gone for good, so are they. '}
-                Without them, each starts empty on a server you choose, and you can restore its backup there{unsaved ? ' if it has one' : ''}.</p>
+                Without them, each starts empty on a server you choose, and you can restore its backup there{unsaved ? ' if it has one' : ''}. What was saved after that backup is gone.</p>
               <label className="flex items-start gap-2 text-zinc-200">
                 <Switch className="mt-0.5 shrink-0" checked={agreed === asked} onChange={(e) => setAgreed(e.target.checked ? asked : '')} />
-                <span>{destroys ? 'Delete these files for good' : 'Go on without these files. They stay on its disk, where Slipway no longer reaches them'}</span>
+                <span>{destroys ? 'Delete these files for good' : `Remove it without these files. They stay on the disk of ${n.hostname}, where Slipway cannot reach them`}</span>
               </label>
             </div>
           )}

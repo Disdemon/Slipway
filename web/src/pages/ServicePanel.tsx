@@ -1,14 +1,14 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type Service } from '../api'
 import { dropDrafts, useDraft } from '../drafts'
-import { isStorage, plural, privateHost } from '../cluster'
+import { isStorage, plural, privateHost, takesFrom } from '../cluster'
 import { Contents } from '../Contents'
 import { readEnv, writeEnv } from '../dotenv'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { AppOverview } from './AppOverview'
 import { DatabaseOverview } from './DatabaseOverview'
-import { DatabaseTab, VolumeBackupsTab } from './Database'
+import { AppLink, DatabaseTab, VolumeBackupsTab } from './Database'
 import { DataTab } from './Data'
 import { FilesTab } from './Files'
 import { ConnectList, harmless, ValueInput } from './Connect'
@@ -40,7 +40,7 @@ import { canFollow } from '../traces'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => needed(() => import('./Shell')).then((m) => ({ default: m.ShellTab })))
 
-type Action = { title: string; body: ReactNode; confirm: string; close?: string; danger?: boolean; run: () => Promise<void> }
+type Action = { title: string; body: ReactNode; confirm: string; close?: string; danger?: boolean; disabled?: boolean; run: () => Promise<void> }
 
 // ServicePanel is a service's page, opened beside the canvas.
 export function ServicePanel({ project, env, name, tab: asked, siblings, onClose }: {
@@ -154,6 +154,8 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   }
 
   const onDiagnose = deploy ? (d: Deploy) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined
+  // The apps that keep s from being deleted.
+  const takers = siblings.filter((a) => takesFrom(a).includes(name))
   const onRollback = !deploy ? undefined : (d: Deploy) => setAction({
     title: `Roll back to deploy #${d.number}?`,
     body: <>Slipway runs the version of #{d.number} (<Code>{d.spec.image}</Code>) again, as a new deploy, health-checked like any other.</>,
@@ -306,9 +308,20 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
           {tab === 'settings' && <ServiceSettings s={next} siblings={siblings} onNewest={() => setAction(newest)} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
             title: `Delete ${s.name}?`,
-            body: s.database
-              ? <>It stops and is removed from {env}. Its data stays on the server, and Slipway keeps its passwords: you can have it back under Create. A new one called {name} starts empty. Services that refer to it must stop first.</>
-              : <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
+            disabled: takers.length > 0,
+            body: (
+              <div className="space-y-3">
+                {takers.length > 0 && (
+                  <div className="space-y-2 text-zinc-200">
+                    <p>{takers.length === 1 ? 'This app uses' : 'These apps use'} the variables of {name}. Take <Code>{`\${{${name}.…}}`}</Code> out of {takers.length === 1 ? 'its' : 'their'} variables first:</p>
+                    <div className="flex flex-wrap gap-2">{takers.map((a) => <AppLink key={a.id} a={a} />)}</div>
+                  </div>
+                )}
+                <p>{s.database
+                  ? <>{name} stops and leaves {env}. Its data and passwords are kept: to have it back, choose Create, then Database. A new one called {name} starts empty.</>
+                  : <>{name} stops and leaves {env}. Its volumes stay on the server.</>}</p>
+              </div>
+            ),
             confirm: `Delete ${s.name}`,
             danger: true,
             run: async () => {
@@ -323,7 +336,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
 
       {duplicating && <Duplicate s={s} onClose={() => setDuplicating(false)} />}
       {action && (
-        <Confirm title={action.title} body={action.body} confirm={action.confirm} close={action.close} danger={action.danger}
+        <Confirm title={action.title} body={action.body} confirm={action.confirm} close={action.close} danger={action.danger} disabled={action.disabled}
           onConfirm={async () => {
             await action.run()
             res.reload()
@@ -872,7 +885,7 @@ function BuildLimit({ s }: { s: Service }) {
   if (!canEdit) return <span>A build may take {ciLimitLabel(limit)}.</span>
   return (
     <div className="space-y-1.5">
-      <label className="flex items-center gap-2">
+      <label className="-my-1 flex items-center gap-2">
         Stop a build after
         <select value={limit} disabled={busy} onChange={(e) => save(Number(e.target.value))}
           className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-zinc-100">
@@ -1273,7 +1286,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
       )}
       </Group>
       {onDelete && (
-        <Group id="danger" icon="trash" title="Danger zone" about="Things that cannot be undone."><Section>
+        <Group id="danger" icon="trash" title="Danger zone" about="Deleting stops it at once."><Section>
           <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-500/25 px-4 py-3 text-sm">
             <div>
               <div className="font-medium">Delete {s.name}</div>

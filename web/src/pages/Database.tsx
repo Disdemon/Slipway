@@ -154,7 +154,7 @@ function LeftDatabases({ list, project, env, taken, onDone }: { list: LeftDataba
   }
   return (
     <div className="space-y-2.5 rounded-xl border border-line px-4 py-3 text-sm">
-      <p className="text-xs text-zinc-400">The data of a database you deleted is still there. Use it with its passwords, or make a new, empty one below.</p>
+      <p className="text-xs text-zinc-400">{list.length === 1 ? <>You deleted {list[0].name}, but its data is still there.</> : 'You deleted these databases, but their data is still there.'} Bring it back with the same passwords, or make a new, empty one below.</p>
       {list.map((d) => (
         <div key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <EngineMark engine={d.database.engine as Engine} className="size-5 shrink-0" />
@@ -165,7 +165,7 @@ function LeftDatabases({ list, project, env, taken, onDone }: { list: LeftDataba
               {nodes.map((n) => <option key={n.id} value={n.id}>{n.hostname}</option>)}
             </select>
           )}
-          <Button type="button" size="sm" busy={busy === d.id} disabled={!!busy || (!d.node_id && !on[d.id])} onClick={() => use(d)}>Use its data</Button>
+          <Button type="button" size="sm" busy={busy === d.id} disabled={!!busy || (!d.node_id && !on[d.id])} onClick={() => use(d)}>Bring it back</Button>
         </div>
       ))}
       {error && <ErrorNote>{error}</ErrorNote>}
