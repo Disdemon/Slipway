@@ -3,6 +3,8 @@ package state
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -187,19 +189,46 @@ func TestAlerts(t *testing.T) {
 		t.Fatalf("fire after resolve = %+v %v %v", b, created, err)
 	}
 
-	all, err := s.ListAlerts(ctx, false, 0)
+	all, err := s.ListAlerts(ctx, false, nil, 0)
 	if err != nil || len(all) != 3 || !all[0].Firing || !all[1].Firing || all[2].Firing || all[0].ID != b.ID {
 		t.Fatalf("alerts = %+v %v", all, err)
 	}
-	firing, err := s.ListAlerts(ctx, true, 0)
+	firing, err := s.ListAlerts(ctx, true, nil, 0)
 	if err != nil || len(firing) != 2 {
 		t.Fatalf("firing = %+v %v", firing, err)
 	}
 	if err := s.PruneAlerts(ctx, t0.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if all, _ := s.ListAlerts(ctx, false, 0); len(all) != 2 {
+	if all, _ := s.ListAlerts(ctx, false, nil, 0); len(all) != 2 {
 		t.Fatalf("after prune: %d alerts", len(all))
+	}
+}
+
+// The newest alerts of some projects are theirs, however many others have.
+func TestAlertsOfSomeProjects(t *testing.T) {
+	s := openStore(t)
+	for i, project := range []string{"blog", "", "shop", "shop"} {
+		a := Alert{Rule: "service_down", Key: fmt.Sprint(i), Subject: fmt.Sprint(i), Project: project}
+		if _, _, err := s.FireAlert(ctx, a, t0.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		projects []string
+		want     string
+	}{{nil, "3 2"}, {[]string{"blog"}, "1 0"}, {[]string{"shop", "blog"}, "3 2"}, {[]string{}, "1"}} {
+		list, err := s.ListAlerts(ctx, false, c.projects, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, a := range list {
+			got = append(got, a.Subject)
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("the newest two of %q: %v, want %s", c.projects, got, c.want)
+		}
 	}
 }
 

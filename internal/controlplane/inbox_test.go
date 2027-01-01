@@ -209,7 +209,7 @@ func TestFailedBuildAlerts(t *testing.T) {
 		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
-		list, err := cp.ListAlerts(ctx, true)
+		list, err := cp.ListAlerts(ctx, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -196,7 +196,7 @@ func TestCronRunsWaitForPreDeploy(t *testing.T) {
 	if err := checkAndSend(cp); err != nil {
 		t.Fatal(err)
 	}
-	if alerts, err := cp.ListAlerts(ctx, true); err != nil || len(alerts) != 0 {
+	if alerts, err := cp.ListAlerts(ctx, true, nil); err != nil || len(alerts) != 0 {
 		t.Fatalf("alerts: %+v %v", alerts, err)
 	}
 	if _, err := cp.RunCronJob(ctx, "shop", "", "web", "tick"); err == nil || !strings.Contains(err.Error(), "waiting for the pre-deploy command") {

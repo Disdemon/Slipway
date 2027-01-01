@@ -69,15 +69,11 @@ func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) 
 		it.Read = isRead || read.Items[it.ID]
 		items = append(items, it)
 	}
-	alerts, err := cp.store.ListAlerts(ctx, false, 500)
+	alerts, err := cp.store.ListAlerts(ctx, false, u.OnlyProjects(), 500)
 	if err != nil {
 		return Inbox{}, err
 	}
 	for _, a := range alerts {
-		// One about a server has no project, and is for everyone.
-		if a.Project != "" && !u.CanReach(a.Project) {
-			continue
-		}
 		add(InboxItem{ID: "alert:" + strconv.FormatInt(a.ID, 10), Kind: InboxAlert, Rule: a.Rule, Subject: a.Subject, Project: a.Project,
 			Environment: a.Environment, Service: a.Service, Message: a.Message, Open: a.Firing, At: a.StartedAt, EndedAt: a.ResolvedAt},
 			!a.StartedAt.After(read.To))

@@ -59,9 +59,10 @@ const troubleOver = 30 * time.Minute
 // now.
 const sampleAge = 5 * time.Minute
 
-// ListAlerts returns firing alerts, then resolved ones, newest first.
-func (cp *ControlPlane) ListAlerts(ctx context.Context, firingOnly bool) ([]state.Alert, error) {
-	return cp.store.ListAlerts(ctx, firingOnly, 200)
+// ListAlerts returns firing alerts, then resolved ones, newest first: of these
+// projects and of servers, or all if projects is nil.
+func (cp *ControlPlane) ListAlerts(ctx context.Context, firingOnly bool, projects []string) ([]state.Alert, error) {
+	return cp.store.ListAlerts(ctx, firingOnly, projects, 200)
 }
 
 // alertState is what the checks remember between rounds.
@@ -111,7 +112,7 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 	}
 	// A rule may be off for everyone, or for the alert's project.
 	on := func(a state.Alert) bool { return book.rule(a.Rule, a.Project).Enabled }
-	firing, err := cp.store.ListAlerts(ctx, true, 500)
+	firing, err := cp.store.ListAlerts(ctx, true, nil, 500)
 	if err != nil {
 		return err
 	}

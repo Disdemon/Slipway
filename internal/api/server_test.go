@@ -126,6 +126,7 @@ type fakeControlPlane struct {
 	logQuery       controlplane.LogQuery
 	metricsOf      string
 	firingOnly     bool
+	alertsOf       []string
 	ruleSet        string
 	channelAdded   controlplane.ChannelRequest
 	channelRules   []string

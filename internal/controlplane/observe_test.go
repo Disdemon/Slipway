@@ -150,7 +150,7 @@ func TestAlerts(t *testing.T) {
 	}
 	firing := func() []string {
 		t.Helper()
-		list, err := cp.ListAlerts(ctx, true)
+		list, err := cp.ListAlerts(ctx, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -315,7 +315,7 @@ func TestAlertsWithoutOneRule(t *testing.T) {
 	}
 	firing := func() (out []string) {
 		t.Helper()
-		list, err := cp.ListAlerts(ctx, true)
+		list, err := cp.ListAlerts(ctx, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
