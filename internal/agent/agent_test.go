@@ -3,6 +3,7 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -37,8 +38,9 @@ var quiet = slog.New(slog.DiscardHandler)
 var info = &agentv1.NodeInfo{Hostname: "web-1", Os: "linux", Arch: "amd64", AgentVersion: "test"}
 
 type cluster struct {
-	cp   *controlplane.ControlPlane
-	addr string
+	cp    *controlplane.ControlPlane
+	store state.Store
+	addr  string
 }
 
 // startCluster runs a control plane with a real TLS listener on loopback.
@@ -70,7 +72,7 @@ func startClusterWith(t *testing.T, configure func(*controlplane.Config)) *clust
 	srv := cp.NewGRPCServer()
 	go srv.Serve(lis)
 	t.Cleanup(srv.Stop)
-	return &cluster{cp: cp, addr: lis.Addr().String()}
+	return &cluster{cp: cp, store: store, addr: lis.Addr().String()}
 }
 
 func (c *cluster) token(t *testing.T, uses int) string {
@@ -518,5 +520,68 @@ func TestRepoint(t *testing.T) {
 	got, err := agent.LoadIdentity(dataDir)
 	if err != nil || got.Server != "new.example.com:7443" || got.NodeID != id.NodeID {
 		t.Fatalf("after repoint: %+v %v", got, err)
+	}
+}
+
+// One byte that is not text, or much output at once, must not keep the rest of
+// a report from slipd.
+func TestReportWithBadBytesAndMuchOutputArrives(t *testing.T) {
+	c := startCluster(t)
+	dataDir := t.TempDir()
+	if _, err := agent.Join(ctx(t), c.addr, c.token(t, 1), dataDir, info); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := runAgent(t, ctx(t), dataDir)
+	waitForGeneration(t, a, 1)
+	if _, err := c.cp.PutService(context.Background(), "default", "", workload.Spec{Name: "web", Image: "nginx"}, state.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	st := &agentv1.ReportStatusRequest{Workloads: []*agentv1.WorkloadStatus{{
+		Name: "default-web", State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, Message: "it said \xff\xfe",
+	}}}
+	for i := range 150 { // over the 4 MiB slipd takes, and over 100 of a kind
+		st.CronRuns = append(st.CronRuns, &agentv1.CronRunStatus{JobId: fmt.Sprintf("job-%d", i), Number: 1,
+			State: agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED, Output: strings.Repeat("line\n", 10_000)})
+	}
+	a.SetStatus(st)
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		services, err := c.cp.ListServices(context.Background(), "default", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if services[0].Status != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the report never arrived")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// The config files of a few apps are more than gRPC's own limit of 4 MiB.
+func TestLargeDesiredStateArrives(t *testing.T) {
+	c := startCluster(t)
+	dataDir := t.TempDir()
+	id, err := agent.Join(ctx(t), c.addr, c.token(t, 1), dataDir, info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 12 {
+		spec := workload.Spec{Name: fmt.Sprintf("app-%d", i), Image: "nginx", Env: map[string]string{"CONFIG": strings.Repeat("x", 500<<10)},
+			Files: []workload.File{{Path: "/etc/app.conf", Variable: "CONFIG"}}}
+		if _, err := c.cp.PutService(context.Background(), "default", "", spec, state.ServiceOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, _ := runAgent(t, ctx(t), dataDir)
+	waitForGeneration(t, a, c.generation(t, id.NodeID))
+	if n := len(a.Current().GetWorkloads()); n != 12 {
+		t.Fatalf("%d workloads arrived", n)
+	}
+	// What slipd plans goes by its clock.
+	if d := time.Since(a.Now()).Abs(); d > 5*time.Second {
+		t.Fatalf("the agent's idea of slipd's time is %s off", d)
 	}
 }

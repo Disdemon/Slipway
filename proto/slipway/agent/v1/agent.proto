@@ -790,6 +790,8 @@ message ReplyResponse {}
 message ReportMetricsRequest {
   // Oldest first. A node that was cut off sends what it kept, up to an hour.
   repeated MetricsSample samples = 1;
+  // The node's clock as it sends this, by which slipd sees that it is wrong.
+  google.protobuf.Timestamp sent_at = 2;
 }
 
 message ReportMetricsResponse {}
@@ -989,6 +991,9 @@ message WatchDesiredStateRequest {
   // The agent records requests for Workload.trace. Others run the workload
   // without.
   bool traces = 21;
+  // The largest SignedDesiredState the agent takes, in bytes. An agent that
+  // does not say takes 4 MiB.
+  uint32 max_state_bytes = 22;
 }
 
 message WatchDesiredStateResponse {

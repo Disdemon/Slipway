@@ -34,7 +34,9 @@ type fakeRuntime struct {
 	// failStart makes StartContainer fail for containers of these images.
 	failStart map[string]bool
 	failPull  bool
-	networks  map[string]bool
+	// failRemove makes RemoveContainer fail, as while Docker restarts.
+	failRemove bool
+	networks   map[string]bool
 	// crash makes containers of these images exit with code 1 once started.
 	crash map[string]bool
 	// crashOnce makes them exit once started, then Docker restarts them and
@@ -243,6 +245,9 @@ func (f *fakeRuntime) StopContainer(_ context.Context, id string, _ time.Duratio
 func (f *fakeRuntime) RemoveContainer(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failRemove {
+		return errors.New("docker is not answering")
+	}
 	f.record("remove %s", id)
 	delete(f.containers, id)
 	return nil

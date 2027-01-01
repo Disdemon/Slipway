@@ -711,8 +711,8 @@ type Store interface {
 	GetBuild(ctx context.Context, project, env, name string, number int) (Build, error)
 	// BuildForDeploy returns the build that made a deploy.
 	BuildForDeploy(ctx context.Context, serviceID string, deploy int) (Build, error)
-	// ActiveBuilds returns the queued and running builds of the services on
-	// a node, oldest first.
+	// ActiveBuilds returns the running and the oldest queued builds of a
+	// node, MaxJobsSent at most.
 	ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error)
 	// BuildNodes returns the builder that made each of images that Slipway
 	// built, by image. Images without a known builder are left out.
@@ -723,9 +723,12 @@ type Store interface {
 	// RecentDeployImages returns the images of the services' newest deploys
 	// and of their last KeepDeploys that succeeded.
 	RecentDeployImages(ctx context.Context, serviceIDs []string) ([]string, error)
-	// DeployedImages returns every image a deploy has named, besides those
-	// Slipway built.
+	// DeployedImages returns the images deploys have named, besides those
+	// Slipway built: the MaxKnownImages newest.
 	DeployedImages(ctx context.Context) ([]string, error)
+	// PruneDeployedImages forgets images that no service has used for
+	// ForgetImages.
+	PruneDeployedImages(ctx context.Context, now time.Time) error
 	// BuildToken returns the service's git token, or "", and the repository
 	// of an active build of a service on the node; ErrNotFound if there is
 	// no such build.
@@ -1052,6 +1055,12 @@ type Store interface {
 	// ReplicaPeers returns the nodes that run replicas of the replicated
 	// services on the given nodes.
 	ReplicaPeers(ctx context.Context, nodes []string) ([]string, error)
+
+	// UseNodeCertificate records when a certificate a node connected with
+	// expires, and NodeCertificateExpiry returns that of its newest, or the
+	// zero time if none is known.
+	UseNodeCertificate(ctx context.Context, nodeID string, expires time.Time) error
+	NodeCertificateExpiry(ctx context.Context, nodeID string) (time.Time, error)
 
 	// SetNodeRestic records whether a node's agent backs volumes up with
 	// restic.

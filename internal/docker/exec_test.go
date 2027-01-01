@@ -171,6 +171,17 @@ func TestLogs(t *testing.T) {
 	}
 }
 
+// Programs write bytes that are not text, which the protocol refuses.
+func TestLogsAreText(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(frame(1, "caf\xe9 \xff\xfe ok\n"))
+	})
+	logs, err := c.Logs(context.Background(), "web1", LogOptions{Tail: 50})
+	if err != nil || logs != "caf\uFFFD \uFFFD ok\n" {
+		t.Fatalf("logs = %q, %v", logs, err)
+	}
+}
+
 func TestLogsAreCapped(t *testing.T) {
 	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
 		line := strings.Repeat("x", 1023) + "\n"

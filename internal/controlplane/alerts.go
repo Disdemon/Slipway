@@ -230,6 +230,11 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		}
 		connected[n.ID] = n.Connected
 		if n.Connected {
+			if ahead := time.Duration(n.ClockAheadSeconds) * time.Second; ahead != 0 && lasted(RuleClockOff, n.ID, book.rule(RuleClockOff, "").wait()) {
+				add(state.Alert{Rule: RuleClockOff, Key: n.ID, NodeID: n.ID, Subject: "server " + nodeName[n.ID],
+					Message: fmt.Sprintf("The clock of server %s is %s. Sign-ins, certificates and the times in logs go by it. Turn on time synchronization on that server.",
+						nodeName[n.ID], clockText(ahead))})
+			}
 			continue
 		}
 		since := n.EnrolledAt

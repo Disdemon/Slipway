@@ -256,6 +256,27 @@ func (s *PostgresStore) NodeServices(ctx context.Context, id string) (Node, []Se
 	return node, services, err
 }
 
+// UseNodeCertificate implements Store.
+func (s *PostgresStore) UseNodeCertificate(ctx context.Context, nodeID string, expires time.Time) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE nodes SET certificate_expires_at = $2
+		 WHERE id = $1 AND (certificate_expires_at IS NULL OR certificate_expires_at < $2)`, nodeID, expires)
+	return err
+}
+
+// NodeCertificateExpiry implements Store.
+func (s *PostgresStore) NodeCertificateExpiry(ctx context.Context, nodeID string) (time.Time, error) {
+	var at *time.Time
+	err := s.pool.QueryRow(ctx, "SELECT certificate_expires_at FROM nodes WHERE id = $1", nodeID).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, ErrNotFound
+	}
+	if err != nil || at == nil {
+		return time.Time{}, err
+	}
+	return *at, nil
+}
+
 // ---- Projects ----
 
 // CreateProject implements Store.

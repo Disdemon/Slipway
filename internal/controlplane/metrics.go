@@ -27,6 +27,17 @@ func (s *agentService) ReportMetrics(ctx context.Context, req *agentv1.ReportMet
 	nodeID := nodeIDFrom(ctx)
 	mine := s.cp.reports.workloads(nodeID)
 	now := s.cp.now()
+	if req.GetSentAt() != nil {
+		ahead, changed := s.cp.troubles.readClock(nodeID, req.GetSentAt().AsTime(), now)
+		if changed {
+			s.cp.emitNode(EventNode, nodeID)
+		}
+		// Samples go by slipd's clock, or those of a server whose own is off
+		// would be dropped below.
+		for _, sm := range req.GetSamples() {
+			sm.Time -= int64(ahead / time.Second)
+		}
+	}
 	var nodes []state.NodeSample
 	var works []state.WorkloadSample
 	var requests []state.TrafficSample
@@ -172,6 +183,7 @@ func (cp *ControlPlane) pruneObservations(ctx context.Context) error {
 		cp.store.PruneMetrics(ctx, now.Add(-state.MetricsRetention), now.Add(-state.MetricsMinutes)),
 		cp.store.PruneAlerts(ctx, now.Add(-30*24*time.Hour)),
 		pruneErr(cp.store.PruneCronRuns(ctx, now.Add(-CronRetention))),
+		cp.store.PruneDeployedImages(ctx, now),
 		cp.store.PruneUptime(ctx, now),
 		cp.prunePITR(ctx),
 		auditErr,

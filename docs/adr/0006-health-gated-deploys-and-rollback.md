@@ -132,7 +132,8 @@ renders that container into the route.
 - The agent remembers a failed rollout by spec hash and deploy number, and
   doesn't try it again until the desired state changes. Otherwise it would
   restart a broken version every 10 seconds. After an agent restart it tries
-  once more, and fails the same way.
+  once more, and fails the same way. A rollout it was stopped in goes on
+  ([ADR-126](0126-servers-that-restart-run-long-or-run-busy.md)).
 
 ### Interface
 

@@ -128,7 +128,12 @@ func nodeCert(der []byte, key crypto.Signer, ca *x509.Certificate, nodeID string
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("node certificate: %w", err)
 	}
-	got, err := pki.VerifyNode(ca, leaf, time.Now())
+	// It was made just now, so a clock that is behind is no reason to refuse it.
+	now := time.Now()
+	if now.Before(leaf.NotBefore) {
+		now = leaf.NotBefore
+	}
+	got, err := pki.VerifyNode(ca, leaf, now)
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("node certificate: %w", err)
 	}
@@ -247,6 +252,8 @@ func dial(server string, tlsConf *tls.Config) (*grpc.ClientConn, error) {
 			Timeout:             keepaliveTimeout,
 			PermitWithoutStream: true,
 		}),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxStateBytes)),
+		grpc.WithUnaryInterceptor(textOnly),
 	)
 }
 

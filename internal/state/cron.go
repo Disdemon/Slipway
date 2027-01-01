@@ -61,7 +61,7 @@ const (
 	MaxCronTimeout        = 86400
 	MaxCronRetries        = 5
 	MaxCronCommand        = 4096
-	MaxCronOutput         = 256 << 10
+	MaxCronOutput         = cron.MaxOutput
 	cronRunsListed        = 100
 	cronMissedMessageTime = "2006-01-02 15:04 MST"
 )
@@ -723,6 +723,11 @@ func (s *PostgresStore) UpdateCronRun(ctx context.Context, nodeID, jobID string,
 			if upd.StartedAt != nil {
 				r.StartedAt = upd.StartedAt
 			}
+			if r.StartedAt.Before(r.NotBefore) {
+				// The node's clock is behind. Believed, the run would soon look
+				// like one that takes too long, and be stopped.
+				r.StartedAt = &r.NotBefore
+			}
 		}
 		if r.Status.Done() {
 			r.FinishedAt, r.ExitCode, r.Message = &now, upd.ExitCode, upd.Message
@@ -776,15 +781,7 @@ func (s *PostgresStore) UpdateCronRun(ctx context.Context, nodeID, jobID string,
 
 // TrimOutput keeps the end of a run's output.
 func TrimOutput(s string) string {
-	s = strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "�")
-	if len(s) <= MaxCronOutput {
-		return s
-	}
-	s = s[len(s)-MaxCronOutput:]
-	if i := strings.IndexByte(s, '\n'); i >= 0 && i < 1024 {
-		s = s[i+1:]
-	}
-	return "[earlier output cut]\n" + strings.ToValidUTF8(s, "")
+	return cron.TrimOutput(s)
 }
 
 // Stale runs: a run its server has not started this long after it could
@@ -803,7 +800,7 @@ func (s *PostgresStore) FailStaleCronRuns(ctx context.Context, now time.Time) ([
 		rows, err := tx.Query(ctx,
 			`UPDATE cron_runs r SET finished_at = $1,
 			   status = CASE WHEN r.status = 'queued' THEN 'missed' ELSE 'failed' END,
-			   message = CASE WHEN r.status = 'queued' THEN 'its server did not start it; is the server online?'
+			   message = CASE WHEN r.status = 'queued' THEN 'its server did not start it; is the server online, and its clock right?'
 			                  ELSE 'its server stopped reporting on it' END
 			 WHERE (r.status = 'queued' AND r.not_before < $2 AND (r.held_at IS NULL OR r.released_at IS NOT NULL)
 			        AND NOT EXISTS (SELECT 1 FROM cron_runs o

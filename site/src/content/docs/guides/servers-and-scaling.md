@@ -20,6 +20,10 @@ Paste the printed command on the new server. It needs Docker 25 or later. The se
 
 Choose a server on the **Servers** page to see how busy it is, the last hour to 30 days of its load, what runs on it, and whether its system needs updates.
 
+It also says when the server's clock is more than a minute off. Sign-ins, certificates and the times in logs go by that clock. To set it right and keep it so, run `sudo timedatectl set-ntp true` on the server.
+
+A server that was off for up to six months connects again by itself when you turn it on. After longer than that it may have to be added again.
+
 ## System updates
 
 Slipway installs on Ubuntu and Debian, and looks once a day for updates of the system itself on every server. It installs nothing by itself. An Admin can, from the server's page or from the shell:
