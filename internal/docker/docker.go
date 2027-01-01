@@ -109,9 +109,21 @@ type Container struct {
 	NetworkSettings struct {
 		Networks map[string]json.RawMessage `json:"Networks"`
 	} `json:"NetworkSettings"`
+	HostConfig struct {
+		// NetworkMode is "container:" and an ID for one that has no network of
+		// its own.
+		NetworkMode string `json:"NetworkMode"`
+	} `json:"HostConfig"`
 	// Mounts are the volumes and folders the container has.
 	Mounts []Mounted `json:"Mounts"`
 }
+
+// Joins reports whether the container is in the network of another one, which
+// must run first.
+func (c Container) Joins() bool { return strings.HasPrefix(c.HostConfig.NetworkMode, joins) }
+
+// joins is before the other container in a network mode.
+const joins = "container:"
 
 // Mounted is a volume or a folder a container has.
 type Mounted struct {

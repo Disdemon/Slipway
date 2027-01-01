@@ -33,6 +33,8 @@ type oldServer struct {
 	say    map[string]string
 	broken string
 	status int32
+	// behind is an old app that starts only once another one runs.
+	behind map[string]string
 	// slow holds a copy up until it is closed.
 	slow chan struct{}
 }
@@ -221,6 +223,9 @@ func (s *oldServer) old(r *agentv1.OldAppRequest) oldAnswer {
 		}
 		return oldAnswer{rep: &agentv1.OldAppReply{State: "stopped"}}
 	case "start":
+		if first := s.behind[r.GetName()]; s.stopped[first] {
+			return oldAnswer{err: "cannot join the network of " + first + ", which does not run"}
+		}
 		delete(s.stopped, r.GetName())
 		return oldAnswer{rep: &agentv1.OldAppReply{State: "started"}}
 	case "progress":
@@ -528,6 +533,22 @@ func TestMoveOldAppBrokenOff(t *testing.T) {
 	}
 	close(slow)
 	waitFor(t, func() bool { d, _ := s.cp.CopyOf(s.ctx, "shop", "", "web"); return d.Status != CopyRunning })
+
+	// One that is in the network of another, such as an app behind a VPN, is
+	// asked again once that one runs.
+	s.ready("web")
+	s.mu.Lock()
+	s.say["copy shop-web-x2"] = "no space left"
+	s.behind = map[string]string{"shop-web-x2": "shop-worker-x3"}
+	s.mu.Unlock()
+	s.moves("web", false)
+	if m := s.ends("web"); m.Status != state.OldMoveFailed || !strings.Contains(m.Message, "no space left") || strings.Contains(m.Message, "Look at") || !s.runs() {
+		t.Errorf("one behind another: %+v, runs %v", m, s.runs())
+	}
+	s.fails("copy shop-web-x2", "")
+	s.mu.Lock()
+	s.behind = nil
+	s.mu.Unlock()
 
 	// A move that an earlier slipd left. Its server does not answer at first.
 	s.mu.Lock()

@@ -437,7 +437,7 @@ func (m *Manager) turnOn(ctx context.Context, d RetireDocker) error {
 			return d.ScaleSwarmService(ctx, t.service.ID, known[i].Replicas)
 		}
 		var errs []error
-		for _, c := range t.containers {
+		for _, c := range joinedLast(t.containers) {
 			i := slices.IndexFunc(known, func(s stopped) bool { return s.Container == c.Name() && s.Container != "" })
 			if i < 0 {
 				continue
@@ -459,6 +459,20 @@ func (m *Manager) turnOn(ctx context.Context, d RetireDocker) error {
 	m.state.OffAt, m.state.Stopped = time.Time{}, nil
 	m.mu.Unlock()
 	return nil
+}
+
+// joinedLast puts last what is in the network of another container, such as an
+// app behind a VPN: Docker refuses to start it before the other one runs.
+func joinedLast(list []docker.Container) []docker.Container {
+	on, joined := []docker.Container{}, []docker.Container{}
+	for _, c := range list {
+		if c.Joins() {
+			joined = append(joined, c)
+		} else {
+			on = append(on, c)
+		}
+	}
+	return append(on, joined...)
 }
 
 // Delete removes the other platform once it is off: what it runs, its networks,

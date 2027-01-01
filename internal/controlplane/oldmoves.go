@@ -737,11 +737,21 @@ func (cp *ControlPlane) undoOldMove(ctx context.Context, m *state.OldMove) {
 	save()
 	var wrong []string
 	if m.StoppedAt != nil {
-		for _, a := range m.Apps {
-			if err := cp.startOld(ctx, m, a); err != nil {
-				cp.log.Error("an old app is still stopped", "app", a.Name, "part", a.Part, "err", err)
-				wrong = append(wrong, cleanMessage(err.Error()))
+		// One may start only once another does, such as an app behind a VPN. So
+		// those that did not are asked again for as long as others start.
+		for left := m.Apps; len(left) > 0; {
+			var still []state.OldMoveApp
+			wrong = nil
+			for _, a := range left {
+				if err := cp.startOld(ctx, m, a); err != nil {
+					cp.log.Error("an old app is still stopped", "app", a.Name, "part", a.Part, "err", err)
+					still, wrong = append(still, a), append(wrong, cleanMessage(err.Error()))
+				}
 			}
+			if len(still) == len(left) {
+				break
+			}
+			left = still
 		}
 	}
 	now := cp.now()

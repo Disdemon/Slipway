@@ -101,6 +101,7 @@ type Docker interface {
 	SetRestartPolicy(ctx context.Context, id string, p docker.RestartPolicy) error
 	ContainerSpec(ctx context.Context, id string) (json.RawMessage, error)
 	Recreate(ctx context.Context, spec json.RawMessage) (string, error)
+	Reattach(ctx context.Context, id string, spec json.RawMessage) error
 	ScaleSwarmService(ctx context.Context, id string, replicas uint64) error
 	SwarmServiceAway(ctx context.Context, id string) (bool, error)
 	ConnectNetwork(ctx context.Context, network, containerID string, aliases []string) error

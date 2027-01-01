@@ -283,6 +283,11 @@ func (m *Manager) startAgain(ctx context.Context, was stopped, list []docker.Con
 	id := ""
 	if at := slices.IndexFunc(list, func(c docker.Container) bool { return c.Name() == was.Container }); at >= 0 {
 		id = list[at].ID
+		if was.Spec != nil && !list[at].Running() {
+			if err := m.Docker.Reattach(ctx, id, was.Spec); err != nil {
+				return err
+			}
+		}
 	} else {
 		if was.Spec == nil {
 			return fmt.Errorf("%s was deleted there", was.Container)

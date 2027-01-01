@@ -125,6 +125,10 @@ func (f *fakeDocker) Recreate(_ context.Context, spec json.RawMessage) (string, 
 	f.list = append(f.list, c)
 	return c.ID, nil
 }
+func (f *fakeDocker) Reattach(_ context.Context, id string, _ json.RawMessage) error {
+	f.call("reattach " + id)
+	return nil
+}
 func (f *fakeDocker) ConnectNetwork(_ context.Context, n, id string, _ []string) error {
 	f.call("connect " + id + " " + n)
 	return nil

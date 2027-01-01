@@ -51,7 +51,13 @@ service's definition in case the other platform removed it.
 
 **What was stopped cannot be cleaned away.** Dokploy deletes stopped containers, unused images and,
 if told to, unused volumes every day. So the agent holds the images and volumes of stopped apps with
-containers of its own, until the other platform is deleted.
+containers of its own, until the other platform is deleted. The containers and the network of a
+Compose app it does not hold: it writes down what they were made with, and makes them again if they
+are gone when the app starts.
+
+**What starts only after another is tried again.** A container in another one's network, such as an app
+behind a VPN, is refused by Docker until that one runs. So old apps that did not start are asked again
+for as long as others do.
 
 **Go back is there after a move as well**, until Slipway has the ports. It starts the old apps and
 then sends the domains there. What was saved here since stays here, and the dashboard says so. If an
