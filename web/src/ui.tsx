@@ -348,8 +348,25 @@ export function Time({ iso }: { iso?: string | null }) {
   return <time dateTime={iso} title={exact(iso)}>{ago(iso)}</time>
 }
 
-// overlayOpen reports whether a dialog or a menu has the keyboard.
-export const overlayOpen = () => !!document.querySelector('[role=dialog], [role=menu]')
+// overlayOpen reports whether a dialog or a menu has the keyboard, other than
+// but.
+export const overlayOpen = (but?: Element | null) => [...document.querySelectorAll('[role=dialog], [role=menu]')].some((e) => e !== but)
+
+// opener is what had the focus when something opened over the page, and what
+// to go back to if that is gone by then: the button of the menu it was in, or
+// what opened the dialog before it. It is read while rendering, as a field with
+// autoFocus has the focus already when effects run.
+let openers: Element[] = []
+function useOpener() {
+  const [list] = useState(() => {
+    const from = document.activeElement
+    const menu = from?.closest('[role=menu]')
+    const button = menu?.id ? document.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`) : null
+    openers = [from, button, ...(from?.closest('[role=dialog]') ? openers : [])].filter((e): e is Element => !!e && e !== document.body)
+    return openers
+  })
+  return () => list.find((e): e is HTMLElement => e instanceof HTMLElement && e.isConnected)
+}
 
 // Overlay is a box over the page, with everything behind it out of reach.
 export function Overlay({ children, onClose, focus, label, className }: {
@@ -360,12 +377,13 @@ export function Overlay({ children, onClose, focus, label, className }: {
   label?: string
   className: string
 }) {
+  const opener = useOpener()
   return (
     <Dialog.Root open onOpenChange={(open, e) => !open && onClose(e)}>
       <Dialog.Portal>
         <Dialog.Backdrop forceRender className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Viewport className="fixed inset-0 z-50 flex justify-center overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <Dialog.Popup aria-label={label} initialFocus={() => focus() ?? true}
+          <Dialog.Popup aria-label={label} initialFocus={() => focus() ?? true} finalFocus={() => opener() ?? true}
             className={`pop-in h-fit max-h-full w-full overflow-y-auto border border-line-strong bg-panel text-zinc-100 shadow-2xl shadow-black/60 outline-none ${className}`}>
             {children}
           </Dialog.Popup>

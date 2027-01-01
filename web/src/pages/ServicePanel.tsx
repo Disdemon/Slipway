@@ -94,7 +94,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   }, [elsewhere, project, env, name])
 
   const shell = (children: ReactNode) => (
-    <PanelFrame label={`Service ${name}`} wide={tab === 'data'}>{children}</PanelFrame>
+    <PanelFrame label={`Service ${name}`} service={name} wide={tab === 'data'}>{children}</PanelFrame>
   )
   if (res.error && !res.data) {
     return shell(
