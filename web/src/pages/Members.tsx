@@ -56,7 +56,7 @@ export function MembersCard({ user }: { user: User }) {
         <ul className="divide-y divide-line">
           {members.data?.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3 text-sm">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-56">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium text-zinc-100">{m.email}</span>
                   {m.id === user.id && <span className="text-xs text-zinc-500">you</span>}

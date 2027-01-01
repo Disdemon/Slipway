@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, can, roleTitle, type Token, type User } from '../api'
 import { fullDay } from '../clock'
 import { useCluster } from '../cluster'
@@ -102,6 +102,12 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
 
   const at = useSection(admin)
   const here = sections.find((x) => x.id === at)!
+  // On a phone the list is wider than the screen.
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const list = nav.current, on = list?.querySelector('[aria-current]')
+    if (list && on && list.scrollWidth > list.clientWidth) list.scrollLeft += on.getBoundingClientRect().left - list.getBoundingClientRect().left - 16
+  }, [at])
   const account = (
       <Card title="Your account">
         <dl className="divide-y divide-line text-sm">
@@ -216,11 +222,11 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
   return (
     <Page title="Settings">
       <div className="gap-10 lg:flex">
-        <nav aria-label="Settings" className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 pb-3 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:sticky lg:top-8 lg:mx-0 lg:mb-0 lg:w-48 lg:shrink-0 3xl:w-56 lg:flex-col lg:self-start lg:border-0 lg:p-0">
+        <nav ref={nav} aria-label="Settings" className="scroll-fade-x -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 pb-3 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:animate-none lg:[mask-image:none] lg:sticky lg:top-8 lg:mx-0 lg:mb-0 lg:w-48 lg:shrink-0 3xl:w-56 lg:flex-col lg:self-start lg:border-0 lg:p-0">
           {sections.filter((x) => admin || !x.admin).map((x, i) => (
             <Fragment key={x.id}>
             {x.group && <h3 className={`px-2.5 pb-1 text-xs font-medium text-zinc-500 max-lg:hidden ${i ? 'pt-4' : ''}`}>{x.group}</h3>}
-            <Link to={`/settings#${x.id}`} keepScroll
+            <Link to={`/settings#${x.id}`} keepScroll current={x.id === at}
               className={`flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${x.id === at ? 'bg-raised font-medium text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
               <Icon name={x.icon} className={`size-4 ${x.id === at ? 'text-accent-strong' : 'text-zinc-500'}`} />{x.label}
             </Link>

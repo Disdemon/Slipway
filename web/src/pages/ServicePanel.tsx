@@ -625,7 +625,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
 
   return (
     <div className="flex min-h-full flex-col">
-      <div className="flex-1 space-y-6 p-6">
+      <div className="flex-1 space-y-6 p-4 sm:p-6">
         <Section title={plural(live.length, 'variable')} hint="for this service in this environment" actions={
           <>
             <Button size="sm" variant="ghost" onClick={() => (raw === null ? setRaw(rawOf(form)) : take(null))}>

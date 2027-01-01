@@ -71,10 +71,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       <header className="flex flex-wrap items-center gap-x-2 border-b border-line bg-panel px-4 @4xl:h-14 @4xl:flex-nowrap">
         <Link to="/" className="hidden text-sm text-zinc-400 hover:text-zinc-100 @5xl:block">Projects</Link>
         <span className="hidden text-zinc-500 @5xl:block">/</span>
-        <h1 className="min-w-14 truncate text-sm font-semibold" title={project.name}>{project.name}</h1>
+        <h1 className="min-w-0 truncate text-sm font-semibold" title={project.name}>{project.name}</h1>
         <span className="text-zinc-500">/</span>
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={deploy ? () => setNewEnv(true) : undefined} onPreview={deploy ? () => setNewPreview(true) : undefined} onCopy={deploy ? () => setCopying(true) : undefined} />
-        <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 @4xl:order-none @4xl:mx-0 @4xl:ml-1 @4xl:h-full @4xl:w-auto @5xl:ml-4`} value={route.tab}
+        <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full scroll-fade-x sm:animate-none sm:[mask-image:none] max-sm:-mx-4 max-sm:-mb-px max-sm:h-[41px] max-sm:w-[calc(100%+2rem)] max-sm:justify-between max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:px-1.5 max-sm:pb-px max-sm:[scrollbar-width:none] max-sm:[&>button]:shrink-0 max-sm:[&>button]:px-2.5 @4xl:order-none @4xl:mx-0 @4xl:ml-1 @4xl:h-full @4xl:w-auto @5xl:ml-4`} value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
           tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'traces', label: 'Traces' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
         <div className="ml-auto flex h-12 items-center gap-2 @4xl:h-auto">
