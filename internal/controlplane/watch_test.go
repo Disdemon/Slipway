@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -91,12 +92,15 @@ type watchFixture struct {
 	store *state.PostgresStore
 	host  *fakeHost
 	now   time.Time
+	// head is where the host says every branch is: where the last push that
+	// was delivered put it, unless a test says otherwise.
+	head string
 }
 
 func newWatchFixture(t *testing.T) *watchFixture {
 	t.Helper()
 	ctx := context.Background()
-	f := &watchFixture{t: t, host: &fakeHost{}, now: time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)}
+	f := &watchFixture{t: t, host: &fakeHost{}, head: strings.Repeat("1", 40), now: time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)}
 	api := f.host.serve(t)
 	f.store = statetest.Open(t)
 	cp, err := New(Config{
@@ -105,7 +109,7 @@ func newWatchFixture(t *testing.T) *watchFixture {
 		AgentEndpoint: "panel.example.com:7443",
 		GitHubAPI:     api.URL,
 		ForgeAPI:      api.URL,
-		ResolveBranch: func(context.Context, string, string, string) (string, error) { return strings.Repeat("1", 40), nil },
+		ResolveBranch: func(context.Context, string, string, string) (string, error) { return f.head, nil },
 		Logger:        slog.New(slog.DiscardHandler),
 		Now:           func() time.Time { return f.now },
 	}, f.store)
@@ -164,9 +168,20 @@ func (f *watchFixture) finish(project, env, name string, status state.BuildStatu
 	return svc
 }
 
-// deliver sends a delivery to the webhook of a project's api, signed or
-// named as its host does.
+var pushedTo = regexp.MustCompile(`"(?:after|name":"main","target":\{"hash)":"([0-9a-f]{40})"`)
+
+// deliver sends a delivery as it happens: a push has moved the branch.
 func (f *watchFixture) deliver(project, provider, event, body string) HookResult {
+	f.t.Helper()
+	if m := pushedTo.FindAllStringSubmatch(body, -1); m != nil {
+		f.head = m[len(m)-1][1]
+	}
+	return f.send(project, provider, event, body)
+}
+
+// send sends a delivery to the webhook of a project's api, signed or named as
+// its host does.
+func (f *watchFixture) send(project, provider, event, body string) HookResult {
 	f.t.Helper()
 	ctx := context.Background()
 	wh, err := f.cp.Webhook(ctx, project, "", "api")
@@ -266,6 +281,7 @@ func TestWatchPathsOnPush(t *testing.T) {
 			if c.provider == "bitbucket" {
 				token = "bbtoken"
 			}
+			f.head = start
 			f.monorepo(project, "https://"+c.host+"/acme/shop", token)
 			f.host.set("/repositories/acme/shop/diffstat/"+after+".."+start, `{"values":[{"new":{"path":"api/a.go"},"old":{"path":"api/a.go"}}]}`)
 			res := f.deliver(project, c.provider, c.event, pushBody(c.provider, start, after, c.message, c.files...))
@@ -432,6 +448,7 @@ func TestWatchPathsDeadline(t *testing.T) {
 	f.cp.github.API = slow.URL
 
 	after := strings.Repeat("a", 40)
+	f.head = after
 	began := time.Now()
 	wh, err := f.cp.Webhook(context.Background(), "gh", "", "api")
 	if err != nil {

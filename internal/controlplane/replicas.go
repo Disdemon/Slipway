@@ -200,17 +200,11 @@ func (cp *ControlPlane) releaseReplicas(ctx context.Context, nodeID string, svc 
 	}
 }
 
-// sweepReplicas starts the replicas of servers offline for ReplicaFailover
-// on other servers, and spreads replicas that share a server onto servers
-// that run none of them.
-func (cp *ControlPlane) sweepReplicas(ctx context.Context) {
-	nodes, err := cp.store.ListNodes(ctx)
-	if err != nil {
-		cp.log.Warn("replicas: list servers", "err", err)
-		return
-	}
+// offlineAmong are those of nodes that have not been connected for a while, in
+// order.
+func (cp *ControlPlane) offlineAmong(nodes []state.Node, while time.Duration) []string {
 	now := cp.now()
-	var avoid []string
+	var out []string
 	for _, n := range nodes {
 		connected, seen := cp.hub.status(n.ID)
 		if connected {
@@ -220,11 +214,25 @@ func (cp *ControlPlane) sweepReplicas(ctx context.Context) {
 		if seen != nil && seen.After(since) {
 			since = *seen
 		}
-		if now.Sub(since) >= ReplicaFailover {
-			avoid = append(avoid, n.ID)
+		if now.Sub(since) >= while {
+			out = append(out, n.ID)
 		}
 	}
-	slices.Sort(avoid)
+	slices.Sort(out)
+	return out
+}
+
+// sweepReplicas starts the replicas of servers offline for ReplicaFailover
+// on other servers, and spreads replicas that share a server onto servers
+// that run none of them.
+func (cp *ControlPlane) sweepReplicas(ctx context.Context) {
+	now := cp.now()
+	nodes, err := cp.store.ListNodes(ctx)
+	if err != nil {
+		cp.log.Warn("replicas: list servers", "err", err)
+		return
+	}
+	avoid := cp.offlineAmong(nodes, ReplicaFailover)
 	cp.releasePreDeploys(ctx, now)
 	change, moves, err := cp.store.SpreadReplicas(ctx, avoid)
 	if err != nil {

@@ -217,7 +217,7 @@ func (s *PostgresStore) ReleaseBuild(ctx context.Context, serviceID string, numb
 		if err != nil {
 			return err
 		}
-		builder, err := chooseBuilder(ctx, tx, svc.NodeID)
+		builder, err := chooseBuilder(ctx, tx, svc.NodeID, nil)
 		if err != nil {
 			return err
 		}

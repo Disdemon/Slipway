@@ -169,6 +169,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 		case <-replicas.C:
 			cp.sweepReplicas(ctx)
 			cp.sweepMoves(ctx)
+			cp.sweepBuilds(ctx)
 			cp.releaseWaiting(ctx)
 			cp.sweepAutoscale(ctx)
 		case <-alerts.C:
@@ -280,6 +281,9 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 		if c.Action == gitsource.ChangeUpdate && p.Commit == head {
 			return ignored("pull request #%d is already previewed at %s", c.Number, shortSHA(head))
 		}
+	}
+	if why := cp.requestOver(ctx, svc, have, c, head); why != "" {
+		return ignored("%s", why)
 	}
 	if marker := cp.requestMarker(ctx, svc, c, head); marker != "" {
 		why := skippedByMarker(marker)

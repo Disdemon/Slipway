@@ -43,6 +43,8 @@ type Runner struct {
 	// container serving it. The state is the one that let the run start, so a
 	// newer one that holds runs back cannot give it a newer image.
 	Config func(ctx context.Context, ds *agentv1.DesiredState, workload string, serving bool) (docker.ContainerConfig, error)
+	// Command, if set, returns how a container made so takes a command.
+	Command func(ctx context.Context, cfg docker.ContainerConfig, command []string) ([]string, error)
 	// Current returns the newest desired state, or nil before one arrives.
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
@@ -365,6 +367,14 @@ func (r *Runner) execute(ctx context.Context, k string, rn *run, ds *agentv1.Des
 			return
 		}
 		cfg.Cmd = spec.GetCommand()
+		if r.Command != nil {
+			if cfg.Cmd, err = r.Command(ctx, cfg, cfg.Cmd); err != nil {
+				if ctx.Err() == nil {
+					fail(err.Error())
+				}
+				return
+			}
+		}
 		if cfg.Labels == nil {
 			cfg.Labels = map[string]string{}
 		}

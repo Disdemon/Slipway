@@ -165,7 +165,7 @@ export type FoundSite = S['FoundSite']
 export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string; ci_url?: string; site?: FoundSite | null
   progress?: { started_at: string; doing?: string; step?: number; steps?: number } }
 
-export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[]; wait_for_ci?: boolean; ci_timeout_seconds?: number; ci_min_wait_seconds?: number }
+export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[]; wait_for_ci?: boolean; ci_timeout_seconds?: number; ci_min_wait_seconds?: number; timeout_seconds?: number }
 
 export type Build = BuildSummary & {
   source: GitSource
@@ -1435,6 +1435,8 @@ export const api = {
     call<{ builds: Build[] }>('GET', svc(project, env, name, '/builds')).then((r) => r.builds),
   build: (project: string, env: string, name: string, n: number) => call<Build>('GET', svc(project, env, name, `/builds/${n}`)),
 
+  cancelBuild: (project: string, env: string, name: string, n: number) => call<Build>('POST', svc(project, env, name, `/builds/${n}/cancel`)),
+
   // newest asks the registry for the newest version of its image first.
   redeploy: (project: string, env: string, name: string, newest = false) => call<Service>('POST', svc(project, env, name, '/redeploy'), newest ? { newest } : undefined),
   rollback: (project: string, env: string, name: string, to: number) =>
@@ -1573,6 +1575,8 @@ export const api = {
     call<Service>('PUT', svc(project, env, name, '/watch'), { watch }),
   setCIGate: (project: string, env: string, name: string, enabled: boolean, timeoutSeconds = 0, minWaitSeconds = 0) =>
     call<Service>('PUT', svc(project, env, name, '/wait-for-ci'), { enabled, timeout_seconds: timeoutSeconds, min_wait_seconds: minWaitSeconds }),
+  setBuildLimit: (project: string, env: string, name: string, timeoutSeconds: number) =>
+    call<Service>('PUT', svc(project, env, name, '/build-limit'), { timeout_seconds: timeoutSeconds }),
 
   backups: (project: string, env: string, name: string) =>
     call<{ backups: Backup[] }>('GET', svc(project, env, name, '/backups')).then((r) => r.backups),

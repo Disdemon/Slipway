@@ -242,6 +242,9 @@ func describeChange(old Service, found bool, now Service) []string {
 		if !slices.Equal(og.Watch, ng.Watch) {
 			add("watch paths changed")
 		}
+		if og.BuildTimeout() != ng.BuildTimeout() {
+			add("build time limit %s → %s", workload.ShortDuration(og.BuildTimeout()), workload.ShortDuration(ng.BuildTimeout()))
+		}
 		switch {
 		case !og.Waits() && ng.Waits():
 			add("waits for CI")

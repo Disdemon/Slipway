@@ -144,6 +144,14 @@ export function startBuild(s: Service, o: { title?: string; trigger?: string; ch
   return b
 }
 
+export function cancelBuild(s: Service, number: number): Build {
+  const b = builds.get(key(s))?.find((b) => b.number === number)
+  if (!b || b.status !== 'running') throw new APIError(`build #${number} of ${s.name} is over already, so there is nothing to cancel`, 409)
+  Object.assign(b, { status: 'canceled', message: `canceled by ${YOU}`, finished_at: now(), progress: undefined })
+  s.build = summaryOf(b)
+  return b
+}
+
 /* Changes that wait for review (ADR-065) */
 
 type Want = { spec: Spec; secret_keys: string[]; build_vars: NonNullable<Service['build_vars']>; touched: string[]; stamps: Record<string, string> }

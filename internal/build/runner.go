@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +58,10 @@ const configMount = "/etc/buildkit"
 
 // MaxLogTail is how much of the end of a build log is reported.
 const MaxLogTail = 64 << 10
+
+// DefaultTimeout is how long a build may take when slipd does not say. See
+// docs/adr/0128-ending-builds.md.
+const DefaultTimeout = time.Hour
 
 // tokenEnv carries a git token to buildctl, which passes it to BuildKit as a
 // build secret.
@@ -106,6 +111,9 @@ type Runner struct {
 	// serves, or "". Each image built is pushed there, for other nodes to
 	// pull. See docs/adr/0017-registry.md.
 	Registry func() string
+	// Pushing, if set, is called before an image is pushed there, and what
+	// it returns once it is.
+	Pushing func() (done func())
 	// Arch picks the Railpack CLI to download; empty means this machine's.
 	Arch string
 	// OnStatus receives the status of every build in the desired state
@@ -125,6 +133,9 @@ type Runner struct {
 	// ReadyTimeout bounds waiting for a new BuildKit daemon; 60s by default.
 	ReadyTimeout time.Duration
 	PullTimeout  time.Duration
+	// RetryWait is how long the first wait before another try lasts; 5s by
+	// default.
+	RetryWait time.Duration
 
 	mu       sync.Mutex
 	statuses map[key]*agentv1.BuildStatus
@@ -157,6 +168,9 @@ func (r *Runner) defaults() {
 	}
 	if r.ReadyTimeout == 0 {
 		r.ReadyTimeout = time.Minute
+	}
+	if r.RetryWait == 0 {
+		r.RetryWait = 5 * time.Second
 	}
 	if r.Log == nil {
 		r.Log = slog.Default()
@@ -292,10 +306,15 @@ func (r *Runner) Statuses() []*agentv1.BuildStatus {
 }
 
 // run builds one job and records the outcome. A build that leaves the
-// desired state while it runs is stopped.
+// desired state while it runs is stopped, and so is one that takes too long:
+// the builds behind it wait for it.
 func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job *agentv1.Build) {
 	k := key{job.GetWorkload(), job.GetNumber()}
-	buildCtx, cancel := context.WithCancel(ctx)
+	limit := time.Duration(job.GetTimeoutSeconds()) * time.Second
+	if limit == 0 {
+		limit = DefaultTimeout
+	}
+	buildCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	go func() {
 		for {
@@ -342,7 +361,14 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 		// The agent is stopping. The build stays in the desired state and
 		// runs again when the agent is back.
 		return
-	case buildCtx.Err() != nil || !r.listed(k):
+	case err != nil && errors.Is(buildCtx.Err(), context.DeadlineExceeded) && r.listed(k):
+		message := fmt.Sprintf("stopped after %s, the longest this build may take. If it needs longer, raise the limit in the service's settings; if not, a step of it is stuck", workload.ShortDuration(limit))
+		log.flush()
+		fmt.Fprintf(log, "\nBuild failed: %s\n", message)
+		log.flush()
+		r.setStatus(k, agentv1.BuildState_BUILD_STATE_FAILED, message, log, false, nil)
+		r.Log.Warn("build took too long", "workload", k.workload, "build", k.number, "limit", limit)
+	case errors.Is(buildCtx.Err(), context.Canceled) || !r.listed(k):
 		// Also when it ended just as it left the desired state, before the
 		// watcher stopped it.
 		r.Log.Info("build canceled", "workload", k.workload, "build", k.number)
@@ -476,7 +502,7 @@ func (r *Runner) buildImage(ctx context.Context, daemon string, job *agentv1.Bui
 		}
 		loaded <- err
 	}()
-	code, execErr := r.Docker.Exec(ctx, daemon, cmd, env, pw, log)
+	code, execErr := r.buildctl(ctx, daemon, cmd, env, pw, log)
 	log.flush()
 	pw.CloseWithError(execErr)
 	loadErr := <-loaded
@@ -503,6 +529,28 @@ func (r *Runner) buildImage(ctx context.Context, daemon string, job *agentv1.Bui
 	return r.push(ctx, job.GetImage(), log)
 }
 
+// buildctl runs a buildctl command of a build. Docker leaves a command running
+// when whoever started it goes away, and buildctl keeps the build going: one
+// that is given up is ended, which has BuildKit stop its steps.
+func (r *Runner) buildctl(ctx context.Context, daemon string, cmd, env []string, stdout, stderr io.Writer) (int, error) {
+	code, err := r.Docker.Exec(ctx, daemon, cmd, env, stdout, stderr)
+	if ctx.Err() != nil {
+		killCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		// What a build writes is its own, so it tells its command apart.
+		if err := r.shell(killCtx, daemon, killScript, "OUTPUT="+cmd[slices.Index(cmd, "--output")+1]); err != nil {
+			r.Log.Warn("end a build's command", "err", err)
+		}
+	}
+	return code, err
+}
+
+// killScript ends the processes that have $OUTPUT as an argument.
+const killScript = `for p in /proc/[0-9]*; do
+  if tr '\0' '\n' < "$p/cmdline" 2>/dev/null | grep -qxF "$OUTPUT"; then kill "${p#/proc/}" 2>/dev/null; fi
+done
+true`
+
 // push copies a built image to the node's registry, if it runs. Without one
 // the image stays only on this node, as before the mesh.
 func (r *Runner) push(ctx context.Context, image string, log io.Writer) error {
@@ -525,6 +573,9 @@ func (r *Runner) push(ctx context.Context, image string, log io.Writer) error {
 			r.Log.Warn("remove the registry tag", "image", remote, "err", err)
 		}
 	}()
+	if r.Pushing != nil {
+		defer r.Pushing()()
+	}
 	if err := r.Docker.PushImage(ctx, remote); err != nil {
 		return fmt.Errorf("push the image to the registry: %w", err)
 	}

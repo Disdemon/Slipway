@@ -235,7 +235,7 @@ func TestSlipwayStacks(t *testing.T) {
 	mu.Lock()
 	head = "2222222222222222222222222222222222222222"
 	mu.Unlock()
-	if done := cp.pushStacks(ctx, "", "https://github.com/acme/shop.git", "main", head); !slices.Equal(done, []string{"applied stack shop/app"}) {
+	if done := cp.pushStacks(ctx, "", "https://github.com/acme/shop.git", "main", head, func(string) string { return "" }); !slices.Equal(done, []string{"applied stack shop/app"}) {
 		t.Fatalf("push %v", done)
 	}
 	if got, _ := cp.GetStack(ctx, "shop", "", "app"); got.Commit != head {

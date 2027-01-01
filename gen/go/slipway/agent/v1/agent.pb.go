@@ -8639,6 +8639,12 @@ type Build struct {
 	// True when there are registry sign-ins for the build to pull with; the
 	// agent fetches them with GetBuildSecrets.
 	RegistryLogins bool `protobuf:"varint,11,opt,name=registry_logins,json=registryLogins,proto3" json:"registry_logins,omitempty"`
+	// True when the service has a start command of its own: the build need not
+	// find one.
+	StartCommand bool `protobuf:"varint,12,opt,name=start_command,json=startCommand,proto3" json:"start_command,omitempty"`
+	// How long the build may take before it is stopped; 0 from a slipd that
+	// does not say, which means an hour.
+	TimeoutSeconds uint32 `protobuf:"varint,13,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -8748,6 +8754,20 @@ func (x *Build) GetRegistryLogins() bool {
 		return x.RegistryLogins
 	}
 	return false
+}
+
+func (x *Build) GetStartCommand() bool {
+	if x != nil {
+		return x.StartCommand
+	}
+	return false
+}
+
+func (x *Build) GetTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.TimeoutSeconds
+	}
+	return 0
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.
@@ -13405,7 +13425,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"cpu_millis\x18\x01 \x01(\x03R\tcpuMillis\x12!\n" +
 	"\fmemory_bytes\x18\x02 \x01(\x03R\vmemoryBytes\x12\x1f\n" +
 	"\vkeep_images\x18\x03 \x03(\tR\n" +
-	"keepImages\"\xbe\x02\n" +
+	"keepImages\"\x8c\x03\n" +
 	"\x05Build\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x04R\x06number\x12\x1e\n" +
@@ -13422,7 +13442,9 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\abuilder\x18\t \x01(\tR\abuilder\x12\x1c\n" +
 	"\tvariables\x18\n" +
 	" \x01(\bR\tvariables\x12'\n" +
-	"\x0fregistry_logins\x18\v \x01(\bR\x0eregistryLogins\"\xdf\x04\n" +
+	"\x0fregistry_logins\x18\v \x01(\bR\x0eregistryLogins\x12#\n" +
+	"\rstart_command\x18\f \x01(\bR\fstartCommand\x12'\n" +
+	"\x0ftimeout_seconds\x18\r \x01(\rR\x0etimeoutSeconds\"\xdf\x04\n" +
 	"\x05Route\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12\x1a\n" +
 	"\bworkload\x18\x02 \x01(\tR\bworkload\x12\x12\n" +

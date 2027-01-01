@@ -10,7 +10,7 @@ import { arrive, changePlatform, copies as dataCopies, oldProject, olds, oldServ
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
-import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline, writeFix } from './sim'
+import { alerts, amount, cancelBuild, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline, writeFix } from './sim'
 import { trace, traces } from './traces'
 import { DAY, GiB, HOUR, MIN, MiB, ago, clone, dice, hex, iso, now } from './time'
 import { PROD, YOU, actors, builds, copies, databaseSpec, deploys, engineSpecs, key, keyOf, loads, nodes, projects, services, type Load } from './world'
@@ -424,6 +424,7 @@ export const demo: Demo = {
     return s
   },
   startBuild: (p, e, n) => startBuild(find(p, e, n)),
+  cancelBuild: (p, e, n, number) => cancelBuild(find(p, e, n), number),
   putService: (project, e, name, b) => {
     const old = services.find((s) => s.project === project && s.environment === (e || PROD) && s.name === name)
     const { domains, git, pinned_node, database, build_vars, secrets, ...spec } = b
@@ -629,6 +630,7 @@ export const demo: Demo = {
   moveDNS: (p, e, n) => { const s = find(p, e, n); return { address: s.node_id === 'fra-1' ? '203.0.113.10' : '203.0.113.20', hosts: s.domains.map((d) => ({ host: d.host, points: still.has(d.host) ? 'other' as const : 'new' as const, managed: !still.has(d.host) })) } },
   setWatch: (p, e, n, watch) => { const s = find(p, e, n); s.git = { ...s.git!, watch }; return s },
   setCIGate: (p, e, n, wait_for_ci, ci_timeout_seconds) => { const s = find(p, e, n); s.git = { ...s.git!, wait_for_ci, ci_timeout_seconds }; return s },
+  setBuildLimit: (p, e, n, timeout_seconds) => { const s = find(p, e, n); s.git = { ...s.git!, timeout_seconds }; return s },
   webhook: (p, e, n) => { const s = find(p, e, n); return { path: '/webhooks/github', secret: '', repository: s.git?.repository ?? '', branch: s.git?.branch ?? 'main', token_set: false, via_app: true, provider: 'github', via_connection: false } },
   deployLink: (p, e, n) => links.get(keyOf(p, e, n)) ?? {},
   newDeployLink: (p, e, n) => { const l = { url: `https://slipway.example.com/deploy/${hex(24, p, e, n, Date.now())}`, path: '/deploy/…', created_at: now() }; links.set(keyOf(p, e, n), l); return l },

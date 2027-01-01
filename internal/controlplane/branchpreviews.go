@@ -135,7 +135,7 @@ func (cp *ControlPlane) Branches(ctx context.Context, project, env, name string)
 
 // pushPreviews brings the previews of a pushed branch up to date, or removes
 // them when the branch is gone. It says nothing about a branch without one.
-func (cp *ControlPlane) pushPreviews(ctx context.Context, project, repository string, push gitsource.Push) []HookResult {
+func (cp *ControlPlane) pushPreviews(ctx context.Context, project, repository string, push gitsource.Push, head headFunc) []HookResult {
 	branch, ok := strings.CutPrefix(push.Ref, "refs/heads/")
 	if !ok {
 		return nil
@@ -147,12 +147,12 @@ func (cp *ControlPlane) pushPreviews(ctx context.Context, project, repository st
 	}
 	var out []HookResult
 	for _, p := range previews {
-		out = append(out, cp.pushPreview(ctx, p, push))
+		out = append(out, cp.pushPreview(ctx, p, push, head))
 	}
 	return out
 }
 
-func (cp *ControlPlane) pushPreview(ctx context.Context, p state.Preview, push gitsource.Push) HookResult {
+func (cp *ControlPlane) pushPreview(ctx context.Context, p state.Preview, push gitsource.Push, now headFunc) HookResult {
 	failed := func(what string, err error) HookResult {
 		cp.log.Error(what, "preview", p.Label(), "err", err)
 		return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
@@ -171,6 +171,9 @@ func (cp *ControlPlane) pushPreview(ctx context.Context, p state.Preview, push g
 	case p.Commit == head:
 		// The webhook of another service of the repository, or a second try.
 		return HookResult{Status: http.StatusOK, Message: "ignored: preview " + p.Label() + " is already at " + shortSHA(head)}
+	}
+	if at := now(""); at != "" && at == p.Commit {
+		return HookResult{Status: http.StatusOK, Message: "ignored: " + p.Branch + " is at " + shortSHA(at) + " by now, as preview " + p.Label() + " is"}
 	}
 	if marker := pathfilter.SkipMarker(push.Message); marker != "" {
 		return HookResult{Status: http.StatusOK, Message: "skipped preview " + p.Label() + ": " + skippedByMarker(marker)}

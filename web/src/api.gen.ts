@@ -2312,6 +2312,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/build-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set how long a build may take
+         * @description 0 is the default, an hour.
+         */
+        put: operations["setHowLongBuildMayTake"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/builds": {
         parameters: {
             query?: never;
@@ -2344,6 +2364,26 @@ export interface paths {
         get: operations["showBuildAndItsLog"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/builds/{number}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a build
+         * @description One that waits or runs. The service keeps running what it runs.
+         */
+        post: operations["cancelBuild"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5991,6 +6031,8 @@ export interface components {
             dockerfile?: string;
             /** @description An https URL; normalized to end in .git. */
             repository?: string;
+            /** @description How long a build may take, an hour if zero. Zero on the way in keeps what the service has. */
+            timeout_seconds?: number;
             /** @description `wait_for_ci`, when true, holds a pushed commit's build until every check the git host reports on it has succeeded, and `ci_timeout_seconds` is how long it may take, an hour if zero. Nil on the way in keeps what the service has. */
             wait_for_ci?: boolean | null;
             /** @description The paths a push must change to build the service, as globs from the repository's root, "!" for ones that do not count; empty builds on every push. */
@@ -14561,6 +14603,54 @@ export interface operations {
             };
         };
     };
+    setHowLongBuildMayTake: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "timeout_seconds": 5400
+                 *     }
+                 */
+                "application/json": {
+                    timeout_seconds?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listBuilds: {
         parameters: {
             query?: {
@@ -14647,6 +14737,45 @@ export interface operations {
         };
     };
     showBuildAndItsLog: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+                /** @description The build's number. */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Build"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelBuild: {
         parameters: {
             query?: {
                 /** @description The environment. Default: production. */

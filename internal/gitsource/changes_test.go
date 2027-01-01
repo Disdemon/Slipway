@@ -247,3 +247,30 @@ func TestGitHubChanges(t *testing.T) {
 		t.Errorf("message %q, %v", msg, err)
 	}
 }
+
+func TestRequestState(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		provider, path, open, closed string
+	}{
+		{GitHub, "/repos/acme/shop/pulls/7", `{"state":"open","head":{"sha":"` + shaA + `"}}`, `{"state":"closed","head":{"sha":"` + shaA + `"}}`},
+		{GitLab, "/projects/acme%2Fshop/merge_requests/7", `{"state":"opened","sha":"` + shaA + `"}`, `{"state":"merged","sha":"` + shaA + `"}`},
+		{Gitea, "/repos/acme/shop/pulls/7", `{"state":"open","head":{"sha":"` + shaA + `"}}`, `{"state":"closed","head":{"sha":"` + shaA + `"}}`},
+		{Bitbucket, "/repositories/acme/shop/pullrequests/7", `{"state":"OPEN","source":{"commit":{"hash":"` + shaA[:12] + `"}}}`,
+			`{"state":"DECLINED","source":{"commit":{"hash":"` + shaA[:12] + `"}}}`},
+	} {
+		for answer, closed := range map[string]bool{c.open: false, c.closed: true} {
+			srv := answers(t, map[string]string{c.path: answer})
+			ask := func() (RequestState, error) {
+				if c.provider == GitHub {
+					return (&StatusClient{API: srv.URL}).PullRequest(ctx, "t", "acme", "shop", 7)
+				}
+				return (&Forge{Provider: c.provider, Base: srv.URL, API: srv.URL, Token: "t"}).Request(ctx, "acme/shop", 7)
+			}
+			got, err := ask()
+			if err != nil || got.Closed != closed || !got.At(shaA) || got.At(shaB) {
+				t.Errorf("%s %s: %+v, %v", c.provider, answer, got, err)
+			}
+		}
+	}
+}

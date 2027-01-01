@@ -394,10 +394,12 @@ export function Modal({ title, children, onClose, wide }: { title: ReactNode; ch
 }
 
 // Confirm asks before an action that changes what runs.
-export function Confirm({ title, body, confirm, danger, disabled, onConfirm, onClose }: {
+export function Confirm({ title, body, confirm, danger, disabled, close = 'Cancel', onConfirm, onClose }: {
   title: string
   body: ReactNode
   confirm: string
+  // close is the way out, where Cancel could mean the thing itself.
+  close?: string
   danger?: boolean
   disabled?: boolean
   onConfirm: () => Promise<void>
@@ -422,7 +424,7 @@ export function Confirm({ title, body, confirm, danger, disabled, onConfirm, onC
         <div className="text-sm leading-relaxed text-zinc-400">{body}</div>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={onClose}>{close}</Button>
           <Button variant={danger ? 'danger' : 'accent'} busy={busy} disabled={disabled} onClick={run} data-autofocus>
             {confirm}
           </Button>

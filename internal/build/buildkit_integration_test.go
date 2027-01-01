@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -134,6 +135,15 @@ func TestBuildKitAgainstRealDocker(t *testing.T) {
 	}
 	if ok, err := client.ImageExists(ctx, zero); err != nil || !ok {
 		t.Fatalf("image %s after the Railpack build: %v %v", zero, ok, err)
+	}
+	// What the reconciler knows Railpack's images by, to hand them a command.
+	entrypoint, err := client.ImageEntrypoint(ctx, zero)
+	if err != nil || !slices.Equal(entrypoint, []string{"/bin/bash", "-c"}) {
+		t.Errorf("the Railpack image's entrypoint is %q, %v", entrypoint, err)
+	}
+	env, err := client.ImageEnv(ctx, zero)
+	if err != nil || !slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "RAILPACK_BUILT_AT=") }) {
+		t.Errorf("the Railpack image does not say that Railpack built it: %q, %v", env, err)
 	}
 	if found := status(3).GetSite(); found != nil {
 		t.Errorf("an app with a server is taken for a website: %v", found)

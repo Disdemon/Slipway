@@ -294,6 +294,23 @@ func TestRunSucceedsAndFails(t *testing.T) {
 	}
 }
 
+func TestRunTakesItsCommandAsTheImageDoes(t *testing.T) {
+	h := newHarness(t)
+	h.r.Command = func(_ context.Context, cfg docker.ContainerConfig, command []string) ([]string, error) {
+		return []string{cfg.Image + " " + strings.Join(command, " ")}, nil
+	}
+	h.set(cronRun("a", 1, "python", "cleanup.py"))
+	h.r.Sync(t.Context())
+	h.wait(t, "cron_a#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	h.d.mu.Lock()
+	defer h.d.mu.Unlock()
+	for _, c := range h.d.byID {
+		if !slices.Equal(c.cfg.Cmd, []string{"web:1 python cleanup.py"}) {
+			t.Fatalf("command %q", c.cfg.Cmd)
+		}
+	}
+}
+
 func TestRunCannotStart(t *testing.T) {
 	h := newHarness(t)
 	h.r.MaxRunning = 2

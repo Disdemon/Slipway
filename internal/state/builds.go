@@ -46,6 +46,10 @@ type GitSource struct {
 	// CIMinWaitSeconds is how long after a push passing checks are first
 	// believed, two minutes if zero.
 	CIMinWaitSeconds int `json:"ci_min_wait_seconds,omitempty"`
+	// TimeoutSeconds is how long a build may take, an hour if zero. Zero on
+	// the way in keeps what the service has. See
+	// docs/adr/0128-ending-builds.md.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 }
 
 // SameBuild reports whether two sources build the same thing: they may watch
@@ -117,6 +121,9 @@ func (g GitSource) normalizedBuild() (GitSource, error) {
 		return g, err
 	}
 	if g, err = g.normalizedCI(); err != nil {
+		return g, err
+	}
+	if g, err = g.normalizedBuildTimeout(); err != nil {
 		return g, err
 	}
 	if g.Dockerfile == "" {
@@ -241,6 +248,9 @@ type BuildRequest struct {
 	Trigger string
 	// Title is the first line of the commit message, if known.
 	Title string
+	// Offline are the servers that are not connected: another builds, if one
+	// can.
+	Offline []string
 }
 
 // BuildJob is a build as a builder runs it.
@@ -254,6 +264,9 @@ type BuildJob struct {
 	Private bool
 	// Variables is true when the build has variables to fetch.
 	Variables bool
+	// StartCommand is true when the service does not start with its image's
+	// own command.
+	StartCommand bool
 }
 
 // BuildUpdate is what a node reported about a build.
@@ -451,7 +464,7 @@ func (s *PostgresStore) queueBuildTx(ctx context.Context, tx pgx.Tx, svc Service
 	if svc.NodeID == "" {
 		return b, nil, kindError(ErrInvalid, fmt.Errorf("%s/%s is not placed on a server yet", svc.Project, svc.Name))
 	}
-	builder, err := chooseBuilder(ctx, tx, svc.NodeID)
+	builder, err := chooseBuilder(ctx, tx, svc.NodeID, req.Offline)
 	if err != nil {
 		return b, nil, err
 	}
@@ -563,16 +576,22 @@ const workloadMatch = "s.node_id = $1 AND s.workload = $2"
 const buildMatch = "s.workload = $2 AND s.id IN (SELECT service_id FROM builds WHERE node_id = $1 AND number = $3)"
 
 // chooseBuilder picks the builder for a service's build: the service's own
-// node if it is one, or else the builder with the fewest builds waiting.
-func chooseBuilder(ctx context.Context, tx pgx.Tx, serviceNode string) (string, error) {
+// node if it is one, or else the builder with the fewest builds waiting. One
+// that is offline builds only when no other can. A service's own node that is
+// not on the mesh builds even so: it could not get the image from elsewhere.
+func chooseBuilder(ctx context.Context, tx pgx.Tx, serviceNode string, offline []string) (string, error) {
+	if offline == nil {
+		offline = []string{} // not NULL
+	}
 	var id string
 	err := tx.QueryRow(ctx,
 		`SELECT n.id FROM nodes n
 		 WHERE n.builder
-		 ORDER BY n.id = $1 DESC,
+		 ORDER BY n.id = ANY($2) AND NOT (n.id = $1 AND (n.mesh_index IS NULL OR n.mesh_key = '')),
+		   n.id = $1 DESC,
 		   (SELECT count(*) FROM builds b WHERE b.node_id = n.id AND b.status IN ('queued', 'running')),
 		   n.enrolled_at, n.id
-		 LIMIT 1`, serviceNode).Scan(&id)
+		 LIMIT 1`, serviceNode, offline).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", kindError(ErrInvalid, errors.New("no server builds images yet; choose one on the Servers page, or with: slip nodes builder <server>"))
 	}
@@ -586,7 +605,9 @@ const MaxJobsSent = 50
 // ActiveBuilds implements Store.
 func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL OR `+appCovers+` OR `+connectionCovers+`, b.variables
+		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL OR `+appCovers+` OR `+connectionCovers+`, b.variables,
+		   coalesce(jsonb_typeof(s.spec->'command') = 'array' AND jsonb_array_length(s.spec->'command') > 0, false)
+		     OR coalesce(jsonb_typeof(s.spec->'entrypoint') = 'array' AND jsonb_array_length(s.spec->'entrypoint') > 0, false)
 		 FROM builds b JOIN services s ON s.id = b.service_id
 		 WHERE b.node_id = $1 AND b.status IN ('queued', 'running')
 		 ORDER BY b.status <> 'running', b.created_at, b.service_id, b.number LIMIT $2`, nodeID, MaxJobsSent)
@@ -596,7 +617,7 @@ func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]Buil
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BuildJob, error) {
 		var j BuildJob
 		var source []byte
-		if err := row.Scan(&j.Workload, &j.Number, &source, &j.Commit, &j.Image, &j.Private, &j.Variables); err != nil {
+		if err := row.Scan(&j.Workload, &j.Number, &source, &j.Commit, &j.Image, &j.Private, &j.Variables, &j.StartCommand); err != nil {
 			return j, err
 		}
 		return j, json.Unmarshal(source, &j.Source)
@@ -674,8 +695,11 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 		}
 
 		if upd.Status == BuildRunning {
+			// A log that got shorter is that of a new try: the agent was
+			// restarted. Its time counts anew, as it does there.
 			_, err := tx.Exec(ctx,
-				`UPDATE builds SET status = 'running', started_at = coalesce(started_at, $3), log = $4, log_size = $5
+				`UPDATE builds SET status = 'running', log = $4, log_size = $5, message = '',
+				   started_at = CASE WHEN started_at IS NULL OR $5 < log_size THEN $3 ELSE started_at END
 				 WHERE service_id = $1 AND number = $2`,
 				svc.ID, number, now, upd.Log, upd.LogSize)
 			if err != nil {
@@ -807,7 +831,7 @@ func (s *PostgresStore) SetBuilder(ctx context.Context, nodeID string, settings 
 				return err
 			}
 			if len(names) > 0 {
-				return kindError(ErrConflict, fmt.Errorf("server %s is building %s; wait for the builds to finish first",
+				return kindError(ErrConflict, fmt.Errorf("server %s is building %s; cancel the builds or wait for them to finish",
 					nodeID, strings.Join(names, ", ")))
 			}
 		}
@@ -837,7 +861,7 @@ func gitEqual(a, b *GitSource) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.SameBuild(*b) && slices.Equal(a.Watch, b.Watch) && sameCIGate(*a, *b)
+	return a.SameBuild(*b) && slices.Equal(a.Watch, b.Watch) && sameCIGate(*a, *b) && a.BuildTimeout() == b.BuildTimeout()
 }
 
 // BuildNodes implements Store.

@@ -156,6 +156,7 @@ func TestGitConnectionFlow(t *testing.T) {
 	}
 
 	push := func(token, sha string) HookResult {
+		cp.resolveBranch = func(context.Context, string, string, string) (string, error) { return sha, nil }
 		body := fmt.Sprintf(`{"object_kind":"push","ref":"refs/heads/main","after":%q,"checkout_sha":%q,
 			"project":{"git_http_url":"https://git.example.com/acme/sub/shop.git"},"commits":[{"id":%q,"message":"Add a cart"}]}`, sha, sha, sha)
 		res := cp.GitConnectionHook(ctx, c.ID, gitlabDelivery("Push Hook", token), []byte(body))

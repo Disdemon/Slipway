@@ -178,6 +178,9 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 				Private:    b.Private,
 				Variables:  b.Variables,
 				Builder:    b.Source.BuildWith(),
+
+				StartCommand:   b.StartCommand,
+				TimeoutSeconds: uint32(b.Source.BuildTimeout() / time.Second),
 			})
 		}
 	}

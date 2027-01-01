@@ -30,9 +30,11 @@ const (
 	LabelPreDeployTimeout  = "slipway.pre-deploy.timeout"
 )
 
-// ImageInspector reads an image's entrypoint. *docker.Client implements it.
+// ImageInspector reads an image's entrypoint and variables. *docker.Client
+// implements it.
 type ImageInspector interface {
 	ImageEntrypoint(ctx context.Context, ref string) ([]string, error)
+	ImageEnv(ctx context.Context, ref string) ([]string, error)
 }
 
 // Waiter blocks until a container stops. *docker.Client implements it.

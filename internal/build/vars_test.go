@@ -162,7 +162,7 @@ func TestRailpackTakesEveryVariableAsASecret(t *testing.T) {
 }
 
 func TestPrepareDockerfileTakesVariablesAsSecrets(t *testing.T) {
-	df, err := prepareDockerfile("amd64", []string{"A", "B_2"})
+	df, err := prepareDockerfile("amd64", []string{"A", "B_2"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

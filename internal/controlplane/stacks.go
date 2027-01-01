@@ -628,7 +628,7 @@ func (cp *ControlPlane) skippedStacks(ctx context.Context, project, repository, 
 
 // pushStacks applies, at the pushed commit, every stack whose file is in
 // the pushed branch. It returns what it did, for the hook's answer.
-func (cp *ControlPlane) pushStacks(ctx context.Context, project, repository, branch, commit string) []string {
+func (cp *ControlPlane) pushStacks(ctx context.Context, project, repository, branch, commit string, head headFunc) []string {
 	stacks, err := cp.store.StacksForPush(ctx, project, repository, branch)
 	if err != nil {
 		cp.log.Error("look up stacks for a push", "err", err)
@@ -637,6 +637,10 @@ func (cp *ControlPlane) pushStacks(ctx context.Context, project, repository, bra
 	var done []string
 	for _, st := range stacks {
 		label := "stack " + serviceLabelOf(st)
+		if at := head(""); at != "" && at == st.Commit {
+			done = append(done, fmt.Sprintf("ignored for %s: %s is at %s by now", label, branch, shortSHA(at)))
+			continue
+		}
 		token, err := cp.gitToken(ctx, "", state.GitSource{Repository: st.Git.Repository})
 		if err == nil {
 			var content string
