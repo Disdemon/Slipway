@@ -102,7 +102,7 @@ Under **New version** on the **Database** tab, choose a version. This works for 
 
 1. **Practise the move.** The newer version starts beside the database and gets a copy of all the data. Slipway counts it and throws the copy away. The database runs as always. You see whether the move works, and how long the copying takes.
 2. **Move.** The database can be read but not written while the data is copied again, for about as long as the practice took. Slipway switches only if everything arrived and nothing was written meanwhile. Then the database starts again on the newer version, with the same address, passwords and logins.
-3. **Keep the old data, or delete it.** It stays on the server until you choose **Delete the old data**. Until then **Go back** returns to the older version, with the data as it was when the move began. What was written since is not in it.
+3. **Keep the old data, or delete it.** It stays on the server until you choose **Delete the old data**. Until then **Go back** returns to the older version, with the data as it was when the move began. What was written since is not in it. The old data is on the server the move happened on: if the database runs on another one by now, move it back there first.
 
 ```sh
 slip db upgrade db                    # the versions it can move to
@@ -112,7 +112,7 @@ slip db upgrade back --yes db         # go back
 slip db upgrade clean --yes db        # delete the data that is left over
 ```
 
-If anything goes wrong before the switch, the database goes on as it was. If the newer version does not start after it, Slipway goes back by itself.
+If anything goes wrong before the switch, the database goes on as it was. If the newer version does not start after it, Slipway goes back by itself, and tries again if that does not work the first time.
 
 Before you move:
 
@@ -189,6 +189,23 @@ In the **Database** tab, **Copy data**, under **Copy from another server**, brin
 
 Slipway uses the tools of this database's version, so choose one that is as new as the other or newer. To bring everything from another platform, see [Move in](/guides/moving-in/).
 
+## Delete a database, and have it back
+
+Deleting a database stops it. Its data stays on the server, and Slipway keeps its passwords.
+
+- A new database of the same name starts empty. It never gets the data of the one before. This is also so with `slip up` and Compose files.
+- To have the deleted one back, choose **Bring it back** under **Create → Database**, or:
+
+```sh
+slip db left --project shop                       # deleted databases whose data is still there
+slip db left use --project shop db                # have it back
+slip db left use --project shop --as db-old db    # beside a new one that is called db
+```
+
+It comes back with its version, settings and passwords, on the server the data is on. If that server was removed from Slipway and joined again, name it with `--node`.
+
+Deleting the project deletes the passwords too, and removing a preview deletes its data. So does destroying the server. Make a backup first if you may need the data.
+
 ## Learn more
 
 - [File storage](/guides/file-storage/), for uploads and pictures
@@ -196,4 +213,5 @@ Slipway uses the tools of this database's version, so choose one that is as new 
 - [ADR-026: MongoDB and MariaDB](/adr/0026-mongodb-and-mariadb/)
 - [ADR-036: Public database access](/adr/0036-public-databases/)
 - [ADR-032: Container shell](/adr/0032-container-shell/)
+- [ADR-131: Data outlives what it was made for](/adr/0131-data-outlives-what-it-was-made-for/)
 - [ADR-119: Looking after a database](/adr/0119-database-care/)

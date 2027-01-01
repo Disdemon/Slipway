@@ -236,7 +236,7 @@ func (cp *ControlPlane) moveState(ctx context.Context, doc *agentv1.DesiredState
 			port := strconv.FormatUint(uint64(r.GetPort()), 10)
 			for _, p := range svc.Placements() {
 				w := svc.AsReplica(p.Ordinal, p.NodeID).WorkloadName()
-				if a := cp.reports.workloads(p.NodeID)[w].GetAddress(); a != "" {
+				if a := cp.reports.address(p.NodeID, w); a != "" {
 					r.RemoteUpstreams = append(r.RemoteUpstreams, net.JoinHostPort(a, port))
 				}
 			}

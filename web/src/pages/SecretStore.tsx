@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, type SecretStore, type SharedVariables } from '../api'
 import { plural } from '../cluster'
-import { Button, Confirm, ErrorNote, Field, Icon, Input, Menu, MenuItem, Modal, MenuRule, Time, toast } from '../ui'
+import { Button, Confirm, ErrorNote, Field, Icon, Input, Menu, MenuItem, Modal, MenuRule, Time, toast, toastError } from '../ui'
 
 // The outside secret store an environment's shared secrets come from. See
 // docs/adr/0108-outside-secret-stores.md.
@@ -41,7 +41,7 @@ export function StoreStrip({ store, usedBy, project, env, sync, admin, onChange,
       const v = await api.syncSecretStore(project, env)
       toast(['The secrets are up to date', ...(v.notes ?? [])].join('. '))
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e))
+      toastError(e)
     }
     setBusy(false)
     onChange()

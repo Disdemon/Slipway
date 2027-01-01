@@ -110,12 +110,17 @@ func TestMigrationsRoundTrip(t *testing.T) {
 	all, _ := Migrations()
 
 	for round := 0; round < 2; round++ {
+		told := 0
+		m.OnUp = func(Migration) { told++ }
 		ran, err := m.Up(ctx)
 		if err != nil || len(ran) != len(all) {
 			t.Fatalf("round %d up: ran %d of %d, %v", round, len(ran), len(all), err)
 		}
 		if ran, err := m.Up(ctx); err != nil || len(ran) != 0 {
 			t.Fatalf("second up ran %d, %v", len(ran), err)
+		}
+		if told != len(all) {
+			t.Errorf("told of %d of %d migrations", told, len(all))
 		}
 		status, err := m.Status(ctx)
 		if err != nil {
@@ -419,7 +424,7 @@ func TestNodeRemoval(t *testing.T) {
 		t.Fatal("test setup: nothing on n1")
 	}
 
-	change, err := s.DeleteNode(ctx, "n1")
+	change, err := s.DeleteNode(ctx, "n1", NodeRemoval{Losing: []string{"default/db"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +442,7 @@ func TestNodeRemoval(t *testing.T) {
 	if !slices.Equal(change.Nodes, []string{"n2"}) {
 		t.Fatalf("change = %+v", change)
 	}
-	if _, err := s.DeleteNode(ctx, "n1"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.DeleteNode(ctx, "n1", NodeRemoval{}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
 }
@@ -449,7 +454,7 @@ func TestStatefulServiceWaitsUntilPinned(t *testing.T) {
 	if db.NodeID != "n1" {
 		t.Fatal("db not placed")
 	}
-	if _, err := s.DeleteNode(ctx, "n1"); err != nil {
+	if _, err := s.DeleteNode(ctx, "n1", NodeRemoval{Losing: []string{"default/db"}}); err != nil {
 		t.Fatal(err)
 	}
 	enroll(t, s, "n2", t0)

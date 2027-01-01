@@ -316,3 +316,64 @@ func (f *Forge) diffstat(ctx context.Context, path string) ([]string, error) {
 	}
 	return nil, fmt.Errorf("%w: more than %s pages", ErrPartialChanges, strconv.Itoa(maxFilePages))
 }
+
+// RequestState is how a merge or pull request is now.
+type RequestState struct {
+	// Closed is true once it is closed or merged.
+	Closed bool
+	// Head is its newest commit: a short hash on Bitbucket, empty if the host
+	// does not say.
+	Head string
+}
+
+// At reports whether the request's newest commit is commit.
+func (r RequestState) At(commit string) bool {
+	return r.Head != "" && strings.HasPrefix(commit, r.Head)
+}
+
+// PullRequest asks how a pull request of owner/repo is now.
+func (c *StatusClient) PullRequest(ctx context.Context, token, owner, repo string, number int) (RequestState, error) {
+	var out pullState
+	path := fmt.Sprintf("/repos/%s/%s/pulls/%d", url.PathEscape(owner), url.PathEscape(repo), number)
+	err := c.call(ctx, http.MethodGet, path, token, nil, &out)
+	return out.state(), err
+}
+
+// pullState is a pull request as GitHub and Gitea describe it.
+type pullState struct {
+	State string `json:"state"`
+	Head  struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
+}
+
+func (p pullState) state() RequestState {
+	return RequestState{Closed: p.State == "closed", Head: p.Head.SHA}
+}
+
+// Request asks how a merge or pull request of the repository is now.
+func (f *Forge) Request(ctx context.Context, repo string, number int) (RequestState, error) {
+	switch f.Provider {
+	case GitLab:
+		var out struct {
+			State string `json:"state"`
+			SHA   string `json:"sha"`
+		}
+		err := f.call(ctx, http.MethodGet, fmt.Sprintf("%s/merge_requests/%d", f.project(repo), number), nil, &out)
+		return RequestState{Closed: out.State == "closed" || out.State == "merged", Head: out.SHA}, err
+	case Gitea:
+		var out pullState
+		err := f.call(ctx, http.MethodGet, fmt.Sprintf("%s/pulls/%d", f.project(repo), number), nil, &out)
+		return out.state(), err
+	}
+	var out struct {
+		State  string `json:"state"`
+		Source struct {
+			Commit struct {
+				Hash string `json:"hash"`
+			} `json:"commit"`
+		} `json:"source"`
+	}
+	err := f.call(ctx, http.MethodGet, fmt.Sprintf("%s/pullrequests/%d", f.project(repo), number), nil, &out)
+	return RequestState{Closed: out.State == "MERGED" || out.State == "DECLINED" || out.State == "SUPERSEDED", Head: out.Source.Commit.Hash}, err
+}

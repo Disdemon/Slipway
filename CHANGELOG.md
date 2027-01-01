@@ -28,13 +28,27 @@ Good to know:
   one, but on a small server with made-up apps. For Coolify and Railway our tests use
   stand-ins, as they do for letting the AI fix a repository and for notifications on a
   phone. Back up first, and begin with the app that matters least.
-- **Large database backups and the stop-first setting need upgraded servers**, not only an
-  upgraded Slipway. If a server was skipped because it was offline, upgrade it later.
+- **Much of this needs upgraded servers**, not only an upgraded Slipway: large backups, backups
+  of every database, the stop-first setting, and deploys that survive a restart. If a server was skipped because it was offline, upgrade it later.
 - **A domain in a Compose file that Traefik protected stays closed.** Labels such as
   `basicauth` or an allowlist have no meaning to Slipway, and until now it opened such a
   domain to everyone. Now it leaves the domain out and says why, **also for a stack you
   already have, the next time its file is applied**. Put a password on the domain in
   Slipway instead, or name it in the `slipway.domains` label to have it open.
+- **`slip up` now waits until everything it deployed runs, and fails if something does not.** A
+  CI job that was green while an app was not deployed turns red. `--detach` returns at once, as
+  before.
+- **`slip up` leaves out more.** It follows every `.gitignore` of the repository, and leaves `.env`
+  files and `node_modules` behind. To send one, or a built folder that git ignores, add a line
+  such as `!dist/` to a `.slipwayignore`.
+- **A build that takes over an hour is stopped.** Give an app that needs longer more time under
+  **Time limit**, next to its source, or with `slip builds limit`.
+- **An app built without a Dockerfile may start differently at its next deploy**, if its start
+  command has several words. Until now only the first word ran; now all of it does.
+- **The output of builds is removed after 90 days**, and of builds and deploys older than that the
+  newest 100 of each app stay. What runs, and what you can go back to, is always kept.
+- **A script that removes servers has to name the data it gives up**, with `--delete-data`, if a
+  database or an app's files are on that server.
 - **Your alert channels get one more message**, when a new version of Slipway is out.
 - **Slipway fetches one more list from GitHub, once an hour:** new versions of the apps it
   tests. It already fetched the list of community apps. Admins can turn off each of them
@@ -63,6 +77,8 @@ them in Slipway. These were real, and are closed:
 - **A removed member kept an open terminal** until they closed it.
 - **Viewers could read Compose files**, passwords included.
 - **Strangers could fill the audit log** or use up memory with webhooks that lead nowhere.
+- **Slipway was built with a version of Go, and one library, that have published holes.** Both are
+  updated, and every change is now checked for new ones.
 
 We found these ourselves and know of nobody who used them. What Slipway protects, and how, is
 on [Security](https://disdemon.github.io/Slipway/operations/security/).
@@ -96,6 +112,49 @@ on [Security](https://disdemon.github.io/Slipway/operations/security/).
   shows to nobody. **An app that uses a Railway bucket goes on using it**, so deleting a file
   while you try it out deletes the real one. Under **New project → Move them in**. See
   [Move in](https://disdemon.github.io/Slipway/guides/moving-in/).
+
+### When something goes wrong
+
+We read all of Slipway's code looking for what happens when a server restarts, a connection
+drops or two people do something at once, and mended what we found.
+
+- **Backups hold every database.** A backup of a PostgreSQL, MySQL or MariaDB server had only the
+  app's main database in it. Now it has all of them, its line names them, and a restore
+  brings them all back. A scheduled backup that fails is tried again after half an hour.
+- **You hear of a missing backup**, also of an app's files and of Slipway itself. Going back to a
+  moment in time shows the times it cannot restore to, instead of failing halfway.
+- **A server is not removed with the only copy of your data on it.** Slipway names what would be
+  lost, and you decide for each. Before, a rented server was destroyed after 15 minutes,
+  whether or not its data had moved.
+- **Get a deleted database back**, with its data and passwords, as long as its files are on the
+  server: under **Create → Database**, or with `slip db left`.
+- **A restart in the middle does no harm.** A deploy finishes its health check before the old
+  version goes, files that were being restored are not served half done, an interrupted
+  password change is settled, and a cron command that has finished does not run again.
+- **An upgrade of Slipway survives a power cut.** From this version on, it goes on by itself
+  when the server is back, or is taken back whole. `sudo slipd upgrade undo` goes back to the version
+  before, with Slipway's own database as it was then. Running the installer again now upgrades the
+  same safe way.
+- **Alerts arrive.** One that cannot be delivered is tried again for about an hour. A slow channel
+  no longer delays the others, or your cron jobs.
+- **Cancel a build**, from its page or with `slip builds cancel`. Builds no longer wait for a
+  server that is offline, and a late message from your git host no longer brings back an
+  older version.
+- **Servers stay in touch.** One that was off for up to six months comes back by itself, one you
+  removed can join again, and Slipway tells you when a server's clock is wrong.
+- **DNS records** that are deleted or changed at Cloudflare are noticed, and deleted ones are made again.
+
+### The dashboard
+
+- **It sends only what you changed.** When two people work on the same app, one no longer undoes
+  what the other saved. If both change the same variable, the second is told before saving.
+- **What you type stays**, through a deploy and a look at another tab, and leaving the page asks first.
+- **It comes back by itself** after Slipway restarts or is updated, and says so while it waits.
+- Changing when file storage is backed up no longer removes its domain, and values with several
+  lines, such as private keys, survive the raw editor.
+- Keys that are shown only once no longer disappear on Escape or a click beside them.
+- A new app with a name that is taken is refused, instead of replacing the other one.
+- Errors look like errors: Home and Alerts no longer say that all is well when they could not ask.
 
 ### Build and run
 

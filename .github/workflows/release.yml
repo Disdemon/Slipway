@@ -36,9 +36,41 @@ env:
   ISSUER: https://token.actions.githubusercontent.com
 
 jobs:
+  # A tag is released only if it is on main and CI passed there. Whoever can
+  # push a tag can also change this file in it, so what really keeps others out
+  # are the repository's rules for tags and the environment "release", which
+  # waits for a person: see docs/adr/0129-upgrades-that-survive-a-reboot.md.
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - if: github.event_name == 'push'
+        name: The commit is on main, and CI passed there
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          git merge-base --is-ancestor "$commit" origin/main || {
+            echo "::error::$GITHUB_REF_NAME is at $commit, which is not on main. Nothing is released."
+            exit 1
+          }
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&branch=main&event=push&status=success" --jq .total_count)"
+          [ "$passed" -gt 0 ] || {
+            echo "::error::CI has not passed for $commit on main. Wait for it or mend it, then run this job again."
+            exit 1
+          }
+
   # Runs what the tag's code and its dependencies bring with them, so it can
   # neither sign nor publish anything.
   build:
+    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,6 +149,7 @@ jobs:
     needs: build
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
     runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'push' && 'release' || 'rehearsal' }}
     permissions:
       id-token: write
     steps:
@@ -174,6 +207,7 @@ jobs:
     needs: verify
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: read
       packages: write
@@ -227,6 +261,7 @@ jobs:
     needs: [verify, image]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
     steps:
@@ -245,3 +280,17 @@ jobs:
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
           gh release create "$TAG" dist/* --verify-tag --title "Slipway $TAG" --notes-file notes.md $pre
+      # The docs tell people to run this file as root.
+      - name: The installer people download is the one that was signed
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          from="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
+          same() { curl -fsSL "$1" | cmp -s - dist/install.sh; }
+          urls="$from/download/$TAG/install.sh"
+          case "$TAG" in *-*) ;; *) urls="$urls $from/latest/download/install.sh" ;; esac
+          for url in $urls; do
+            for _ in $(seq 12); do same "$url" && continue 2; sleep 10; done
+            echo "::error::$url is not the signed installer"
+            exit 1
+          done

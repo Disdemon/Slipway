@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,6 +44,10 @@ var (
 	// cpBackupCheck is how often the schedule is looked at.
 	cpBackupCheck = 5 * time.Minute
 )
+
+// cpBackupOld is how long the control plane may go without a backup before it
+// alerts: two nights.
+const cpBackupOld = 48 * time.Hour
 
 type cpBackups struct {
 	cfg      ControlPlaneBackupConfig
@@ -152,6 +157,46 @@ func nextCPBackup(now time.Time, set state.ControlPlaneBackup) time.Time {
 		}
 	}
 	return now
+}
+
+// cpBackupConditions adds the alert for the control plane's own backups.
+func (cp *ControlPlane) cpBackupConditions(ctx context.Context, now time.Time, lasted func(rule, key string, d time.Duration) bool, add func(state.Alert)) error {
+	set, err := cp.store.ControlPlaneBackup(ctx)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil // they are off
+	}
+	if err != nil {
+		return err
+	}
+	const key = "control-plane"
+	alert := func(msg string) {
+		add(state.Alert{Rule: RuleCPBackup, Key: key, Subject: "control plane", Message: msg})
+	}
+	if run := set.LastRun; run != nil && !run.OK {
+		msg := "The backup of Slipway itself failed"
+		if run.Error != "" {
+			msg += ": " + strings.TrimSuffix(run.Error, ".")
+		}
+		alert(msg + ".")
+		return nil
+	}
+	newest := set.KeySetAt
+	if set.LastSuccessAt != nil && set.LastSuccessAt.After(newest) {
+		newest = *set.LastSuccessAt
+	}
+	// Slipway makes up for the nights it was off once it is back: it gets the
+	// time for that.
+	if now.Sub(newest) < cpBackupOld || !lasted(RuleCPBackup, key, CPBackupTimeout) {
+		return nil
+	}
+	msg := fmt.Sprintf("Slipway itself has not been backed up since %s", newest.UTC().Format(time.RFC3339))
+	if why := cp.cpBackups.cfg.Blocked; why != "" {
+		msg += ": " + strings.TrimSuffix(why, ".")
+	} else if _, err := cp.store.BackupStorage(ctx); errors.Is(err, state.ErrNotFound) {
+		msg += ": no backup storage is set"
+	}
+	alert(msg + ".")
+	return nil
 }
 
 // EnableControlPlaneBackup makes a new recovery key and backs the control

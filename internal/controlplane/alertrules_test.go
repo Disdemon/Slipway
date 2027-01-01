@@ -283,7 +283,7 @@ func TestServiceDownUntilHeard(t *testing.T) {
 	}
 	down := func() bool {
 		t.Helper()
-		if err := cp.CheckAlerts(ctx); err != nil {
+		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
 		list, err := cp.ListAlerts(ctx, true)
@@ -378,7 +378,7 @@ func TestAlertThresholds(t *testing.T) {
 	}
 	check := func() string {
 		t.Helper()
-		if err := cp.CheckAlerts(ctx); err != nil {
+		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
 		list, err := cp.ListAlerts(ctx, true)

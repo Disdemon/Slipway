@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/mcpserver"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/webui"
 )
@@ -121,7 +123,7 @@ func main() {
 	cfg.db.register(flag.CommandLine)
 	masterKeyFlag(flag.CommandLine, &cfg.masterKey)
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL\n       slipd keys [flags] rotate\n       slipd upgrade [--version vX.Y.Z] | status\n       slipd restore [--backup NAME | --file PATH] [--list]\n       slipd verify-release [--version vX.Y.Z] DIR")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL\n       slipd keys [flags] rotate\n       slipd upgrade [--version vX.Y.Z] | status | undo\n       slipd restore [--backup NAME | --file PATH] [--list]\n       slipd verify-release [--version vX.Y.Z] DIR")
 		flag.PrintDefaults()
 	}
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -170,7 +172,11 @@ func run(cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// An upgrade waits for changes of the database that take long.
+	at, migrated := upgrade.NoteMigrations(cfg.dataDir)
+	migrator.OnUp = func(m state.Migration) { at(fmt.Sprintf("%04d_%s", m.Version, m.Name)) }
 	ran, err := migrator.Up(ctx)
+	migrated()
 	if err != nil {
 		return fmt.Errorf("migrate database: %w", err)
 	}
@@ -178,14 +184,14 @@ func run(cfg config, logger *slog.Logger) error {
 		logger.Info("database migrated", "migration", fmt.Sprintf("%04d_%s", m.Version, m.Name))
 	}
 	// Held while slipd runs, so slipd keys rotate knows to wait.
-	release, ok, err := store.HoldServingLock(ctx)
+	lock, ok, err := store.HoldServingLock(ctx)
 	if err != nil {
 		return err
 	}
 	if !ok {
 		return errors.New("another slipd is running on this database")
 	}
-	defer release()
+	defer lock.Release()
 	if err := unlockSecrets(ctx, store, masterKeyPath(cfg.masterKey, cfg.dataDir), logger); err != nil {
 		return err
 	}
@@ -259,11 +265,20 @@ func run(cfg config, logger *slog.Logger) error {
 			"Give slipd --tls-cert and --tls-key, or put a proxy that serves HTTPS in front of it", "addr", cfg.apiAddr)
 	}
 
-	errc := make(chan error, 4)
+	errc := make(chan error, 5)
 	if sockSrv != nil {
 		go func() { errc <- sockSrv.Serve(sockLis) }()
 	}
-	go cp.Run(ctx)
+	// Both end with ctx, before the lock and the database go.
+	background, stopBackground := context.WithCancel(ctx)
+	defer stopBackground()
+	var running sync.WaitGroup
+	running.Go(func() { cp.Run(background) })
+	running.Go(func() {
+		if err := lock.Watch(background, 5*time.Second, logger); err != nil {
+			errc <- err
+		}
+	})
 	go func() { errc <- grpcSrv.Serve(agentLis) }()
 	go func() {
 		if cfg.tlsCert != "" {
@@ -318,6 +333,13 @@ func run(cfg config, logger *slog.Logger) error {
 		if err := sockSrv.Shutdown(shutdownCtx); err != nil && runErr == nil {
 			runErr = err
 		}
+	}
+	stopBackground()
+	ended := make(chan struct{})
+	go func() { running.Wait(); close(ended) }()
+	select {
+	case <-ended:
+	case <-shutdownCtx.Done():
 	}
 	if errors.Is(runErr, http.ErrServerClosed) {
 		runErr = nil

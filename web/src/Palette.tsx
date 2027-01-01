@@ -421,7 +421,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       setActive((a) => Math.max(a - 1, 0))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      void choose(item)
+      if (!e.repeat) void choose(item)
     } else if (e.key === 'Tab' && !e.shiftKey && !scope && item?.service) {
       e.preventDefault()
       setScope(item.service)
@@ -434,14 +434,16 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     }
   }
 
+  // Enter does what the screen asks, unless it is on a button: that one is
+  // meant then. Held down since the screen before, it does nothing.
   const onPanelKey = (e: React.KeyboardEvent) => {
-    if (!pending) return
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      if (pending.phase === 'confirm') void confirm(pending.step)
-      else if (pending.phase === 'done') finish(pending.done)
-      else if (pending.phase === 'error') setPending(null)
-    }
+    if (!pending || e.key !== 'Enter') return
+    if (!e.repeat && (e.target as HTMLElement).closest('button')) return
+    e.preventDefault()
+    if (e.repeat) return
+    if (pending.phase === 'confirm') void confirm(pending.step)
+    else if (pending.phase === 'done') finish(pending.done)
+    else if (pending.phase === 'error') setPending(null)
   }
 
   // Esc steps back out of a confirm or an error before it closes the palette.

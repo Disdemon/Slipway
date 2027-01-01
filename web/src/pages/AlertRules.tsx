@@ -36,7 +36,7 @@ export function RulesCard({ project, title = 'Rules' }: { project?: string; titl
           ? 'This project uses the rules on the Alerts page. Here you can change a limit or turn a rule off for this project only.'
           : 'These apply to every project. A project can change a threshold or duration, or switch a rule off, in its own settings.'}
       </p>
-      {(error || rules.error) && <div className="px-5 pt-4"><ErrorNote>{error || rules.error}</ErrorNote></div>}
+      {(error || rules.error) && <div className="px-5 py-4"><ErrorNote>{error || rules.error}</ErrorNote></div>}
       <ul className="divide-y divide-line">
         {(rules.data ?? []).map((r) => {
           const changed = [r.enabled_from, r.threshold_from, r.for_from].includes(level)

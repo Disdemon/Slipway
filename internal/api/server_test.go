@@ -65,26 +65,29 @@ type fakeControlPlane struct {
 	// shell opens terminal sessions; nil refuses them.
 	shell func(o controlplane.ShellOptions) (controlplane.ShellSession, error)
 	// cron* record what the cron routes were given.
-	cronEnv     string
-	cronCreated controlplane.CronJobRequest
-	cronPatched controlplane.CronJobPatch
-	cronDeleted string
-	scaledTo    int
-	watched     []string
-	ciWait      *bool
-	ciTimeout   time.Duration
-	ciMinWait   time.Duration
-	traces      controlplane.TraceQuery
-	logSearch   controlplane.LogSearchQuery
-	logSettings state.LogSettings
-	drainAdded  controlplane.DrainRequest
-	auditDays   int
-	upgradedBy  string
-	cpBackupOn  bool
-	gotTTL      time.Duration
-	gotUses     int
-	removed     string
-	setSpec     workload.Spec
+	cronEnv       string
+	cronCreated   controlplane.CronJobRequest
+	cronPatched   controlplane.CronJobPatch
+	cronDeleted   string
+	scaledTo      int
+	watched       []string
+	ciWait        *bool
+	ciTimeout     time.Duration
+	canceledBuild int
+	buildTimeout  *time.Duration
+	ciMinWait     time.Duration
+	traces        controlplane.TraceQuery
+	logSearch     controlplane.LogSearchQuery
+	logSettings   state.LogSettings
+	drainAdded    controlplane.DrainRequest
+	auditDays     int
+	upgradedBy    string
+	cpBackupOn    bool
+	gotTTL        time.Duration
+	gotUses       int
+	removed       string
+	losing        []string
+	setSpec       workload.Spec
 
 	ruledHost    string
 	rules        *state.EdgeRules
@@ -159,6 +162,10 @@ type fakeControlPlane struct {
 
 	gotEnv     string
 	setSecrets map[string]*string
+	changeEnv  map[string]*string
+	newOnly    bool
+	projects   []state.Project
+	schedule   *state.BackupScheduleChange
 	createdEnv [2]string
 	deletedEnv string
 }
@@ -210,6 +217,9 @@ func (f *fakeControlPlane) CreateProject(_ context.Context, name string) (state.
 }
 
 func (f *fakeControlPlane) ListProjects(context.Context) ([]state.Project, error) {
+	if f.projects != nil {
+		return f.projects, nil
+	}
 	return []state.Project{{ID: "prj_default", Name: "default"}}, nil
 }
 
@@ -223,6 +233,7 @@ func (f *fakeControlPlane) DeleteProject(_ context.Context, name string, service
 
 func (f *fakeControlPlane) PutService(_ context.Context, project, env string, spec workload.Spec, opts state.ServiceOptions) (controlplane.ServiceView, error) {
 	pinned := opts.PinnedNode
+	f.newOnly = opts.New
 	f.setDomains = opts.Domains
 	if project != "default" {
 		return controlplane.ServiceView{}, controlplane.ErrNotFound
@@ -263,9 +274,12 @@ func (f *fakeControlPlane) ListNodes(context.Context) ([]controlplane.NodeStatus
 	return []controlplane.NodeStatus{{Node: state.Node{ID: "node-1", Hostname: "web-1"}, Connected: true}}, nil
 }
 
-func (f *fakeControlPlane) RemoveNode(_ context.Context, id string) error {
+func (f *fakeControlPlane) RemoveNode(_ context.Context, id string, losing []string) error {
 	if id != "node-1" {
 		return controlplane.ErrNotFound
+	}
+	if id == "node-1" {
+		f.losing = losing
 	}
 	f.removed = id
 	return nil

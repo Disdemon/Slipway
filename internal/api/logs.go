@@ -154,9 +154,18 @@ func (s *server) getLogSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
-// setLogSettings answers PUT /api/v1/log-settings; every field is required.
+// setLogSettings answers PUT /api/v1/log-settings, where every field is
+// required, and PATCH, where what is left out stays as it is.
 func (s *server) setLogSettings(w http.ResponseWriter, r *http.Request) {
 	var req state.LogSettings
+	if r.Method == http.MethodPatch {
+		cur, err := s.cp.LogSettings(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		req = cur.LogSettings
+	}
 	if !decodeStrict(w, r, &req, 1<<10) {
 		return
 	}

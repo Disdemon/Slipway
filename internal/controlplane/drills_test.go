@@ -3,8 +3,12 @@ package controlplane
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -196,5 +200,120 @@ func TestDrillsAndPITR(t *testing.T) {
 	}
 	if _, err := cp.SwitchDatabase(ctx, "shop", "", "web"); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("switch to web: %v", err)
+	}
+
+	// A segment that never arrived: no time after it can be restored to until
+	// the next base backup, which is made at once, and it says so.
+	ends := now.Add(-6 * time.Minute)
+	shipped := func(name string) {
+		t.Helper()
+		if _, err := svc.ShipWAL(node, &agentv1.ShipWALRequest{Workload: "shop-db", Shipped: []*agentv1.ShippedWAL{{Name: name, Size: 10, ArchivedAt: timestamppb.New(now)}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(20 * time.Minute)
+	shipped("000000010000000000000005")
+	alerts = nil
+	db, _ = store.GetService(ctx, "shop", "", "db")
+	if err := cp.drillConditions(ctx, db, nil, PITRBehind, func(rule, msg string) { alerts = append(alerts, rule+": "+msg) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(alerts) != 1 || !strings.HasPrefix(alerts[0], RulePITRBehind+": Part of shop/db's write-ahead log is missing") {
+		t.Fatalf("alerts %v", alerts)
+	}
+	if err := cp.SweepBackups(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if j = jobs(); len(j) != 1 || j[0].GetKind() != agentv1.BackupKind_BACKUP_KIND_BASE {
+		t.Fatalf("no new base backup: %v", j)
+	}
+	now = now.Add(time.Minute)
+	report(&agentv1.BackupStatus{Number: j[0].GetNumber(), State: agentv1.BackupState_BACKUP_STATE_SUCCEEDED, WalStart: "000000010000000000000006"})
+	now = now.Add(time.Minute)
+	shipped("000000010000000000000006")
+	between := now.Add(-5 * time.Minute)
+	if _, err := cp.RestoreToTime(ctx, "shop", "", "db", PITRRestoreRequest{Time: &between}); !errors.Is(err, ErrInvalidArgument) || !strings.Contains(err.Error(), "is missing") {
+		t.Fatalf("in the gap: %v", err)
+	}
+	// The last time before it replays all there is, and not past it.
+	if restored, err = cp.RestoreToTime(ctx, "shop", "", "db", PITRRestoreRequest{Name: "db-early", Time: &ends}); err != nil || restored.RestoredFrom.Base == int(j[0].GetNumber()) {
+		t.Fatalf("before the gap: %+v %v", restored.RestoredFrom, err)
+	}
+	early2, err := store.ListBackups(ctx, "shop", "", "db-early")
+	if err != nil || len(early2) != 1 || early2[0].TargetTime != nil {
+		t.Fatalf("job %+v %v", early2, err)
+	}
+}
+
+// A backlog of log segments is removed bit by bit, and a storage that takes
+// its time does not keep a pass going.
+func TestPrunePITRIsBounded(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	cp := newControlPlane(t, func() time.Time { return now })
+	ctx := context.Background()
+	var mu sync.Mutex
+	deleted, slow := 0, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		if r.Method != http.MethodDelete || !strings.Contains(r.URL.Path, "/wal/") {
+			return
+		}
+		mu.Lock()
+		wait := slow && deleted > 0
+		mu.Unlock()
+		if wait {
+			<-r.Context().Done()
+			return
+		}
+		mu.Lock()
+		deleted++
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	if err := cp.store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: now,
+		ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: "n1", EnrolledAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	db, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "db"}, state.ServiceOptions{Database: &state.Database{Engine: "postgres", Version: "17"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.SetBackupStorage(ctx, state.BackupStorage{Endpoint: srv.URL, Bucket: "b", PathStyle: true, AccessKey: "AK", SecretKey: "SK"}); err != nil {
+		t.Fatal(err)
+	}
+	// Recovery was on and is off: all of the log is old.
+	var report state.WALReport
+	for i := range 10 {
+		name := fmt.Sprintf("0000000100000000000000%02X", i+1)
+		report.Shipped = append(report.Shipped, state.WALSegment{Name: name, Key: state.WALKey(db.Service, name), Size: 1, ArchivedAt: now})
+	}
+	if err := cp.store.RecordWAL(ctx, db.ID, report, now); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(365 * 24 * time.Hour)
+	defer func(n int, d time.Duration) { pitrPruneSegments, pitrPruneTime = n, d }(pitrPruneSegments, pitrPruneTime)
+	left := func() int {
+		t.Helper()
+		_, segs, err := cp.store.ExpiredPITR(ctx, db.Service, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(segs)
+	}
+	pitrPruneSegments = 4
+	if err := cp.prunePITR(ctx); err != nil || left() != 6 || deleted != 4 {
+		t.Fatalf("first pass: %v, %d left, %d deleted", err, left(), deleted)
+	}
+	// Out of time, it keeps what it did and is no error.
+	pitrPruneTime, slow, deleted = 2*time.Second, true, 0
+	if err := cp.prunePITR(ctx); err != nil || left() != 5 {
+		t.Fatalf("a slow storage: %v, %d left", err, left())
 	}
 }

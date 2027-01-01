@@ -99,8 +99,8 @@ func (s *alertState) forgetOthers(current map[string]bool) {
 }
 
 // CheckAlerts evaluates every rule once: conditions that started fire, and
-// firing alerts whose condition ended resolve. Both are sent to the
-// alert channels.
+// firing alerts whose condition ended resolve. Both are queued for the
+// alert channels and for members' devices; alertSendLoop sends them.
 func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 	now := cp.now()
 	book, err := cp.ruleBook(ctx, "")
@@ -131,25 +131,32 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 		if _, still := found[a.Rule+"|"+a.Key]; still && on(a) {
 			continue
 		}
-		resolved, ok, err := cp.store.ResolveAlert(ctx, a.ID, now)
+		// A rule switched off ends its alerts quietly, and so does
+		// maintenance mode: nothing recovered.
+		var to []state.AlertTarget
+		if on(a) && !planned[a.Rule+"|"+a.Key] {
+			if to, err = cp.alertTargets(ctx, a); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+		}
+		_, ok, err := cp.store.ResolveAlert(ctx, a.ID, now, to...)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if ok {
-			changed = true
-			// A rule switched off ends its alerts quietly, and so does
-			// maintenance mode: nothing recovered.
-			if on(a) && !planned[a.Rule+"|"+a.Key] {
-				cp.sendAlert(ctx, resolved)
-			}
-		}
+		changed = changed || ok
 	}
 	for id, a := range found {
 		if _, already := isFiring[id]; already || !on(a) {
 			continue
 		}
-		fired, created, err := cp.store.FireAlert(ctx, a, now)
+		to, err := cp.alertTargets(ctx, a)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		fired, created, err := cp.store.FireAlert(ctx, a, now, to...)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -158,14 +165,13 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 			changed = true
 			// The AI looks into it at once, so a diagnosis, and maybe a
 			// plan, is waiting when someone opens the page.
-			if cp.investigate(ctx, fired) {
-				fired.Investigating = true
-				fired.Message += " Slipway's AI is investigating: its diagnosis, and any fix it proposes, will be on the service's Diagnosis tab."
+			if err := cp.store.ReleaseAlert(ctx, fired.ID, cp.investigate(ctx, fired), cp.now()); err != nil {
+				errs = append(errs, err)
 			}
-			cp.sendAlert(ctx, fired)
 		}
 	}
 	if changed {
+		cp.sender.wake()
 		cp.events.Publish(Event{Kind: EventAlert})
 	}
 	return errors.Join(errs...)
@@ -230,6 +236,11 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		}
 		connected[n.ID] = n.Connected
 		if n.Connected {
+			if ahead := time.Duration(n.ClockAheadSeconds) * time.Second; ahead != 0 && lasted(RuleClockOff, n.ID, book.rule(RuleClockOff, "").wait()) {
+				add(state.Alert{Rule: RuleClockOff, Key: n.ID, NodeID: n.ID, Subject: "server " + nodeName[n.ID],
+					Message: fmt.Sprintf("The clock of server %s is %s. Sign-ins, certificates and the times in logs go by it. Turn on time synchronization on that server.",
+						nodeName[n.ID], clockText(ahead))})
+			}
 			continue
 		}
 		since := n.EnrolledAt
@@ -266,6 +277,10 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		return nil, err
 	}
 	if err := cp.failoverConditions(ctx, book, lasted, add); err != nil {
+		return nil, err
+	}
+
+	if err := cp.cpBackupConditions(ctx, now, lasted, add); err != nil {
 		return nil, err
 	}
 
@@ -376,8 +391,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 			add(about(RuleImageHoles, fmt.Sprintf("The image of %s has %s that %s a fix.", svc.Label(), count(n, "critical hole"), haveOrHas(n))))
 		}
 
-		// Backup failed: a database's newest backup.
-		if svc.Database != nil {
+		// Backup failed: the newest of a database, or of volumes that are
+		// backed up.
+		if svc.Database != nil || svc.VolumeBackup != nil {
 			backups, err := cp.store.ListBackups(ctx, svc.Project, svc.Environment, svc.Name)
 			if err != nil {
 				return nil, err
@@ -394,6 +410,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 					add(about(RuleBackupFailed, msg+"."))
 				}
 				break
+			}
+			if svc.Database == nil {
+				continue
 			}
 			behind := book.rule(RulePITRBehind, svc.Project).wait()
 			if err := cp.drillConditions(ctx, svc, backups, behind, func(rule, msg string) { add(about(rule, msg)) }); err != nil {

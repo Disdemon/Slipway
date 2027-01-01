@@ -165,6 +165,12 @@ type Service struct {
 	Upgrades []Upgrade `json:"upgrades,omitempty"`
 	// PasswordChangedAt is when Slipway last changed a database's password.
 	PasswordChangedAt *time.Time `json:"password_changed_at,omitempty"`
+	// PendingPasswords are new ones that the database was told to take, until
+	// it is known whether it did.
+	PendingPasswords map[string]string `json:"-"`
+	// NeedsData is set while its next deploy must find its files on the
+	// server, rather than begin with none.
+	NeedsData bool `json:"-"`
 	// Stack names the Compose stack that made the service, if one did.
 	Stack string `json:"stack,omitempty"`
 	// ReviewChanges is true when changes made to its settings in the
@@ -368,8 +374,24 @@ type Store interface {
 	// BumpGeneration raises a node's generation by one and returns it.
 	BumpGeneration(ctx context.Context, id string) (uint64, error)
 	// DeleteNode removes a node and re-places the services it ran where
-	// that is safe.
-	DeleteNode(ctx context.Context, id string) (Change, error)
+	// that is safe. It refuses while there are files on it that how does not
+	// name.
+	DeleteNode(ctx context.Context, id string, how NodeRemoval) (Change, error)
+	// NodeFiles lists the services whose files are only on a node.
+	NodeFiles(ctx context.Context, id string) ([]StayingFiles, error)
+	// LeftDatabases lists the deleted databases of an environment whose files
+	// are still on a server, the newest first.
+	LeftDatabases(ctx context.Context, project, env string) ([]LeftDatabase, error)
+	// UseLeftDatabase makes a database named name, or as it was named, on the
+	// files that a deleted one left. nodeID says where they are, if its server
+	// was removed since.
+	UseLeftDatabase(ctx context.Context, project, env, id, name, nodeID string, now time.Time) (Service, Change, error)
+	// SaveAddresses records where a node's workloads are reached, by workload,
+	// in place of what it said before.
+	SaveAddresses(ctx context.Context, nodeID string, addresses map[string]string) error
+	// Addresses returns where workloads were reached last, by node and
+	// workload.
+	Addresses(ctx context.Context) (map[string]map[string]string, error)
 	// NodeServices returns a node and the services placed on it.
 	NodeServices(ctx context.Context, id string) (Node, []Service, error)
 
@@ -709,10 +731,18 @@ type Store interface {
 	ListBuilds(ctx context.Context, project, env, name string, limit int) ([]Build, error)
 	// GetBuild returns one build with its log.
 	GetBuild(ctx context.Context, project, env, name string, number int) (Build, error)
+	// CancelBuild ends a build that has not finished; ErrConflict if it has.
+	CancelBuild(ctx context.Context, project, env, name string, number int, now time.Time) (Service, Build, Change, error)
+	// SweepBuilds ends the builds that do not end by themselves, and moves
+	// those whose builder is gone.
+	SweepBuilds(ctx context.Context, offline OfflineBuilders, now time.Time) ([]SweptBuild, error)
+	// SetBuildTimeout sets how long a build of a service may take; zero is
+	// the default.
+	SetBuildTimeout(ctx context.Context, project, env, name string, timeout time.Duration, now time.Time) (Service, error)
 	// BuildForDeploy returns the build that made a deploy.
 	BuildForDeploy(ctx context.Context, serviceID string, deploy int) (Build, error)
-	// ActiveBuilds returns the queued and running builds of the services on
-	// a node, oldest first.
+	// ActiveBuilds returns the running and the oldest queued builds of a
+	// node, MaxJobsSent at most.
 	ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error)
 	// BuildNodes returns the builder that made each of images that Slipway
 	// built, by image. Images without a known builder are left out.
@@ -723,9 +753,12 @@ type Store interface {
 	// RecentDeployImages returns the images of the services' newest deploys
 	// and of their last KeepDeploys that succeeded.
 	RecentDeployImages(ctx context.Context, serviceIDs []string) ([]string, error)
-	// DeployedImages returns every image a deploy has named, besides those
-	// Slipway built.
+	// DeployedImages returns the images deploys have named, besides those
+	// Slipway built: the MaxKnownImages newest.
 	DeployedImages(ctx context.Context) ([]string, error)
+	// PruneDeployedImages forgets images that no service has used for
+	// ForgetImages.
+	PruneDeployedImages(ctx context.Context, now time.Time) error
 	// BuildToken returns the service's git token, or "", and the repository
 	// of an active build of a service on the node; ErrNotFound if there is
 	// no such build.
@@ -838,12 +871,28 @@ type Store interface {
 	// empty setting forgets it.
 	SetProjectAlertRule(ctx context.Context, project string, r AlertRuleSetting) error
 	// FireAlert records that a rule's condition holds for a key, unless it
-	// already fires for it; created tells which.
-	FireAlert(ctx context.Context, a Alert, now time.Time) (alert Alert, created bool, err error)
-	// ResolveAlert records that a firing alert's condition ended.
-	ResolveAlert(ctx context.Context, id int64, now time.Time) (Alert, bool, error)
+	// already fires for it; created tells which. The targets are told of a
+	// new one after AlertHold, or once ReleaseAlert is called.
+	FireAlert(ctx context.Context, a Alert, now time.Time, to ...AlertTarget) (alert Alert, created bool, err error)
+	// ReleaseAlert lets a new alert's messages go, saying whether the AI
+	// looks into it.
+	ReleaseAlert(ctx context.Context, id int64, investigating bool, now time.Time) error
+	// ResolveAlert records that a firing alert's condition ended, and has
+	// the targets told. Nobody is told any more that it fires.
+	ResolveAlert(ctx context.Context, id int64, now time.Time, to ...AlertTarget) (Alert, bool, error)
+	// DueAlerts returns the messages to send now, oldest first, but those to
+	// the targets that are busy.
+	DueAlerts(ctx context.Context, busy []string, now time.Time) ([]AlertDelivery, error)
+	// AlertArrived records that a target got its message.
+	AlertArrived(ctx context.Context, delivery int64, now time.Time) error
+	// AlertFailed records that it did not, and when to try again; nil gives
+	// it up.
+	AlertFailed(ctx context.Context, delivery int64, reason string, next *time.Time) error
 	// ListAlerts returns firing alerts, then resolved ones, newest first.
 	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
+	// PruneHistory removes old logs, builds, deploys, diagnoses and plans,
+	// and returns how many of each, by name.
+	PruneHistory(ctx context.Context, now time.Time) (map[string]int64, error)
 	// PruneAlerts deletes alerts resolved before a time.
 	PruneAlerts(ctx context.Context, before time.Time) error
 	// HomePanels is how Home is arranged for members who have not arranged
@@ -1053,6 +1102,12 @@ type Store interface {
 	// services on the given nodes.
 	ReplicaPeers(ctx context.Context, nodes []string) ([]string, error)
 
+	// UseNodeCertificate records when a certificate a node connected with
+	// expires, and NodeCertificateExpiry returns that of its newest, or the
+	// zero time if none is known.
+	UseNodeCertificate(ctx context.Context, nodeID string, expires time.Time) error
+	NodeCertificateExpiry(ctx context.Context, nodeID string) (time.Time, error)
+
 	// SetNodeRestic records whether a node's agent backs volumes up with
 	// restic.
 	SetNodeRestic(ctx context.Context, nodeID string, ok bool) error
@@ -1086,11 +1141,15 @@ type Store interface {
 	ExpiredBackups(ctx context.Context, serviceID string, keep int) ([]Backup, error)
 	// DeleteBackupRecord forgets a backup, and restores of it.
 	DeleteBackupRecord(ctx context.Context, serviceID string, number int) error
-	// FailStaleBackups fails backups queued before a time and not finished.
+	// FailStaleBackups fails backups begun before a time and not finished,
+	// and those their node did not get to.
 	FailStaleBackups(ctx context.Context, before, now time.Time) (Change, error)
 
 	// Restore drills and point-in-time recovery; see
 	// docs/adr/0042-restore-drills-and-pitr.md.
+	// ChangeBackupSchedule changes the schedule of a service's backups and
+	// nothing else, whether it is a database, file storage or has volumes.
+	ChangeBackupSchedule(ctx context.Context, project, env, name string, ch BackupScheduleChange, now time.Time) (Service, error)
 	// SetDrill sets how a database's drills run.
 	SetDrill(ctx context.Context, project, env, name string, d DrillSettings, now time.Time) (Service, error)
 	// DueDrills returns the databases whose scheduled drill is due.
@@ -1103,7 +1162,8 @@ type Store interface {
 	// SetQueryStats turns a database's counting of its statements on or
 	// off, which restarts it.
 	SetQueryStats(ctx context.Context, project, env, name string, on bool, now time.Time) (Service, Change, error)
-	// DueBaseBackups returns the databases due a base backup.
+	// DueBaseBackups returns the databases due a base backup, also as part of
+	// the log is missing since the last.
 	DueBaseBackups(ctx context.Context, now time.Time) ([]Service, error)
 	// PITRService finds a database with point-in-time recovery on by the
 	// node that runs it and its workload.
@@ -1112,8 +1172,9 @@ type Store interface {
 	RecordWAL(ctx context.Context, serviceID string, r WALReport, now time.Time) error
 	// GetPITRStatus returns how a database's point-in-time recovery stands.
 	GetPITRStatus(ctx context.Context, serviceID string) (PITRStatus, error)
-	// BaseFor returns the base backup a restore to target starts from.
-	BaseFor(ctx context.Context, serviceID string, target *time.Time) (Backup, error)
+	// BaseFor returns the base backup a restore to target starts from, and
+	// when the last of the log it can replay was archived.
+	BaseFor(ctx context.Context, serviceID string, target *time.Time) (Backup, time.Time, error)
 	// WALForRestore returns the segments a restore from base replays.
 	WALForRestore(ctx context.Context, serviceID string, base int, target *time.Time) ([]WALSegment, error)
 	// ExpiredPITR returns the base backups and segments a database no
@@ -1155,6 +1216,17 @@ type Store interface {
 	// again on the new data; with keep only the latter.
 	UpgradeLog(ctx context.Context, serviceID string) ([]string, error)
 	LogAfresh(ctx context.Context, serviceID string, number int, keep bool, now time.Time) (Change, error)
+	// RetryUpgrade deploys the version again that an upgrade went back to,
+	// when that did not start.
+	RetryUpgrade(ctx context.Context, serviceID string, number int, now time.Time) (Service, Change, error)
+	// PendPasswords writes down the passwords a database is about to be told
+	// to take, so that they are known whatever happens next. ErrConflict: others
+	// are written down already.
+	PendPasswords(ctx context.Context, svc Service, secrets map[string]string) error
+	// PasswordsPending lists the databases with such passwords.
+	PasswordsPending(ctx context.Context) ([]Service, error)
+	// ForgetPending forgets them, once the database's passwords are known.
+	ForgetPending(ctx context.Context, serviceID string) error
 	// SetDatabasePasswords records the passwords a database has now, and
 	// deploys it and the services that use them.
 	SetDatabasePasswords(ctx context.Context, project, env, name string, secrets map[string]string, now time.Time) (Service, Change, error)

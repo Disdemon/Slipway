@@ -2,10 +2,13 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Keeps what Slipway stands on up to date. Templates: each update is a pull request whose Templates workflow deploys the template it changes (docs/adr/0021-templates.md). The rest comes grouped, so there are few pull requests: the tools Slipway runs on servers once a week, libraries and CI actions once a month.",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver"
   ],
+  "minimumReleaseAge": "7 days",
   "enabledManagers": [
     "custom.regex",
+    "dockerfile",
     "gomod",
     "npm",
     "github-actions"
@@ -55,9 +58,68 @@
       "depNameTemplate": "railwayapp/railpack",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The Postgres that holds Slipway's own data: new servers get it from the installer, the others when they upgrade",
+      "managerFilePatterns": [
+        "/^deploy/install\\.sh$/",
+        "/^internal/upgrade/postgres\\.go$/"
+      ],
+      "matchStrings": [
+        "(?:PG_IMAGE=|PostgresImage\\s*= )\"(?<depName>postgres):(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "cosign, which signs releases and with which the installer checks them",
+      "managerFilePatterns": [
+        "/^deploy/install\\.sh$/",
+        "/^\\.github/workflows/(release|templates)\\.yml$/"
+      ],
+      "matchStrings": [
+        "COSIGN_VERSION(?:=\"|: )(?<currentValue>v[0-9.]+)"
+      ],
+      "depNameTemplate": "sigstore/cosign",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "The programs the workflow Security runs",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/security\\.yml$/"
+      ],
+      "matchStrings": [
+        "go run (?<depName>golang\\.org/x/vuln|honnef\\.co/go/tools|github\\.com/rhysd/actionlint)/cmd/\\w+@(?<currentValue>v[0-9.]+)"
+      ],
+      "datasourceTemplate": "go"
     }
   ],
   "packageRules": [
+    {
+      "description": "Many registries do not say when an image was published, so its age cannot hold it back",
+      "matchDatasources": [
+        "docker"
+      ],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "The image of the uptime probe is signed, so what it is built on is pinned. The other Dockerfiles are made for tests",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchFileNames": [
+        "!deploy/probe.Dockerfile"
+      ],
+      "enabled": false
+    },
+    {
+      "matchFileNames": [
+        "deploy/probe.Dockerfile"
+      ],
+      "pinDigests": true
+    },
     {
       "matchManagers": [
         "custom.regex"
@@ -84,6 +146,30 @@
       "groupName": "tools Slipway runs",
       "schedule": [
         "before 6am on monday"
+      ]
+    },
+    {
+      "description": "An upgrade moves Slipway's Postgres to a newer minor version only. A new major one needs its data moved, and another Debian sorts text differently",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchFileNames": [
+        "deploy/install.sh",
+        "internal/upgrade/postgres.go"
+      ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "allowedVersions": "/^17\\.[0-9]+-trixie$/",
+      "groupName": "Slipway's own Postgres"
+    },
+    {
+      "matchPackageNames": [
+        "sigstore/cosign"
+      ],
+      "groupName": "cosign",
+      "prBodyNotes": [
+        "cosign: put the two Linux checksums of the release's cosign_checksums.txt in `COSIGN_SHA256_AMD64` and `COSIGN_SHA256_ARM64` in deploy/install.sh too, or the installer refuses it."
       ]
     },
     {

@@ -15,6 +15,11 @@ import (
 type preDeployRuntime struct {
 	*logRuntime
 	entrypoints map[string][]string
+	envs        map[string][]string
+}
+
+func (r *preDeployRuntime) ImageEnv(_ context.Context, ref string) ([]string, error) {
+	return r.envs[ref], nil
 }
 
 func (r *preDeployRuntime) ImageEntrypoint(_ context.Context, ref string) ([]string, error) {

@@ -192,12 +192,14 @@ These rules are built in and on by default:
 | `restart_loop` | a container restarted 3 or more times in 10 minutes | number, window |
 | `node_offline` | a server has not been connected for 2 minutes | duration |
 | `disk_full` | a server's disk is more than 90% full | percentage, duration |
+| `clock_off` | a server's clock has been more than a minute off for 10 minutes. `sudo timedatectl set-ntp true` on the server sets it right and keeps it so | duration |
 | `memory_high` | a container uses more than 90% of its memory limit | percentage, duration |
 | `cpu_high` | a service uses more than 90% of its CPU for 10 minutes: of its limit, or of its server's CPUs if it has none | percentage, duration |
 | `out_of_memory` | a service, or a process in it, ran out of memory in the last 30 minutes | |
 | `not_answering` | a running service does not answer its health check, or was restarted for that in the last 30 minutes | |
 | `error_rate` | more than 10% of a service's requests ended in a server error over 5 minutes, and at least 20 came in | percentage, window |
-| `backup_failed` | a database's newest backup failed | |
+| `backup_failed` | the newest backup of a database, or of a service's volumes, failed | |
+| `control_plane_backup` | the newest [backup of Slipway itself](/operations/control-plane-backup/) failed, or none was made for 48 hours | |
 
 Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)), **Critical hole in an image** ([Image scanning](/guides/image-scanning/)), **Secrets out of date** ([Secrets from Infisical](/guides/secret-stores/)), **Database without its second copy** ([A database that survives a lost server](/guides/database-failover/)), and **New version of Slipway** ([Upgrades](/operations/upgrades/#hear-about-new-versions)). Run `slip alerts rules` for the full list.
 
@@ -232,7 +234,7 @@ slip alerts rule memory_high reset --project shop       # inherit again
 
 - Each value is the project's if it has one, else the one for everyone, else the built-in one. Both pages and `slip alerts rules` say which.
 - A project can switch a rule off, not on: a rule that is off for everyone stays off.
-- `disk_full`, `node_offline` and `update_available` are not about one project, so only Admins change them.
+- `disk_full`, `clock_off`, `node_offline` and `update_available` are not about one project, so only Admins change them.
 - A duration is how long the condition must hold before the alert is sent. An alert already firing stays until the condition ends.
 - A restart loop's window is from 2 minutes to 1 hour.
 - An error rate's window is from 1 minute to 1 hour. Its alert resolves at half the percentage. Services in maintenance do not alert.
@@ -277,6 +279,8 @@ slip alerts channel rm 2
 - Each channel gets every rule unless you pick some with `--rules`. A channel with no list also gets rules added later.
 
 Channels get alerts, and a message when a [new version of Slipway](/operations/upgrades/#hear-about-new-versions) is out. There is no digest email.
+
+When a channel cannot be reached, Slipway tries again for about an hour, also after `slipd` restarts. Another channel that got the message does not get it twice. If the trouble is over before the message got through, you get one that says when it started and that it is resolved. The channel list shows the last error.
 
 ### Telegram
 

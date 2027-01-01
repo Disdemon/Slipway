@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Disdemon/Slipway/internal/auth"
@@ -127,7 +128,8 @@ func (s *server) addMember(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, u)
 }
 
-// MemberRequest is the body of PUT /api/v1/members/{id}.
+// MemberRequest is the body of PUT /api/v1/members/{id}, and of PATCH, where
+// what is left out stays as it is.
 type MemberRequest struct {
 	Role        string   `json:"role"`
 	AllProjects bool     `json:"all_projects"`
@@ -136,8 +138,25 @@ type MemberRequest struct {
 
 func (s *server) updateMember(w http.ResponseWriter, r *http.Request) {
 	var req MemberRequest
+	var projects []string
+	if r.Method == http.MethodPatch {
+		list, err := s.auth.ListMembers(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		i := slices.IndexFunc(list, func(u state.User) bool { return u.ID == r.PathValue("id") })
+		if i < 0 {
+			writeError(w, http.StatusNotFound, "no such member")
+			return
+		}
+		req, projects = MemberRequest{Role: list[i].Role, AllProjects: list[i].AllProjects}, list[i].Projects
+	}
 	if !decodeStrict(w, r, &req, 64<<10) {
 		return
+	}
+	if req.Projects == nil {
+		req.Projects = projects
 	}
 	u, err := s.auth.UpdateMember(r.Context(), principalFrom(r.Context()).User, r.PathValue("id"),
 		state.MemberUpdate{Role: req.Role, AllProjects: req.AllProjects, Projects: req.Projects})

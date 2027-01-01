@@ -25,7 +25,8 @@ Commands:
                                        --expires 30d), or revoke one
   token create [--ttl 1h] [--uses 1]   Create a token for adding a server
   nodes                                List servers and whether they are connected
-  nodes remove [--keep] <node-id>      Remove a server; one Slipway made is destroyed at its provider
+  nodes remove [--keep] [--delete-data] <node-id>
+                                       Remove a server; one Slipway made is destroyed at its provider
                                        unless --keep
   cloud [token|options|create|rm]      Make servers at Hetzner or DigitalOcean (slip cloud help)
   dns [clear|token set|token rm]       DNS records for every domain through Cloudflare (slip dns help)
@@ -90,6 +91,8 @@ Commands:
                                        Build a service from git and deploy it
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
+  builds cancel <name> [number]        End a build that waits or runs
+  builds limit <name> [90m]            Show or set how long a service's builds may take
   logs [--project P] [-f] <name>       Show a service's output and follow it
   logs [--since 2h] [--grep T] [--field k=v] [--http|--all] <name>
                                        Search its stored logs and HTTP requests
@@ -147,7 +150,8 @@ Commands:
                                        Manage where community templates come from
   templates save --title T             Make a template of your own from a project
   templates deploy --domain D <name>   Deploy an app such as Plausible or Gitea, with its databases
-  up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds
+  up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds,
+                                       and wait until it is up
   validate [-f slipway.toml]           Check a slipway.toml without applying it
   export [--project P] [-o FILE]       Write an environment as a slipway.toml
   eject [--project P] [--with-secrets] Write docker-compose.yml, a Caddyfile and backup
@@ -569,7 +573,7 @@ Flags:
 ## slip up
 
 ```text
-usage: slip up [-f slipway.toml] [--project P] [--environment E] [--prune]
+usage: slip up [-f slipway.toml] [--project P] [--environment E] [--detach] [--prune]
 ```
 
 ## slip templates
@@ -752,6 +756,7 @@ usage: slip drains [ls]
 ```text
 usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis|garage] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>
        slip db public [on|off] <name>
+       slip db left [use] [--as NAME] [--node NODE] [<name>]
        slip db password [--yes] NAME
        slip db login add NAME WHO
        slip db login rm NAME LOGIN
@@ -1086,7 +1091,8 @@ Usage:
   slip cloud rm <name>                          Destroy a server that has not joined
 
 A server that joined is removed with slip nodes remove, which destroys it at
-the provider once its services run elsewhere (--keep leaves it running).
+the provider once its services run elsewhere (--keep leaves it running). It is
+refused while services have files there, unless you add --delete-data.
 ```
 
 ## slip dns

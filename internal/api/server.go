@@ -41,7 +41,10 @@ type ControlPlane interface {
 	SetAuditRetention(ctx context.Context, days int) error
 	CreateJoinToken(ctx context.Context, ttl time.Duration, uses int) (controlplane.IssuedToken, error)
 	ListNodes(ctx context.Context) ([]controlplane.NodeStatus, error)
-	RemoveNode(ctx context.Context, id string) error
+	RemoveNode(ctx context.Context, id string, losing []string) error
+	NodeRemoval(ctx context.Context, id string) (controlplane.NodeRemoval, error)
+	LeftDatabases(ctx context.Context, project, env string) ([]state.LeftDatabase, error)
+	UseLeftDatabase(ctx context.Context, project, env, id, name, node string) (controlplane.ServiceView, error)
 	CreateProject(ctx context.Context, name string) (state.Project, error)
 	ListProjects(ctx context.Context) ([]state.Project, error)
 	DeleteProject(ctx context.Context, name string, services int) error
@@ -179,7 +182,7 @@ type ControlPlane interface {
 	TestAlertChannel(ctx context.Context, id string) error
 	SetAlertChannelRules(ctx context.Context, id string, rules []string) (controlplane.ChannelView, error)
 	SMTP(ctx context.Context) (controlplane.SMTPView, error)
-	DetachNode(ctx context.Context, id string) error
+	DetachNode(ctx context.Context, id string, losing []string) error
 	SetDomainCloudflare(ctx context.Context, project, host string, ch state.CloudflareChange) error
 	ClearCache(ctx context.Context, project, host string) error
 	ProjectDNS(ctx context.Context, project string) (controlplane.DNSStatus, error)
@@ -244,6 +247,8 @@ type ControlPlane interface {
 	MoveDNS(ctx context.Context, project, env, name string) (controlplane.MoveDNS, error)
 	SetWatch(ctx context.Context, project, env, name string, watch []string) (controlplane.ServiceView, error)
 	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration) (controlplane.ServiceView, error)
+	SetBuildTimeout(ctx context.Context, project, env, name string, timeout time.Duration) (controlplane.ServiceView, error)
+	CancelBuild(ctx context.Context, project, env, name string, number int) (state.Build, error)
 	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string) (controlplane.ServiceView, error)
 	ListCronRuns(ctx context.Context, project, env, service, name string) ([]state.CronRun, error)
 	GetCronRun(ctx context.Context, project, env, service, name string, number int) (state.CronRun, error)
@@ -256,6 +261,7 @@ type ControlPlane interface {
 	BackupRepositories(ctx context.Context) ([]controlplane.BackupRepositoryView, error)
 	BackupRepositoryPassword(ctx context.Context, id string) (string, error)
 	SetVolumeBackup(ctx context.Context, project, env, name string, v state.VolumeBackup) (controlplane.ServiceView, error)
+	ChangeBackupSchedule(ctx context.Context, project, env, name string, ch state.BackupScheduleChange) (controlplane.ServiceView, error)
 	DrillNow(ctx context.Context, project, env, name string, number int) (state.Backup, error)
 	SetDrill(ctx context.Context, project, env, name string, d state.DrillSettings) (controlplane.ServiceView, error)
 	PITR(ctx context.Context, project, env, name string) (controlplane.PITRView, error)
@@ -413,6 +419,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/passkeys/{id}", signedIn(s.removePasskey))
 	mux.HandleFunc("GET /api/v1/sso", admin(s.ssoSettings))
 	mux.HandleFunc("PUT /api/v1/sso/{provider}", admin(s.saveSSOProvider))
+	mux.HandleFunc("PATCH /api/v1/sso/{provider}", admin(s.saveSSOProvider))
 	mux.HandleFunc("DELETE /api/v1/sso/{provider}", admin(s.deleteSSOProvider))
 	mux.HandleFunc("GET /api/v1/audit", admin(s.listAudit))
 	mux.HandleFunc("GET /api/v1/audit/export", admin(s.exportAudit))
@@ -438,6 +445,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/members", admin(s.listMembers))
 	mux.HandleFunc("POST /api/v1/members", admin(s.addMember))
 	mux.HandleFunc("PUT /api/v1/members/{id}", admin(s.updateMember))
+	mux.HandleFunc("PATCH /api/v1/members/{id}", admin(s.updateMember))
 	mux.HandleFunc("POST /api/v1/members/{id}/password", admin(s.resetMemberPassword))
 	mux.HandleFunc("DELETE /api/v1/members/{id}/totp", admin(s.resetMemberTOTP))
 	mux.HandleFunc("DELETE /api/v1/members/{id}", admin(s.removeMember))
@@ -448,6 +456,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/join-tokens", admin(s.createJoinToken))
 	mux.HandleFunc("GET /api/v1/nodes", view(s.listNodes))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}", admin(s.removeNode))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/removal", admin(s.nodeRemoval))
 	mux.HandleFunc("PUT /api/v1/nodes/{id}/builder", admin(s.setBuilder))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", admin(s.unsetBuilder))
 	mux.HandleFunc("PUT /api/v1/nodes/{id}/tunnel", admin(s.enableTunnel))
@@ -465,6 +474,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects", deploy(s.createProject))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}", admin(s.deleteProject))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/previews", deploy(s.setPreviewSettings))
+	mux.HandleFunc("PATCH /api/v1/projects/{project}/previews", deploy(s.setPreviewSettings))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/domains/{host}", deploy(s.setDomain))
 	mux.HandleFunc("GET /api/v1/projects/{project}/dns", view(s.projectDNS))
 	mux.HandleFunc("POST /api/v1/projects/{project}/domains/{host}/clear-cache", deploy(s.clearCache))
@@ -531,6 +541,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/move/dns", view(s.moveDNS))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/watch", deploy(s.setWatch))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/wait-for-ci", deploy(s.setCIGate))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/build-limit", deploy(s.setBuildLimit))
 	// Opening a database to the internet is an admin's call.
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/public", admin(s.setPublicAccess))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys", view(s.listDeploys))
@@ -548,6 +559,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", view(s.listBuilds))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/branches", deploy(s.listBranches))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds/{number}", view(s.getBuild))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds/{number}/cancel", deploy(s.cancelBuild))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/webhook", deploy(s.webhook))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploy-link", deploy(s.deployLink))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/deploy-link", deploy(s.newDeployLink))
@@ -571,6 +583,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/logs/counts", view(s.logCounts))
 	mux.HandleFunc("GET /api/v1/log-settings", admin(s.getLogSettings))
 	mux.HandleFunc("PUT /api/v1/log-settings", admin(s.setLogSettings))
+	mux.HandleFunc("PATCH /api/v1/log-settings", admin(s.setLogSettings))
 	mux.HandleFunc("GET /api/v1/log-drains", admin(s.listLogDrains))
 	mux.HandleFunc("POST /api/v1/log-drains", admin(s.addLogDrain))
 	mux.HandleFunc("DELETE /api/v1/log-drains/{id}", admin(s.deleteLogDrain))
@@ -698,11 +711,13 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/backups/{number}/restore", deploy(s.restore))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/backups/{number}/download", admin(s.downloadBackup))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/volume-backup", deploy(s.setVolumeBackup))
+	mux.HandleFunc("PATCH /api/v1/projects/{project}/services/{name}/backup-schedule", deploy(s.changeBackupSchedule))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/drills", deploy(s.drillNow))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/copy-from", deploy(s.copyOf))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/copy-from", deploy(s.copyFrom))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/copy-old", deploy(s.copyOld))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/drill", deploy(s.setDrill))
+	mux.HandleFunc("PATCH /api/v1/projects/{project}/services/{name}/drill", deploy(s.setDrill))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/failover", deploy(s.setFailover))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/failover", deploy(s.removeFailover))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/failover/switch", deploy(s.switchFailover))
@@ -717,6 +732,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/upgrade", deploy(s.cancelDatabaseUpgrade))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/upgrade/back", deploy(s.returnDatabaseUpgrade))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/upgrade/left", deploy(s.cleanDatabaseUpgrade))
+	mux.HandleFunc("GET /api/v1/projects/{project}/left-databases", deploy(s.leftDatabases))
+	mux.HandleFunc("POST /api/v1/projects/{project}/left-databases/{id}", deploy(s.useLeftDatabase))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/pool", deploy(s.pool))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pool", deploy(holdable(s.setPool)))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/pool", deploy(s.removePool))
@@ -866,7 +883,12 @@ func (s *server) removeNode(w http.ResponseWriter, r *http.Request) {
 		// Keep a cloud server running at its provider.
 		remove = s.cp.DetachNode
 	}
-	if err := remove(r.Context(), r.PathValue("id")); err != nil {
+	// The services whose files on it may be lost, as GET …/removal names them.
+	var losing []string
+	if v := r.URL.Query().Get("losing"); v != "" {
+		losing = strings.Split(v, ",")
+	}
+	if err := remove(r.Context(), r.PathValue("id"), losing); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -970,6 +992,9 @@ type PutServiceRequest struct {
 	// Secrets are a new service's secrets; those of a service that exists
 	// are changed with its variables.
 	Secrets map[string]string `json:"secrets,omitempty"`
+	// New refuses a name that is taken, instead of changing the service that
+	// has it.
+	New bool `json:"new,omitempty"`
 }
 
 func (s *server) putService(w http.ResponseWriter, r *http.Request) {
@@ -985,7 +1010,7 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name in the body does not match the URL")
 		return
 	}
-	if len(req.Secrets) > 0 {
+	if len(req.Secrets) > 0 && !req.New {
 		switch _, err := s.cp.GetService(r.Context(), r.PathValue("project"), environment(r), name); {
 		case err == nil:
 			writeError(w, http.StatusBadRequest, "secrets are only for a new service; change those of one that exists with its variables")
@@ -997,7 +1022,7 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 	}
 	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), environment(r), req.Spec,
 		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains, Git: req.Git, GitToken: req.GitToken, Database: req.Database,
-			BuildVars: req.BuildVars, InitialSecrets: req.Secrets})
+			BuildVars: req.BuildVars, InitialSecrets: req.Secrets, New: req.New})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1015,14 +1040,16 @@ func (s *server) getService(w http.ResponseWriter, r *http.Request) {
 }
 
 // SetEnvRequest is the body of PUT .../services/{name}/env. Env replaces
-// the service's variables; leaving it out keeps them. Secrets sets the
-// secrets named, removing those set to null, and keeps the rest; their
+// the service's variables; leaving it out keeps them. ChangeEnv sets only the
+// variables named, and removes those set to null. Secrets sets the secrets
+// named, removing those set to null, and keeps the rest; their
 // values are never returned. Build sets which of the variables named the
 // builds get: "runtime", "build" or "build-only"; the others keep theirs.
 type SetEnvRequest struct {
-	Env     map[string]string  `json:"env,omitempty"`
-	Secrets map[string]*string `json:"secrets,omitempty"`
-	Build   map[string]string  `json:"build,omitempty"`
+	Env       map[string]string  `json:"env,omitempty"`
+	ChangeEnv map[string]*string `json:"change_env,omitempty"`
+	Secrets   map[string]*string `json:"secrets,omitempty"`
+	Build     map[string]string  `json:"build,omitempty"`
 }
 
 func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
@@ -1030,8 +1057,12 @@ func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 1<<20) {
 		return
 	}
-	if req.Env == nil && len(req.Secrets) == 0 && len(req.Build) == 0 {
-		writeError(w, http.StatusBadRequest, "give env, secrets or build")
+	if req.Env == nil && len(req.ChangeEnv) == 0 && len(req.Secrets) == 0 && len(req.Build) == 0 {
+		writeError(w, http.StatusBadRequest, "give env, change_env, secrets or build")
+		return
+	}
+	if req.Env != nil && len(req.ChangeEnv) > 0 {
+		writeError(w, http.StatusBadRequest, "give env, which replaces every variable, or change_env, not both")
 		return
 	}
 	var scopes map[string]state.BuildScope
@@ -1047,7 +1078,7 @@ func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
 		scopes[name] = scope
 	}
 	svc, err := s.cp.SetEnv(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"),
-		state.EnvChange{Env: req.Env, Secrets: req.Secrets, Scopes: scopes})
+		state.EnvChange{Env: req.Env, ChangeEnv: req.ChangeEnv, Secrets: req.Secrets, Scopes: scopes})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1068,8 +1099,9 @@ func (s *server) getShared(w http.ResponseWriter, r *http.Request) {
 // SetSharedRequest is the body of PUT .../shared: as SetEnvRequest, for the
 // variables every service of the environment can refer to.
 type SetSharedRequest struct {
-	Env     map[string]string  `json:"env,omitempty"`
-	Secrets map[string]*string `json:"secrets,omitempty"`
+	Env       map[string]string  `json:"env,omitempty"`
+	ChangeEnv map[string]*string `json:"change_env,omitempty"`
+	Secrets   map[string]*string `json:"secrets,omitempty"`
 }
 
 func (s *server) setShared(w http.ResponseWriter, r *http.Request) {
@@ -1077,11 +1109,15 @@ func (s *server) setShared(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 1<<20) {
 		return
 	}
-	if req.Env == nil && len(req.Secrets) == 0 {
-		writeError(w, http.StatusBadRequest, "give env or secrets")
+	if req.Env == nil && len(req.ChangeEnv) == 0 && len(req.Secrets) == 0 {
+		writeError(w, http.StatusBadRequest, "give env, change_env or secrets")
 		return
 	}
-	v, err := s.cp.SetShared(r.Context(), r.PathValue("project"), environment(r), state.EnvChange{Env: req.Env, Secrets: req.Secrets})
+	if req.Env != nil && len(req.ChangeEnv) > 0 {
+		writeError(w, http.StatusBadRequest, "give env, which replaces every variable, or change_env, not both")
+		return
+	}
+	v, err := s.cp.SetShared(r.Context(), r.PathValue("project"), environment(r), state.EnvChange{Env: req.Env, ChangeEnv: req.ChangeEnv, Secrets: req.Secrets})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1218,6 +1254,44 @@ func (s *server) getBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, b)
+}
+
+// cancelBuild and setBuildLimit end builds that do not end by themselves; see
+// docs/adr/0128-ending-builds.md.
+func (s *server) cancelBuild(w http.ResponseWriter, r *http.Request) {
+	number, err := strconv.Atoi(r.PathValue("number"))
+	if err != nil || number < 1 {
+		writeError(w, http.StatusBadRequest, "a build is a positive number")
+		return
+	}
+	b, err := s.cp.CancelBuild(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), number)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, b)
+}
+
+func (s *server) setBuildLimit(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		// TimeoutSeconds is how long a build may take; 0 is the default, an
+		// hour.
+		TimeoutSeconds *int `json:"timeout_seconds"`
+	}
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	if req.TimeoutSeconds == nil {
+		writeError(w, http.StatusBadRequest, "say how long a build may take: timeout_seconds, or 0 for an hour")
+		return
+	}
+	v, err := s.cp.SetBuildTimeout(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"),
+		time.Duration(*req.TimeoutSeconds)*time.Second)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 func (s *server) webhook(w http.ResponseWriter, r *http.Request) {

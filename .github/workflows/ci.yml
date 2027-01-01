@@ -12,8 +12,8 @@ jobs:
   go:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Check formatting
@@ -21,13 +21,21 @@ jobs:
       - run: go vet ./...
       # The tests start Postgres from binaries downloaded from Maven Central.
       # Keep them between runs, so a Maven hiccup does not fail the tests.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/slipway/embedded-postgres
           key: embedded-postgres-${{ runner.os }}-${{ hashFiles('go.sum') }}
           restore-keys: embedded-postgres-${{ runner.os }}-
       - name: Download images from a mirror of Docker Hub
         run: sudo deploy/ci-docker-mirror.sh
+      # For the tests that ask a real Caddy, without a container around it.
+      - name: Take out the Caddy that servers run
+        run: |
+          image="$(sed -n 's/.*DefaultProxyImage *= "\(.*\)"/\1/p' internal/reconcile/proxy.go)"
+          id="$(docker create "$image")"
+          docker cp "$id:/usr/bin/caddy" "$RUNNER_TEMP/caddy"
+          docker rm "$id"
+          echo "SLIPWAY_CADDY=$RUNNER_TEMP/caddy" >>"$GITHUB_ENV"
       # internal/controlplane deploys every community app, which with the race
       # detector comes close to Go's own limit of ten minutes.
       - run: go test -race -timeout 20m ./...
@@ -50,8 +58,8 @@ jobs:
   proto:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tools/go.mod
           cache-dependency-path: tools/go.sum
@@ -67,11 +75,11 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -83,12 +91,13 @@ jobs:
           git diff --exit-code -- src/api.gen.ts || (echo "Run 'pnpm api-types' in web/ and commit the result." && exit 1)
       - name: Check that every theme can be read
         run: node scripts/check-looks.mjs
+      - run: pnpm test
       - run: pnpm build
 
   shell:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck deploy/*.sh test/five-minutes/*.sh site/scripts/*.sh
 
   # Installs system updates for real, in containers of old Debian and Ubuntu
@@ -96,8 +105,8 @@ jobs:
   updates:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Download images from a mirror of Docker Hub
@@ -106,20 +115,24 @@ jobs:
 
   # Runs the installer for real on a fresh runner: Postgres container, systemd
   # units, the dashboard through the edge proxy, setup, a deploy and an
-  # upgrade. See deploy/test-install.sh.
+  # upgrade. See deploy/test-install.sh. GitHub has no runners with Debian.
   install:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Build the dashboard
@@ -129,13 +142,13 @@ jobs:
         run: |
           mkdir -p dist
           for c in slipd slip-agent slip; do
-            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+            CGO_ENABLED=0 go build -o "dist/$c-linux-$(go env GOARCH)" "./cmd/$c"
           done
           # A later release, for slipd to upgrade itself to.
           mkdir -p dist-next
-          for c in slipd slip-agent; do
+          for c in slipd slip-agent slip; do
             CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/Slipway/internal/version.Version=v99.0.0-test" \
-              -o "dist-next/$c-linux-amd64" "./cmd/$c"
+              -o "dist-next/$c-linux-$(go env GOARCH)" "./cmd/$c"
           done
           (cd dist-next && sha256sum -- * >SHA256SUMS)
       - name: Download images from a mirror of Docker Hub
@@ -152,8 +165,8 @@ jobs:
   beside:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Build the binaries
@@ -172,8 +185,8 @@ jobs:
   remove:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Build the binaries
@@ -188,23 +201,28 @@ jobs:
         run: sudo deploy/test-remove.sh dist
 
   # Upgrades the newest published release to this code, as its users will: an
-  # app, a database and a second server must come through. See
-  # deploy/test-upgrade.sh.
+  # app, a database and a second server must come through. Then upgrades are
+  # cut off as by a reboot. See deploy/test-upgrade.sh. The workflow Upgrades
+  # does the first with older releases.
   upgrade:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Build the binaries, as a release newer than any
         run: |
-          mkdir -p dist-next
-          for c in slipd slip-agent; do
-            CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/Slipway/internal/version.Version=v99.0.0-test" \
-              -o "dist-next/$c-linux-amd64" "./cmd/$c"
-          done
-          (cd dist-next && sha256sum -- * >SHA256SUMS)
+          release() { # FOLDER VERSION
+            mkdir -p "$1"
+            for c in slipd slip-agent; do
+              CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/Slipway/internal/version.Version=$2" \
+                -o "$1/$c-linux-amd64" "./cmd/$c"
+            done
+            (cd "$1" && sha256sum -- * >SHA256SUMS)
+          }
+          release dist-next v99.0.0-test
+          release dist-next-later v99.0.5-test
       - name: Download images from a mirror of Docker Hub
         run: sudo deploy/ci-docker-mirror.sh
       - name: Upgrade the newest release
@@ -217,16 +235,16 @@ jobs:
   chaos:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Build the dashboard
@@ -250,16 +268,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Build the dashboard

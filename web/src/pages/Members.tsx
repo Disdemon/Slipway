@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, can, roleTitle, type Role, type User } from '../api'
+import { changed } from '../changed'
 import { useResource } from '../live'
 import { Button, Card, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Mark, Modal, Pill, Time, Switch } from '../ui'
 import { AddPasskey, SignInBadges } from './SignInMethods'
@@ -185,7 +186,9 @@ function MemberDialog({ user, member, onClose, onSaved }: {
     try {
       const access = { role, all_projects: !limited, projects: limited ? chosen : [] }
       if (member) {
-        await api.updateMember(member.id, access)
+        // The projects go together: the list means nothing without the choice.
+        const { role: newRole, ...to } = changed({ role: member.role, all_projects: member.all_projects ?? true, projects: member.projects ?? [] }, access)
+        await api.updateMember(member.id, { ...(newRole && { role }), ...(Object.keys(to).length && { all_projects: !limited, projects: access.projects }) })
         onSaved(member.email)
       } else {
         const m = await api.addMember({ email, password: ssoOnly ? '' : password, ...access })

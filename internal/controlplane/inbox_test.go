@@ -185,7 +185,7 @@ func TestFailedBuildAlerts(t *testing.T) {
 	}
 	firing := func() (out []string) {
 		t.Helper()
-		if err := cp.CheckAlerts(ctx); err != nil {
+		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
 		list, err := cp.ListAlerts(ctx, true)

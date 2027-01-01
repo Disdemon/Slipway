@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -28,6 +29,8 @@ const (
 	labelWebhookSecret = "services.webhook_secret"
 	labelDeployLink    = "services.deploy_link_secret"
 	labelPublicKey     = "services.public_key"
+
+	labelPendingPasswords = "services.pending_passwords"
 
 	labelAppClientSecret  = "github_app.client_secret"
 	labelAppPrivateKey    = "github_app.private_key"
@@ -135,6 +138,16 @@ func (k *keyring) newKey(ctx context.Context, tx pgx.Tx, scope, projectID string
 	if _, err := tx.Exec(ctx, "INSERT INTO data_keys (scope, project_id, wrapped, master_id, created_at) VALUES ($1, nullif($2, ''), $3, $4, $5)",
 		scope, projectID, wrapped, k.master.ID(), now); err != nil {
 		return err
+	}
+	// A key wrapped by a master key that was rotated away could not be read
+	// after the next start. A rotation waits for this transaction, or this one
+	// waited for it and sees what it did.
+	var rotated bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM data_keys WHERE master_id <> $1)", k.master.ID()).Scan(&rotated); err != nil {
+		return err
+	}
+	if rotated {
+		return fmt.Errorf("%w; restart slipd", ErrMasterKeyChanged)
 	}
 	k.mu.Lock()
 	k.boxes[scope] = seal.NewBox(data)
@@ -503,20 +516,94 @@ func (s *PostgresStore) RotateMasterKey(ctx context.Context, current, next seal.
 // servingLock is the advisory lock a serving slipd holds.
 const servingLock = 0x736c6970 // "slip"
 
-// HoldServingLock takes the lock a serving slipd holds for as long as it
-// runs, so that slipd keys rotate can tell it is running. It reports false
-// if another process holds it.
-func (s *PostgresStore) HoldServingLock(ctx context.Context) (release func(), ok bool, err error) {
-	conn, err := s.pool.Acquire(ctx)
-	if err != nil {
+// ServingLock is the lock a serving slipd holds for as long as it runs, so
+// that slipd keys rotate can tell it is running.
+type ServingLock struct {
+	store *PostgresStore
+	// conn holds the lock; nil while it is lost.
+	conn *pgxpool.Conn
+}
+
+// HoldServingLock takes the lock. It reports false if another process holds
+// it.
+func (s *PostgresStore) HoldServingLock(ctx context.Context) (*ServingLock, bool, error) {
+	l := &ServingLock{store: s}
+	ok, err := l.take(ctx)
+	if err != nil || !ok {
 		return nil, false, err
 	}
+	return l, true, nil
+}
+
+func (l *ServingLock) take(ctx context.Context) (bool, error) {
+	conn, err := l.store.pool.Acquire(ctx)
+	if err != nil {
+		return false, err
+	}
+	var ok bool
 	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", servingLock).Scan(&ok); err != nil || !ok {
 		conn.Release()
-		return nil, false, err
+		return false, err
 	}
-	return func() {
-		_, _ = conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", servingLock)
-		conn.Release()
-	}, true, nil
+	l.conn = conn
+	return true, nil
+}
+
+// Release gives the lock back. Nothing may Watch it any more.
+func (l *ServingLock) Release() {
+	if l.conn == nil {
+		return
+	}
+	_, _ = l.conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", servingLock)
+	l.conn.Release()
+	l.conn = nil
+}
+
+// ErrMasterKeyChanged is returned when the master key was rotated under a
+// running slipd, which has to start again to read the new one.
+var ErrMasterKeyChanged = errors.New("the master key was changed while slipd was running")
+
+// Watch looks after the lock until ctx ends: Postgres forgets it when it
+// restarts, and then it is taken again. It returns ErrMasterKeyChanged if the
+// key was rotated in between.
+func (l *ServingLock) Watch(ctx context.Context, every time.Duration, log *slog.Logger) error {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+		}
+		if err := l.check(ctx, log); err != nil {
+			return err
+		}
+	}
+}
+
+func (l *ServingLock) check(parent context.Context, log *slog.Logger) error {
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+	if l.conn != nil {
+		if _, err := l.conn.Exec(ctx, "SELECT 1"); err == nil || parent.Err() != nil {
+			return nil
+		}
+		// The pool throws a closed connection away.
+		_ = l.conn.Conn().Close(ctx)
+		l.conn.Release()
+		l.conn = nil
+		log.Warn("lost the connection that holds slipd's lock on the database; taking it again")
+	}
+	ok, err := l.take(ctx)
+	switch {
+	case err != nil:
+		return nil // the database is away: the next look tries again
+	case !ok:
+		log.Warn("another process holds slipd's lock on the database: slipd keys rotate, or a second slipd, which must not run")
+	}
+	id, err := l.store.MasterKeyID(ctx)
+	if err == nil && id != "" && l.store.keys != nil && id != l.store.keys.master.ID() {
+		return ErrMasterKeyChanged
+	}
+	return nil
 }

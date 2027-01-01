@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { api, type LogDrain, type LogSettings } from '../api'
 import { useCluster } from '../cluster'
-import { useRenewed, useResource } from '../live'
+import { useResource } from '../live'
+import { useTyped } from '../typed'
 import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Time, Loading, Switch } from '../ui'
 
 // How servers store logs, and the drains they send them to (ADR-051).
@@ -12,7 +13,6 @@ const megabytes = (bytes: number) => `${(bytes / (1 << 20)).toFixed(1)} MB`
 
 export function LogsCard() {
   const res = useResource(['log-settings'], api.logSettings)
-  const renewed = useRenewed(res, (d) => [d.retention_days, d.max_mb, d.http_logs])
   return (
     <Card title={<span className="flex items-center gap-2"><Icon name="search" className="size-4 text-zinc-400" /> Stored logs</span>}>
       <div className="space-y-4 px-5 py-4">
@@ -20,25 +20,22 @@ export function LogsCard() {
           Each server keeps what its services write, also after a container is replaced, and the oldest lines go first when a limit is reached.
         </p>
         {res.error && <ErrorNote>{res.error}</ErrorNote>}
-        {res.data ? <LogForm key={renewed} current={res.data} onSaved={res.reload} /> : <Loading rows={2} className="" />}
+        {res.data ? <LogForm current={res.data} onSaved={res.reload} /> : <Loading rows={2} className="" />}
       </div>
     </Card>
   )
 }
 
 function LogForm({ current, onSaved }: { current: LogSettings; onSaved: () => void }) {
-  const [days, setDays] = useState(current.retention_days)
-  const [mb, setMB] = useState(current.max_mb)
-  const [httpLogs, setHTTPLogs] = useState(current.http_logs)
+  const { now, change, set } = useTyped({ retention_days: current.retention_days, max_mb: current.max_mb, http_logs: current.http_logs })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const changed = days !== current.retention_days || mb !== current.max_mb || httpLogs !== current.http_logs
   const save = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError('')
     try {
-      await api.setLogSettings({ retention_days: days, max_mb: mb, http_logs: httpLogs })
+      await api.setLogSettings(change)
       onSaved()
     } catch (err) {
       setError(message(err))
@@ -51,21 +48,21 @@ function LogForm({ current, onSaved }: { current: LogSettings; onSaved: () => vo
       <form onSubmit={save} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Days kept" hint="1 to 90">
-            <Input type="number" min={1} max={90} required value={days} onChange={(e) => setDays(Number(e.target.value))} />
+            <Input type="number" min={1} max={90} required value={now.retention_days} onChange={(e) => set({ retention_days: Number(e.target.value) })} />
           </Field>
           <Field label="Most disk per server (MB)" hint="Compressed; 100 or more">
-            <Input type="number" min={100} max={102400} required value={mb} onChange={(e) => setMB(Number(e.target.value))} />
+            <Input type="number" min={100} max={102400} required value={now.max_mb} onChange={(e) => set({ max_mb: Number(e.target.value) })} />
           </Field>
         </div>
         <label className="flex items-start gap-2 text-sm text-zinc-300">
-          <Switch checked={httpLogs} onChange={(e) => setHTTPLogs(e.target.checked)} className="mt-1" />
+          <Switch checked={now.http_logs} onChange={(e) => set({ http_logs: e.target.checked })} className="mt-1" />
           <span>
             Record HTTP requests to services' domains
             <span className="block text-xs text-zinc-500">Method, host, path, status, duration, size and client IP. Query strings, headers and cookies are not recorded.</span>
           </span>
         </label>
         {error && <ErrorNote>{error}</ErrorNote>}
-        <Button type="submit" busy={busy} disabled={!changed}>Save</Button>
+        <Button type="submit" busy={busy} disabled={Object.keys(change).length === 0}>Save</Button>
       </form>
       {current.servers.length > 0 && (
         <ul className="divide-y divide-line rounded-lg border border-line text-xs">

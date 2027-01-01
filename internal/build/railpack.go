@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -9,9 +10,11 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 )
@@ -52,8 +55,9 @@ var railpackReleases = map[string]struct{ target, sha256 string }{
 // whether it is a website of files only; it is left out where the repository
 // has rules of its own for serving it. The build variables
 // named reach the plan step as secrets, which Railpack reads from its
-// environment: the plan names them without their values.
-func prepareDockerfile(arch string, names []string) (string, error) {
+// environment: the plan names them without their values. With ownStart the
+// service has a start command, so an app Railpack finds none for is no error.
+func prepareDockerfile(arch string, names []string, ownStart bool) (string, error) {
 	rel, ok := railpackReleases[arch]
 	if !ok {
 		return "", fmt.Errorf("builds without a Dockerfile need an amd64 or arm64 server, not %s", arch)
@@ -64,6 +68,10 @@ func prepareDockerfile(arch string, names []string) (string, error) {
 	for _, n := range names {
 		fmt.Fprintf(&mounts, "--mount=type=secret,id=%[1]s,env=%[1]s,required=true ", n)
 		fmt.Fprintf(&flags, "--env %s ", n)
+	}
+	missing := " --error-missing-start"
+	if ownStart {
+		missing = ""
 	}
 	return `FROM ` + prepareBase + ` AS railpack
 ADD --checksum=sha256:` + rel.sha256 + ` ` + url + ` /tmp/railpack.tar.gz
@@ -78,7 +86,7 @@ ARG SLIPWAY_VARIABLES
 COPY --from=src . /app
 RUN ` + mounts.String() + `mkdir /out \
  && if [ "$SLIPWAY_BUILDER" != ` + BuilderRailpack + ` ] && [ -f "/app/$SLIPWAY_DOCKERFILE" ]; then echo ` + BuilderDockerfile + ` > /out/method; \
-    else railpack prepare /app ` + flags.String() + `--plan-out /out/railpack-plan.json --info-out /out/railpack-info.json --error-missing-start && echo ` + BuilderRailpack + ` > /out/method; fi \
+    else railpack prepare /app ` + flags.String() + `--plan-out /out/railpack-plan.json --info-out /out/railpack-info.json` + missing + ` && echo ` + BuilderRailpack + ` > /out/method; fi \
  && if [ -e /app/Caddyfile ] || [ -e /app/Caddyfile.template ]; then rm -f /out/railpack-info.json; fi
 
 FROM scratch
@@ -159,12 +167,40 @@ func (r *Runner) prepareLocal(ctx context.Context, daemon string, job *agentv1.B
 	return r.plan(ctx, daemon, job, work, local, vars, vars.env(), false, log)
 }
 
+// planTries is how often a plan is tried when Railpack says that what stopped
+// it may pass, such as a download that broke.
+const planTries = 3
+
+// railpackPassing is Railpack's exit code for such a failure.
+const railpackPassing = "75"
+
+var exitCodeRe = regexp.MustCompile(`exit code: (\d+)`)
+
+// planFailure explains a plan step that failed, and says whether trying again
+// may help.
+func planFailure(err error) (_ error, passing bool) {
+	if !strings.Contains(err.Error(), "railpack prepare") {
+		return err, false
+	}
+	code := ""
+	if m := exitCodeRe.FindAllStringSubmatch(err.Error(), -1); m != nil {
+		code = m[len(m)-1][1]
+	}
+	switch code {
+	case "1":
+		return errors.New("Railpack found no way to build or start this repository: see the build log, then set a start command or add a Dockerfile"), false
+	case railpackPassing:
+		return errors.New("Railpack could not fetch what it needs to plan the build. This is most often a network fault that passes: see the build log, then build again"), true
+	}
+	return fmt.Errorf("Railpack stopped before it had a plan for this repository (exit code %s): see the build log, then build again", cmp.Or(code, "unknown")), false
+}
+
 func (r *Runner) plan(ctx context.Context, daemon string, job *agentv1.Build, work, local string, vars buildVars, env []string, withToken bool, log *logTail) (string, *agentv1.FoundSite, error) {
 	var names []string
 	for _, v := range vars.all {
 		names = append(names, v.GetName())
 	}
-	df, err := prepareDockerfile(r.arch(), names)
+	df, err := prepareDockerfile(r.arch(), names, job.GetStartCommand())
 	if err != nil {
 		return "", nil, err
 	}
@@ -173,19 +209,28 @@ func (r *Runner) plan(ctx context.Context, daemon string, job *agentv1.Build, wo
 		return "", nil, fmt.Errorf("write the plan's Dockerfile: %w", err)
 	}
 	fmt.Fprintf(log, "Fetching the source and looking for %s\n", dockerfileName(job))
-	code, err := r.Docker.Exec(ctx, daemon, prepareCommand(job, work, local, vars, withToken), env, io.Discard, log)
-	log.flush()
-	switch {
-	case ctx.Err() != nil:
-		return "", nil, ctx.Err()
-	case err != nil:
-		return "", nil, fmt.Errorf("run buildctl: %w", err)
-	case code != 0:
-		err := failure(log, code)
-		if strings.Contains(err.Error(), "railpack prepare") {
-			return "", nil, errors.New("Railpack found no way to build this repository: see the build log, or add a Dockerfile")
+	for try := 1; ; try++ {
+		code, err := r.buildctl(ctx, daemon, prepareCommand(job, work, local, vars, withToken), env, io.Discard, log)
+		log.flush()
+		if ctx.Err() != nil {
+			return "", nil, ctx.Err()
 		}
-		return "", nil, err
+		if err != nil {
+			return "", nil, fmt.Errorf("run buildctl: %w", err)
+		}
+		if code == 0 {
+			break
+		}
+		err, passing := planFailure(failure(log, code))
+		if !passing || try == planTries {
+			return "", nil, err
+		}
+		fmt.Fprintf(log, "\nRailpack could not fetch what it needs. Trying again.\n")
+		select {
+		case <-ctx.Done():
+			return "", nil, ctx.Err()
+		case <-time.After(time.Duration(try) * r.RetryWait):
+		}
 	}
 	method, err := r.readFile(ctx, daemon, work+"/out/plan/method")
 	if err != nil {

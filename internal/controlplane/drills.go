@@ -135,8 +135,14 @@ func (cp *ControlPlane) RestoreToTime(ctx context.Context, project, env, name st
 		case t.After(*st.Until):
 			return ServiceView{}, &invalidArgError{fmt.Errorf("%s can be restored to %s at the latest; the log after that is not in the bucket yet", src.Label(), st.Until.UTC().Format(time.RFC3339))}
 		}
+		for _, g := range st.Gaps {
+			if g.Until != nil && t.After(g.From) && t.Before(*g.Until) {
+				return ServiceView{}, &invalidArgError{fmt.Errorf("%s cannot be restored to a time between %s and %s: part of its log from then is missing",
+					src.Label(), g.From.UTC().Format(time.RFC3339), g.Until.UTC().Format(time.RFC3339))}
+			}
+		}
 	}
-	base, err := cp.store.BaseFor(ctx, src.ID, target)
+	base, logEnd, err := cp.store.BaseFor(ctx, src.ID, target)
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
@@ -148,10 +154,10 @@ func (cp *ControlPlane) RestoreToTime(ctx context.Context, project, env, name st
 		}
 		newName = restoredName(src.Name, at)
 	}
-	// With nothing written between the newest shipped segment and the
+	// With nothing written between the last segment it can replay and the
 	// target, the target is the end of the log: recovery replays it all.
 	jobTarget := target
-	if target != nil && st.LastShipped != nil && !target.Before(*st.LastShipped) {
+	if target != nil && !target.Before(logEnd.Truncate(time.Second)) {
 		jobTarget = nil
 	}
 	svc, job, change, err := cp.store.CreateRestoredDatabase(ctx, project, env, name,
@@ -228,6 +234,13 @@ func (cp *ControlPlane) sweepDrills(ctx context.Context, now time.Time) error {
 	return errors.Join(errs...)
 }
 
+// What one pass of prunePITR removes at most: each database's oldest segments,
+// for so long in all. At one segment a minute a database makes 60 an hour.
+var (
+	pitrPruneSegments = 1000
+	pitrPruneTime     = 10 * time.Minute
+)
+
 // prunePITR removes the base backups and log segments each database no
 // longer needs, from the bucket and then the records, and old drills.
 func (cp *ControlPlane) prunePITR(ctx context.Context) error {
@@ -244,15 +257,25 @@ func (cp *ControlPlane) prunePITR(ctx context.Context) error {
 		return errors.Join(append(errs, err)...)
 	}
 	client := cp.bucket(storage)
+	limited, cancel := context.WithTimeout(ctx, pitrPruneTime)
+	defer cancel()
 	for _, svc := range services {
+		if limited.Err() != nil {
+			break // the next pass goes on
+		}
 		bases, segs, err := cp.store.ExpiredPITR(ctx, svc, cp.now())
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
+		// So that one database's backlog does not take all the time.
+		segs = segs[:min(len(segs), pitrPruneSegments)]
 		var gone []string
 		for _, w := range segs {
-			if err := client.Delete(ctx, storage.Prefix+w.Key); err != nil {
+			if err := client.Delete(limited, storage.Prefix+w.Key); err != nil {
+				if limited.Err() != nil {
+					break // out of time, which is no error
+				}
 				errs = append(errs, fmt.Errorf("delete %s: %w", w.Key, err))
 				break
 			}
@@ -265,7 +288,10 @@ func (cp *ControlPlane) prunePITR(ctx context.Context) error {
 		}
 		for _, b := range bases {
 			if b.Status == state.BackupSucceeded {
-				if err := client.Delete(ctx, storage.Prefix+b.Key); err != nil {
+				if err := client.Delete(limited, storage.Prefix+b.Key); err != nil {
+					if limited.Err() != nil {
+						break
+					}
 					errs = append(errs, fmt.Errorf("delete %s: %w", b.Key, err))
 					continue
 				}
@@ -433,6 +459,10 @@ func (cp *ControlPlane) drillConditions(ctx context.Context, svc state.Service, 
 	st, err := cp.store.GetPITRStatus(ctx, svc.ID)
 	if err != nil {
 		return err
+	}
+	if n := len(st.Gaps); n > 0 && st.Gaps[n-1].Until == nil {
+		add(RulePITRBehind, fmt.Sprintf("Part of %s's write-ahead log is missing, so it cannot be restored to a time after %s until its next base backup, which Slipway makes now.",
+			svc.Label(), st.Gaps[n-1].From.UTC().Format(time.RFC3339)))
 	}
 	now := cp.now()
 	switch {

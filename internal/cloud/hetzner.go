@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -113,13 +114,17 @@ func (s hetznerServer) server() Server {
 }
 
 func (h *hetzner) Create(ctx context.Context, req CreateRequest) (Server, error) {
+	labels := map[string]string{"slipway": "true"}
+	if req.Marker != "" {
+		labels["slipway-id"] = req.Marker
+	}
 	body := map[string]any{
 		"name":        req.Name,
 		"server_type": req.Size,
 		"location":    req.Region,
 		"image":       req.Image,
 		"user_data":   req.UserData,
-		"labels":      map[string]string{"slipway": "true"},
+		"labels":      labels,
 		"public_net":  map[string]bool{"enable_ipv4": true, "enable_ipv6": true},
 	}
 	var out struct {
@@ -129,6 +134,19 @@ func (h *hetzner) Create(ctx context.Context, req CreateRequest) (Server, error)
 		return Server{}, err
 	}
 	return out.Server.server(), nil
+}
+
+func (h *hetzner) Find(ctx context.Context, marker string) (Server, error) {
+	var out struct {
+		Servers []hetznerServer `json:"servers"`
+	}
+	if err := h.do(ctx, http.MethodGet, "/servers?label_selector="+url.QueryEscape("slipway-id=="+marker), nil, &out); err != nil {
+		return Server{}, err
+	}
+	if len(out.Servers) == 0 {
+		return Server{}, ErrGone
+	}
+	return out.Servers[0].server(), nil
 }
 
 func (h *hetzner) Get(ctx context.Context, id string) (Server, error) {

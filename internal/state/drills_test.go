@@ -253,11 +253,11 @@ func TestPITR(t *testing.T) {
 	if st, _ = s.GetPITRStatus(ctx, src.ID); st.Pending != 0 || st.Until == nil || !st.Until.Equal(t0.Add(19*time.Minute)) {
 		t.Fatalf("caught up %+v", st)
 	}
-	if _, err := s.BaseFor(ctx, src.ID, &t0); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.BaseFor(ctx, src.ID, &t0); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("base before any finished: %v", err)
 	}
 	target := t0.Add(3 * time.Minute)
-	if b, err := s.BaseFor(ctx, src.ID, &target); err != nil || b.Number != base.Number {
+	if b, end, err := s.BaseFor(ctx, src.ID, &target); err != nil || b.Number != base.Number || !end.Equal(oldest) {
 		t.Fatalf("base for %v: %+v %v", target, b, err)
 	}
 	segs, err := s.WALForRestore(ctx, src.ID, base.Number, nil)
@@ -360,5 +360,138 @@ func TestPITR(t *testing.T) {
 	left, err := s.PITRLeftovers(ctx)
 	if err != nil || len(left) != 1 || left[0].Name != "db" {
 		t.Fatalf("leftovers %v %v", left, err)
+	}
+}
+
+// TestPITRGaps checks that a missing segment ends the times a base backup can
+// bring a database back to, and that the next one is made at once.
+func TestPITRGaps(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveBackupStorage(ctx, BackupStorage{Endpoint: "https://s3.example.com", Bucket: "b", AccessKey: "a", SecretKey: "s"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "db"}, ServiceOptions{Database: &Database{Engine: "postgres"}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.SetPITR(ctx, "shop", "", "db", &PITRSettings{}, t0); err != nil {
+		t.Fatal(err)
+	}
+	src, err := s.PITRService(ctx, "n1", "shop-db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	min := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Minute) }
+	base := func(start string, at int) Backup {
+		t.Helper()
+		b, _, err := s.QueueBackup(ctx, "shop", "", "db", BackupRequest{Kind: KindBase, Trigger: BackupSchedule}, min(at-1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpdateBackup(ctx, "n1", "shop-db", b.Number, BackupUpdate{Status: BackupSucceeded, WALStart: start}, min(at)); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	// ship records segments, a minute apart, and says more wait, so that the
+	// newest is where the log ends.
+	ship := func(at int, names ...string) {
+		t.Helper()
+		r := WALReport{Pending: 1}
+		for i, n := range names {
+			r.Shipped = append(r.Shipped, WALSegment{Name: n, Key: WALKey(src, n), Size: 1, ArchivedAt: min(at + i)})
+		}
+		if err := s.RecordWAL(ctx, src.ID, r, min(at+len(names))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func(from, until int, gaps ...[2]int) {
+		t.Helper()
+		st, err := s.GetPITRStatus(ctx, src.ID)
+		if err != nil || st.From == nil || !st.From.Equal(min(from)) || !st.Until.Equal(min(until)) || len(st.Gaps) != len(gaps) {
+			t.Fatalf("status %v to %v, gaps %+v, %v", st.From, st.Until, st.Gaps, err)
+		}
+		for i, g := range gaps {
+			open := g[1] == 0
+			if !st.Gaps[i].From.Equal(min(g[0])) || (st.Gaps[i].Until == nil) != open || !open && !st.Gaps[i].Until.Equal(min(g[1])) {
+				t.Fatalf("gap %d: %+v, want %v", i, st.Gaps[i], g)
+			}
+		}
+	}
+	due := func(at int, want bool) {
+		t.Helper()
+		if list, err := s.DueBaseBackups(ctx, min(at)); err != nil || (len(list) == 1) != want {
+			t.Fatalf("due at %d: %v %v", at, list, err)
+		}
+	}
+	find := func(at int, want int) {
+		t.Helper()
+		target := min(at)
+		b, _, err := s.BaseFor(ctx, src.ID, &target)
+		if want == 0 && !errors.Is(err, ErrInvalid) || want != 0 && (err != nil || b.Number != want) {
+			t.Fatalf("base for %d: %+v %v", at, b, err)
+		}
+	}
+	replays := func(b Backup, target *time.Time, want ...string) {
+		t.Helper()
+		segs, err := s.WALForRestore(ctx, src.ID, b.Number, target)
+		var names []string
+		for _, w := range segs {
+			names = append(names, w.Name)
+		}
+		if err != nil || !slices.Equal(names, want) {
+			t.Fatalf("replays %v, want %v (%v)", names, want, err)
+		}
+	}
+
+	// A log file ends at FF, and the next begins: none is missing.
+	first := base("0000000100000000000000FE", 1)
+	ship(2, "0000000100000000000000FE", "0000000100000000000000FF", "000000010000000100000000", "0000000100000000000000FE.00000028.backup")
+	status(1, 4)
+	due(30, false)
+
+	// 01 never arrives.
+	ship(40, "000000010000000100000002", "000000010000000100000003")
+	status(1, 4, [2]int{4, 0})
+	find(3, first.Number)
+	find(41, 0)
+	replays(first, nil, "0000000100000000000000FE", "0000000100000000000000FF", "000000010000000100000000")
+	late := min(41)
+	if _, err := s.WALForRestore(ctx, src.ID, first.Number, &late); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("across the gap: %v", err)
+	}
+	due(42, true)
+
+	// The next base backup goes on from there. Until its segments are there
+	// it is not due again.
+	second := base("000000010000000100000004", 45)
+	due(70, false)
+	ship(71, "000000010000000100000004", "000000010000000100000005")
+	status(1, 72, [2]int{4, 45})
+	due(80, false)
+	find(3, first.Number)
+	find(30, 0)
+	find(50, second.Number)
+	replays(second, nil, "000000010000000100000004", "000000010000000100000005")
+
+	// A promotion goes on with a new timeline from the same place.
+	ship(90, "000000020000000100000005", "000000020000000100000006", "00000002.history")
+	status(1, 91, [2]int{4, 45})
+
+	// One that arrives after all closes the gap.
+	ship(95, "000000010000000100000001")
+	if st, err := s.GetPITRStatus(ctx, src.ID); err != nil || len(st.Gaps) != 0 {
+		t.Fatalf("closed: %+v %v", st.Gaps, err)
+	}
+
+	// A base backup whose own first segment is missing is of no use.
+	ship(100, "000000020000000100000009")
+	third := base("000000020000000100000008", 120)
+	due(140, true)
+	if _, err := s.WALForRestore(ctx, src.ID, third.Number, nil); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("without its first: %v", err)
 	}
 }

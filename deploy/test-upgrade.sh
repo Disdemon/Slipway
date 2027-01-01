@@ -4,8 +4,10 @@
 # and all, with an app, databases and a second server on it; upgrade while
 # the app is probed ten times a second; then check that nothing was lost, that
 # no app was restarted, that a server still on the old version goes on
-# working, and that it can follow. NEXT holds slipd and slip-agent of this
-# code, with a version newer than any release, and SHA256SUMS. Needs root,
+# working, and that it can follow. At last this code upgrades itself, and is cut
+# off as by a reboot. NEXT holds slipd and slip-agent of this code, with a
+# version newer than any release, and SHA256SUMS; NEXT-later holds the same with
+# a still newer version, and without it that last part is left out. Needs root,
 # Docker, jq, WireGuard in the kernel, and free ports 80, 443 and 7443.
 # Usage: sudo deploy/test-upgrade.sh NEXT [vX.Y.Z]
 set -eu
@@ -214,3 +216,78 @@ sleep 15
 [ "$(far_container)" = "$far" ] || fail "the new agent replaced shop/far's container"
 retry 60 "shop/web cannot reach node2 on the new version" reaches_far
 log "$from became $to: the app was away for $(away) ms, and nothing was lost"
+
+later="$next-later"
+if [ ! -d "$later" ]; then
+	log "PASS, without upgrades that are cut off: there is no $later"
+	exit 0
+fi
+log "--- upgrades that are cut off"
+last="$("$later/slipd-linux-amd64" -version | awk '{ print $2 }')"
+work=/var/lib/slipd/upgrade
+saving() { [ "$(jq -r .step "$work/status.json")" = "Saving slipd's database" ]; }
+at_step() { [ "$(jq -r .step "$work/plan.json")" = "$1" ]; }
+# reboot_when FOLDER COMMAND...: upgrades to what the folder holds, and when the
+# command says so, kills everything at once, as a power cut does. Then it starts
+# what would start with the server.
+reboot_when() {
+	folder="$1"
+	shift
+	/usr/local/bin/slipd upgrade --binaries "$folder" --unsigned --skip-backup >/dev/null 2>&1 &
+	following=$!
+	i=0
+	until "$@" 2>/dev/null; do
+		i=$((i + 1))
+		[ "$i" -lt 6000 ] || fail "the upgrade never came to: $*"
+		sleep 0.05
+	done
+	systemctl kill -s KILL slipd-upgrade slipd 2>/dev/null || true
+	systemctl stop slipd-upgrade slipd
+	docker rm -f slipway-upgrade >/dev/null 2>&1 || true
+	kill "$following" 2>/dev/null || true
+	wait "$following" || true
+	log "cut off at: $(jq -c '[.step, .reason]' "$work/plan.json") $(jq -r .step "$work/status.json")"
+	systemctl is-enabled --quiet slipd-upgrade || fail "the upgrade would not go on after a reboot"
+	systemctl start --no-block slipd slipd-upgrade
+}
+settled() { jq -e '.state | IN("done", "servers_stopped", "rolled_back", "failed")' "$work/status.json" && [ ! -e "$work/plan.json" ]; }
+# ends VERSION STATE: the upgrade ends with that slipd, and all is there.
+ends() {
+	retry 200 "the upgrade that was cut off never ended" settled
+	[ "$(running_version)" = "$1" ] || fail "slipd runs $(running_version), not $1"
+	jq -e --arg s "$2" '.state == $s' "$work/status.json" >/dev/null || fail "the upgrade ended as $(jq -c . "$work/status.json"), not $2"
+	# It goes a moment after the plan, and nobody waited for the command here.
+	retry 15 "the unit of the upgrade was left" test ! -e /etc/systemd/system/slipd-upgrade.service
+	retry 30 "the dashboard is not served" api GET /healthz
+	api GET /api/v1/projects/shop/services/web >/dev/null || fail "shop/web is gone, or signed out"
+	api GET /api/v1/audit/verify | jq -e .ok >/dev/null || fail "the audit log does not check out"
+	serves "kept through" || fail "web.localhost is not served"
+}
+log "--- while the database is saved"
+reboot_when "$later" saving
+ends "$last" "done"
+log "--- and undone by hand"
+/usr/local/bin/slipd upgrade undo && fail "slipd upgrade undo did not ask"
+/usr/local/bin/slipd upgrade undo --yes || fail "slipd upgrade undo"
+ends "$to" rolled_back
+log "--- while the new slipd is checked"
+reboot_when "$later" at_step check
+ends "$last" "done"
+log "--- while a broken one is taken back"
+broken="$(mktemp -d)"
+cat >"$broken/slipd-linux-amd64" <<'SCRIPT'
+#!/bin/sh
+if [ "${1:-}" = "-version" ]; then echo "slipd v99.0.9-broken (commit test, built now)"; exit 0; fi
+[ $# -eq 0 ] || exit 1
+docker exec slipway-postgres psql -q -U slipway -d slipway -c "CREATE TABLE IF NOT EXISTS upgrade_canary (x int)" >/dev/null 2>&1
+exit 1
+SCRIPT
+chmod +x "$broken/slipd-linux-amd64"
+(cd "$broken" && sha256sum -- * >SHA256SUMS)
+reboot_when "$broken" at_step undo
+ends "$last" rolled_back
+rm -rf "$broken"
+docker exec slipway-postgres psql -q -U slipway -d slipway -c "SELECT 1 FROM upgrade_canary" >/dev/null 2>&1 && fail "what the broken release did to the database was kept"
+changed() { api PUT /api/v1/projects/shop/services/web/env '{"env":{"ADDED":"last"}}' && inside shop-web printenv ADDED | grep -qx last; }
+retry 90 "after the rollback a change no longer reaches the server" changed
+log "PASS"

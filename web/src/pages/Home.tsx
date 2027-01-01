@@ -6,11 +6,12 @@ import { support, useMine } from '../device'
 import { target, title } from '../Inbox'
 import { add, idOf, panelsOf, remove, setHome, useHome, usual, type HomePanel } from '../home'
 import { useResource } from '../live'
+import { needed } from '../needed'
 import { useCan, useMe } from '../me'
 import { prefs } from '../prefs'
 import { inOrder, useProjectPrefs } from '../projects'
 import { Link, label, navigate, serverPath, servicePath } from '../router'
-import { Button, ErrorNote, Icon, Menu, MenuItem, Modal, Page, Skeleton, StatusDot, Time, localTimes, toast, type IconName, type Tone } from '../ui'
+import { Button, ErrorNote, Icon, Menu, MenuItem, Modal, Page, Skeleton, StatusDot, Time, localTimes, toast, toastError, type IconName, type Tone } from '../ui'
 import { AddPanel, AppPanel, ChartPanel, findService, Gone, nameOf, RangeChoice, SearchPanel } from './HomePanels'
 import { GetStarted, NewProject, ProjectCard } from './Projects'
 import { PlanCard } from './Plans'
@@ -52,7 +53,7 @@ function troubles(open: InboxItem[], services: { s: Service; h: Health }[], node
   return out.sort((a, b) => b.weight - a.weight)
 }
 
-const HomeGrid = lazy(() => import('./HomeGrid'))
+const HomeGrid = lazy(() => needed(() => import('./HomeGrid')))
 
 // useWide says that the grid fits; on less, panels stand below each other.
 const room = window.matchMedia('(min-width: 1150px)')
@@ -151,7 +152,7 @@ export function Home() {
       home.reload()
       toast(says)
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e))
+      toastError(e)
     }
   }
 
@@ -160,10 +161,10 @@ export function Home() {
       title={services.length === 0 && needs.length === 0 ? 'Welcome to Slipway'
         : (
           <span className="flex items-center gap-3">
-            <span className={`grid size-7 shrink-0 place-items-center rounded-full ${bad ? 'bg-red-500/15 text-red-400' : needs.length ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-400'}`}>
-              <Icon name={needs.length ? 'alert' : 'check'} className="size-4" />
+            <span className={`grid size-7 shrink-0 place-items-center rounded-full ${bad ? 'bg-red-500/15 text-red-400' : needs.length || !inbox.data ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-400'}`}>
+              <Icon name={needs.length || !inbox.data ? 'alert' : 'check'} className="size-4" />
             </span>
-            {needs.length ? `${plural(needs.length, 'thing')} need${needs.length === 1 ? 's' : ''} attention` : 'All is well'}
+            {needs.length ? `${plural(needs.length, 'thing')} need${needs.length === 1 ? 's' : ''} attention` : inbox.data ? 'All is well' : 'Your alerts could not be read'}
           </span>
         )}
       about={services.length > 0 && (

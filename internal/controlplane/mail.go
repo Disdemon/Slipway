@@ -170,6 +170,9 @@ func (cp *ControlPlane) smtpSession(ctx context.Context, m state.SMTPSettings, s
 		if err := send(c); err != nil {
 			return err
 		}
+		// The server has the mail. An error here would have it sent again.
+		_ = c.Quit()
+		return nil
 	}
 	return c.Quit()
 }

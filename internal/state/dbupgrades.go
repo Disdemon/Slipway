@@ -71,6 +71,9 @@ type Upgrade struct {
 	// CopyDeleting: the old data after an upgrade, the newer after going back.
 	Cleanup      string `json:"cleanup,omitempty"`
 	CleanupError string `json:"cleanup_error,omitempty"`
+	// Away is set when the old data is on a server that the database has left
+	// since, so that it cannot go back to it.
+	Away bool `json:"away,omitempty"`
 
 	// ID is random, for the server; NodeID is that server.
 	ID     string `json:"-"`
@@ -261,7 +264,10 @@ func (s *PostgresStore) StartUpgrade(ctx context.Context, project, env, name, to
 			return kindError(ErrConflict, fmt.Errorf("practise the move to %s first: it copies the data while everything goes on, and shows whether it works and how long it takes", d.Version))
 		}
 		helper := strings.TrimRight(name[:min(len(name), 32-len("-next"))], "-") + "-next"
-		volume := fmt.Sprintf("%s-data-%d", name, number+1)
+		volume, err := s.freshVolume(ctx, tx, project, env, DatabaseVolumeName(name), number+1)
+		if err != nil {
+			return err
+		}
 		all, err := s.listServices(ctx, tx, "p.name = $1 AND e.name = $2", project, env)
 		if err != nil {
 			return err
@@ -269,9 +275,6 @@ func (s *PostgresStore) StartUpgrade(ctx context.Context, project, env, name, to
 		for _, o := range all {
 			if o.Name == helper {
 				return kindError(ErrConflict, fmt.Errorf("the service %s has the name that the newer version of %s needs meanwhile; rename or remove it first", helper, name))
-			}
-			if slices.ContainsFunc(o.Spec.Volumes, func(v workload.Volume) bool { return v.Name == volume }) {
-				return kindError(ErrConflict, fmt.Errorf("%s has a volume named %s, which the newer version of %s needs", o.Name, volume, name))
 			}
 		}
 		spec := workload.Spec{Name: helper, Env: map[string]string{}, MemoryBytes: cur.Spec.MemoryBytes, CPUMillis: cur.Spec.CPUMillis}
@@ -438,7 +441,41 @@ func (s *PostgresStore) TakeUpgrade(ctx context.Context, serviceID string, numbe
 		if svc, change, err = s.putServiceTx(ctx, tx, cur.Project, cur.Environment, spec, settings, now, deployMeta{upgrade: true, message: message}); err != nil {
 			return err
 		}
+		// Without that volume it would begin with nothing, and look fine.
+		if _, err := tx.Exec(ctx, "UPDATE services SET needs_data = true WHERE id = $1", cur.ID); err != nil {
+			return err
+		}
 		svc, err = s.getServiceByID(ctx, tx, cur.ID)
+		return err
+	})
+	return svc, change, err
+}
+
+// StuckUpgrade reports whether the version that an upgrade went back to did not
+// start either.
+func (s Service) StuckUpgrade(u Upgrade) bool {
+	back := u.Status == UpgradeUndoing && !s.OnUpgraded(u) || u.Status == UpgradeReturning && u.Message != "" && s.OnUpgraded(u)
+	return back && !u.Practice && s.Deploy.Status == DeployFailed
+}
+
+// RetryUpgrade implements Store.
+func (s *PostgresStore) RetryUpgrade(ctx context.Context, serviceID string, number int, now time.Time) (Service, Change, error) {
+	var svc Service
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		cur, err := s.getServiceByID(ctx, tx, serviceID)
+		if err != nil {
+			return err
+		}
+		if cur, err = s.getService(ctx, tx, cur.Project, cur.Environment, cur.Name, true); err != nil {
+			return err
+		}
+		if u := cur.ActiveUpgrade(); u == nil || u.Number != number || !cur.StuckUpgrade(*u) {
+			svc = cur
+			return nil
+		}
+		svc, change, err = s.putServiceTx(ctx, tx, cur.Project, cur.Environment, cur.Spec, settingsOf(cur), now,
+			deployMeta{force: true, upgrade: true, message: "trying version " + cur.Database.Version + " again"})
 		return err
 	})
 	return svc, change, err
@@ -452,6 +489,8 @@ func (s *PostgresStore) ReturnUpgrade(ctx context.Context, project, env, name st
 			return kindError(ErrConflict, fmt.Errorf("there is no older version of %s to go back to", cur.Label()))
 		case cur.Failover.Active():
 			return errNotAlone(cur, "going back to an older version")
+		case u.NodeID != cur.NodeID:
+			return kindError(ErrConflict, fmt.Errorf("the data of version %s is on the server that %s ran on before, not on the one it runs on now; move it back there first", u.From, cur.Label()))
 		}
 		var busy bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM backups WHERE service_id = $1 AND status IN ('queued', 'running'))", cur.ID).Scan(&busy); err != nil {
@@ -576,6 +615,30 @@ func (s *PostgresStore) LogAfresh(ctx context.Context, serviceID string, number 
 	return change, err
 }
 
+// PendPasswords implements Store.
+func (s *PostgresStore) PendPasswords(ctx context.Context, svc Service, secrets map[string]string) error {
+	raw, err := s.keys.sealJSON(projectScope(svc.projectID), labelPendingPasswords, secrets)
+	if err != nil {
+		return err
+	}
+	tag, err := s.pool.Exec(ctx, "UPDATE services SET pending_passwords = $2 WHERE id = $1 AND pending_passwords IS NULL", svc.ID, raw)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = kindError(ErrConflict, fmt.Errorf("the password of %s is being changed already; wait a moment", svc.Label()))
+	}
+	return err
+}
+
+// PasswordsPending implements Store.
+func (s *PostgresStore) PasswordsPending(ctx context.Context) ([]Service, error) {
+	return s.listServices(ctx, s.pool, "s.pending_passwords IS NOT NULL AND s.node_id IS NOT NULL")
+}
+
+// ForgetPending implements Store.
+func (s *PostgresStore) ForgetPending(ctx context.Context, serviceID string) error {
+	_, err := s.pool.Exec(ctx, "UPDATE services SET pending_passwords = NULL WHERE id = $1", serviceID)
+	return err
+}
+
 // SetDatabasePasswords implements Store: the database has new passwords
 // already. It and the services that refer to them start again.
 func (s *PostgresStore) SetDatabasePasswords(ctx context.Context, project, env, name string, secrets map[string]string, now time.Time) (Service, Change, error) {
@@ -593,7 +656,7 @@ func (s *PostgresStore) SetDatabasePasswords(ctx context.Context, project, env, 
 		return svc, change, err
 	}
 	// The passwords are recorded, which is what counts.
-	if _, err := s.pool.Exec(ctx, "UPDATE services SET password_changed_at = $2 WHERE id = $1", svc.ID, now); err == nil {
+	if _, err := s.pool.Exec(ctx, "UPDATE services SET password_changed_at = $2, pending_passwords = NULL WHERE id = $1", svc.ID, now); err == nil {
 		svc.PasswordChangedAt = &now
 	}
 	return svc, change, nil

@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api } from '../api'
 import { App } from '../App'
-import { toast } from '../ui'
+import { toastNote } from '../ui'
 import '../index.css'
 import { setTheme } from '../theme'
 import './demo.css'
@@ -63,7 +63,7 @@ const stop = (e: MouseEvent) => {
   if (!why) return
   e.preventDefault()
   e.stopPropagation()
-  toast(why)
+  toastNote(why)
 }
 document.addEventListener('click', stop, true)
 document.addEventListener('auxclick', stop, true)
@@ -71,7 +71,7 @@ const open = window.open.bind(window)
 window.open = (to, ...rest) => {
   const why = madeUp(String(to))
   if (!why) return open(to, ...rest)
-  toast(why)
+  toastNote(why)
   return null
 }
 

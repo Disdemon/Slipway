@@ -160,6 +160,7 @@ type ControlPlane struct {
 	seconds    copyMemory
 	care       careMemory
 	reports    *reports
+	troubles   *nodeTroubles
 	links      linkCounting
 	events     *Broker
 	// waits is what the servers were last told that pending deploys wait
@@ -210,6 +211,7 @@ type ControlPlane struct {
 	smtpRoots *x509.CertPool
 	alerts    alertState
 	uptime    uptimeState
+	sender    *alertSender
 	// alertNow asks Run to check the alert rules before the next tick.
 	alertNow chan struct{}
 	scans    scanState
@@ -320,6 +322,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		defaultBranch: defaultBranch,
 		branches:      branches,
 		alertNow:      make(chan struct{}, 1),
+		sender:        newAlertSender(),
 		ciNow:         make(chan struct{}, 1),
 		ciHolds:       map[string]time.Time{},
 		readRepoFile:  readFile,
@@ -358,6 +361,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		started:       cfg.Now(),
 		hub:           newHub(),
 		reports:       newReports(),
+		troubles:      newNodeTroubles(),
 		events:        NewBroker(),
 		upgrades:      newUpgrades(cfg.Upgrades, cfg.DataDir),
 		cpBackups:     newCPBackups(cfg.Backups, cfg.DataDir),
@@ -374,6 +378,17 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	if cp.imageDigest == nil {
 		cp.imageDigest = cp.lookupDigest
 	}
+	// Before any agent asks: a server told of no addresses would forget how
+	// to reach what runs on the others.
+	if store != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		known, err := store.Addresses(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("where workloads are reached: %w", err)
+		}
+		cp.reports.addresses = known
+	}
 	return cp, nil
 }
 
@@ -384,11 +399,19 @@ func (cp *ControlPlane) CAFingerprint() string { return cp.ca.Fingerprint() }
 // certificates are optional at this layer so Enroll can work without one; the
 // gRPC interceptors require one for every other call.
 func (cp *ControlPlane) TLSConfig() *tls.Config {
-	pool := newCertPool(cp.ca)
 	return &tls.Config{
-		MinVersion:     tls.VersionTLS13,
-		ClientAuth:     tls.VerifyClientCertIfGiven,
-		ClientCAs:      pool,
+		MinVersion: tls.VersionTLS13,
+		// Checked below rather than by the library, which would turn away a
+		// server whose certificate has expired before it can ask for a new one.
+		// That it holds the certificate's key is proven either way.
+		ClientAuth: tls.RequestClientCert,
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 {
+				return nil
+			}
+			_, _, err := pki.VerifyNodeLate(cp.ca.Cert, cs.PeerCertificates[0], cp.now(), pki.NodeCertGrace)
+			return err
+		},
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return cp.currentServerCert() },
 	}
 }
@@ -540,6 +563,12 @@ type NodeStatus struct {
 	Beside *NodeBeside `json:"beside,omitempty"`
 	// Former is the one that was there and was deleted.
 	Former *NodeFormer `json:"former,omitempty"`
+	// ClockAheadSeconds is how far the node's clock is ahead of slipd's,
+	// negative when it is behind; absent when it is right, or not known.
+	ClockAheadSeconds int64 `json:"clock_ahead_seconds,omitempty"`
+	// StateTooLarge is the size in bytes of all its settings, when they are
+	// too large to send: the node gets no changes until they are smaller.
+	StateTooLarge int64 `json:"state_too_large,omitempty"`
 }
 
 // nodeStatus adds what slipd knows of a node's connection and reports.
@@ -547,7 +576,9 @@ func (cp *ControlPlane) nodeStatus(n state.Node) NodeStatus {
 	connected, lastSeen := cp.hub.status(n.ID)
 	return NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID), LastCleanup: cleanupFrom(cp.reports.lastPrune(n.ID)),
 		System: systemFrom(cp.reports.system(n.ID)), Beside: cp.ports.on(n.ID, nodeBeside(cp.reports.last(n.ID).GetProxy(), n.Switched)),
-		Former: nodeFormer(cp.reports.last(n.ID).GetProxy())}
+		Former:            nodeFormer(cp.reports.last(n.ID).GetProxy()),
+		ClockAheadSeconds: int64(cp.troubles.clockAhead(n.ID, cp.now()) / time.Second),
+		StateTooLarge:     cp.troubles.tooLarge(n.ID)}
 }
 
 // ProxyStatus is the state of a node's edge proxy.
@@ -607,20 +638,45 @@ type NodeCloud struct {
 // RemoveNode deletes a node. Its open stream ends and its certificate is
 // refused from then on.
 // A server Slipway made at a cloud provider is destroyed there once its
-// services run elsewhere.
-func (cp *ControlPlane) RemoveNode(ctx context.Context, id string) error {
-	return cp.removeNode(ctx, id, false)
+// services run elsewhere. Those with files on it do not move: it is refused
+// unless losing names each of them.
+func (cp *ControlPlane) RemoveNode(ctx context.Context, id string, losing []string) error {
+	return cp.removeNode(ctx, id, losing, false)
 }
 
 // DetachNode removes a node like RemoveNode, but keeps a cloud server
 // running at its provider: Slipway forgets it.
-func (cp *ControlPlane) DetachNode(ctx context.Context, id string) error {
-	return cp.removeNode(ctx, id, true)
+func (cp *ControlPlane) DetachNode(ctx context.Context, id string, losing []string) error {
+	return cp.removeNode(ctx, id, losing, true)
 }
 
-func (cp *ControlPlane) removeNode(ctx context.Context, id string, keep bool) error {
-	server, moving := cp.beforeRemoveNode(ctx, id)
-	change, err := cp.store.DeleteNode(ctx, id)
+// NodeRemoval is what removing a server would do to the files on it.
+type NodeRemoval struct {
+	// Destroys is set when the server and its disk go too, unless it is kept.
+	Destroys bool `json:"destroys"`
+	// Files are the services whose files are only there.
+	Files []state.StayingFiles `json:"files"`
+}
+
+// NodeRemoval says what removing a node would do.
+func (cp *ControlPlane) NodeRemoval(ctx context.Context, id string) (NodeRemoval, error) {
+	if _, _, err := cp.store.NodeServices(ctx, id); err != nil {
+		return NodeRemoval{}, err
+	}
+	server, _, err := cp.beforeRemoveNode(ctx, id)
+	if err != nil {
+		return NodeRemoval{}, err
+	}
+	files, err := cp.store.NodeFiles(ctx, id)
+	return NodeRemoval{Destroys: server != nil, Files: files}, err
+}
+
+func (cp *ControlPlane) removeNode(ctx context.Context, id string, losing []string, keep bool) error {
+	server, moving, err := cp.beforeRemoveNode(ctx, id)
+	if err != nil {
+		return err
+	}
+	change, err := cp.store.DeleteNode(ctx, id, state.NodeRemoval{Losing: losing, Destroyed: server != nil && !keep})
 	if err != nil {
 		return err
 	}
@@ -628,6 +684,7 @@ func (cp *ControlPlane) removeNode(ctx context.Context, id string, keep bool) er
 	cp.kickDNS()
 	cp.hub.notify(id)
 	cp.reports.forget(id)
+	cp.troubles.forget(id)
 	cp.notify(change)
 	cp.emitNode(EventNode, id)
 	cp.emit(EventService, "", "", "")

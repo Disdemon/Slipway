@@ -790,6 +790,8 @@ message ReplyResponse {}
 message ReportMetricsRequest {
   // Oldest first. A node that was cut off sends what it kept, up to an hour.
   repeated MetricsSample samples = 1;
+  // The node's clock as it sends this, by which slipd sees that it is wrong.
+  google.protobuf.Timestamp sent_at = 2;
 }
 
 message ReportMetricsResponse {}
@@ -989,6 +991,9 @@ message WatchDesiredStateRequest {
   // The agent records requests for Workload.trace. Others run the workload
   // without.
   bool traces = 21;
+  // The largest SignedDesiredState the agent takes, in bytes. An agent that
+  // does not say takes 4 MiB.
+  uint32 max_state_bytes = 22;
 }
 
 message WatchDesiredStateResponse {
@@ -1334,6 +1339,12 @@ message Build {
   // True when there are registry sign-ins for the build to pull with; the
   // agent fetches them with GetBuildSecrets.
   bool registry_logins = 11;
+  // True when the service has a start command of its own: the build need not
+  // find one.
+  bool start_command = 12;
+  // How long the build may take before it is stopped; 0 from a slipd that
+  // does not say, which means an hour.
+  uint32 timeout_seconds = 13;
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.
@@ -1558,6 +1569,11 @@ message Workload {
   // Set for a workload whose requests are recorded. See
   // docs/adr/0122-following-a-request.md.
   Trace trace = 34;
+  // The name of one of its volumes that has to be on the server already: the
+  // workload is not started without it, as it would begin with no files. Not
+  // part of the spec. See
+  // docs/adr/0131-data-outlives-what-it-was-made-for.md.
+  string needs_volume = 36;
 }
 
 // Trace is how a workload's requests are recorded.
@@ -1784,6 +1800,9 @@ message BackupStatus {
   repeated string forgotten = 10;
   // The repository was checked and is sound.
   bool checked = 11;
+  // For a PostgreSQL, MySQL or MariaDB backup: the databases in it. An agent
+  // that says none backed up only the app's.
+  repeated string databases = 12;
 }
 
 // CronRun is one run of a cron job: a fresh container from a workload's
@@ -1921,6 +1940,9 @@ message GetBackupURLRequest {
   // For an upload: how many bytes it has. An agent that says so also uploads
   // in parts when it is given a MultipartUpload. 0 when it does not say.
   uint64 size = 3;
+  // The agent restores and counts a backup of several databases. slipd gives
+  // no such backup to an agent that does not say so.
+  bool every_database = 4;
 }
 
 message GetBackupURLResponse {

@@ -38,6 +38,14 @@ const (
 	KeepaliveTimeout = 10 * time.Second
 )
 
+const (
+	// certReconnect is how long before its certificate expires a connection
+	// is ended, for the agent to come back with the one it has renewed by
+	// then, and certReconnectWait how long it gets for that at least.
+	certReconnect     = 30 * 24 * time.Hour
+	certReconnectWait = 24 * time.Hour
+)
+
 // NewGRPCServer returns a gRPC server for the agent endpoint, with TLS,
 // authentication and keepalives configured.
 func (cp *ControlPlane) NewGRPCServer() *grpc.Server {
@@ -65,19 +73,18 @@ func (cp *ControlPlane) authenticate(ctx context.Context, method string) (contex
 	if method == agentv1.AgentService_Enroll_FullMethodName {
 		return ctx, nil
 	}
-	p, ok := peer.FromContext(ctx)
-	if !ok {
-		return nil, status.Error(codes.Unauthenticated, "no peer information")
-	}
-	info, ok := p.AuthInfo.(credentials.TLSInfo)
-	if !ok || len(info.State.VerifiedChains) == 0 || len(info.State.VerifiedChains[0]) == 0 {
+	cert := nodeCertificate(ctx)
+	if cert == nil {
 		return nil, status.Error(codes.Unauthenticated, "a node certificate is required")
 	}
 	// Check again at the current time: a connection can outlive the
 	// certificate it was opened with.
-	nodeID, err := pki.VerifyNode(cp.ca.Cert, info.State.VerifiedChains[0][0], cp.now())
+	nodeID, expired, err := pki.VerifyNodeLate(cp.ca.Cert, cert, cp.now(), pki.NodeCertGrace)
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, "node certificate is not valid")
+	}
+	if expired && method != agentv1.AgentService_RenewCertificate_FullMethodName {
+		return nil, status.Error(codes.Unauthenticated, "node certificate has expired")
 	}
 	if _, err := cp.store.GetNode(ctx, nodeID); err != nil {
 		if errors.Is(err, state.ErrNotFound) {
@@ -85,7 +92,40 @@ func (cp *ControlPlane) authenticate(ctx context.Context, method string) (contex
 		}
 		return nil, status.Error(codes.Internal, "look up node")
 	}
+	if expired {
+		// The node is still a member, and only it has the key. But an old
+		// copy of its files must not do: once it has used a newer
+		// certificate, those before it are worth nothing.
+		newest, err := cp.store.NodeCertificateExpiry(ctx, nodeID)
+		if err != nil {
+			return nil, status.Error(codes.Internal, "look up node")
+		}
+		if cert.NotAfter.Before(newest) {
+			cp.log.Warn("a server's old certificate was refused", "node_id", nodeID, "expired_at", cert.NotAfter)
+			return nil, status.Error(codes.Unauthenticated, "node certificate has expired, and the server has a newer one")
+		}
+	}
 	return context.WithValue(ctx, nodeIDKey{}, nodeID), nil
+}
+
+// nodeCertificate is the certificate the caller connected with, or nil. TLS has
+// checked that the caller holds its key.
+func nodeCertificate(ctx context.Context) *x509.Certificate {
+	p, ok := peer.FromContext(ctx)
+	if !ok {
+		return nil
+	}
+	info, ok := p.AuthInfo.(credentials.TLSInfo)
+	if !ok || len(info.State.PeerCertificates) == 0 {
+		return nil
+	}
+	return info.State.PeerCertificates[0]
+}
+
+// untilReconnect is how long a connection made with a certificate may last.
+func untilReconnect(cert *x509.Certificate, now time.Time) time.Duration {
+	left := cert.NotAfter.Sub(now)
+	return max(left-certReconnect, min(certReconnectWait, left/2))
 }
 
 func (cp *ControlPlane) unaryAuth(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
@@ -238,6 +278,15 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 	if err := cp.store.SetNodeRestic(ctx, nodeID, req.GetRestic()); err != nil {
 		cp.log.Warn("record how a node backs up volumes", "node_id", nodeID, "err", err)
 	}
+	var reconnect <-chan time.Time
+	if cert := nodeCertificate(ctx); cert != nil {
+		if err := cp.store.UseNodeCertificate(ctx, nodeID, cert.NotAfter); err != nil {
+			cp.log.Warn("record a node's certificate", "node_id", nodeID, "err", err)
+		}
+		t := time.NewTimer(untilReconnect(cert, cp.now()))
+		defer t.Stop()
+		reconnect = t.C
+	}
 	// Only the agent on slipd's own machine serves the dashboard. Were
 	// another one believed, it could have the domain led to itself.
 	dashboard := ""
@@ -321,13 +370,34 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 			if err := cp.logState(ctx, doc, node, services); err != nil {
 				cp.log.Warn("log settings are not sent to the server", "node_id", nodeID, "err", err)
 			}
-			doc.IssuedAt = timestamppb.New(cp.now())
-			signed, err := desiredstate.Sign(cp.signingKey, doc)
-			if err != nil {
-				return status.Error(codes.Internal, "sign desired state")
+			limit := stateLimit(req)
+			if proto.Size(doc) > limit && doc.GetImages() != nil {
+				// It then deletes fewer old images, which can wait.
+				doc.Images.Known = nil
 			}
-			if err := stream.Send(&agentv1.WatchDesiredStateResponse{State: signed}); err != nil {
-				return err
+			if size := proto.Size(doc); size > limit {
+				if cp.refuseTooLarge(ctx, nodeID, services, size, limit) {
+					continue
+				}
+				// The agent would drop the connection, again and again. This
+				// way it still reports, and can be updated.
+				cp.log.Error("the settings of a server's services are too large to send; it gets no changes until they are smaller",
+					"node_id", nodeID, "bytes", size, "limit", limit)
+				if cp.troubles.setLarge(nodeID, int64(size)) {
+					cp.emitNode(EventNode, nodeID)
+				}
+			} else {
+				if cp.troubles.setLarge(nodeID, 0) {
+					cp.emitNode(EventNode, nodeID)
+				}
+				doc.IssuedAt = timestamppb.New(cp.now())
+				signed, err := desiredstate.Sign(cp.signingKey, doc)
+				if err != nil {
+					return status.Error(codes.Internal, "sign desired state")
+				}
+				if err := stream.Send(&agentv1.WatchDesiredStateResponse{State: signed}); err != nil {
+					return err
+				}
 			}
 			known = node.Generation
 		}
@@ -336,6 +406,8 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		case <-ctx.Done():
 			return status.FromContextError(ctx.Err()).Err()
 		case <-sub.wake:
+		case <-reconnect:
+			return status.Error(codes.Unavailable, "the certificate this connection was made with expires soon; connect again")
 		}
 	}
 }
@@ -371,17 +443,17 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 			p.Output = state.TrimOutput(cleanLog(p.GetOutput()))
 		}
 	}
-	const maxBuilds = 100
-	if len(req.GetBuilds()) > maxBuilds {
-		return nil, status.Error(codes.InvalidArgument, "too many builds in report")
-	}
+	// What is over is left out, not the whole report refused: then nothing
+	// in it would settle, and the next one would be no shorter.
+	nodeID := nodeIDFrom(ctx)
+	req.Builds = atMost(s.cp, nodeID, "builds", req.GetBuilds())
+	req.Backups = atMost(s.cp, nodeID, "backups", req.GetBackups())
+	req.CronRuns = atMost(s.cp, nodeID, "cron runs", req.GetCronRuns())
+	req.Moves = atMost(s.cp, nodeID, "moves", req.GetMoves())
 	for _, b := range req.GetBuilds() {
 		b.Workload = clean(b.GetWorkload())
 		b.Message = cleanMessage(b.GetMessage())
 		b.LogTail = cleanLog(b.GetLogTail())
-	}
-	if len(req.GetBackups()) > maxBuilds {
-		return nil, status.Error(codes.InvalidArgument, "too many backups in report")
 	}
 	for _, b := range req.GetBackups() {
 		b.Workload = clean(b.GetWorkload())
@@ -390,16 +462,10 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 			b.Snapshot = ""
 		}
 	}
-	if len(req.GetCronRuns()) > maxBuilds {
-		return nil, status.Error(codes.InvalidArgument, "too many cron runs in report")
-	}
 	for _, c := range req.GetCronRuns() {
 		c.JobId = clean(c.GetJobId())
 		c.Message = cleanMessage(c.GetMessage())
 		c.Output = state.TrimOutput(cleanLog(c.GetOutput()))
-	}
-	if len(req.GetMoves()) > maxBuilds {
-		return nil, status.Error(codes.InvalidArgument, "too many moves in report")
 	}
 	for _, m := range req.GetMoves() {
 		m.Workload = clean(m.GetWorkload())
@@ -408,7 +474,10 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	cleanPrune(req.GetLastPrune())
 	cleanSystem(req.GetSystem())
 	cleanLogsStatus(req.GetLogs())
-	nodeID := nodeIDFrom(ctx)
+	if last := s.cp.reports.last(nodeID); last != nil && withoutWorkloads(req) {
+		// It has not looked at them yet, which is not that none run.
+		req.Generation, req.Workloads = last.GetGeneration(), last.GetWorkloads()
+	}
 	// Builds first: if one cannot be recorded, the agent sends the report
 	// again.
 	if err := s.cp.settleBuilds(ctx, nodeID, s.cp.reports.builds(nodeID), req); err != nil {
@@ -423,10 +492,10 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		s.cp.log.Warn("record cron run status", "node_id", nodeID, "err", err)
 		return nil, status.Error(codes.Unavailable, "could not record cron run status; send it again")
 	}
-	before := s.cp.reports.workloads(nodeID)
+	before, addresses := s.cp.reports.workloads(nodeID), s.cp.reports.addressesOf(nodeID)
 	prunedBefore, systemBefore := s.cp.reports.lastPrune(nodeID), s.cp.reports.system(nodeID)
 	changed := s.cp.reports.set(nodeID, req, s.cp.now())
-	s.cp.meshAddressesChanged(ctx, nodeID, before, req)
+	s.cp.meshAddressesChanged(ctx, nodeID, addresses)
 	if changed {
 		s.cp.events.Publish(Event{Kind: EventService, Node: nodeID})
 	}
@@ -441,6 +510,18 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		return nil, status.Error(codes.Unavailable, "could not record the pre-deploy command; send it again")
 	}
 	return &agentv1.ReportStatusResponse{}, nil
+}
+
+// maxReported is how many builds, backups, cron runs or moves slipd takes from
+// one report.
+const maxReported = 1000
+
+func atMost[T any](cp *ControlPlane, nodeID, what string, list []T) []T {
+	if len(list) <= maxReported {
+		return list
+	}
+	cp.log.Warn("a server reported more than slipd takes at once", "node_id", nodeID, "what", what, "count", len(list))
+	return list[:maxReported]
 }
 
 func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuildSecretsRequest) (*agentv1.GetBuildSecretsResponse, error) {
@@ -606,10 +687,4 @@ func clean(s string) string {
 		s = string(r[:maxRunes])
 	}
 	return s
-}
-
-func newCertPool(ca *pki.CA) *x509.CertPool {
-	pool := x509.NewCertPool()
-	pool.AddCert(ca.Cert)
-	return pool
 }

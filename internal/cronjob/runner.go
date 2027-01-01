@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/cron"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 )
@@ -42,6 +43,8 @@ type Runner struct {
 	// container serving it. The state is the one that let the run start, so a
 	// newer one that holds runs back cannot give it a newer image.
 	Config func(ctx context.Context, ds *agentv1.DesiredState, workload string, serving bool) (docker.ContainerConfig, error)
+	// Command, if set, returns how a container made so takes a command.
+	Command func(ctx context.Context, cfg docker.ContainerConfig, command []string) ([]string, error)
 	// Current returns the newest desired state, or nil before one arrives.
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
@@ -58,8 +61,13 @@ type Runner struct {
 	// StopTimeout is how long a run's container gets to stop when it times
 	// out or is cancelled; 10s by default.
 	StopTimeout time.Duration
-	// Now is the clock; time.Now by default.
+	// Now is slipd's clock, by which it says when a run may start and is
+	// told when one did; time.Now by default.
 	Now func() time.Time
+	// ResultsFile, if set, is where the results of finished runs are kept
+	// until slipd has them, so that an agent that restarts does not run their
+	// commands again.
+	ResultsFile string
 
 	// reporting keeps reports in order: of two made at once, the later one
 	// is sent last.
@@ -73,6 +81,9 @@ type Runner struct {
 	// the runs that may have, or still make, a container.
 	settled *agentv1.DesiredState
 	going   map[string]int
+	// kept are the results in ResultsFile, by run.
+	kept     map[string]*agentv1.CronRunStatus
+	keptRead bool
 }
 
 type run struct {
@@ -152,6 +163,7 @@ func (r *Runner) Sync(ctx context.Context) {
 	started := r.startedContainers(ctx, ds)
 
 	r.mu.Lock()
+	r.loadResultsLocked()
 	for k, rn := range r.runs {
 		if _, ok := want[k]; ok {
 			continue
@@ -166,7 +178,11 @@ func (r *Runner) Sync(ctx context.Context) {
 	running := 0
 	for _, k := range order {
 		if rn, ok := r.runs[k]; !ok {
-			r.runs[k] = &run{spec: want[k]}
+			rn = &run{spec: want[k]}
+			if st := r.kept[k]; st != nil {
+				rn.status, rn.done = st, true // it ran before the agent restarted
+			}
+			r.runs[k] = rn
 		} else if rn.cancel != nil {
 			if !rn.done {
 				running++
@@ -177,6 +193,7 @@ func (r *Runner) Sync(ctx context.Context) {
 		}
 	}
 	r.order = order
+	r.dropResultsLocked(want)
 	for _, k := range order {
 		rn := r.runs[k]
 		if rn.cancel != nil || rn.done || running >= r.MaxRunning {
@@ -316,6 +333,7 @@ func (r *Runner) execute(ctx context.Context, k string, rn *run, ds *agentv1.Des
 	// last stopped: wait for it again.
 	started := r.Now()
 	var id string
+	var least time.Duration
 	cs, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelCronRun: k, reconcile.LabelNode: r.NodeID})
 	if err != nil {
 		if ctx.Err() == nil {
@@ -323,10 +341,17 @@ func (r *Runner) execute(ctx context.Context, k string, rn *run, ds *agentv1.Des
 		}
 		return
 	}
+	if len(cs) > 0 && cs[0].State == "created" {
+		// The agent stopped before it started the command, which must not
+		// pass for one that ended well.
+		r.remove(cs[0].ID, log)
+		cs = nil
+	}
 	if len(cs) > 0 {
-		id = cs[0].ID
+		id, least = cs[0].ID, lastLook
 		if cs[0].Created > 0 {
-			started = time.Unix(cs[0].Created, 0)
+			// How long ago, as Docker goes by this server's clock.
+			started = started.Add(-max(time.Since(time.Unix(cs[0].Created, 0)), 0))
 		}
 		log.Info("cron run picked up again", "container", cs[0].Name())
 	}
@@ -342,6 +367,14 @@ func (r *Runner) execute(ctx context.Context, k string, rn *run, ds *agentv1.Des
 			return
 		}
 		cfg.Cmd = spec.GetCommand()
+		if r.Command != nil {
+			if cfg.Cmd, err = r.Command(ctx, cfg, cfg.Cmd); err != nil {
+				if ctx.Err() == nil {
+					fail(err.Error())
+				}
+				return
+			}
+		}
 		if cfg.Labels == nil {
 			cfg.Labels = map[string]string{}
 		}
@@ -365,7 +398,7 @@ func (r *Runner) execute(ctx context.Context, k string, rn *run, ds *agentv1.Des
 	}
 
 	timeout := time.Duration(spec.GetTimeoutSeconds()) * time.Second
-	waitCtx, cancel := context.WithDeadline(ctx, started.Add(timeout))
+	waitCtx, cancel := context.WithTimeout(ctx, max(timeout-r.Now().Sub(started), least))
 	code, err := r.Docker.WaitContainer(waitCtx, id)
 	timedOut := waitCtx.Err() == context.DeadlineExceeded
 	cancel()
@@ -388,7 +421,7 @@ func (r *Runner) execute(ctx context.Context, k string, rn *run, ds *agentv1.Des
 		end.Message = "stopped after " + timeout.String()
 	case err != nil:
 		end.State = agentv1.CronRunState_CRON_RUN_STATE_FAILED
-		end.Message = err.Error()
+		end.Message = strings.ToValidUTF8(err.Error(), "")
 	case code == 0:
 		end.State = agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED
 	default:
@@ -403,7 +436,9 @@ func (r *Runner) execute(ctx context.Context, k string, rn *run, ds *agentv1.Des
 	if err != nil {
 		log.Warn("read cron run output", "err", err)
 	}
-	end.Output = stripTimes(out)
+	end.Output = cron.TrimOutput(stripTimes(out))
+	// Before the container goes, which is what says that it ran.
+	r.keepResult(k, end)
 	r.remove(id, log)
 	log.Info("cron run finished", "state", end.GetState().String(), "exit_code", end.GetExitCode())
 	r.setStatus(k, rn, end)

@@ -129,6 +129,9 @@ type Desired struct {
 	Waiting map[string]string
 	// Copies names the workloads that are one of two copies of a database.
 	Copies map[string]bool
+	// NeedsVolume gives, by workload, the volume that it must not start
+	// without.
+	NeedsVolume map[string]string
 	// OnceDone names the workloads that run once whose deploy has ended.
 	OnceDone map[string]bool
 	// Sleep is how long each workload that may sleep is idle before it does.
@@ -322,6 +325,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 			}
 			d.Waiting[w.GetName()] = w.GetWaiting()
 		}
+		if w.GetNeedsVolume() != "" {
+			if d.NeedsVolume == nil {
+				d.NeedsVolume = map[string]string{}
+			}
+			d.NeedsVolume[w.GetName()] = w.GetNeedsVolume()
+		}
 		if w.GetCopy() {
 			if d.Copies == nil {
 				d.Copies = map[string]bool{}
@@ -395,6 +404,9 @@ type Workloads struct {
 	// takes what they send; DefaultProxyName when empty.
 	TraceDir string
 	TraceTo  string
+	// TrialsFile, if set, is where the rollouts that have not finished are
+	// written down, for an agent that restarts.
+	TrialsFile string
 	// Wake, if set, runs another pass soon, such as when a pre-deploy
 	// command ends.
 	Wake func()
@@ -412,13 +424,18 @@ type Workloads struct {
 	// failed remembers rollouts that failed, so they are not retried until
 	// the desired state changes.
 	failed map[string]failure
+	// trials are the rollouts that have not finished, by workload.
+	trials                    map[string]trial
+	trialsRead, trialsUnsaved bool
 	// discard is the desired state's Discard, for the containers it creates.
 	discard map[string]bool
 	// names, sources and mesh are the desired state's, for the containers it
 	// creates.
 	names   map[string]WorkloadNames
 	sources map[string]string
-	mesh    *agentv1.Mesh
+	// needsVolume is the last pass's Desired.NeedsVolume.
+	needsVolume map[string]string
+	mesh        *agentv1.Mesh
 	// addresses caches serving containers' mesh addresses by container name.
 	addresses map[string]string
 	// captured holds the output of a container that failed its rollout,
@@ -490,6 +507,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	w.discard = desired.Discard
 	w.names = desired.Names
 	w.sources = desired.Sources
+	w.needsVolume = desired.NeedsVolume
 	w.mesh = desired.Mesh
 	w.mu.Unlock()
 
@@ -533,6 +551,8 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		byWorkload[name] = append(byWorkload[name], c)
 	}
 
+	w.loadTrials()
+	w.keepTrials()
 	runs, err := w.preDeployRuns(ctx)
 	if err != nil {
 		return err
@@ -542,7 +562,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	// Before any rollout moves traffic, know what serves every workload, so
 	// the proxy configuration a rollout loads leaves the others' routes be.
 	for _, spec := range specs {
-		w.setServing(spec.Name, w.servingNow(spec, byWorkload[spec.Name]))
+		w.setServing(spec.Name, w.servingNow(spec, w.proven(spec.Name, byWorkload[spec.Name])))
 	}
 	w.findSites(specs)
 
@@ -550,6 +570,9 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	report := &agentv1.ReportStatusRequest{Generation: desired.Generation}
 	wanted := map[string]bool{}
 	for _, spec := range specs {
+		if ctx.Err() != nil {
+			return ctx.Err() // the agent is stopping: nothing failed
+		}
 		wanted[spec.Name] = true
 		var st *agentv1.WorkloadStatus
 		var err error
@@ -584,6 +607,10 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		report.Workloads = append(report.Workloads, st)
 	}
 
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
 	// Remove what is no longer wanted. Sorted for predictable logs.
 	var unwanted []string
 	for name := range byWorkload {
@@ -616,6 +643,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		}
 		w.Log.Info("workload removed", "workload", name)
 	}
+	w.tidyTrials(wanted)
 	if err := w.tidySites(specs); err != nil {
 		errs = append(errs, err)
 	}
@@ -671,13 +699,24 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 		return st, fmt.Errorf("invalid spec, leaving containers as they are: %w", err)
 	}
 
+	// A rollout the agent did not see to its end comes first: its container
+	// counts for nothing until it has passed its check.
+	nk := w.netKey(spec.Name)
+	untried, existing, err := w.unfinished(ctx, spec, hash, nk, existing)
+	if err != nil {
+		w.setServing(spec.Name, w.describeOld(st, existing))
+		if f, ok := w.failure(spec.Name); ok && f.hash == hash && f.deploy == deploy {
+			w.reportFailure(st, f)
+		}
+		return st, err
+	}
+
 	if spec.Once != nil {
 		return w.reconcileOnce(ctx, spec, turn, existing)
 	}
 
 	// Off the mesh, containers made for it stay: they still serve, and the
 	// mesh may only be down for a moment.
-	nk := w.netKey(spec.Name)
 	var current, old []docker.Container
 	for _, c := range existing {
 		if spec.Site == nil && c.Labels[LabelSpecHash] == hash && (nk == "" || c.Labels[LabelNet] == nk) {
@@ -732,6 +771,11 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 		blocked, failed = turn.waiting, turn.step == agentv1.PreDeployStep_PRE_DEPLOY_STEP_FAILED
 	}
 	if blocked != "" && len(current) == 0 {
+		if untried != nil {
+			if old, err = w.undo(ctx, spec.Name, append(slices.Clone(old), *untried)); err != nil {
+				return st, err
+			}
+		}
 		w.Watch.unserve(spec.Name)
 		previous := w.describeOld(st, old)
 		w.setServing(spec.Name, previous)
@@ -814,7 +858,7 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	// still serves the workload.
 	previous := w.describeOld(st, old)
 	w.setServing(spec.Name, previous)
-	if hold && st.State != agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED {
+	if hold && untried == nil && st.State != agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED {
 		// A replica waiting for the ones before it to take the deploy.
 		st.Message = "waiting for the replicas before it to deploy"
 		return st, nil
@@ -827,13 +871,18 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	}
 
 	var id string
-	var err error
-	if spec.Site != nil {
+	switch {
+	case spec.Site != nil:
 		err = w.rolloutSite(ctx, spec, hash, old)
-	} else {
+	case untried != nil:
+		id, err = w.resume(ctx, spec, r, *untried, old)
+	default:
 		id, err = w.rollout(ctx, spec, hash, r, old)
 	}
 	if id == "" && err != nil {
+		if ctx.Err() != nil {
+			return st, err // the agent is stopping: it did not fail
+		}
 		f := failure{hash: hash, deploy: deploy, message: err.Error()}
 		w.mu.Lock()
 		f.logs = w.captured[spec.Name]

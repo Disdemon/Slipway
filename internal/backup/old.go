@@ -108,7 +108,7 @@ for v in "$n"/*; do touch "$v/$s/ready" || { undo; exit 3; }; done
 sync
 swap`
 
-// oldJob is a copy that was begun. It is kept in a file, so that an agent that
+// oldJob is a copy, or a restore of files, that was begun. It is kept in a file, so that an agent that
 // starts again leaves the workloads stopped until their files are whole.
 type oldJob struct {
 	Workload string `json:"workload"`
@@ -117,6 +117,9 @@ type oldJob struct {
 	Volumes []string `json:"volumes"`
 	// Note is what to say of it once it is done.
 	Note string `json:"note,omitempty"`
+	// Restore is set for a restore of files instead, which its job in the
+	// desired state does again: the job's number.
+	Restore uint64 `json:"restore,omitempty"`
 }
 
 func (r *Runner) oldJobsFile() string {
@@ -160,9 +163,9 @@ func (r *Runner) noteOldJob(j oldJob) error {
 	return fileutil.WriteAtomic(r.oldJobsFile(), raw, 0o600)
 }
 
-// HoldCopies keeps the workloads stopped whose files were being copied when the
-// agent stopped. It has to come before the reconciler's first pass; Run then
-// sees to the copies.
+// HoldCopies keeps the workloads stopped whose files were being copied or
+// restored when the agent stopped. It has to come before the reconciler's first
+// pass; Run then sees to them.
 func (r *Runner) HoldCopies() {
 	r.defaults()
 	r.mu.Lock()
@@ -175,8 +178,15 @@ func (r *Runner) HoldCopies() {
 		if r.copying[j.Workload] {
 			continue
 		}
+		why := heldByCopy
+		if j.Restore > 0 {
+			why = heldByRestore(j.Restore)
+		}
 		for _, w := range j.Held {
-			r.Pauses.Pause(w, heldByCopy)
+			r.Pauses.Pause(w, why)
+		}
+		if j.Restore > 0 {
+			continue
 		}
 		r.settledLocked(j.Workload, OldCopy{State: "running"})
 	}
@@ -209,6 +219,12 @@ func (r *Runner) settleCopies(ctx context.Context) {
 		return
 	}
 	for _, j := range jobs {
+		if j.Restore > 0 {
+			if err := r.settleRestore(ctx, j); err != nil {
+				r.Log.Warn("let a service go whose restore was given up", "workload", j.Workload, "err", err)
+			}
+			continue
+		}
 		end, err := r.settleOld(ctx, j)
 		if err == nil {
 			err = r.noteOldJob(oldJob{Workload: j.Workload})
@@ -226,6 +242,34 @@ func (r *Runner) settleCopies(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// settleRestore lets the workloads go that wait for a restore which slipd has
+// given up. One it still asks for runs again, and lets them go itself.
+func (r *Runner) settleRestore(ctx context.Context, j oldJob) error {
+	if r.Current() == nil || r.listed(key{j.Workload, j.Restore}) {
+		return nil
+	}
+	d, err := r.volumeDocker()
+	if err != nil {
+		return err
+	}
+	left, err := r.Docker.ListContainers(ctx, map[string]string{LabelHelper: j.Workload})
+	if err != nil {
+		return err
+	}
+	for _, c := range left {
+		if err := d.RemoveContainer(ctx, c.ID); err != nil {
+			return err
+		}
+	}
+	if err := r.noteOldJob(oldJob{Workload: j.Workload}); err != nil {
+		return err
+	}
+	for _, w := range j.Held {
+		r.Pauses.Resume(w)
+	}
+	return nil
 }
 
 // settleOld finishes or undoes one copy.

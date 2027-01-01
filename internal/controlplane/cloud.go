@@ -30,6 +30,12 @@ const (
 	// cloudInterval is how often servers that are booting or being
 	// destroyed are checked.
 	cloudInterval = 15 * time.Second
+	// cloudAsking is how long a provider may still be making a server that
+	// it was asked for, before Slipway looks for it there.
+	cloudAsking = 90 * time.Second
+	// cloudUnmade is when a server that its provider does not have was never
+	// made.
+	cloudUnmade = 10 * time.Minute
 )
 
 // cloudState is what the cloud loop keeps between passes.
@@ -201,26 +207,53 @@ func (cp *ControlPlane) CreateCloudServer(ctx context.Context, req CreateCloudSe
 	if err != nil {
 		return state.CloudServer{}, err
 	}
-	srv, err := p.Create(ctx, cloud.CreateRequest{Name: req.Name, Region: req.Region, Size: req.Size, Image: req.Image,
-		UserData: cloud.UserData(issued.InstallCommand)})
-	if err != nil {
-		return state.CloudServer{}, unavailableError{err.Error()}
-	}
+	// It costs money from the moment it is made, so it is written down before,
+	// and nobody leaving may stop what follows.
 	now := cp.now()
-	c := state.CloudServer{ID: "cs_" + randomHex(6), Provider: req.Provider, ProviderID: srv.ID, Name: req.Name, Region: req.Region,
-		Size: req.Size, Image: req.Image, Monthly: price, Currency: size.Currency, IPv4: srv.IPv4, IPv6: srv.IPv6,
-		Status: state.CloudBooting, Message: "Installing Docker and slip-agent; it joins in a few minutes.", JoinTokenID: tok.ID,
+	c := state.CloudServer{ID: "cs_" + randomHex(6), Provider: req.Provider, Name: req.Name, Region: req.Region,
+		Size: req.Size, Image: req.Image, Monthly: price, Currency: size.Currency,
+		Status: state.CloudCreating, Message: fmt.Sprintf("Asking %s for it.", cloud.Title(req.Provider)), JoinTokenID: tok.ID,
 		CreatedAt: now, UpdatedAt: now}
 	if err := cp.store.AddCloudServer(ctx, c); err != nil {
-		// Do not leave a server nobody knows about running.
-		if derr := p.Delete(context.WithoutCancel(ctx), srv.ID); derr != nil {
-			cp.log.Error("cloud: destroy a server that could not be recorded", "provider", req.Provider, "id", srv.ID, "err", derr)
+		return state.CloudServer{}, err
+	}
+	ctx = context.WithoutCancel(ctx)
+	srv, err := p.Create(ctx, cloud.CreateRequest{Name: req.Name, Region: req.Region, Size: req.Size, Image: req.Image,
+		UserData: cloud.UserData(issued.InstallCommand), Marker: c.ID})
+	switch {
+	case cloud.Refused(err):
+		if derr := cp.store.DeleteCloudServer(ctx, c.ID); derr != nil {
+			cp.log.Error("cloud: forget a server that was not made", "name", c.Name, "err", derr)
+		}
+		return state.CloudServer{}, unavailableError{err.Error()}
+	case err != nil:
+		// It may have been made all the same. cloudPass looks.
+		cp.log.Warn("cloud: no clear answer about a new server", "provider", req.Provider, "name", c.Name, "err", err)
+		c.Message = fmt.Sprintf("%s did not say whether it made the server. Slipway looks for it there in a minute or two.", cloud.Title(c.Provider))
+	default:
+		c = made(c, srv)
+	}
+	if err := cp.store.UpdateCloudServer(ctx, c, now); err != nil {
+		if errors.Is(err, state.ErrNotFound) && c.ProviderID != "" {
+			// Removed meanwhile: do not leave it running with nobody knowing.
+			if derr := p.Delete(ctx, srv.ID); derr != nil {
+				cp.log.Error("cloud: destroy a server that was removed meanwhile", "provider", req.Provider, "id", srv.ID, "err", derr)
+			}
 		}
 		return state.CloudServer{}, err
 	}
 	cp.log.Info("cloud server created", "provider", req.Provider, "name", req.Name, "size", req.Size, "region", req.Region)
 	cp.emitNode(EventNode, "")
 	return c, nil
+}
+
+// made is a cloud server once its provider has it.
+func made(c state.CloudServer, srv cloud.Server) state.CloudServer {
+	c.ProviderID, c.IPv4, c.IPv6 = srv.ID, srv.IPv4, srv.IPv6
+	if c.Status == state.CloudCreating {
+		c.Status, c.Message = state.CloudBooting, "Installing Docker and slip-agent; it joins in a few minutes."
+	}
+	return c
 }
 
 // RemoveCloudServer destroys a server that has not joined, or failed to.
@@ -242,11 +275,21 @@ func (cp *ControlPlane) RemoveCloudServer(ctx context.Context, id string) error 
 
 // destroyCloudServer destroys a server at its provider, and forgets it.
 func (cp *ControlPlane) destroyCloudServer(ctx context.Context, c state.CloudServer) error {
-	if c.ProviderID != "" {
-		p, err := cp.cloudProvider(ctx, c.Provider)
-		if err != nil {
-			return fmt.Errorf("destroy %s: %w", c.Name, err)
+	p, err := cp.cloudProvider(ctx, c.Provider)
+	if err != nil {
+		return fmt.Errorf("destroy %s: %w", c.Name, err)
+	}
+	if c.ProviderID == "" {
+		if cp.now().Sub(c.CreatedAt) < cloudAsking {
+			return fmt.Errorf("%w: %s is still being made; try again in two minutes", ErrConflict, c.Name)
 		}
+		srv, err := p.Find(ctx, c.ID)
+		if err != nil && !errors.Is(err, cloud.ErrGone) {
+			return unavailableError{fmt.Sprintf("look for %s at %s: %v", c.Name, cloud.Title(c.Provider), err)}
+		}
+		c.ProviderID = srv.ID
+	}
+	if c.ProviderID != "" {
 		if err := p.Delete(ctx, c.ProviderID); err != nil {
 			return unavailableError{fmt.Sprintf("destroy %s at %s: %v", c.Name, cloud.Title(c.Provider), err)}
 		}
@@ -260,18 +303,27 @@ func (cp *ControlPlane) destroyCloudServer(ctx context.Context, c state.CloudSer
 
 // beforeRemoveNode notes what a cloud server's node runs, before the node
 // is removed, so the server is destroyed once those services run elsewhere.
-func (cp *ControlPlane) beforeRemoveNode(ctx context.Context, nodeID string) (*state.CloudServer, []serviceKey) {
+// Services with files do not start elsewhere, so nothing waits for them: the
+// server only goes when somebody agreed to do without those.
+func (cp *ControlPlane) beforeRemoveNode(ctx context.Context, nodeID string) (*state.CloudServer, []serviceKey, error) {
 	c, err := cp.store.CloudServer(ctx, nodeID)
-	if err != nil || c.NodeID != nodeID {
-		return nil, nil
+	if errors.Is(err, state.ErrNotFound) || err == nil && c.NodeID != nodeID {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	_, services, err := cp.store.NodeServices(ctx, nodeID)
+	if err != nil {
+		return nil, nil, err
 	}
 	var keys []serviceKey
-	if _, services, err := cp.store.NodeServices(ctx, nodeID); err == nil {
-		for _, s := range services {
+	for _, s := range services {
+		if len(s.Spec.Volumes) == 0 {
 			keys = append(keys, serviceKey{s.Project, s.Environment, s.Name})
 		}
 	}
-	return &c, keys
+	return &c, keys, nil
 }
 
 // afterRemoveNode marks a removed node's cloud server to be destroyed, or
@@ -353,6 +405,10 @@ func (cp *ControlPlane) cloudPass(ctx context.Context) {
 	}
 	now := cp.now()
 	for _, c := range list {
+		if c.Status == state.CloudReady && c.ProviderID == "" {
+			cp.checkBooting(ctx, c, now) // it joined before its provider answered
+			continue
+		}
 		switch c.Status {
 		case state.CloudBooting, state.CloudCreating:
 			cp.checkBooting(ctx, c, now)
@@ -378,7 +434,9 @@ func (cp *ControlPlane) cloudPass(ctx context.Context) {
 // checkBooting follows a server that has not joined yet.
 func (cp *ControlPlane) checkBooting(ctx context.Context, c state.CloudServer, now time.Time) {
 	before := c
-	if now.Sub(c.CreatedAt) > CloudJoinTimeout {
+	if c.ProviderID == "" {
+		c = cp.lookForServer(ctx, c, now)
+	} else if now.Sub(c.CreatedAt) > CloudJoinTimeout {
 		c.Status = state.CloudFailed
 		c.Message = fmt.Sprintf("It did not join in %s. It still costs money: see its console at %s, or remove it to destroy it.",
 			CloudJoinTimeout, cloud.Title(c.Provider))
@@ -399,6 +457,28 @@ func (cp *ControlPlane) checkBooting(ctx context.Context, c state.CloudServer, n
 		}
 		cp.emitNode(EventNode, "")
 	}
+}
+
+// lookForServer finds out whether a provider made a server that it gave no
+// answer about.
+func (cp *ControlPlane) lookForServer(ctx context.Context, c state.CloudServer, now time.Time) state.CloudServer {
+	if now.Sub(c.CreatedAt) < cloudAsking {
+		return c
+	}
+	p, err := cp.cloudProvider(ctx, c.Provider)
+	if err == nil {
+		var srv cloud.Server
+		if srv, err = p.Find(ctx, c.ID); err == nil {
+			return made(c, srv)
+		}
+	}
+	switch {
+	case !errors.Is(err, cloud.ErrGone):
+		cp.log.Warn("cloud: look for a server", "name", c.Name, "err", err)
+	case c.Status == state.CloudCreating && now.Sub(c.CreatedAt) > cloudUnmade:
+		c.Status, c.Message = state.CloudFailed, fmt.Sprintf("%s did not make it. Remove it here and try again.", cloud.Title(c.Provider))
+	}
+	return c
 }
 
 func randomHex(n int) string {

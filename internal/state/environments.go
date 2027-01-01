@@ -49,6 +49,9 @@ type EnvironmentCopy struct {
 type EnvChange struct {
 	// Env replaces the plain variables; nil keeps them.
 	Env map[string]string
+	// ChangeEnv sets the plain variables named, or removes those whose
+	// value is nil. Variables not named are kept.
+	ChangeEnv map[string]*string
 	// Secrets sets the secrets named, or removes those whose value is nil.
 	// Secrets not named are kept.
 	Secrets map[string]*string

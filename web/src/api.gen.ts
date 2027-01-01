@@ -1141,7 +1141,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change how long logs are kept
+         * @description What you leave out stays as it is.
+         */
+        patch: operations["changeHowLongLogsAreKept"];
         trace?: never;
     };
     "/api/v1/members": {
@@ -1170,14 +1174,18 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change a member's role and projects */
-        put: operations["changeMemberRoleAndProjects"];
+        /** Set a member's role and projects */
+        put: operations["setMemberRoleAndProjects"];
         post?: never;
         /** Remove a member */
         delete: operations["removeMember"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a member's role or projects
+         * @description What you leave out stays as it is.
+         */
+        patch: operations["changeMemberRoleOrProjects"];
         trace?: never;
     };
     "/api/v1/members/{id}/password": {
@@ -1281,7 +1289,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a server */
+        /**
+         * Remove a server
+         * @description Refused while services have files on it, as those do not move by themselves: move or delete them first, or name them in losing.
+         */
         delete: operations["removeServer"];
         options?: never;
         head?: never;
@@ -1398,6 +1409,26 @@ export interface paths {
         put?: never;
         /** Clean up a server's old images */
         post: operations["cleanUpServerOldImages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{id}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See what removing a server would do
+         * @description files are the services whose files are only there. destroys is set for a server Slipway made, whose disk goes too unless it is kept.
+         */
+        get: operations["seeWhatRemovingServerWouldDo"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1999,6 +2030,43 @@ export interface paths {
         patch: operations["changeEnvironmentSettings"];
         trace?: never;
     };
+    "/api/v1/projects/{project}/left-databases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List deleted databases whose files are still there */
+        get: operations["listDeletedDatabasesWhoseFilesAreStillThere"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/left-databases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a database on the files a deleted one left
+         * @description With its version, settings and passwords, on the server the files are on.
+         */
+        post: operations["makeDatabaseOnFilesDeletedOneLeft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/logs": {
         parameters: {
             query?: never;
@@ -2095,7 +2163,7 @@ export interface paths {
         get: operations["listProjectPreviews"];
         /**
          * Turn on preview environments
-         * @description Or change their settings.
+         * @description Or set all their settings.
          */
         put: operations["turnOnPreviewEnvironments"];
         /**
@@ -2107,7 +2175,11 @@ export interface paths {
         delete: operations["turnOffPreviewEnvironments"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the settings of preview environments
+         * @description What you leave out stays as it is.
+         */
+        patch: operations["changeSettingsOfPreviewEnvironments"];
         trace?: never;
     };
     "/api/v1/projects/{project}/previews/{environment}": {
@@ -2202,7 +2274,7 @@ export interface paths {
         get: operations["showService"];
         /**
          * Create or replace a service
-         * @description Anything you leave out goes back to its default. To change one thing of a service you already have, use the route for it, such as Set the image.
+         * @description Anything you leave out goes back to its default. To change one thing of a service you already have, use the route for it, such as Set the image. With `new`, a name that is taken is refused instead.
          */
         put: operations["createOrReplaceService"];
         post?: never;
@@ -2235,6 +2307,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/backup-schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change when a service is backed up
+         * @description For a database, file storage or a service with folders. What you leave out stays as it is, and nothing is deployed.
+         */
+        patch: operations["changeWhenServiceIsBackedUp"];
         trace?: never;
     };
     "/api/v1/projects/{project}/services/{name}/backups": {
@@ -2312,6 +2404,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/build-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set how long a build may take
+         * @description 0 is the default, an hour.
+         */
+        put: operations["setHowLongBuildMayTake"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/builds": {
         parameters: {
             query?: never;
@@ -2344,6 +2456,26 @@ export interface paths {
         get: operations["showBuildAndItsLog"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/builds/{number}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a build
+         * @description One that waits or runs. The service keeps running what it runs.
+         */
+        post: operations["cancelBuild"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2735,7 +2867,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the restore tests
+         * @description What you leave out stays as it is.
+         */
+        patch: operations["changeRestoreTests"];
         trace?: never;
     };
     "/api/v1/projects/{project}/services/{name}/drills": {
@@ -2782,7 +2918,7 @@ export interface paths {
         get?: never;
         /**
          * Set variables and secrets
-         * @description `env` replaces every variable the service has: send them all, or leave it out. `secrets` changes only those you name.
+         * @description `env` replaces every variable the service has: send them all, or leave it out. `change_env` and `secrets` change only those you name; null removes one.
          */
         put: operations["setVariablesAndSecrets"];
         post?: never;
@@ -3715,7 +3851,7 @@ export interface paths {
         get: operations["showSharedVariables"];
         /**
          * Set the shared variables
-         * @description `env` replaces every shared variable: send them all, or leave it out. `secrets` changes only those you name.
+         * @description `env` replaces every shared variable: send them all, or leave it out. `change_env` and `secrets` change only those you name; null removes one.
          */
         put: operations["setSharedVariables"];
         post?: never;
@@ -4133,7 +4269,11 @@ export interface paths {
         delete: operations["removeSingleSignOnProvider"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a single sign-on provider
+         * @description What you leave out stays as it is.
+         */
+        patch: operations["changeSingleSignOnProvider"];
         trace?: never;
     };
     "/api/v1/status-pages": {
@@ -4162,14 +4302,18 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change a status page */
-        put: operations["changeStatusPage"];
+        /** Replace a status page */
+        put: operations["replaceStatusPage"];
         post?: never;
         /** Delete a status page */
         delete: operations["deleteStatusPage"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a status page
+         * @description What you leave out stays as it is.
+         */
+        patch: operations["changeStatusPage"];
         trace?: never;
     };
     "/api/v1/status-pages/{id}/incidents": {
@@ -4736,6 +4880,8 @@ export interface components {
             counts?: components["schemas"]["Counts"] | null;
             /** Format: date-time */
             created_at: string;
+            /** @description The databases in a backup of a PostgreSQL, MySQL or MariaDB server, or in the one a restore or drill restores. Empty for one that has only the app's. */
+            databases?: string[];
             engine: string;
             /** Format: date-time */
             finished_at?: string | null;
@@ -4775,6 +4921,8 @@ export interface components {
             counts?: components["schemas"]["Counts"] | null;
             /** Format: date-time */
             created_at: string;
+            /** @description The databases in a backup of a PostgreSQL, MySQL or MariaDB server, or in the one a restore or drill restores. Empty for one that has only the app's. */
+            databases?: string[];
             engine: string;
             environment: string;
             /** Format: date-time */
@@ -4818,6 +4966,14 @@ export interface components {
             id: string;
             project: string;
             service: string;
+        };
+        /** @description For a database, file storage or a service with volumes. What is left out stays as it is. */
+        BackupScheduleRequest: {
+            keep?: number | null;
+            /** @description Hourly, daily, weekly or empty for none. */
+            schedule?: string | null;
+            /** @description Stops a service with volumes while they are copied. */
+            stop?: boolean | null;
         };
         /** @description An empty secret key keeps the stored one. */
         BackupStorageRequest: {
@@ -5716,6 +5872,7 @@ export interface components {
             /** @description Daily, weekly or off; empty means daily. */
             schedule?: string;
         };
+        /** @description The body of PUT .../services/{name}/drill, and of PATCH, where what is left out stays as it is. */
         DrillSettingsRequest: {
             at?: string;
             check?: string;
@@ -5991,6 +6148,8 @@ export interface components {
             dockerfile?: string;
             /** @description An https URL; normalized to end in .git. */
             repository?: string;
+            /** @description How long a build may take, an hour if zero. Zero on the way in keeps what the service has. */
+            timeout_seconds?: number;
             /** @description `wait_for_ci`, when true, holds a pushed commit's build until every check the git host reports on it has succeeded, and `ci_timeout_seconds` is how long it may take, an hour if zero. Nil on the way in keeps what the service has. */
             wait_for_ci?: boolean | null;
             /** @description The paths a push must change to build the service, as globs from the repository's root, "!" for ones that do not count; empty builds on every push. */
@@ -6362,6 +6521,16 @@ export interface components {
             /** @description Where it comes from: a repository, an image, an engine. */
             what: string;
         };
+        /** @description A deleted database whose files are still on its server. */
+        LeftDatabase: {
+            database: components["schemas"]["Database"];
+            /** Format: date-time */
+            deleted_at: string;
+            id: string;
+            name: string;
+            /** @description The server with the files; empty once that was removed. */
+            node_id?: string;
+        };
         /** @description A secret that is not as the store has it. */
         LeftOut: {
             name: string;
@@ -6491,6 +6660,7 @@ export interface components {
             retry_after_seconds?: number | null;
             title?: string | null;
         };
+        /** @description The body of PUT /api/v1/members/{id}, and of PATCH, where what is left out stays as it is. */
         MemberRequest: {
             all_projects?: boolean;
             projects?: string[];
@@ -6761,6 +6931,13 @@ export interface components {
             platform: string;
             title: string;
         };
+        /** @description What removing a server would do to the files on it. */
+        NodeRemoval: {
+            /** @description Set when the server and its disk go too, unless it is kept. */
+            destroys: boolean;
+            /** @description The services whose files are only there. */
+            files: components["schemas"]["StayingFiles"][];
+        };
         /** @description A node as the API shows it. */
         NodeStatus: {
             agent_version: string;
@@ -6771,6 +6948,8 @@ export interface components {
             builder?: components["schemas"]["BuilderSettings"] | null;
             /** @description Nil until the node has sent metrics. */
             capacity?: components["schemas"]["NodeCapacity"] | null;
+            /** @description How far the node's clock is ahead of slipd's, negative when it is behind; absent when it is right, or not known. */
+            clock_ahead_seconds?: number;
             /** @description Set when Slipway made the server at a provider; removing the node destroys it there. */
             cloud?: components["schemas"]["NodeCloud"] | null;
             connected: boolean;
@@ -6789,6 +6968,8 @@ export interface components {
             os: string;
             /** @description What the node last reported about its edge proxy. */
             proxy?: components["schemas"]["ProxyStatus"] | null;
+            /** @description The size in bytes of all its settings, when they are too large to send: the node gets no changes until they are smaller. */
+            state_too_large?: number;
             /** @description Nil until the node has said what it runs. */
             system?: components["schemas"]["NodeSystem"] | null;
             /** @description Set when visitors come to the node through Cloudflare. */
@@ -6967,6 +7148,16 @@ export interface components {
             service: string;
             value?: string;
         };
+        /** @description A time a database cannot be brought back to, between two it can. */
+        PITRGap: {
+            /** Format: date-time */
+            from: string;
+            /**
+             * Format: date-time
+             * @description Nil while it lasts: until the next base backup.
+             */
+            until?: string | null;
+        };
         /** @description `on` or off, and how many days back it can recover to. */
         PITRRequest: {
             keep?: number;
@@ -6992,6 +7183,8 @@ export interface components {
              * @description `from` and `until` bound the times it can recover to; null when it cannot recover yet.
              */
             from?: string | null;
+            /** @description The times from `from` on that it cannot recover to, as part of the log is missing. */
+            gaps?: components["schemas"]["PITRGap"][];
             keep: number;
             /** @description The newest base backup, finished or not. */
             last_base?: components["schemas"]["Backup"] | null;
@@ -7255,7 +7448,7 @@ export interface components {
             /** @description How long a preview lives after its last update. */
             ttl_seconds: number;
         };
-        /** @description Zero values take the defaults: a TTL of 72 hours and at most 5 previews. */
+        /** @description Zero values take the defaults: a TTL of 72 hours and at most 5 previews. With PATCH, what is left out stays as it is. */
         PreviewSettingsRequest: {
             /** @description The environment previews copy; empty means production. */
             base?: string;
@@ -7359,6 +7552,8 @@ export interface components {
             /** @description `memory_reserved_bytes` and `cpu_reserved_millis` are kept for the workload when its server is short of either. */
             memory_reserved_bytes?: number;
             name?: string;
+            /** @description Refuses a name that is taken, instead of changing the service that has it. */
+            new?: boolean;
             /** @description Has the workload run once per deploy and stop, rather than be kept running, and `wait_for` names the services of its environment whose latest deploy must have ended well before a new version of it starts. */
             once?: components["schemas"]["Once"] | null;
             pinned_node?: string;
@@ -7620,7 +7815,7 @@ export interface components {
             updated_at: string;
             username?: string;
         };
-        /** @description An empty client_secret keeps the saved one. */
+        /** @description An empty client_secret keeps the saved one. With PATCH, what is left out stays as it is. */
         SSOProviderRequest: {
             client_id?: string;
             client_secret?: string;
@@ -7905,10 +8100,13 @@ export interface components {
             cpu_millis?: number;
             memory_bytes?: number;
         };
-        /** @description `env` replaces the service's variables; leaving it out keeps them. `secrets` sets the secrets named, removing those set to null, and keeps the rest; their values are never returned. `build` sets which of the variables named the builds get: "runtime", "build" or "build-only"; the others keep theirs. */
+        /** @description `env` replaces the service's variables; leaving it out keeps them. `change_env` sets only the variables named, and removes those set to null. `secrets` sets the secrets named, removing those set to null, and keeps the rest; their values are never returned. `build` sets which of the variables named the builds get: "runtime", "build" or "build-only"; the others keep theirs. */
         SetEnvRequest: {
             build?: {
                 [key: string]: string;
+            };
+            change_env?: {
+                [key: string]: string | null;
             };
             env?: {
                 [key: string]: string;
@@ -7930,6 +8128,9 @@ export interface components {
         };
         /** @description As SetEnvRequest, for the variables every service of the environment can refer to. */
         SetSharedRequest: {
+            change_env?: {
+                [key: string]: string | null;
+            };
             env?: {
                 [key: string]: string;
             };
@@ -8076,6 +8277,11 @@ export interface components {
             engine: string;
             service: string;
         };
+        /** @description A service of a stack's file that is not as the file says. */
+        StackFailure: {
+            reason: string;
+            service: string;
+        };
         /** @description Where a stack's file is: a path in a repository's branch. */
         StackGit: {
             branch?: string;
@@ -8107,6 +8313,8 @@ export interface components {
             created_at: string;
             environment: string;
             error?: string;
+            /** @description Names the services that were just applied and could not be made or changed. Empty when the stack is only read: its warnings keep why. */
+            failed?: components["schemas"]["StackFailure"][];
             git?: components["schemas"]["StackGit"] | null;
             id: string;
             /** @description The file's format: StackCompose or StackSlipway. */
@@ -8195,7 +8403,7 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description The body of POST and PUT /api/v1/status-pages. */
+        /** @description The body of POST and PUT /api/v1/status-pages, and of PATCH, where what is left out stays as it is. */
         StatusPageRequest: {
             accent?: string;
             description?: string;
@@ -8215,6 +8423,22 @@ export interface components {
             past_incidents: components["schemas"]["Incident"][];
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description A service with files on a server, which do not go with it when the server is removed. */
+        StayingFiles: {
+            /**
+             * Format: date-time
+             * @description When it was last backed up, if it was.
+             */
+            backed_up_at?: string | null;
+            database?: boolean;
+            environment: string;
+            /** @description Names the service, as people see it. */
+            label: string;
+            /** @description Set when the service runs elsewhere, and a move left a copy here that may be the only one with what is in it. */
+            old_copy?: boolean;
+            project: string;
+            service: string;
         };
         /** @description One tool call of a plan. Only the arguments its tool reads are set. */
         Step: {
@@ -8609,6 +8833,8 @@ export interface components {
         };
         /** @description One move of a database to a newer version, or a practice of it. */
         Upgrade: {
+            /** @description Set when the old data is on a server that the database has left since, so that it cannot go back to it. */
+            away?: boolean;
             /** @description The state of the data that is left over, CopyKept or CopyDeleting: the old data after an upgrade, the newer after going back. */
             cleanup?: string;
             cleanup_error?: string;
@@ -11611,6 +11837,44 @@ export interface operations {
             };
         };
     };
+    changeHowLongLogsAreKept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "retention_days": 14
+                 *     }
+                 */
+                "application/json": components["schemas"]["LogSettings"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogSettingsView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listMembers: {
         parameters: {
             query?: never;
@@ -11675,7 +11939,7 @@ export interface operations {
             };
         };
     };
-    changeMemberRoleAndProjects: {
+    setMemberRoleAndProjects: {
         parameters: {
             query?: never;
             header?: never;
@@ -11729,6 +11993,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeMemberRoleOrProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Its ID, as in the list. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
             };
             /** @description What is wrong. */
             default: {
@@ -11926,6 +12226,8 @@ export interface operations {
             query?: {
                 /** @description true keeps a cloud server running at its provider. */
                 keep?: string;
+                /** @description The services whose files on it may be lost, as GET /nodes/{id}/removal labels them, separated by commas. */
+                losing?: string;
             };
             header?: never;
             path: {
@@ -12232,6 +12534,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Cleanup"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    seeWhatRemovingServerWouldDo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The server's ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeRemoval"];
                 };
             };
             /** @description What is wrong. */
@@ -13595,6 +13929,92 @@ export interface operations {
             };
         };
     };
+    listDeletedDatabasesWhoseFilesAreStillThere: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        databases: components["schemas"]["LeftDatabase"][];
+                    };
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    makeDatabaseOnFilesDeletedOneLeft: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description Its ID, as in the list. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "db"
+                 *     }
+                 */
+                "application/json": {
+                    name?: string;
+                    node?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It was made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     readEnvironmentNewestLogLines: {
         parameters: {
             query?: {
@@ -13937,6 +14357,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeSettingsOfPreviewEnvironments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewSettingsRequest"];
+            };
+        };
         responses: {
             /** @description It worked. */
             200: {
@@ -14358,6 +14814,53 @@ export interface operations {
             };
         };
     };
+    changeWhenServiceIsBackedUp: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "schedule": "daily",
+                 *       "keep": 7
+                 *     }
+                 */
+                "application/json": components["schemas"]["BackupScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listBackups: {
         parameters: {
             query?: {
@@ -14550,6 +15053,54 @@ export interface operations {
             };
         };
     };
+    setHowLongBuildMayTake: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "timeout_seconds": 5400
+                 *     }
+                 */
+                "application/json": {
+                    timeout_seconds?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listBuilds: {
         parameters: {
             query?: {
@@ -14636,6 +15187,45 @@ export interface operations {
         };
     };
     showBuildAndItsLog: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+                /** @description The build's number. */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Build"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelBuild: {
         parameters: {
             query?: {
                 /** @description The environment. Default: production. */
@@ -15762,6 +16352,47 @@ export interface operations {
         };
     };
     setRestoreTests: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrillSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeRestoreTests: {
         parameters: {
             query?: {
                 /** @description The environment. Default: production. */
@@ -19741,6 +20372,42 @@ export interface operations {
             };
         };
     };
+    changeSingleSignOnProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The provider, as in the list of providers. */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SSOProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSOProviderView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listStatusPages: {
         parameters: {
             query?: never;
@@ -19805,7 +20472,7 @@ export interface operations {
             };
         };
     };
-    changeStatusPage: {
+    replaceStatusPage: {
         parameters: {
             query?: never;
             header?: never;
@@ -19859,6 +20526,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeStatusPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Its ID, as in the list. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusPageRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusPage"];
+                };
             };
             /** @description What is wrong. */
             default: {

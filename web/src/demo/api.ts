@@ -10,7 +10,7 @@ import { arrive, changePlatform, copies as dataCopies, oldProject, olds, oldServ
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { accept, looking, scanOf, scanSettings, scanned, scansOf } from './scans'
 import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
-import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline, writeFix } from './sim'
+import { alerts, amount, cancelBuild, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline, writeFix } from './sim'
 import { trace, traces } from './traces'
 import { DAY, GiB, HOUR, MIN, MiB, ago, clone, dice, hex, iso, now } from './time'
 import { PROD, YOU, actors, builds, copies, databaseSpec, deploys, engineSpecs, key, keyOf, loads, nodes, projects, services, type Load } from './world'
@@ -26,6 +26,7 @@ const devices: Device[] = [
   { id: 'dev_phone', name: 'iPhone', wants: ['alerts', 'approvals', 'updates'], created_at: ago(41 * DAY), sent_at: ago(26 * MIN) },
   { id: 'dev_android', name: 'Chrome on Android', wants: ['alerts'], created_at: ago(90 * DAY), sent_at: ago(9 * DAY), gone: true },
 ]
+const left: (Awaited<ReturnType<typeof api.leftDatabases>>[number] & { was: Service })[] = []
 let teamHome: Awaited<ReturnType<typeof api.home>>['panels']
 export const refuse = (what = 'This is left out of the demo. On your own server it works.') => { throw new APIError(what, 403) }
 const recordOf = (s: Service) => ({ service_id: s.id, project: s.project, environment: s.environment, service: s.name })
@@ -161,6 +162,9 @@ async function deployTemplate(project: string, env: string, name: string, body: 
 
 /* Shared variables and changes that wait */
 
+// patched is variables with some of them changed; null removes one.
+const patched = (env: Record<string, string> = {}, change: Record<string, string | null> = {}) =>
+  Object.fromEntries(Object.entries({ ...env, ...change }).filter((x): x is [string, string] => x[1] !== null))
 const shared = new Map<string, { env: Record<string, string>; secret_keys: string[]; store?: SecretStore }>([
   ['storefront/production', { env: { SHOP_NAME: 'Acme Shop', SUPPORT_MAIL: 'help@example.com' }, secret_keys: ['ANALYTICS_TOKEN', 'JWT_SECRET', 'PAYMENT_KEY', 'SMTP_PASSWORD'], store: {
     kind: 'infisical', address: 'https://app.infisical.com', project_id: '5f1c9a52-7d0e-4c1b-9a63-0c3f7f2f8e11', environment: 'prod', path: '/shop', client_id: 'b8f7a1d4-2c6e-4f0a-8d55-91f0e6f3a7c2',
@@ -287,6 +291,13 @@ export const demo: Demo = {
 
   /* Servers */
   nodes: () => nodes.map(server),
+  nodeRemoval: (id) => ({
+    destroys: !!nodes.find((n) => n.id === id)?.cloud,
+    files: services.filter((s) => s.node_id === id && (s.database || s.spec.volumes?.length)).map((s) => ({
+      label: s.environment === PROD ? `${s.project}/${s.name}` : `${s.project}/${s.environment}/${s.name}`,
+      project: s.project, environment: s.environment, service: s.name, database: !!s.database, backed_up_at: s.database ? ago(7 * HOUR) : undefined,
+    })),
+  }),
   nodeSystem: (id) => systems.get(id)!,
   checkUpdates: (id) => Object.assign(systems.get(id)!, { checked_at: now() }),
   installUpdates: (id, what) => {
@@ -322,7 +333,12 @@ export const demo: Demo = {
     wrote('project.create', name)
     return p
   },
-  deleteProject: (name) => { for (const s of services.filter((s) => s.project === name)) remove(s); projects.splice(projects.indexOf(projectOf(name)), 1) },
+  deleteProject: (name) => {
+    const previews = projectOf(name).environments.filter((e) => e.preview).length
+    if (previews) throw new APIError(`project ${name} still has ${previews === 1 ? 'a preview' : `${previews} previews`}; turn off its previews first`, 409)
+    for (const s of services.filter((s) => s.project === name)) remove(s)
+    projects.splice(projects.indexOf(projectOf(name)), 1)
+  },
   createEnvironment: (project, name, from) => {
     const p = projectOf(project)
     if (p.environments.some((e) => e.name === name)) throw new APIError(`there is already an environment ${name}`, 409)
@@ -335,6 +351,7 @@ export const demo: Demo = {
   deleteEnvironment: (project, name) => { for (const s of inEnv(project, name)) remove(s); const p = projectOf(project); p.environments = p.environments.filter((e) => e.name !== name) },
   setReviewChanges: (project, env, on) => { const e = environmentOf(project, env); if (e) e.review_changes = on },
   setPreviews: (project, p) => Object.assign(projectOf(project), { previews: p }),
+  changePreviews: (project, p) => { const to = projectOf(project); Object.assign(to.previews!, p); return to },
   branches: (project, env, name) => {
     const git = find(project, env, name).git!, own = git.branch || 'main'
     return { branches: [...new Set([own, 'develop', 'dark-checkout', 'fix/address-form', 'gift-cards', 'renovate/postgres-18', 'spring-sale', 'try-new-search'])].sort(), default: 'main' }
@@ -378,7 +395,7 @@ export const demo: Demo = {
   removeSecretStore: (project, env) => { delete sharedOf(project, env).store; wrote('secret_store.remove', project, env || PROD); return sharedView(project, env) },
   setShared: (project, env, c) => {
     const v = sharedOf(project, env)
-    if (c.env) v.env = c.env
+    v.env = patched(v.env, c.change_env)
     for (const [k, x] of Object.entries(c.secrets ?? {})) v.secret_keys = [...v.secret_keys.filter((y) => y !== k), ...(x === null ? [] : [k])].sort()
     const view = sharedView(project, env)
     for (const name of new Set(Object.values(view.used_by ?? {}).flat())) startDeploy(find(project, env, name), { changes: ['shared variables changed'] })
@@ -424,12 +441,16 @@ export const demo: Demo = {
     return s
   },
   startBuild: (p, e, n) => startBuild(find(p, e, n)),
+  cancelBuild: (p, e, n, number) => cancelBuild(find(p, e, n), number),
   putService: (project, e, name, b) => {
     const old = services.find((s) => s.project === project && s.environment === (e || PROD) && s.name === name)
-    const { domains, git, pinned_node, database, build_vars, secrets, ...spec } = b
+    const { new: fresh, domains, git, pinned_node, database, build_vars, secrets, ...spec } = b
     if (old) {
+      if (fresh) throw new APIError(`${project}/${e || PROD} has a service named ${name} already: pick another name`, 409)
       hold(old, (w) => Object.assign(w.spec, spec))
-      if (domains) old.domains = domains
+      // As slipd does: what is left out here is taken away.
+      old.domains = (domains ?? []).map((d) => ({ ...d, rules: d.rules ?? old.domains.find((x) => x.host === d.host)?.rules }))
+      old.pinned_node = pinned_node
       if (git) old.git = git
       if (database) old.database = database
       return old
@@ -441,10 +462,19 @@ export const demo: Demo = {
       spec: { ...base.spec, ...spec, name, image: spec.image || base.spec.image, env: { ...base.spec.env, ...spec.env } }, secret_keys: [...base.secrets, ...Object.keys(secrets ?? {})].sort(),
     }, { env: e })
   },
-  deleteService: (p, e, n) => remove(find(p, e, n)),
+  deleteService: (p, e, n) => {
+    const s = find(p, e, n)
+    remove(s)
+    if (s.database) left.unshift({ id: `left_${hex(12, s.id)}`, name: n, database: s.database, node_id: s.node_id, deleted_at: now(), was: s })
+  },
+  leftDatabases: (p, e) => left.filter((d) => d.was.project === p && d.was.environment === (e || PROD)).map(({ was: _, ...d }) => d),
+  useLeftDatabase: (project, e, id, name) => {
+    const { was: s } = left.splice(left.findIndex((d) => d.id === id), 1)[0]
+    return add({ project, name, database: s.database, spec: { ...s.spec, name }, secret_keys: s.secret_keys, node_id: s.node_id }, { env: e })
+  },
   duplicate: (project, e, from, name) => { const s = find(project, e, from); return { ...add({ project, name, spec: { ...clone(s.spec), name }, secret_keys: s.secret_keys, git: s.git, database: s.database }, { env: e }), notes: s.domains.length ? ['It has no domain yet: a domain leads to one service.'] : [] } },
   setEnv: (p, e, n, c) => hold(find(p, e, n), (w) => {
-    if (c.env) w.spec.env = c.env
+    w.spec.env = patched(w.spec.env, c.change_env)
     for (const [k, v] of Object.entries(c.secrets ?? {})) {
       w.secret_keys = [...w.secret_keys.filter((x) => x !== k), ...(v === null ? [] : [k])].sort()
       if (v !== null) w.touched.push(k)
@@ -513,7 +543,12 @@ export const demo: Demo = {
   setMaintenance: (p, e, n, m) => { const s = find(p, e, n); s.maintenance = { ...m, since: m.enabled ? now() : s.maintenance?.since, ended_at: m.enabled ? undefined : now() }; return s },
   setSleep: (p, e, n, minutes) => { const s = find(p, e, n); s.sleep_after_minutes = minutes || undefined; if (!minutes && s.status?.state === 'asleep') s.status = { state: 'running', current: true }; return s },
   wake: async (p, e, n) => { const s = find(p, e, n); await new Promise((r) => setTimeout(r, 1500)); s.status = { state: 'running', current: true, container_id: hex(12, s.id, Date.now()), sleep: { woken_at: now(), wake_ms: 1500 } }; return s },
-  setVolumeBackup: (p, e, n, v) => Object.assign(find(p, e, n), { volume_backup: v }),
+  changeBackupSchedule: (p, e, n, v) => {
+    const s = find(p, e, n)
+    if (s.database) Object.assign(s.database, { backup: v.schedule ?? s.database.backup, keep: v.keep ?? s.database.keep })
+    else s.volume_backup = { ...s.volume_backup, ...v }
+    return s
+  },
   setPublicAccess: (p, e, n, on, allow = []) => {
     const s = find(p, e, n)
     const spec = engineSpecs[s.database!.engine]
@@ -629,6 +664,7 @@ export const demo: Demo = {
   moveDNS: (p, e, n) => { const s = find(p, e, n); return { address: s.node_id === 'fra-1' ? '203.0.113.10' : '203.0.113.20', hosts: s.domains.map((d) => ({ host: d.host, points: still.has(d.host) ? 'other' as const : 'new' as const, managed: !still.has(d.host) })) } },
   setWatch: (p, e, n, watch) => { const s = find(p, e, n); s.git = { ...s.git!, watch }; return s },
   setCIGate: (p, e, n, wait_for_ci, ci_timeout_seconds) => { const s = find(p, e, n); s.git = { ...s.git!, wait_for_ci, ci_timeout_seconds }; return s },
+  setBuildLimit: (p, e, n, timeout_seconds) => { const s = find(p, e, n); s.git = { ...s.git!, timeout_seconds }; return s },
   webhook: (p, e, n) => { const s = find(p, e, n); return { path: '/webhooks/github', secret: '', repository: s.git?.repository ?? '', branch: s.git?.branch ?? 'main', token_set: false, via_app: true, provider: 'github', via_connection: false } },
   deployLink: (p, e, n) => links.get(keyOf(p, e, n)) ?? {},
   newDeployLink: (p, e, n) => { const l = { url: `https://slipway.example.com/deploy/${hex(24, p, e, n, Date.now())}`, path: '/deploy/…', created_at: now() }; links.set(keyOf(p, e, n), l); return l },
@@ -716,7 +752,7 @@ export const demo: Demo = {
     later(6000, () => dataCopies.set(k, { ...d, status: 'succeeded', finished_at: now() }))
     return d
   },
-  setDrill: (p, e, n, d) => Object.assign(find(p, e, n), { drill: d }),
+  setDrill: (p, e, n, d) => { const s = find(p, e, n); s.drill = { ...s.drill, ...d }; return s },
   restoreBackup: (p, e, n, number) => newBackup(find(p, e, n), { kind: 'restore', restore_of: number }, 4200, () => happened({ kind: 'restore', project: p, environment: e || PROD, service: n, title: `Restored backup #${number}` })),
   backupDownload: () => refuse('The demo has no real backups to download.'),
   backupArchive: () => '#',
@@ -854,9 +890,8 @@ export const demo: Demo = {
   removeUptimeCheck: (_, id) => { checks.splice(checks.findIndex((c) => c.id === id), 1) },
   probes: () => probes,
   statusPages: () => statusPages,
-  saveStatusPage: (p, id) => {
-    const old = statusPages.find((x) => x.id === id)
-    if (old) return Object.assign(old, p, { updated_at: now() })
+  updateStatusPage: (id, p) => Object.assign(statusPages.find((x) => x.id === id)!, p, { updated_at: now() }),
+  addStatusPage: (p) => {
     const n: StatusPage = { ...p, id: Date.now(), created_at: now(), updated_at: now() }
     statusPages.push(n)
     return n

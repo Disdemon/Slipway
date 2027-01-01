@@ -94,7 +94,7 @@ function AddLogin({ s, onClose, onAdded }: { s: Service; onClose: () => void; on
   const { busy, error, run } = useRun(async () => setMade(await api.addDbLogin(s.project, s.environment, s.name, who.trim())), onAdded)
   if (made) {
     return (
-      <Modal title={`${made.name} can sign in`} onClose={onClose}>
+      <Modal keep title={`${made.name} can sign in`} onClose={onClose}>
         <div className="space-y-4">
           <p className="text-sm text-zinc-400">Copy the address now. It has the password in it, and Slipway does not show it again. If it gets lost, remove the login and add it anew.</p>
           {([['From outside', made.public_url], [`From services in ${s.environment}`, made.url]] as const).map(([label, url]) => url && (
@@ -104,7 +104,7 @@ function AddLogin({ s, onClose, onAdded }: { s: Service; onClose: () => void; on
             </div>
           ))}
           {!made.public_url && <p className="text-xs text-zinc-500">This address works only between services. For a tool on a computer, an Admin opens Public access on this tab: it shows an outside address, in which you put this name and password.</p>}
-          <div className="flex justify-end"><Button variant="accent" onClick={onClose}>Done</Button></div>
+          <div className="flex justify-end"><Button variant="accent" onClick={onClose}>I saved it</Button></div>
         </div>
       </Modal>
     )
@@ -177,9 +177,10 @@ export function VersionSection({ s, onChanged }: Props) {
               {kept.status === 'succeeded' && pause(kept) && `Saving was paused for ${pause(kept)}. `}
               The data of version {old} is still on the server{kept.status === 'succeeded' ? ', in case something is wrong. Delete it once all is well.' : ', with what was written while it ran.'}
             </p>
+            {kept.away && kept.status === 'succeeded' && <p className="mt-1 pl-4 text-xs text-zinc-400">That data is on the server {name} ran on then. To go back to {kept.from}, move {name} there first.</p>}
             {kept.cleanup_error && <p className="mt-1 pl-4 text-xs text-amber-300">{sentence(kept.cleanup_error)}</p>}
             <div className="mt-2.5 flex flex-wrap gap-2 pl-4">
-              {kept.status === 'succeeded' && <Button size="sm" onClick={() => setDialog('back')}><Icon name="undo" className="size-3.5" /> Go back to {kept.from}</Button>}
+              {kept.status === 'succeeded' && !kept.away && <Button size="sm" onClick={() => setDialog('back')}><Icon name="undo" className="size-3.5" /> Go back to {kept.from}</Button>}
               <Button size="sm" variant="ghost" onClick={() => setDialog('clean')}>Delete the old data</Button>
             </div>
           </div>

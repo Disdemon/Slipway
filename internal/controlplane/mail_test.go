@@ -30,6 +30,8 @@ type fakeSMTP struct {
 	cert       *tls.Certificate
 	auth       string // such as "PLAIN LOGIN"; empty offers no AUTH
 	user, pass string
+	// rude hangs up instead of saying goodbye.
+	rude bool
 
 	mu    sync.Mutex
 	mails []fakeMail
@@ -154,7 +156,9 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 			f.mu.Unlock()
 			reply("250 queued")
 		case "QUIT":
-			reply("221 bye")
+			if !f.rude {
+				reply("221 bye")
+			}
 			return
 		default:
 			reply("250 ok")
@@ -376,6 +380,15 @@ func TestSMTPSessions(t *testing.T) {
 	}
 	if len(login.take()) != 1 {
 		t.Fatal("no mail over LOGIN")
+	}
+
+	// A mail it took is sent, however it ends the connection: an error would
+	// have it sent again.
+	rude := newFakeSMTP(t, nil, "")
+	rude.rude = true
+	m = state.SMTPSettings{Host: "127.0.0.1", Port: rude.port(), Security: state.SMTPNone, From: "a@example.com"}
+	if err := cp.sendAlertEmail(ctx, m, []string{"b@example.com"}, state.Alert{Rule: "test", StartedAt: now}); err != nil || len(rude.take()) != 1 {
+		t.Fatalf("no goodbye: %v", err)
 	}
 
 	// STARTTLS is required when asked for.

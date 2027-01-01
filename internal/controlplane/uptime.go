@@ -490,9 +490,10 @@ func (s *agentService) Uptime(ctx context.Context, req *agentv1.UptimeRequest) (
 		return nil, status.Error(codes.InvalidArgument, "too many results")
 	}
 	nodeID := nodeIDFrom(ctx)
+	ahead := s.cp.troubles.clockAhead(nodeID, s.cp.now())
 	var results []uptime.Result
 	for _, r := range req.GetResults() {
-		res := uptime.Result{CheckID: r.GetCheckId(), At: time.Unix(r.GetTime(), 0).UTC(), OK: r.GetOk(),
+		res := uptime.Result{CheckID: r.GetCheckId(), At: time.Unix(r.GetTime(), 0).Add(-ahead).UTC(), OK: r.GetOk(),
 			StatusCode: int(min(r.GetStatusCode(), 999)), LatencyMS: int(min(r.GetLatencyMs(), 600000)), Error: r.GetError()}
 		if e := r.GetCertExpires(); e > 0 {
 			res.CertExpires = time.Unix(e, 0).UTC()

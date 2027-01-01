@@ -304,7 +304,7 @@ func deployTemplate(c *client, args []string, stdout, stderr io.Writer) error {
 	if err := c.do(http.MethodPost, templatePath(projectPath(ref.project), fs.Arg(0)), body, &out); err != nil {
 		return err
 	}
-	printStack(stdout, out.Stack, true)
+	failed := printApplied(stdout, out.Stack)
 	if len(out.Credentials) > 0 {
 		fmt.Fprintln(stdout, "\nGenerated for you, shown this once; keep them somewhere safe:")
 		for _, cr := range out.Credentials {
@@ -314,7 +314,7 @@ func deployTemplate(c *client, args []string, stdout, stderr io.Writer) error {
 	if out.Notes != "" {
 		fmt.Fprintf(stdout, "\n%s\n", out.Notes)
 	}
-	return nil
+	return failed
 }
 
 // choiceFlag collects the variables to do one thing with.
@@ -512,8 +512,7 @@ func updateApp(c *client, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	fmt.Fprintln(stdout)
-	printStack(stdout, st, true)
-	return nil
+	return printApplied(stdout, st)
 }
 
 type catalogueView struct {

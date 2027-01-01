@@ -73,8 +73,8 @@ func (r *Runner) volumeDocker() (VolumeDocker, error) {
 // its volumes. It keeps the reconciler from starting them again. release
 // starts them again; it is safe to call more than once. A pre-deploy command
 // mounts the same volumes: hold waits for it to end, rather than stop a
-// migration halfway.
-func (r *Runner) hold(ctx context.Context, job *agentv1.Backup, reason string) (release func(), err error) {
+// migration halfway. Those in own are held for this job already.
+func (r *Runner) hold(ctx context.Context, job *agentv1.Backup, reason string, own ...string) (release func(), err error) {
 	workloads, err := r.sharing(ctx, job)
 	if err != nil {
 		return nil, err
@@ -113,7 +113,7 @@ func (r *Runner) hold(ctx context.Context, job *agentv1.Backup, reason string) (
 		}
 	}
 	r.holding.Lock()
-	err = r.held(workloads)
+	err = r.held(slices.DeleteFunc(slices.Clone(workloads), func(w string) bool { return slices.Contains(own, w) }))
 	if err == nil {
 		for _, w := range workloads {
 			r.Pauses.Pause(w, reason)
@@ -381,6 +381,88 @@ func checkArchive(r io.Reader, job *agentv1.Backup) ([]string, error) {
 	return have, nil
 }
 
+// partlyRestored is what to say of a restore that ended halfway.
+const partlyRestored = "the files are only partly restored: restore this backup again, or the one made just before it"
+
+// restoreFiles puts a backup of files back in a workload's volumes.
+func (r *Runner) restoreFiles(ctx context.Context, job *agentv1.Backup) error {
+	restore := r.volumeRestore
+	if job.GetRestic() {
+		restore = r.resticRestore
+	}
+	err := restore(ctx, job)
+	if err != nil && r.begunRestore(job.GetWorkload()) != nil {
+		// An agent before this one began it, and this one did not get that far.
+		return fmt.Errorf("%s: %w", partlyRestored, err)
+	}
+	return err
+}
+
+// begunRestore is a restore of a workload's files that was begun and has not
+// ended, or nil.
+func (r *Runner) begunRestore(workload string) *oldJob {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	jobs, err := r.oldJobs()
+	if err != nil {
+		r.Log.Error("read which files were being restored", "err", err)
+	}
+	for _, j := range jobs {
+		if j.Workload == workload && j.Restore > 0 {
+			return &j
+		}
+	}
+	return nil
+}
+
+func heldByRestore(number uint64) string { return fmt.Sprintf("stopped to restore backup #%d", number) }
+
+// holdRestore is hold for a restore of files. It is written down, so that an
+// agent that starts again in the middle leaves the workloads stopped until the
+// restore has run again: see HoldCopies.
+func (r *Runner) holdRestore(ctx context.Context, job *agentv1.Backup) (release func(), err error) {
+	var own []string
+	if j := r.begunRestore(job.GetWorkload()); j != nil {
+		own = j.Held
+	}
+	let, err := r.hold(ctx, job, heldByRestore(job.GetNumber()), own...)
+	if err != nil {
+		return nil, err
+	}
+	letAll := func() {
+		let()
+		for _, w := range own {
+			r.Pauses.Resume(w)
+		}
+	}
+	begun := oldJob{Workload: job.GetWorkload(), Restore: job.GetNumber(), Held: own}
+	shared, err := r.sharing(ctx, job)
+	for _, w := range shared {
+		if !slices.Contains(begun.Held, w) {
+			begun.Held = append(begun.Held, w)
+		}
+	}
+	for _, v := range job.GetVolumes() {
+		begun.Volumes = append(begun.Volumes, v.GetVolume())
+	}
+	if err == nil {
+		err = r.noteOldJob(begun)
+	}
+	if err != nil {
+		letAll()
+		return nil, fmt.Errorf("write down that the restore begins: %w", err)
+	}
+	return func() {
+		if stopping(ctx) {
+			return // the next agent restores again, and then lets them go
+		}
+		if err := r.noteOldJob(oldJob{Workload: job.GetWorkload()}); err != nil {
+			r.Log.Error("forget a restore that is over", "workload", job.GetWorkload(), "err", err)
+		}
+		letAll()
+	}, nil
+}
+
 // volumeRestore downloads a volume backup and puts it in the workload's
 // volumes: it stops the workload, empties each volume in the backup and
 // unpacks the backup, in a helper container, then starts the workload again.
@@ -416,7 +498,7 @@ func (r *Runner) volumeRestore(ctx context.Context, job *agentv1.Backup) error {
 		return err
 	}
 
-	release, err := r.hold(ctx, job, fmt.Sprintf("stopped to restore backup #%d", job.GetNumber()))
+	release, err := r.holdRestore(ctx, job)
 	if err != nil {
 		return err
 	}
@@ -438,7 +520,7 @@ func (r *Runner) volumeRestore(ctx context.Context, job *agentv1.Backup) error {
 	}
 	if code != 0 {
 		logs, _ := d.Logs(ctx, id, docker.LogOptions{Tail: 20})
-		return fmt.Errorf("unpacking the backup exited with %d: %s", code, lastLines(logs))
+		return fmt.Errorf("%s: unpacking the backup exited with %d: %s", partlyRestored, code, lastLines(logs))
 	}
 	return nil
 }

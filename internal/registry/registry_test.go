@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -278,6 +279,65 @@ func TestConfigRequiresClientCertificates(t *testing.T) {
 	cfg := r.containerConfig(sides("10.240.0.1")[1], "abc")
 	if cfg.HostConfig.NetworkMode != "host" || cfg.Image != Image || len(cfg.HostConfig.Mounts) != 3 || cfg.Labels[LabelRegistry] != "node-1" {
 		t.Fatalf("container %+v", cfg)
+	}
+}
+
+// Builds of unchanged code share one image: deleting it for an old tag would
+// take the tags in use along.
+func TestDeleteExpiredKeepsImagesThatKeptTagsName(t *testing.T) {
+	digests := map[string]string{} // by tag
+	for n := 1; n <= 14; n++ {
+		digests[fmt.Sprintf("b%d-0123456789ab", n)] = fmt.Sprintf("sha256:%d", n)
+	}
+	digests["b1-0123456789ab"] = "sha256:14" // the same as the newest
+	digests["b3-0123456789ab"] = "sha256:2"  // the same as the one in use
+	var deletes []string
+	broken := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v2/shop-web/tags/list" {
+			fmt.Fprintf(w, `{"tags":["%s"]}`, strings.Join(slices.Sorted(maps.Keys(digests)), `","`))
+			return
+		}
+		ref := strings.TrimPrefix(r.URL.Path, "/v2/shop-web/manifests/")
+		if r.Method == http.MethodDelete {
+			deletes = append(deletes, ref)
+			maps.DeleteFunc(digests, func(_, d string) bool { return d == ref })
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		if ref == broken {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Docker-Content-Digest", digests[ref])
+	}))
+	defer srv.Close()
+	keep := map[string]bool{"shop-web:b2-0123456789ab": true}
+
+	// What a kept tag names cannot be told: nothing is deleted.
+	broken = "b14-0123456789ab"
+	if _, err := deleteExpired(context.Background(), srv.Client(), srv.URL+"/v2/", "shop-web", keep); err == nil || len(deletes) != 0 {
+		t.Fatalf("deleted %q, %v", deletes, err)
+	}
+	broken = ""
+	n, err := deleteExpired(context.Background(), srv.Client(), srv.URL+"/v2/", "shop-web", keep)
+	if err != nil || n != 1 || !slices.Equal(deletes, []string{"sha256:4"}) {
+		t.Fatalf("deleted %d, %q, %v", n, deletes, err)
+	}
+	if digests["b14-0123456789ab"] == "" || digests["b2-0123456789ab"] == "" {
+		t.Fatalf("an image in use is gone: %v", digests)
+	}
+}
+
+func TestCleanUpWaitsForPushes(t *testing.T) {
+	r := &Registry{}
+	done := r.Pushing()
+	if r.pushing.TryLock() {
+		t.Fatal("the clean-up may run while an image is pushed")
+	}
+	done()
+	if !r.pushing.TryLock() {
+		t.Fatal("the clean-up may not run once it is pushed")
 	}
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Preview, type PreviewMade, type Project, type Service } from '../api'
 import { ServiceTile } from '../logos'
-import { Button, CopyButton, ErrorNote, Field, Icon, Input, Loading, Modal, Tabs, Time, toast, type IconName } from '../ui'
+import { Button, CopyButton, ErrorNote, Field, Icon, Input, Loading, Modal, Tabs, Time, toastError, type IconName } from '../ui'
 import { PreviewForm } from './Previews'
 
 // A preview of a branch, or of an image in the place of an app's own. See
@@ -87,7 +87,7 @@ export function NewPreview({ project: p, services, app, onClose, onMade, onTurne
     const missing = [...new Set(services.filter((s) => s.project === p.name && s.environment === base && !s.database).flatMap((s) => s.secret_keys ?? []))].sort()
     return <PreviewForm project={p} values={missing} next onClose={() => setValues(false)} onSaved={async () => {
       // The preview there is takes them too.
-      await api.createPreview(p.name, { service: svc.name, [kind]: value }).catch((e) => toast(e instanceof Error ? e.message : String(e)))
+      await api.createPreview(p.name, { service: svc.name, [kind]: value }).catch((e) => toastError(e))
       onTurnedOn()
       onMade(made.preview.environment)
     }} />

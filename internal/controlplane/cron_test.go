@@ -117,7 +117,7 @@ func TestCronFlow(t *testing.T) {
 		t.Fatalf("run: %+v %v", run, err)
 	}
 
-	if err := cp.CheckAlerts(ctx); err != nil {
+	if err := checkAndSend(cp); err != nil {
 		t.Fatal(err)
 	}
 	alerts, err := cp.ListAlerts(ctx, true)
@@ -134,7 +134,7 @@ func TestCronFlow(t *testing.T) {
 	if r, _ := cp.GetCronRun(ctx, "shop", "", "web", "report", 2); r.Status != state.CronSucceeded || r.ExitCode == nil || *r.ExitCode != 0 {
 		t.Fatalf("run 2: %+v", r)
 	}
-	if err := cp.CheckAlerts(ctx); err != nil {
+	if err := checkAndSend(cp); err != nil {
 		t.Fatal(err)
 	}
 	if alerts, _ := cp.ListAlerts(ctx, true); len(alerts) != 0 {

@@ -2,13 +2,14 @@
   "name": "@slipway/web",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.10.0",
   "scripts": {
     "api-types": "openapi-typescript ../internal/api/openapi.json -o src/api.gen.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node -e \"require('fs').writeFileSync('../internal/webui/dist/.gitkeep', '')\"",
     "demo": "vite build --config vite.demo.config.ts && cd .. && go run ./catalogue/cmd/demo-market site/public/demo/market",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",

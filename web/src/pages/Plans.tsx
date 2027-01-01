@@ -5,7 +5,7 @@ import { useResource } from '../live'
 import { Markdown } from '../Markdown'
 import { useMe } from '../me'
 import { Link, label, servicePath } from '../router'
-import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Pill, Status, Time, type Tone, Page } from '../ui'
+import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Loading, Pill, Status, Time, type Tone, Page } from '../ui'
 
 // AI actions (ADR-039): after a diagnosis the AI proposes a plan of
 // reversible steps. Policies decide which run without approval; people
@@ -292,13 +292,13 @@ export function ApprovalsPage() {
           Everything it does is in the audit log and can be undone.</>}>
       {(waiting.error || recent.error) && <ErrorNote>{waiting.error || recent.error}</ErrorNote>}
       <div className="grid items-start gap-6 [&>*]:min-w-0 3xl:grid-cols-2">
-      <Card title={<>Waiting <span className="ml-1 text-xs font-normal text-zinc-500">{waiting.data?.length ?? 0}</span></>}>
-        {waiting.data && waiting.data.length === 0
+      <Card title={<>Waiting <span className="ml-1 text-xs font-normal text-zinc-500">{waiting.data?.length}</span></>}>
+        {!waiting.data ? !waiting.error && <Loading rows={2} /> : waiting.data.length === 0
           ? <div className="flex items-center gap-2 px-5 py-4 text-sm text-zinc-400"><Icon name="check" className="size-4 text-emerald-400" /> No plan is waiting for approval.</div>
-          : <div className="space-y-3 p-4">{(waiting.data ?? []).map((p) => <PlanCard key={p.id} plan={p} showService marked={asked === `plan-${p.id}`} />)}</div>}
+          : <div className="space-y-3 p-4">{waiting.data.map((p) => <PlanCard key={p.id} plan={p} showService marked={asked === `plan-${p.id}`} />)}</div>}
       </Card>
       <Card title="Recent">
-        {done.length === 0 ? <Empty>No plan has run yet.</Empty> : <div className="space-y-3 p-4">{done.map((p) => <PlanCard key={p.id} plan={p} showService marked={asked === `plan-${p.id}`} />)}</div>}
+        {!recent.data ? !recent.error && <Loading rows={2} /> : done.length === 0 ? <Empty>No plan has run yet.</Empty> : <div className="space-y-3 p-4">{done.map((p) => <PlanCard key={p.id} plan={p} showService marked={asked === `plan-${p.id}`} />)}</div>}
       </Card>
       </div>
     </Page>
@@ -337,7 +337,7 @@ export function AIPoliciesCard() {
       </p>
       {res.error && <div className="px-5 py-3"><ErrorNote>{res.error}</ErrorNote></div>}
       {adding && <PolicyForm onDone={() => { setAdding(false); res.reload() }} onCancel={() => setAdding(false)} />}
-      {list.length === 0 && !adding ? <Empty>No policies: Slipway's defaults apply.</Empty> : (
+      {!res.data ? !res.error && <Loading rows={2} /> : list.length === 0 && !adding ? <Empty>No policies: Slipway's defaults apply.</Empty> : (
         <ul className="divide-y divide-line">
           {list.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">

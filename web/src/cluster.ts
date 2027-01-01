@@ -41,13 +41,20 @@ export function kindOf(s: Service): { icon: IconName; tint: string } {
 
 const referenceRe = /\$\{\{\s*([A-Za-z0-9_.-]+?)\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}/g
 
-// references lists the services of s's environment that s refers to with
-// ${{service.VAR}}, or waits for.
-export function references(s: Service): string[] {
-  const out = new Set(s.spec.wait_for)
+// takesFrom lists the services whose variables s uses, with ${{service.VAR}}.
+// Slipway does not delete those. References in secrets are not seen here.
+export function takesFrom(s: Service): string[] {
+  const out = new Set<string>()
   for (const v of Object.values(s.spec.env ?? {})) {
     for (const m of v.matchAll(referenceRe)) if (m[1] !== s.name && m[1] !== 'shared') out.add(m[1])
   }
+  return [...out]
+}
+
+// references lists the services of s's environment that s takes variables
+// from, waits for, or leads visitors to.
+export function references(s: Service): string[] {
+  const out = new Set([...(s.spec.wait_for ?? []), ...takesFrom(s)])
   // Where the paths of its domains lead.
   for (const d of s.domains) for (const p of d.rules?.paths ?? []) if (p.service && p.service !== s.name) out.add(p.service)
   return [...out]

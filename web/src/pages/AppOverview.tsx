@@ -33,10 +33,11 @@ type Props = {
   onOpen: (key: string | null) => void
   onRollback?: (d: Deploy) => void
   onDiagnose?: (d: Deploy) => void
+  onCancel?: (b: Build) => void
   go: (t: PanelTab) => void
 }
 
-export function AppOverview({ s, siblings, nodes, deploys, builds, health, plan, open, onOpen, onRollback, onDiagnose, go }: Props) {
+export function AppOverview({ s, siblings, nodes, deploys, builds, health, plan, open, onOpen, onRollback, onDiagnose, onCancel, go }: Props) {
   const [minute, setMinute] = useState(0)
   useEffect(() => {
     const t = window.setInterval(() => { if (!document.hidden) setMinute((n) => n + 1) }, 60_000)
@@ -53,7 +54,7 @@ export function AppOverview({ s, siblings, nodes, deploys, builds, health, plan,
       <Heading title={broken ? 'What changed last' : 'Deployments'}>
         <Button size="sm" variant="ghost" onClick={() => go('deployments')}>See all</Button>
       </Heading>
-      <Deployments service={s} deploys={deploys} builds={builds} open={open === undefined ? running : open} onOpen={onOpen} onRollback={onRollback} onDiagnose={onDiagnose} few={2} broken={broken} />
+      <Deployments service={s} deploys={deploys} builds={builds} open={open === undefined ? running : open} onOpen={onOpen} onRollback={onRollback} onDiagnose={onDiagnose} onCancel={onCancel} few={2} broken={broken} />
     </section>
   )
   return (

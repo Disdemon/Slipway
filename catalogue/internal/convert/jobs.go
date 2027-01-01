@@ -270,7 +270,8 @@ func overlay(base, over *yaml.Node) {
 			vars := map[string]*yaml.Node{}
 			var names []string
 			for j := 0; j < len(v.Content); j++ {
-				name, value := v.Content[j].Value, v.Content[j]
+				name := v.Content[j].Value
+				var value *yaml.Node
 				if v.Kind == yaml.MappingNode {
 					j++
 					value = v.Content[j]

@@ -2,6 +2,7 @@ package upgrade
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -12,8 +13,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/Disdemon/Slipway/internal/cpbackup"
 )
 
 // Plan is what `slipd upgrade apply` needs, written by whatever started the
@@ -38,11 +42,22 @@ type Plan struct {
 	DatabaseURL string `json:"database_url"`
 	// PostgresImage has pg_dump and pg_restore for that database.
 	PostgresImage string `json:"postgres_image"`
-}
 
-// ApplyUnit is the systemd unit `slipd upgrade apply` runs in, so it lives
-// on while slipd is stopped.
-const ApplyUnit = "slipd-upgrade"
+	// Step is how far the upgrade is. It is written down before each step, so
+	// that one cut off by a reboot is taken up again.
+	Step string `json:"step,omitempty"`
+	// Reason is why the old slipd is being put back.
+	Reason string `json:"reason,omitempty"`
+	// Checks counts how often the new slipd was started to check it.
+	Checks int `json:"checks,omitempty"`
+	// Helper is the slipd that carries the plan out: a copy, as the installed
+	// one is replaced and may not work.
+	Helper string `json:"helper,omitempty"`
+	// Postgres is the image the release runs Slipway's own Postgres from.
+	Postgres string `json:"postgres,omitempty"`
+	// Undo goes back to From, which ran before To, with the database From left.
+	Undo bool `json:"undo,omitempty"`
+}
 
 // Prepare is how to start an upgrade of slipd.
 type Prepare struct {
@@ -57,7 +72,7 @@ type Prepare struct {
 	// From is the running version.
 	From string
 	// Launch runs `slipd upgrade apply` for the plan at path, in its own
-	// systemd unit; nil means systemd-run.
+	// systemd unit; nil means that unit.
 	Launch func(ctx context.Context, path string) error
 	// Progress, when set, is told of the status as it changes.
 	Progress func(*Status)
@@ -138,39 +153,35 @@ func Start(ctx context.Context, p Prepare, st *Status) error {
 	plan := p.Plan
 	plan.ID, plan.From, plan.To, plan.New = st.ID, p.From, version, b.Files[slipd].Path
 	plan.StartedBy, plan.StartedAt = st.StartedBy, st.StartedAt
-	path := PlanPath(plan.DataDir)
-	if err := writeJSON(path, plan); err != nil {
-		return fail(err)
-	}
+	plan.Helper, plan.Postgres = plan.Binary+".previous", postgresOf(ctx, plan.New)
+	// The status first: slipd takes a plan without one for a download that
+	// was cut off.
 	st.State, st.Step = StateUpgrading, "Starting the upgrade"
 	save()
-	launch := p.Launch
-	if launch == nil {
-		launch = SystemdRun(plan.Binary)
-	}
-	if err := launch(ctx, path); err != nil {
+	if err := launch(ctx, plan, p.Launch); err != nil {
 		return fail(fmt.Errorf("start the upgrade: %w", err))
 	}
 	return nil
 }
 
+// launch writes the plan down and has it carried out.
+func launch(ctx context.Context, plan Plan, with func(context.Context, string) error) error {
+	if with == nil {
+		with = func(ctx context.Context, path string) error { return startUnit(ctx, plan, path) }
+	}
+	path := PlanPath(plan.DataDir)
+	err := writeJSON(path, plan)
+	if err == nil {
+		err = with(ctx, path)
+	}
+	if err != nil {
+		Forget(context.WithoutCancel(ctx), plan, HostSystem{Log: io.Discard})
+	}
+	return err
+}
+
 // versionOf asks a binary its version; tests replace it.
 var versionOf = BinaryVersion
-
-// SystemdRun launches `<binary> upgrade apply --plan PATH` in the
-// slipd-upgrade unit, apart from slipd's own.
-func SystemdRun(binary string) func(context.Context, string) error {
-	return func(ctx context.Context, path string) error {
-		// A unit left over from an earlier upgrade would block the name.
-		_ = exec.CommandContext(ctx, "systemctl", "reset-failed", ApplyUnit+".service").Run()
-		out, err := exec.CommandContext(ctx, "systemd-run", "--unit="+ApplyUnit, "--collect",
-			"--description=Slipway upgrade", binary, "upgrade", "apply", "--plan", path).CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
-		}
-		return nil
-	}
-}
 
 // ReadPlan reads a plan Start wrote.
 func ReadPlan(path string) (Plan, error) {
@@ -192,116 +203,356 @@ type System interface {
 	Version(ctx context.Context, url string) (string, error)
 }
 
-// How long Apply waits for slipd to answer, and how long it must then stay
-// up without restarting. Tests shorten them.
+// How long Apply waits for slipd to answer, and how long it must then stay up
+// without restarting. Changing the database does not count as waiting, but no
+// single change may take longer than MigrateTimeout. Tests shorten them.
 var (
-	StartTimeout = 3 * time.Minute
-	SettleTime   = 20 * time.Second
-	PollInterval = time.Second
+	StartTimeout   = 3 * time.Minute
+	MigrateTimeout = 30 * time.Minute
+	SettleTime     = 20 * time.Second
+	PollInterval   = time.Second
 )
 
-// Apply replaces slipd as the plan says: it stops slipd, dumps its
-// database, installs the new binary and starts it. If the new slipd does not
-// answer with its version and stay up, Apply puts back the old binary and the
-// dump and starts the old slipd. The status file follows each step.
+// maxChecks is how often a new slipd is started to check it. A server that
+// goes down during each check may do so because of it.
+const maxChecks = 3
+
+// The steps of a plan, in order. The plan on disk names the one under way.
+// Any of them can be cut off anywhere, by a reboot or a power cut, and is then
+// done again from its start, so each must bear that.
+const (
+	// stepSave stops slipd and saves its database. Nothing has changed yet.
+	stepSave = ""
+	// stepPostgres moves Slipway's own Postgres to a newer minor version.
+	stepPostgres = "postgres"
+	// stepInstall puts the new slipd in place. It has not run yet.
+	stepInstall = "install"
+	// stepCheck starts the new slipd, which changes the database, and watches it.
+	stepCheck = "check"
+	// stepUndo puts the saved database and the old slipd back.
+	stepUndo = "undo"
+	// stepUndone starts the old slipd. The database must not be put back again:
+	// slipd may have changed it since.
+	stepUndone = "undone"
+)
+
+// applier carries out a plan.
+type applier struct {
+	p   Plan
+	sys System
+	log io.Writer
+	st  *Status
+}
+
+// Apply replaces slipd as the plan says: it stops slipd, dumps its database,
+// installs the new binary and starts it. If the new slipd does not answer with
+// its version and stay up, Apply puts back the dump and the old binary and
+// starts the old slipd. The status file follows each step.
+//
+// A plan that was cut off goes on where it was. If Apply itself is cut off,
+// it returns a status that is still active, and leaves the plan for the next.
+//
+// When the server comes up, slipd starts by itself before or while Apply goes
+// on. So at any moment the slipd that is installed must fit its database.
 func Apply(ctx context.Context, p Plan, sys System, log io.Writer) *Status {
-	st, _ := ReadStatus(p.DataDir)
-	if st == nil || st.ID != p.ID {
-		st = &Status{ID: p.ID, From: p.From, To: p.To, StartedBy: p.StartedBy, StartedAt: p.StartedAt}
-	}
-	step := func(state, s string) {
-		st.State, st.Step = state, s
-		fmt.Fprintln(log, s)
-		_ = WriteStatus(p.DataDir, st)
-	}
-	finish := func(state, msg string) *Status {
-		st.Finish(state, msg, time.Now())
-		fmt.Fprintf(log, "%s: %s\n", state, msg)
-		_ = WriteStatus(p.DataDir, st)
-		return st
-	}
-	dump := "slipd-" + safeName(p.From) + ".dump"
-	dbEnv := []string{"DATABASE_URL=" + p.DatabaseURL, "DUMP=" + dump}
-	docker := func(script string) error {
-		return sys.Run(ctx, dbEnv, "docker", "run", "--rm", "--network", "host",
-			"-e", "DATABASE_URL", "-e", "DUMP", "-v", Dir(p.DataDir)+":/upgrade", p.PostgresImage, "sh", "-c", script)
-	}
-	start := func() error {
-		_ = sys.Run(ctx, nil, "systemctl", "reset-failed", p.Unit)
-		return sys.Run(ctx, nil, "systemctl", "start", p.Unit)
-	}
+	return (&applier{p: p, sys: sys, log: log}).run(ctx)
+}
 
-	step(StateUpgrading, "Stopping slipd "+p.From)
-	if err := sys.Run(ctx, nil, "systemctl", "stop", p.Unit); err != nil {
-		_ = start()
-		return finish(StateRolledBack, "could not stop slipd: "+err.Error())
+func (a *applier) run(ctx context.Context) *Status {
+	a.st, _ = ReadStatus(a.p.DataDir)
+	if a.st == nil || a.st.ID != a.p.ID {
+		a.st = &Status{ID: a.p.ID, From: a.p.From, To: a.p.To, StartedBy: a.p.StartedBy, StartedAt: a.p.StartedAt, State: StateUpgrading}
 	}
-
-	step(StateUpgrading, "Saving slipd's database")
-	removeDumps(Dir(p.DataDir))
-	if err := docker(`exec pg_dump --format=custom --file="/upgrade/$DUMP" --dbname="$DATABASE_URL"`); err != nil {
-		if err := start(); err != nil {
-			return finish(StateFailed, "could not save the database, and slipd did not start again: "+err.Error())
+	if s := a.st.State; s != StateDownloading && s != StateUpgrading && s != StateRollingBack {
+		// It was over, and cut off while it tidied up.
+		Forget(ctx, a.p, a.sys)
+		return a.st
+	}
+	for {
+		var over bool
+		switch a.p.Step {
+		case stepSave:
+			over = a.save(ctx)
+		case stepPostgres:
+			over = a.postgres(ctx)
+		case stepInstall:
+			over = a.install(ctx)
+		case stepCheck:
+			over = a.check(ctx)
+		case stepUndo:
+			over = a.undo(ctx)
+		case stepUndone:
+			over = a.undone(ctx)
+		default:
+			a.finish(ctx, StateFailed, "the plan of the upgrade has a step this slipd does not know: "+a.p.Step)
+			over = true
 		}
-		return finish(StateRolledBack, "could not save the database: "+err.Error())
+		if over {
+			return a.st
+		}
 	}
+}
 
-	step(StateUpgrading, "Installing slipd "+p.To)
-	previous := p.Binary + ".previous"
-	if err := copyFile(p.Binary, previous); err != nil {
-		_ = start()
-		return finish(StateRolledBack, "could not keep a copy of the running slipd: "+err.Error())
-	}
-	if err := copyFile(p.New, p.Binary); err != nil {
-		_ = copyFile(previous, p.Binary)
-		_ = start()
-		return finish(StateRolledBack, "could not install the new slipd: "+err.Error())
-	}
+// Each step below returns true when the upgrade is over, or is cut off and
+// goes on later.
 
-	step(StateUpgrading, "Starting slipd "+p.To)
-	reason := ""
-	if err := start(); err != nil {
-		reason = "the new slipd did not start: " + err.Error()
-	} else if err := healthy(ctx, p, sys, p.To); err != nil {
-		reason = "the new slipd " + err.Error()
+func (a *applier) save(ctx context.Context) bool {
+	if _, err := os.Stat(a.previous()); err != nil {
+		a.finish(ctx, StateRolledBack, "could not keep a copy of the running slipd: "+err.Error())
+		return true
 	}
-	if reason == "" {
-		st.State = StateServers
-		st.Step = "Waiting for slipd " + p.To + " to upgrade the servers"
-		fmt.Fprintln(log, "slipd "+p.To+" is running")
-		_ = WriteStatus(p.DataDir, st)
-		return st
+	// What has to be downloaded is, while slipd still runs.
+	if err := a.haveImages(ctx); err != nil {
+		if a.cutOff(ctx) {
+			return true
+		}
+		a.finish(ctx, StateRolledBack, err.Error())
+		return true
 	}
+	running, next := a.p.From, stepPostgres
+	if a.p.Undo {
+		running, next = a.p.To, stepUndo
+	}
+	a.say("Stopping slipd " + running)
+	err := a.stop(ctx)
+	if err != nil {
+		err = fmt.Errorf("could not stop slipd: %w", err)
+	}
+	if err == nil {
+		a.say("Saving slipd's database")
+		if derr := a.database(ctx, dumpName(running), saveScript); derr != nil {
+			err = fmt.Errorf("could not save the database: %w", derr)
+		}
+	}
+	if err == nil {
+		err = a.next(next)
+	}
+	if err == nil {
+		return false
+	}
+	if a.cutOff(ctx) {
+		return true
+	}
+	if serr := a.start(ctx); serr != nil {
+		a.finish(ctx, StateFailed, err.Error()+"; then slipd did not start again: "+serr.Error())
+		return true
+	}
+	state := StateRolledBack
+	if a.p.Undo {
+		state = StateFailed
+	}
+	a.finish(ctx, state, err.Error())
+	return true
+}
 
-	st.Message = reason
-	step(StateRollingBack, "Putting slipd "+p.From+" back: "+reason)
-	_ = sys.Run(ctx, nil, "systemctl", "stop", p.Unit)
-	if err := copyFile(previous, p.Binary); err != nil {
-		return finish(StateFailed, reason+"; then the old slipd could not be put back ("+err.Error()+"). Its copy is "+previous)
+func (a *applier) install(ctx context.Context) bool {
+	a.say("Installing slipd " + a.p.To)
+	err := a.stop(ctx) // it runs if the server was restarted
+	if err == nil {
+		err = copyFile(a.p.New, a.p.Binary)
 	}
-	step(StateRollingBack, "Restoring slipd's database")
-	// Drop what the new version made, then load the dump of the old one.
-	if err := docker(`psql --quiet -v ON_ERROR_STOP=1 --dbname="$DATABASE_URL" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' &&
-exec pg_restore --clean --if-exists --exit-on-error --single-transaction --no-owner --dbname="$DATABASE_URL" "/upgrade/$DUMP"`); err != nil {
-		return finish(StateFailed, reason+"; then the database could not be restored ("+err.Error()+"). Its dump is "+filepath.Join(Dir(p.DataDir), dump))
+	if err == nil {
+		err = a.next(stepCheck)
 	}
-	step(StateRollingBack, "Starting slipd "+p.From)
-	if err := start(); err != nil {
-		return finish(StateFailed, reason+"; then the old slipd did not start: "+err.Error())
+	if err == nil {
+		return false
 	}
-	if err := healthy(ctx, p, sys, p.From); err != nil {
-		return finish(StateFailed, reason+"; then the old slipd "+err.Error())
+	if a.cutOff(ctx) {
+		return true
 	}
-	return finish(StateRolledBack, reason)
+	err = fmt.Errorf("could not install the new slipd: %w", err)
+	if !same(a.previous(), a.p.Binary) {
+		// It is in place, and has run if the server was restarted.
+		a.p.Reason = err.Error()
+		_ = a.next(stepUndo)
+		return false
+	}
+	_ = a.start(ctx)
+	a.finish(ctx, StateRolledBack, err.Error())
+	return true
+}
+
+func (a *applier) check(ctx context.Context) bool {
+	a.p.Checks++
+	err := a.next(stepCheck)
+	switch {
+	case err != nil:
+	case a.p.Checks > maxChecks:
+		err = fmt.Errorf("was cut off %d times while it was checked", maxChecks)
+	default:
+		a.say("Starting slipd " + a.p.To)
+		if err = a.start(ctx); err != nil {
+			err = fmt.Errorf("did not start: %w", err)
+		} else {
+			err = a.healthy(ctx, a.p.To)
+		}
+	}
+	if err == nil {
+		a.st.State, a.st.Step = StateServers, "Waiting for slipd "+a.p.To+" to upgrade the servers"
+		fmt.Fprintln(a.log, "slipd "+a.p.To+" is running")
+		a.write()
+		keepDumps(Dir(a.p.DataDir))
+		Forget(ctx, a.p, a.sys)
+		return true
+	}
+	// A server that shuts down stops slipd first, which looks like a fault.
+	if a.cutOff(ctx) {
+		return true
+	}
+	a.p.Reason = "the new slipd " + err.Error()
+	_ = a.next(stepUndo)
+	return false
+}
+
+func (a *applier) undo(ctx context.Context) bool {
+	a.st.State, a.st.Message = StateRollingBack, a.p.Reason
+	a.say("Putting slipd " + a.p.From + " back: " + a.p.Reason)
+	_ = a.stop(ctx)
+	// The database goes first, in one piece. If that fails, or the server goes
+	// down here, the slipd that is installed fits the database: the new one can
+	// change an older database again, but the old one refuses a newer one.
+	a.say("Restoring slipd's database")
+	dump := dumpName(a.p.From)
+	var err error
+	for range 3 {
+		if err = a.database(ctx, dump, restoreScript); err == nil || sleep(ctx, 5*PollInterval) != nil {
+			break
+		}
+	}
+	if err != nil {
+		if a.cutOff(ctx) {
+			return true
+		}
+		_ = a.start(ctx)
+		a.finish(ctx, StateFailed, a.p.Reason+"; then the database could not be restored ("+err.Error()+"), so slipd "+a.p.To+
+			" stays. The dump is "+filepath.Join(Dir(a.p.DataDir), dump)+". To try again: sudo slipd upgrade undo")
+		return true
+	}
+	if err := putBack(a.previous(), a.p.Binary); err != nil {
+		a.finish(ctx, StateFailed, a.p.Reason+"; then the old slipd could not be put back ("+err.Error()+"). Its copy is "+a.previous())
+		return true
+	}
+	_ = a.next(stepUndone)
+	return false
+}
+
+func (a *applier) undone(ctx context.Context) bool {
+	a.st.State, a.st.Message = StateRollingBack, a.p.Reason
+	a.say("Starting slipd " + a.p.From)
+	err := a.start(ctx)
+	if err != nil {
+		err = fmt.Errorf("did not start: %w", err)
+	} else {
+		err = a.healthy(ctx, a.p.From)
+	}
+	if err != nil {
+		if a.cutOff(ctx) {
+			return true
+		}
+		a.finish(ctx, StateFailed, a.p.Reason+"; then the old slipd "+err.Error())
+		return true
+	}
+	a.finish(ctx, StateRolledBack, a.p.Reason)
+	return true
+}
+
+// previous is the copy of the slipd to go back to.
+func (a *applier) previous() string { return a.p.Binary + ".previous" }
+
+// next writes down the step that comes now.
+func (a *applier) next(step string) error {
+	a.p.Step = step
+	if err := writeJSON(PlanPath(a.p.DataDir), a.p); err != nil {
+		return fmt.Errorf("write down how far the upgrade is: %w", err)
+	}
+	return nil
+}
+
+func (a *applier) say(step string) {
+	a.st.Step = step
+	if a.st.State == StateDownloading {
+		a.st.State = StateUpgrading
+	}
+	fmt.Fprintln(a.log, step)
+	a.write()
+}
+
+func (a *applier) write() { _ = WriteStatus(a.p.DataDir, a.st) }
+
+func (a *applier) finish(ctx context.Context, state, msg string) {
+	a.st.Finish(state, msg, time.Now())
+	fmt.Fprintf(a.log, "%s: %s\n", state, msg)
+	a.write()
+	Forget(ctx, a.p, a.sys)
+}
+
+// cutOff reports whether the upgrade is being stopped from outside, such as by
+// a reboot: then what fails says nothing about the release.
+func (a *applier) cutOff(ctx context.Context) bool {
+	if ctx.Err() == nil {
+		// It says so with an error too, when a unit has failed.
+		if s, _ := a.sys.Output(ctx, "systemctl", "is-system-running"); s != "stopping" {
+			return false
+		}
+	}
+	fmt.Fprintln(a.log, "The upgrade is cut off here. It goes on when the server is back.")
+	return true
+}
+
+func (a *applier) stop(ctx context.Context) error {
+	return a.sys.Run(ctx, nil, "systemctl", "stop", a.p.Unit)
+}
+
+func (a *applier) start(ctx context.Context) error {
+	_ = a.sys.Run(ctx, nil, "systemctl", "reset-failed", a.p.Unit)
+	return a.sys.Run(ctx, nil, "systemctl", "start", a.p.Unit)
+}
+
+// helperContainer is the container that saves and restores the database.
+const helperContainer = "slipway-upgrade"
+
+// Postgres may still be starting, when the server just came up.
+const awaitDatabase = `i=0; until pg_isready -q -t 5 -d "$DATABASE_URL"; do i=$((i+1)); [ "$i" -lt 120 ] || exit 1; sleep 1; done; `
+
+// pg_dump writes the file to the disk before it ends, so a dump with its full
+// name is a whole one.
+const saveScript = awaitDatabase + `rm -f /upgrade/*.partial &&
+pg_dump --format=custom --file="/upgrade/$DUMP.partial" --dbname="$DATABASE_URL" &&
+mv -f "/upgrade/$DUMP.partial" "/upgrade/$DUMP"`
+
+// restoreScript swaps the database for the dump in one transaction: there is
+// never an empty one, which slipd would take for a new install. COMMIT is only
+// said after the whole dump was read, and /tmp/whole tells the two apart.
+//
+// Servers refuse a generation older than the one they have, and the new slipd
+// may have given them newer ones: see cpbackup.GenerationJump.
+var restoreScript = awaitDatabase + fmt.Sprintf(`{
+echo "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND usename = current_user AND pid <> pg_backend_pid();"
+echo "BEGIN; DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+pg_restore --no-owner --file=- "/upgrade/$DUMP" &&
+echo "UPDATE public.nodes SET generation = generation + %d; COMMIT;" && touch /tmp/whole
+} | psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 --dbname="$DATABASE_URL" >/dev/null && test -e /tmp/whole`, cpbackup.GenerationJump)
+
+// dumpName is the file slipd's database is saved to before a slipd is replaced.
+func dumpName(version string) string { return "slipd-" + safeName(version) + ".dump" }
+
+// database runs a script with Postgres' tools next to slipd's database.
+func (a *applier) database(ctx context.Context, dump, script string) error {
+	// One that was cut off may still be at it.
+	_, _ = a.sys.Output(ctx, "docker", "rm", "-f", helperContainer)
+	return a.sys.Run(ctx, []string{"DATABASE_URL=" + a.p.DatabaseURL, "DUMP=" + dump},
+		"docker", "run", "--rm", "--name", helperContainer, "--network", "host",
+		"-e", "DATABASE_URL", "-e", "DUMP", "-v", Dir(a.p.DataDir)+":/upgrade", a.p.PostgresImage, "sh", "-c", script)
 }
 
 // healthy waits for slipd to answer with version, then checks it stays up
 // without systemd restarting it.
-func healthy(ctx context.Context, p Plan, sys System, version string) error {
-	deadline := time.Now().Add(StartTimeout)
-	last := ""
+func (a *applier) healthy(ctx context.Context, version string) error {
+	var waited time.Duration
+	changes := map[string]time.Time{} // of the database, and when each was first seen
+	last, before := "", time.Now()
 	for {
-		v, err := sys.Version(ctx, p.VersionURL)
+		v, err := a.sys.Version(ctx, a.p.VersionURL)
 		if err == nil && v == version {
 			break
 		}
@@ -310,27 +561,48 @@ func healthy(ctx context.Context, p Plan, sys System, version string) error {
 		} else {
 			last = "it answered as " + v
 		}
-		if time.Now().After(deadline) {
+		now := time.Now()
+		if name := migrating(a.p.DataDir); name != "" {
+			since, seen := changes[name]
+			if !seen {
+				since, changes[name] = now, now
+				a.say("slipd " + version + " is changing its database (" + name + ")")
+			}
+			if now.Sub(since) > MigrateTimeout {
+				return fmt.Errorf("did not finish a change of its database within %s (%s)", MigrateTimeout, name)
+			}
+		} else if waited += now.Sub(before); waited > StartTimeout {
 			return fmt.Errorf("did not answer within %s (%s)", StartTimeout, last)
 		}
+		before = now
 		if err := sleep(ctx, PollInterval); err != nil {
 			return err
 		}
 	}
-	restarts, _ := sys.Output(ctx, "systemctl", "show", "--property=NRestarts", "--value", p.Unit)
+	restarts, _ := a.sys.Output(ctx, "systemctl", "show", "--property=NRestarts", "--value", a.p.Unit)
 	settle := time.Now().Add(SettleTime)
 	for time.Now().Before(settle) {
 		if err := sleep(ctx, PollInterval); err != nil {
 			return err
 		}
-		if v, err := sys.Version(ctx, p.VersionURL); err != nil || v != version {
+		if v, err := a.sys.Version(ctx, a.p.VersionURL); err != nil || v != version {
 			return errors.New("stopped answering soon after it started")
 		}
 	}
-	if now, _ := sys.Output(ctx, "systemctl", "show", "--property=NRestarts", "--value", p.Unit); now != restarts {
+	if now, _ := a.sys.Output(ctx, "systemctl", "show", "--property=NRestarts", "--value", a.p.Unit); now != restarts {
 		return errors.New("restarted soon after it started")
 	}
 	return nil
+}
+
+// putBack copies src over dst, or moves it there if the disk is too full for a
+// second copy.
+func putBack(src, dst string) error {
+	err := copyFile(src, dst)
+	if err != nil && os.Rename(src, dst) == nil {
+		return nil
+	}
+	return err
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -344,10 +616,18 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// removeDumps deletes the dumps of earlier upgrades: only the newest is kept.
-func removeDumps(dir string) {
+// keepDumps deletes all but the newest two dumps: the one of this upgrade,
+// which slipd upgrade undo goes back to, and the one before.
+func keepDumps(dir string) {
 	matches, _ := filepath.Glob(filepath.Join(dir, "slipd-*.dump"))
+	made := map[string]time.Time{}
 	for _, m := range matches {
+		if fi, err := os.Stat(m); err == nil {
+			made[m] = fi.ModTime()
+		}
+	}
+	slices.SortFunc(matches, func(a, b string) int { return made[b].Compare(made[a]) })
+	for _, m := range matches[min(2, len(matches)):] {
 		_ = os.Remove(m)
 	}
 }
@@ -365,14 +645,47 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	_, err = io.Copy(out, in)
+	if err == nil {
+		// Or a power cut could leave an empty program under the right name.
+		err = out.Sync()
+	}
 	if cerr := out.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, dst)
 	}
 	if err != nil {
 		os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, dst)
+	syncDir(filepath.Dir(dst))
+	return nil
+}
+
+// same reports whether two files have the same content.
+func same(a, b string) bool {
+	sumOf := func(path string) string {
+		f, err := os.Open(path)
+		if err != nil {
+			return path
+		}
+		defer f.Close()
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return path
+		}
+		return string(h.Sum(nil))
+	}
+	return sumOf(a) == sumOf(b)
+}
+
+// syncDir writes a folder's list of files to the disk, where the system can.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
 }
 
 // CopyFile copies src over dst in one step, executable.

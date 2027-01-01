@@ -151,11 +151,11 @@ func TestScaleToAvoidsOfflineServers(t *testing.T) {
 
 func TestDrainedReplicasGo(t *testing.T) {
 	s := replicaSetup(t, 3)
-	svc := autoscale(t, s, Autoscale{Min: 1, Max: 4})
+	autoscale(t, s, Autoscale{Min: 1, Max: 4})
 	if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "nginx"}, ServiceOptions{Domains: []Domain{{Host: "web.example.com"}}}, t0); err != nil {
 		t.Fatal(err)
 	}
-	svc = getWeb(t, s)
+	svc := getWeb(t, s)
 	succeeded(t, s, svc)
 	measured(t, s, t0, map[string]int64{"n1": gib, "n2": gib, "n3": gib}, nil, nil)
 	svc, _ = scaleTo(t, s, svc, 4)

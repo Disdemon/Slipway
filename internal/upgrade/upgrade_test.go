@@ -245,7 +245,12 @@ func (f *fakeSystem) Run(_ context.Context, env []string, name string, args ...s
 	return nil
 }
 
-func (f *fakeSystem) Output(context.Context, string, ...string) (string, error) { return "0", nil }
+func (f *fakeSystem) Output(_ context.Context, name string, args ...string) (string, error) {
+	if name == "docker" && args[0] == "container" {
+		return "", errors.New("no such container")
+	}
+	return "0", nil
+}
 
 func (f *fakeSystem) Version(context.Context, string) (string, error) {
 	if f.running == "" || f.running == f.broken {
@@ -263,6 +268,9 @@ func plan(t *testing.T) (Plan, *fakeSystem) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(newBin, []byte("v1.1.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(bin, bin+".previous"); err != nil {
 		t.Fatal(err)
 	}
 	p := Plan{ID: "u1", From: "v1.0.0", To: "v1.1.0", StartedBy: "owner@example.test", StartedAt: time.Now(), DataDir: filepath.Join(dir, "data"),
@@ -302,7 +310,7 @@ func TestApply(t *testing.T) {
 	if st.State != StateServers || st.Message != "" {
 		t.Fatalf("status = %+v", st)
 	}
-	if got, want := steps(sys.calls), "systemctl stop slipd, dump, systemctl start slipd"; got != want {
+	if got, want := steps(sys.calls), "systemctl stop slipd, dump, systemctl stop slipd, systemctl start slipd"; got != want {
 		t.Errorf("steps = %s, want %s", got, want)
 	}
 	if data, _ := os.ReadFile(p.Binary); string(data) != "v1.1.0" {
@@ -322,7 +330,7 @@ func TestApply(t *testing.T) {
 	if st.State != StateRolledBack || !strings.Contains(st.Message, "did not answer") || st.FinishedAt == nil {
 		t.Fatalf("status = %+v", st)
 	}
-	if got, want := steps(sys.calls), "systemctl stop slipd, dump, systemctl start slipd, systemctl stop slipd, restore, systemctl start slipd"; got != want {
+	if got, want := steps(sys.calls), "systemctl stop slipd, dump, systemctl stop slipd, systemctl start slipd, systemctl stop slipd, restore, systemctl start slipd"; got != want {
 		t.Errorf("steps = %s, want %s", got, want)
 	}
 	if data, _ := os.ReadFile(p.Binary); string(data) != "v1.0.0" {
@@ -330,6 +338,9 @@ func TestApply(t *testing.T) {
 	}
 	if sys.running != "v1.0.0" {
 		t.Errorf("running %q", sys.running)
+	}
+	if _, err := os.Stat(PlanPath(p.DataDir)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the plan, with the database's password, was kept: %v", err)
 	}
 
 	// The database cannot be saved: nothing changes and slipd starts again.
@@ -344,14 +355,18 @@ func TestApply(t *testing.T) {
 	}
 
 	// The rollback cannot restore the database: someone must step in, and
-	// the message says where the dump is.
+	// the message says where the dump is. The slipd that fits the database as
+	// it is stays.
 	p, sys = plan(t)
 	sys.broken = "v1.1.0"
 	calls := 0
 	restoreFails := &failingRestore{fakeSystem: sys, calls: &calls}
 	st = Apply(ctx, p, restoreFails, io.Discard)
-	if st.State != StateFailed || !strings.Contains(st.Message, "slipd-v1.0.0.dump") {
+	if st.State != StateFailed || !strings.Contains(st.Message, "slipd-v1.0.0.dump") || !strings.Contains(st.Message, "upgrade undo") {
 		t.Fatalf("status = %+v", st)
+	}
+	if data, _ := os.ReadFile(p.Binary); string(data) != "v1.1.0" || sys.running != "v1.1.0" {
+		t.Errorf("slipd is %q, running %q, on the database of v1.1.0", data, sys.running)
 	}
 }
 
@@ -378,6 +393,9 @@ func TestStart(t *testing.T) {
 		return strings.TrimPrefix(string(data), "slipd "), err
 	}
 	t.Cleanup(func() { versionOf = BinaryVersion })
+	realPostgres := postgresOf
+	postgresOf = func(context.Context, string) string { return "postgres:17.99-trixie" }
+	t.Cleanup(func() { postgresOf = realPostgres })
 	data := t.TempDir()
 	var launched string
 	st := &Status{ID: "u1", From: "v1", StartedBy: "me", StartedAt: time.Now()}
@@ -395,7 +413,7 @@ func TestStart(t *testing.T) {
 	}
 	p, err := ReadPlan(launched)
 	if err != nil || p.From != "v1" || p.To != "v2" || p.ID != "u1" || p.DatabaseURL != "postgres://db" ||
-		p.New != filepath.Join(ReleaseDir(data, "v2"), slipd) {
+		p.New != filepath.Join(ReleaseDir(data, "v2"), slipd) || p.Postgres != "postgres:17.99-trixie" {
 		t.Errorf("plan = %+v, %v", p, err)
 	}
 	if fi, err := os.Stat(launched); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {

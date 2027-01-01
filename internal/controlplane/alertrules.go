@@ -22,9 +22,12 @@ const (
 	RuleRestartLoop  = "restart_loop"
 	RuleNodeOffline  = "node_offline"
 	RuleDiskFull     = "disk_full"
+	RuleClockOff     = "clock_off"
 	RuleMemoryHigh   = "memory_high"
 	RuleCPUHigh      = "cpu_high"
 	RuleBackupFailed = "backup_failed"
+	// RuleCPBackup is about the backups of Slipway itself.
+	RuleCPBackup     = "control_plane_backup"
 	RuleCronFailed   = "cron_failed"
 	RuleCronSkipped  = "cron_skipped"
 	RuleOutOfMemory  = "out_of_memory"
@@ -159,6 +162,11 @@ var AlertRules = defaultRules([]AlertRule{
 		describe: func(n int, d time.Duration) string {
 			return fmt.Sprintf("A server's disk is more than %d%% full%s.", n, after(d))
 		}},
+	{ID: RuleClockOff, Name: "Wrong clock", Scope: ScopeServer,
+		hold: &holdRange{def: 10 * time.Minute, max: maxHold},
+		describe: func(_ int, d time.Duration) string {
+			return "A server's clock is more than " + periodText(ClockOff) + " off" + after(d) + "."
+		}},
 	{ID: RuleMemoryHigh, Name: "Memory near limit", Scope: ScopeProject,
 		limit: percentRule(MemoryHigh),
 		hold:  &holdRange{max: maxHold},
@@ -183,7 +191,9 @@ var AlertRules = defaultRules([]AlertRule{
 				n, periodText(d), errorRateRequests)
 		}},
 	{ID: RuleBackupFailed, Name: "Backup failed", Scope: ScopeProject,
-		describe: text("A database's newest backup failed, until one succeeds.")},
+		describe: text("The newest backup of a database, or of a service's volumes, failed, until one succeeds.")},
+	{ID: RuleCPBackup, Name: "Control-plane backup failed", Scope: ScopeServer,
+		describe: text("The newest backup of Slipway itself failed, or none was made for " + periodText(cpBackupOld) + ", until one succeeds.")},
 	{ID: RuleCronFailed, Name: "Cron job failed", Scope: ScopeProject,
 		describe: text("A cron job's newest run failed or timed out, and has no retries left, until a run succeeds.")},
 	{ID: RuleCronSkipped, Name: "Cron run skipped or missed", Scope: ScopeProject,

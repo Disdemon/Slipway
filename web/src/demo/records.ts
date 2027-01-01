@@ -51,7 +51,7 @@ export function backups(s: Service): Backup[] {
     if (drilled) out.push({ number: n--, kind: 'drill', trigger: 'schedule', status: 'succeeded', engine, key: '', restore_of: n, counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) }, created_at: iso(at + 22 * MIN), finished_at: iso(at + 22 * MIN + 21_000) })
     out.push({
       number: n--, kind: 'backup', trigger: 'schedule', status: 'succeeded', engine, key: `slipway/${s.project}/${s.name}/${iso(at).slice(0, 10)}`, size: Math.round(size * MiB * (1 - d * 0.004)), created_at: iso(at), finished_at: iso(at + 9000 + size * 60),
-      ...(engine === 'volumes' || engine === 'garage' ? { format: 'restic' as const, added: Math.round(size * MiB * 0.004 * (0.4 + dice(s.id, d, 'add'))) } : { counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) } }),
+      ...(engine === 'volumes' || engine === 'garage' ? { format: 'restic' as const, added: Math.round(size * MiB * 0.004 * (0.4 + dice(s.id, d, 'add'))) } : { counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) }, ...(s.name === 'shop-db' && { databases: ['app', 'reports'] }) }),
     })
   }
   return out
@@ -184,12 +184,14 @@ const rules: Rule[] = [
   rule('restart_loop', 'Restart loop', (n, s) => `A container restarted ${n} or more times in ${period(s)}.`, { unit: 'restarts', threshold: 3, for_seconds: 600 }),
   rule('node_offline', 'Server offline', (_, s) => `A server's agent has not been connected${longer(s)}.`, { scope: 'server', for_seconds: 60 }),
   rule('disk_full', 'Disk almost full', (n, s) => `A server's disk is more than ${n}% full${longer(s)}.`, { scope: 'server', unit: 'percent', threshold: 90, for_seconds: 0 }),
+  rule('clock_off', 'Wrong clock', (_, s) => `A server's clock is more than 1 minute off${longer(s)}.`, { scope: 'server', for_seconds: 600 }),
   rule('memory_high', 'Memory near limit', (n, s) => `A service uses more than ${n}% of its memory limit${longer(s)}.`, { unit: 'percent', threshold: 90, for_seconds: 0 }),
   rule('cpu_high', 'CPU high', (n, s) => `A service uses more than ${n}% of its CPU${longer(s)}: of its limit, or of its server's CPUs if it has none.`, { unit: 'percent', threshold: 90, for_seconds: 600 }),
   rule('out_of_memory', 'Out of memory', () => 'A service, or part of it, ran out of memory and was stopped. The alert ends after 30 minutes without it happening again.'),
   rule('not_answering', 'Not answering', () => 'A service with a domain or a health check page stopped answering, or was restarted for that. The alert ends after 30 minutes without it happening again.'),
   rule('error_rate', 'Many requests fail', (n, s) => `A service answered more than ${n}% of its requests with an error of its own (status 500 to 599) over ${period(s)}, and at least 20 requests came in.`, { unit: 'percent', threshold: 5, for_seconds: 300 }),
-  rule('backup_failed', 'Backup failed', () => "A database's newest backup failed, until one succeeds."),
+  rule('backup_failed', 'Backup failed', () => "The newest backup of a database, or of a service's volumes, failed, until one succeeds."),
+  rule('control_plane_backup', 'Control-plane backup failed', () => 'The newest backup of Slipway itself failed, or none was made for 48 hours, until one succeeds.', { scope: 'server' }),
   rule('image_holes', 'Critical hole in an image', () => 'The image a service runs has a critical known hole that has a fix, until a newer version is deployed or the hole is accepted. Only while images are scanned.'),
   rule('secrets_stale', 'Secrets out of date', (_, s) => `An environment's secrets could not be read from Infisical for ${period(s)}. Its services keep the last values.`, { for_seconds: 1800 }),
   rule('no_second_copy', 'Database without its second copy', (_, s) => `A database that has a second copy on another server would not have survived the loss of a server for ${period(s)}.`, { for_seconds: 300 }),

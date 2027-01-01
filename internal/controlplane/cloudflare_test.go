@@ -537,7 +537,7 @@ func TestATunnelThatCannotBeMade(t *testing.T) {
 		t.Errorf("tunnel %+v", tu)
 	}
 	// Removing its server takes it away at Cloudflare too.
-	if err := h.RemoveNode(ctx, "n1"); err != nil {
+	if err := h.RemoveNode(ctx, "n1", nil); err != nil {
 		t.Fatal(err)
 	}
 	h.reconcileDNS(ctx)

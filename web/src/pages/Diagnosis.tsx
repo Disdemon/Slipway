@@ -226,7 +226,7 @@ export function DiagnosisTab({ s, start, onStarted }: {
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
       {list.error && <ErrorNote>{list.error}</ErrorNote>}
-      {items.length === 0 ? (
+      {!list.data ? !list.error && <Loading rows={2} className="" /> : items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">
           No diagnoses yet. Diagnose looks at the newest failed deploy or build, or the service as it is.
         </div>

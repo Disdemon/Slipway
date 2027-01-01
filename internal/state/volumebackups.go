@@ -89,35 +89,97 @@ func (svc Service) BackupKeep() int {
 
 // SetVolumeBackup sets how a service's volumes are backed up.
 func (s *PostgresStore) SetVolumeBackup(ctx context.Context, project, env, name string, v VolumeBackup, now time.Time) (Service, error) {
-	v, err := v.Normalized()
-	if err != nil {
-		return Service{}, kindError(ErrInvalid, err)
-	}
 	var svc Service
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		cur, err := s.getService(ctx, tx, project, environmentName(env), name, true)
 		if err != nil {
 			return err
 		}
-		switch {
-		case cur.Database != nil:
-			return kindError(ErrInvalid, fmt.Errorf("%s is a database: its backups are set with its database settings", cur.Label()))
-		case len(cur.Spec.Volumes) == 0:
-			return kindError(ErrInvalid, fmt.Errorf("%s has no volumes to back up", cur.Label()))
-		case v.Schedule != "" && cur.Preview:
-			return kindError(ErrInvalid, errors.New("a preview's volumes are not backed up on a schedule"))
+		svc, err = s.setVolumeBackupTx(ctx, tx, cur, v, now)
+		return err
+	})
+	return svc, err
+}
+
+func (s *PostgresStore) setVolumeBackupTx(ctx context.Context, tx pgx.Tx, cur Service, v VolumeBackup, now time.Time) (Service, error) {
+	v, err := v.Normalized()
+	switch {
+	case err != nil:
+		return Service{}, kindError(ErrInvalid, err)
+	case cur.Database != nil:
+		return Service{}, kindError(ErrInvalid, fmt.Errorf("%s is a database: its backups are set with its database settings", cur.Label()))
+	case len(cur.Spec.Volumes) == 0:
+		return Service{}, kindError(ErrInvalid, fmt.Errorf("%s has no volumes to back up", cur.Label()))
+	case v.Schedule != "" && cur.Preview:
+		return Service{}, kindError(ErrInvalid, errors.New("a preview's volumes are not backed up on a schedule"))
+	}
+	var raw []byte
+	if v != (VolumeBackup{}) {
+		if raw, err = json.Marshal(v); err != nil {
+			return Service{}, err
 		}
-		var raw []byte
-		if v != (VolumeBackup{}) {
-			if raw, err = json.Marshal(v); err != nil {
-				return err
+	}
+	if _, err := tx.Exec(ctx, "UPDATE services SET volume_backup = $2, updated_at = $3 WHERE id = $1", cur.ID, raw, now); err != nil {
+		return Service{}, err
+	}
+	return s.getService(ctx, tx, cur.Project, cur.Environment, cur.Name, false)
+}
+
+// BackupScheduleChange changes how a service is backed up; what is nil stays
+// as it is.
+type BackupScheduleChange struct {
+	Schedule *string
+	Keep     *int
+	// Stop is for volumes only.
+	Stop *bool
+}
+
+// ChangeBackupSchedule implements Store. It touches the schedule alone: no
+// deploy, and its domains and server stay.
+func (s *PostgresStore) ChangeBackupSchedule(ctx context.Context, project, env, name string, ch BackupScheduleChange, now time.Time) (Service, error) {
+	var svc Service
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		cur, err := s.getService(ctx, tx, project, environmentName(env), name, true)
+		if err != nil {
+			return err
+		}
+		if cur.Database == nil {
+			v := VolumeBackup{}
+			if cur.VolumeBackup != nil {
+				v = *cur.VolumeBackup
 			}
+			v.Schedule, v.Keep, v.Stop = given(ch.Schedule, v.Schedule), given(ch.Keep, v.Keep), given(ch.Stop, v.Stop)
+			svc, err = s.setVolumeBackupTx(ctx, tx, cur, v, now)
+			return err
 		}
-		if _, err := tx.Exec(ctx, "UPDATE services SET volume_backup = $2, updated_at = $3 WHERE id = $1", cur.ID, raw, now); err != nil {
+		d := *cur.Database
+		d.Backup, d.Keep = given(ch.Schedule, d.Backup), given(ch.Keep, d.Keep)
+		if d, err = d.Normalized(); err != nil {
+			return kindError(ErrInvalid, err)
+		}
+		switch {
+		case given(ch.Stop, false):
+			return kindError(ErrInvalid, fmt.Errorf("%s is backed up while it runs; stop is for volumes", cur.Label()))
+		case d.Backup != "" && cur.Preview:
+			return kindError(ErrInvalid, errors.New("a preview's databases are not backed up on a schedule"))
+		}
+		raw, err := json.Marshal(d)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE services SET database = $2, updated_at = $3 WHERE id = $1", cur.ID, raw, now); err != nil {
 			return err
 		}
 		svc, err = s.getService(ctx, tx, project, environmentName(env), name, false)
 		return err
 	})
 	return svc, err
+}
+
+// given is what a change gives, or what is there when it gives nothing.
+func given[T any](v *T, have T) T {
+	if v != nil {
+		return *v
+	}
+	return have
 }

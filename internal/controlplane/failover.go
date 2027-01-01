@@ -541,8 +541,8 @@ func (cp *ControlPlane) leaveFailover(ctx context.Context, svc state.Service) er
 		case p.NodeID == "" || p.NodeID == svc.NodeID:
 			continue
 		case cp.connected(p.NodeID):
-			if _, there := cp.reports.workloads(p.NodeID)[name]; there {
-				return nil
+			if _, there := cp.reports.workloads(p.NodeID)[name]; there || withoutWorkloads(cp.reports.last(p.NodeID)) {
+				return nil // it runs, or nobody knows yet
 			}
 			continue
 		case cp.goneFor(p.NodeID) < copyGone || !cp.connected(svc.NodeID):

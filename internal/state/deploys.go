@@ -244,7 +244,8 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 		}
 		out.Settled = true
 		if status != DeployFailed {
-			return nil
+			_, err := tx.Exec(ctx, "UPDATE services SET needs_data = false WHERE id = $1 AND needs_data", serviceID)
+			return err
 		}
 
 		svc, err := s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1 FOR UPDATE OF s", serviceID))
@@ -372,6 +373,9 @@ func (s *PostgresStore) SetEnv(ctx context.Context, project, env, name string, c
 	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(cur Service, spec *workload.Spec, settings *serviceSettings) error {
 		if ch.Env != nil {
 			spec.Env = ch.Env
+		}
+		if len(ch.ChangeEnv) > 0 {
+			spec.Env = patch(spec.Env, ch.ChangeEnv)
 		}
 		if len(ch.Secrets) > 0 {
 			secrets := maps.Clone(settings.secrets)

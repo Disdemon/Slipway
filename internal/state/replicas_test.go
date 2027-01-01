@@ -3,8 +3,11 @@ package state
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -213,7 +216,7 @@ func TestSpreadReplicas(t *testing.T) {
 func TestRemovedNodeReplacesReplica(t *testing.T) {
 	s := replicaSetup(t, 3)
 	scale(t, s, "web", 2)
-	if _, err := s.DeleteNode(ctx, "n2"); err != nil {
+	if _, err := s.DeleteNode(ctx, "n2", NodeRemoval{}); err != nil {
 		t.Fatal(err)
 	}
 	svc, _ := s.GetService(ctx, "shop", "", "web")
@@ -244,5 +247,70 @@ func TestReplicaPeersAndMesh(t *testing.T) {
 	nb, err := s.MeshNeighbours(ctx, "n2")
 	if err != nil || !slices.Equal(nb, []string{"n1"}) {
 		t.Errorf("neighbours of n2 %v, %v", nb, err)
+	}
+}
+
+// Two changes that tell the same servers wait for each other in one order, or
+// each would wait for the other.
+func TestBumpNodesLocksInOrder(t *testing.T) {
+	s := openStore(t)
+	// In the table b is before a.
+	enroll(t, s, "node-b", t0)
+	enroll(t, s, "node-a", t0)
+	first, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Rollback(ctx) }()
+	if err := bumpNodes(ctx, first, []string{"node-b"}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return bumpNodes(ctx, tx, []string{"node-b", "node-a"}) })
+	}()
+	// The second has node-a while it waits for node-b.
+	for i := 0; ; i++ {
+		var free int
+		if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM (SELECT 1 FROM nodes WHERE id = 'node-a' FOR UPDATE SKIP LOCKED) n").Scan(&free); err != nil {
+			t.Fatal(err)
+		}
+		if free == 0 {
+			break
+		}
+		if i > 200 {
+			t.Fatal("it waits for node-b without node-a")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := first.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var a, b int
+	if err := s.pool.QueryRow(ctx, `SELECT (SELECT generation FROM nodes WHERE id = 'node-a'), (SELECT generation FROM nodes WHERE id = 'node-b')`).Scan(&a, &b); err != nil || b != a+1 {
+		t.Errorf("generations %d and %d, %v", a, b, err)
+	}
+}
+
+func TestPoolSize(t *testing.T) {
+	s := openStore(t)
+	if n := s.pool.Config().MaxConns; n < minConns {
+		t.Errorf("%d connections", n)
+	}
+	url := s.pool.Config().ConnString()
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	own, err := Open(ctx, url+sep+"pool_max_conns=3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer own.Close()
+	if n := own.pool.Config().MaxConns; n != 3 {
+		t.Errorf("a size of one's own became %d", n)
 	}
 }

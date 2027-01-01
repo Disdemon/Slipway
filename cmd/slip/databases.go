@@ -24,10 +24,12 @@ func dbCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		switch args[0] {
 		case "password", "login", "upgrade", "pool":
 			return dbCare(c, args, stdout, stderr)
+		case "left":
+			return dbLeft(c, args[1:], stdout, stderr)
 		}
 	}
 	if len(args) == 0 || args[0] != "create" {
-		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis|garage] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>\n       slip db public [on|off] <name>\n" + strings.TrimSuffix(strings.Replace(dbCareUsage, "Usage:", "      ", 1), " Flags:\n"))
+		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis|garage] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>\n       slip db public [on|off] <name>\n       slip db left [use] [--as NAME] [--node NODE] [<name>]\n" + strings.TrimSuffix(strings.Replace(dbCareUsage, "Usage:", "      ", 1), " Flags:\n"))
 	}
 	fs := flag.NewFlagSet("db create", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -78,6 +80,97 @@ func dbCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, " %s='${{%s.%s}}'", v, ref.name, v)
 	}
 	fmt.Fprintln(stdout)
+	// It begins empty, which may not be what somebody hoped for.
+	if left, err := leftDatabases(c, ref); err == nil && slices.ContainsFunc(left, func(l leftDatabase) bool { return l.Name == ref.name }) {
+		fmt.Fprintf(stdout, "It is empty. The data of the %s that was deleted is still there; to have it back beside this one:\n  slip db left use%s --as %s-old %s\n",
+			ref.name, ref.flags(), ref.name, ref.name)
+	}
+	return nil
+}
+
+type leftDatabase struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Database struct {
+		Engine  string `json:"engine"`
+		Version string `json:"version"`
+	} `json:"database"`
+	NodeID    string    `json:"node_id"`
+	DeletedAt time.Time `json:"deleted_at"`
+}
+
+func leftDatabases(c *client, ref svcRef) ([]leftDatabase, error) {
+	var resp struct {
+		Databases []leftDatabase `json:"databases"`
+	}
+	err := c.do(http.MethodGet, leftPath(ref, ""), nil, &resp)
+	return resp.Databases, err
+}
+
+func leftPath(ref svcRef, id string) string {
+	path := "/api/v1/projects/" + url.PathEscape(ref.project) + "/left-databases"
+	if id != "" {
+		path += "/" + url.PathEscape(id)
+	}
+	if !ref.production() {
+		path += "?environment=" + url.QueryEscape(ref.env)
+	}
+	return path
+}
+
+// dbLeft lists the deleted databases whose files are still on a server, slip
+// db left, or makes a database on those files, slip db left use.
+func dbLeft(c *client, args []string, stdout, stderr io.Writer) error {
+	use := len(args) > 0 && args[0] == "use"
+	if use {
+		args = args[1:]
+	}
+	fs := flag.NewFlagSet("db left", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	scope := addScopeFlags(fs)
+	as := fs.String("as", "", "what to call it (default the name it had)")
+	node := fs.String("node", "", "the server with the files, if it was removed from Slipway and joined again")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if use != (fs.NArg() == 1) {
+		return errors.New("usage: slip db left, or slip db left use [--as NAME] [--node NODE] <name>")
+	}
+	ref := scope.ref(fs.Arg(0))
+	list, err := leftDatabases(c, ref)
+	if err != nil {
+		return err
+	}
+	if !use {
+		if len(list) == 0 {
+			fmt.Fprintln(stdout, "No deleted database has left files.")
+			return nil
+		}
+		tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "ID\tNAME\tDATABASE\tSERVER\tDELETED")
+		for _, l := range list {
+			server := l.NodeID
+			if server == "" {
+				server = "removed"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s %s\t%s\t%s\n", l.ID, l.Name, l.Database.Engine, l.Database.Version, server, l.DeletedAt.Local().Format("2006-01-02 15:04"))
+		}
+		return tw.Flush()
+	}
+	// The newest first: that is the one a name means.
+	i := slices.IndexFunc(list, func(l leftDatabase) bool { return l.ID == fs.Arg(0) || l.Name == fs.Arg(0) })
+	if i < 0 {
+		return fmt.Errorf("no deleted database %s has left files; slip db left lists them", fs.Arg(0))
+	}
+	var svc serviceView
+	if err := c.do(http.MethodPost, leftPath(ref, list[i].ID), map[string]string{"name": *as, "node": *node}, &svc); err != nil {
+		return err
+	}
+	name := *as
+	if name == "" {
+		name = list[i].Name
+	}
+	fmt.Fprintf(stdout, "%s starts on the files and with the passwords of the %s that was deleted on %s.\n", name, list[i].Name, list[i].DeletedAt.Local().Format("2006-01-02"))
 	return nil
 }
 
@@ -100,6 +193,7 @@ type backupView struct {
 	Format     string     `json:"format"`
 	Added      int64      `json:"added"`
 	Message    string     `json:"message"`
+	Databases  []string   `json:"databases"`
 	CreatedAt  time.Time  `json:"created_at"`
 	FinishedAt *time.Time `json:"finished_at"`
 }
@@ -223,6 +317,9 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		if b.Format == "restic" && b.Status == "succeeded" {
 			size += " (" + humanSize(b.Added) + " added)"
+		}
+		if b.Kind == "backup" && len(b.Databases) > 1 {
+			note = strings.TrimSpace(fmt.Sprintf("%d databases: %s. %s", len(b.Databases), strings.Join(b.Databases, ", "), b.Message))
 		}
 		if b.Kind == "restore" {
 			note = strings.TrimSpace(fmt.Sprintf("of #%d %s", b.RestoreOf, b.Message))

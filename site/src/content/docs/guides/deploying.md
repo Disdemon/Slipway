@@ -103,6 +103,21 @@ With `--builder auto` (the default), Slipway builds the repository's Dockerfile.
 
 Builds get no variables unless you mark them for the build. See [build variables and build secrets](/guides/environments-and-variables/#build-variables-and-build-secrets).
 
+A start command of your own, and the command of a cron job, work on these images as on any other, arguments included.
+
+### Cancel a build, and how long one may take
+
+```sh
+slip builds cancel site       # the build that waits or runs; or give its number
+slip builds limit site 2h     # stop a build of this app after two hours
+```
+
+In the dashboard, a build that waits or runs has **Cancel build** next to it, and the limit is **Time limit** under a service's source. Nothing is deployed when a build is canceled or stopped: the app keeps running what it ran.
+
+A build may take an hour unless you set another limit, from a minute to a day. One that hangs would hold up the builds behind it.
+
+If the server that builds goes offline, builds that wait go to another server that builds. Without another they wait for it, and fail after a day.
+
 ## Websites without a container
 
 A landing page, documentation or a single-page app is only files once it is built. Slipway can serve those itself, so no program of yours runs, uses memory or crashes.
@@ -149,7 +164,7 @@ slip run --name app --image you/app:2 --domain app.example.com \
 
 Without a path, Slipway checks the domain's port (any answer below 500), or connects to the first published port. With nothing to check, it requires the container to still run after 5 seconds.
 
-`slip run` waits for the outcome. `--detach` returns at once. Running the same spec again retries a failed deploy. A service with host ports or volumes stops the old container first, so it has a short outage. Others start the new container beside the old one.
+`slip run` waits for the outcome, and ends with an error if the deploy fails or is not done in time. `--detach` returns at once. Running the same spec again retries a failed deploy. A service with host ports or volumes stops the old container first, so it has a short outage. Others start the new container beside the old one.
 
 ### Apps that must never run twice
 
@@ -280,6 +295,8 @@ slip rollback --to 4 app   # or to a specific one
 
 A rollback is a new deploy, health-checked like any other. Slipway keeps the last 3 deploys' images on each server so rollbacks stay quick.
 
+The newest 100 builds and deploys of a service stay listed, and all of the last 90 days. The output of a build or a pre-deploy command is removed after 90 days. Whatever a rollback needs stays.
+
 ### Newer versions of the same tag
 
 A server uses the copy of an image it has, so a redeploy of `app:latest` runs the same version again. To get a newer one, choose **Get the newest version** in the service's menu, or run:
@@ -299,6 +316,8 @@ slip webhook site
 ```
 
 This prints a webhook URL and a secret for the repository. Add them in the repository's webhook settings. A push to the service's branch then builds and deploys.
+
+Git hosts deliver late now and then, or again when you ask them to. Slipway asks the host where the branch is, so an older push does not replace a newer one, and a pull request that was closed gets no preview back.
 
 slipd must be reachable from the git host. Serve the webhook route on its own listener, behind HTTPS:
 
@@ -426,3 +445,4 @@ The token reaches private repositories and marks commits with each build's statu
 - [ADR-017: Registry](/adr/0017-registry/)
 - [ADR-071: Sign-ins for private images](/adr/0071-registry-sign-ins/)
 - [ADR-065: Reviewing changes before they are deployed](/adr/0065-reviewing-changes/)
+- [ADR-128: Ending builds that do not end](/adr/0128-ending-builds/)

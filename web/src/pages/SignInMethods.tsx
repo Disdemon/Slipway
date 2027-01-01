@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { APIError, api, type SSOProvider, type SSOProviderID, type User } from '../api'
+import { changed } from '../changed'
 import { useResource } from '../live'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, Switch } from '../ui'
 import { cancelled, makePasskey, passkeysWork } from '../webauthn'
@@ -277,10 +278,16 @@ function ProviderDialog({ id, owner, current, base, onClose, onSaved }: {
     setBusy(true)
     setError('')
     try {
-      await api.saveSSOProvider(id, {
+      const now = {
         name, issuer, trust_email: trust, client_id: clientID, client_secret: secret, join_domains: list(domains),
         join_orgs: id === 'github' ? list(orgs) : [], join_role: role, join_projects: list(projects),
-      })
+      }
+      if (current) {
+        await api.changeSSOProvider(id, changed({
+          ...now, name: id === 'oidc' ? current.name : '', issuer: current.issuer ?? '', trust_email: current.trust_email ?? false, client_id: current.client_id,
+          client_secret: '', join_domains: current.join_domains, join_orgs: current.join_orgs, join_role: current.join_role, join_projects: current.join_projects,
+        }, now))
+      } else await api.addSSOProvider(id, now)
       onSaved()
     } catch (err) {
       setError(errText(err))

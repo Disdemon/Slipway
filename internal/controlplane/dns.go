@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -51,6 +52,11 @@ type dnsState struct {
 	tunnels map[string]seenTunnel
 	shipped string
 	next    time.Duration
+	// looked is when the records at Cloudflare were last read, and drift what
+	// was there in place of Slipway's that differ, by the ID of Slipway's.
+	// Both are guarded by dnsBusy.
+	looked time.Time
+	drift  map[string]cloudflare.Record
 }
 
 // HostDNS is what Slipway did about a domain's records.
@@ -147,6 +153,9 @@ func (cp *ControlPlane) SaveDNSToken(ctx context.Context, token string) (DNSStat
 	cp.dns.mu.Lock()
 	cp.dns.zones, cp.dns.zonesAt = zones, cp.now()
 	cp.dns.mu.Unlock()
+	cp.dnsBusy.Lock()
+	cp.dns.looked = time.Time{}
+	cp.dnsBusy.Unlock()
 	cp.reconcileDNS(ctx)
 	cp.kickCerts()
 	return cp.DNSStatus(ctx)
@@ -397,6 +406,13 @@ func (cp *ControlPlane) dnsPass(ctx context.Context, c *cloudflare.Client, tunne
 	if err != nil {
 		return nil, err
 	}
+	var spare []cloudflare.Record
+	if cp.now().Sub(cp.dns.looked) >= dnsInterval {
+		cp.dns.looked = cp.now()
+		if records, spare, err = cp.lookAtRecords(ctx, c, records); err != nil {
+			return nil, err
+		}
+	}
 	owned := map[string][]state.DNSRecord{}
 	for _, r := range records {
 		owned[r.Host] = append(owned[r.Host], r)
@@ -419,7 +435,7 @@ func (cp *ControlPlane) dnsPass(ctx context.Context, c *cloudflare.Client, tunne
 		st, want := cp.hostRecords(h, zones, addrs, byNode, owned[h.Host])
 		switch st.State {
 		case DNSManaged:
-			if err := cp.setRecords(ctx, c, &st, owned[h.Host], want); err != nil {
+			if err := cp.setRecords(ctx, c, &st, owned[h.Host], want, spare); err != nil {
 				return nil, err
 			}
 		case DNSNoZone:
@@ -450,6 +466,83 @@ func (cp *ControlPlane) dnsPass(ctx context.Context, c *cloudflare.Client, tunne
 		}
 	}
 	return status, nil
+}
+
+// lookAtRecords compares Slipway's records with what Cloudflare has, where
+// people change things too. It returns those that are still there or that
+// somebody put another in the place of, and the ones that Slipway made and
+// does not know of: it stopped before it wrote them down.
+func (cp *ControlPlane) lookAtRecords(ctx context.Context, c *cloudflare.Client, records []state.DNSRecord) ([]state.DNSRecord, []cloudflare.Record, error) {
+	live := map[string][]cloudflare.Record{}
+	drift := map[string]cloudflare.Record{}
+	var out []state.DNSRecord
+	var spare []cloudflare.Record
+	for _, r := range records {
+		if _, done := live[r.ZoneID]; done {
+			continue
+		}
+		there, err := c.ZoneRecords(ctx, r.ZoneID)
+		if err != nil {
+			cp.log.Warn("dns: read the records at Cloudflare", "zone", r.ZoneID, "err", err)
+		}
+		live[r.ZoneID] = there
+		for _, l := range there {
+			if madeHere(l) && !slices.ContainsFunc(records, func(r state.DNSRecord) bool { return r.RecordID == l.ID }) {
+				spare = append(spare, l)
+			}
+		}
+	}
+	for _, r := range records {
+		there := live[r.ZoneID]
+		if there == nil { // it could not be read
+			if d, ok := cp.dns.drift[r.RecordID]; ok {
+				drift[r.RecordID] = d
+			}
+			out = append(out, r)
+			continue
+		}
+		i := slices.IndexFunc(there, func(l cloudflare.Record) bool { return l.ID == r.RecordID && strings.EqualFold(l.Name, r.Host) })
+		if i < 0 {
+			// Deleted, or deleted and made again by hand.
+			i = slices.IndexFunc(there, func(l cloudflare.Record) bool {
+				return strings.EqualFold(l.Name, r.Host) && pointsSomewhere(l) && !madeHere(l) &&
+					!slices.ContainsFunc(records, func(r state.DNSRecord) bool { return r.RecordID == l.ID })
+			})
+		}
+		if i < 0 {
+			if err := cp.store.DeleteDNSRecord(ctx, r); err != nil {
+				return nil, nil, err
+			}
+			cp.log.Info("dns: a record was deleted at Cloudflare", "host", r.Host, "type", r.Type, "content", r.Content)
+			continue
+		}
+		if l := there[i]; l.ID != r.RecordID || !sameRecord(l, r) || l.Proxied != r.Proxied {
+			drift[r.RecordID] = l
+		}
+		out = append(out, r)
+	}
+	cp.dns.drift = drift
+	return out, spare, nil
+}
+
+func madeHere(r cloudflare.Record) bool { return r.Comment == cloudflare.Comment }
+
+func pointsSomewhere(r cloudflare.Record) bool {
+	return r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME"
+}
+
+// sameRecord reports whether a record at Cloudflare points where r does. An
+// IPv6 address can be written in more than one way.
+func sameRecord(l cloudflare.Record, r state.DNSRecord) bool {
+	if l.Type != r.Type {
+		return false
+	}
+	a, errA := netip.ParseAddr(l.Content)
+	b, errB := netip.ParseAddr(r.Content)
+	if errA == nil && errB == nil {
+		return a == b
+	}
+	return strings.EqualFold(strings.TrimSuffix(l.Content, "."), strings.TrimSuffix(r.Content, "."))
 }
 
 // hostRecords works out the records a domain should have, or why it gets
@@ -521,8 +614,43 @@ func (cp *ControlPlane) hostRecords(h managedHost, zones []cloudflare.Zone, addr
 }
 
 // setRecords makes a domain's records those in want. What Cloudflare refuses
-// ends up in st.
-func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st *HostDNS, have, want []state.DNSRecord) error {
+// ends up in st. spare are records that Slipway made and does not know of.
+func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st *HostDNS, have, want []state.DNSRecord, spare []cloudflare.Record) error {
+	var changed []string
+	have = slices.Clone(have)
+	for i, r := range have {
+		l, ok := cp.dns.drift[r.RecordID]
+		if !ok {
+			continue
+		}
+		w := slices.IndexFunc(want, func(w state.DNSRecord) bool { return sameRecord(l, w) })
+		switch {
+		case l.ID == r.RecordID && w >= 0 && !sameRecord(l, r):
+			// Changed to what it should be by now.
+			if err := cp.store.DeleteDNSRecord(ctx, r); err != nil {
+				return err
+			}
+			r.Type, r.Content, r.Proxied = want[w].Type, want[w].Content, l.Proxied
+			if err := cp.store.SaveDNSRecord(ctx, r); err != nil {
+				return err
+			}
+			have[i] = r
+			delete(cp.dns.drift, r.RecordID)
+		case l.ID != r.RecordID || !sameRecord(l, r):
+			changed = append(changed, l.Type+" "+l.Content)
+		case w >= 0 && want[w].Proxied != r.Proxied: // somebody used the switch here since
+		case l.Proxied:
+			st.Note = cmp.Or(st.Note, "Somebody turned on Cloudflare's proxy for it at Cloudflare. Turn on Cloudflare for this domain here too, so that both say the same.")
+		default:
+			st.Note = cmp.Or(st.Note, "Somebody turned off Cloudflare's proxy for it at Cloudflare. Turn off Cloudflare for this domain here too, so that both say the same.")
+		}
+	}
+	if len(changed) > 0 {
+		st.State = DNSConflict
+		st.Message = fmt.Sprintf("Somebody changed it at Cloudflare to %s, and Slipway leaves that alone. Delete it there and Slipway sets its own again, or keep it.",
+			strings.Join(slices.Compact(changed), ", "))
+		return nil
+	}
 	refused := func(err error) { st.State, st.Message = DNSError, err.Error() }
 	is := func(a state.DNSRecord) func(state.DNSRecord) bool {
 		return func(b state.DNSRecord) bool { return a.Type == b.Type && a.Content == b.Content }
@@ -543,7 +671,10 @@ func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st
 			switch {
 			case slices.ContainsFunc(have, func(h state.DNSRecord) bool { return h.RecordID == r.ID }):
 				ours = append(ours, r.ID)
-			case r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME":
+			case madeHere(r) && slices.ContainsFunc(want, func(w state.DNSRecord) bool { return sameRecord(r, w) }):
+				spare = append(spare, r)
+				ours = append(ours, r.ID)
+			case pointsSomewhere(r):
 				others = append(others, r.Type+" "+r.Content)
 			}
 		}
@@ -562,8 +693,14 @@ func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st
 		i := slices.IndexFunc(have, is(w))
 		switch {
 		case i < 0:
-			rec, err := c.Create(ctx, w.ZoneID, record(w))
-			if err != nil {
+			var rec cloudflare.Record
+			var err error
+			if s := slices.IndexFunc(spare, func(r cloudflare.Record) bool {
+				return strings.EqualFold(r.Name, w.Host) && sameRecord(r, w)
+			}); s >= 0 {
+				rec = spare[s]
+				w.Proxied = rec.Proxied
+			} else if rec, err = c.Create(ctx, w.ZoneID, record(w)); err != nil {
 				refused(err)
 				continue
 			}
@@ -581,6 +718,7 @@ func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st
 				refused(err)
 				continue
 			}
+			delete(cp.dns.drift, r.RecordID)
 			if err := cp.store.SaveDNSRecord(ctx, r); err != nil {
 				return err
 			}
@@ -622,9 +760,16 @@ func record(r state.DNSRecord) cloudflare.Record {
 	return cloudflare.Record{Type: r.Type, Name: r.Host, Content: r.Content, Proxied: r.Proxied, Comment: cloudflare.Comment}
 }
 
-// dropRecords deletes records Slipway made.
+// dropRecords deletes records Slipway made. One that somebody changed since is
+// theirs: it stays.
 func (cp *ControlPlane) dropRecords(ctx context.Context, c *cloudflare.Client, records []state.DNSRecord) error {
 	for _, r := range records {
+		if l, ok := cp.dns.drift[r.RecordID]; ok && !sameRecord(l, r) {
+			if err := cp.store.DeleteDNSRecord(ctx, r); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := c.Delete(ctx, r.ZoneID, r.RecordID); err != nil {
 			cp.log.Warn("dns: delete a record", "host", r.Host, "err", err)
 			continue

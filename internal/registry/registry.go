@@ -94,6 +94,7 @@ type Registry struct {
 	mu      sync.Mutex
 	address string // host:port to push to while the registry serves
 	lastGC  time.Time
+	pushing sync.Mutex // held by a push, and by the clean-up
 }
 
 // Address is the host:port this node's builds push to while its registry
@@ -138,10 +139,14 @@ func (r *Registry) Reconcile(ctx context.Context) error {
 		return errors.Join(errs...)
 	}
 	r.setAddress(own)
-	if len(ds.GetBuilds()) == 0 && r.now().Sub(r.lastGC) >= gcEvery {
+	if len(ds.GetBuilds()) == 0 && r.now().Sub(r.lastGC) >= gcEvery && r.pushing.TryLock() {
 		// Tried again in an hour, failed or not.
 		r.lastGC = r.now()
-		if err := r.collect(ctx, own, ds.GetBuilder().GetKeepImages()); err != nil {
+		collectCtx, cancel := context.WithTimeout(ctx, collectTimeout)
+		err := r.collect(collectCtx, own, ds.GetBuilder().GetKeepImages())
+		cancel()
+		r.pushing.Unlock()
+		if err != nil {
 			errs = append(errs, fmt.Errorf("registry retention: %w", err))
 		}
 	}

@@ -286,6 +286,7 @@ func TestGitHubApp(t *testing.T) {
 	}
 
 	// Pushes arrive through the app; the same push twice builds once.
+	cp.resolveBranch = func(context.Context, string, string, string) (string, error) { return strings.Repeat("3", 40), nil }
 	push := `{"ref":"refs/heads/main","after":"3333333333333333333333333333333333333333","repository":{"full_name":"Acme/Shop"},
 		"head_commit":{"message":"Fix the cart\n\nmore"}}`
 	if res := cp.GitHubAppHook(ctx, "push", "sha256=00", []byte(push)); res.Status != http.StatusUnauthorized {

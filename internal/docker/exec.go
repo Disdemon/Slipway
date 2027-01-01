@@ -196,7 +196,7 @@ type Volume struct {
 // ListVolumes lists the volumes that have every one of the given labels
 // (key=value).
 func (c *Client) ListVolumes(ctx context.Context, labels map[string]string) ([]Volume, error) {
-	filter := map[string][]string{"label": {}}
+	filter := map[string][]string{}
 	for k, v := range labels {
 		filter["label"] = append(filter["label"], k+"="+v)
 	}
@@ -425,7 +425,8 @@ func (c *Client) Logs(ctx context.Context, containerID string, opts LogOptions) 
 	if err := demux(resp.Body, &out, &out); err != nil {
 		return "", fmt.Errorf("logs of %s: %w", short(containerID), err)
 	}
-	return out.String(), nil
+	// Programs write any bytes they like, and the protocol takes only text.
+	return strings.ToValidUTF8(out.String(), "\uFFFD"), nil
 }
 
 // maxLogBytes caps what Logs returns.

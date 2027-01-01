@@ -11,6 +11,7 @@ import (
 
 // PreviewSettingsRequest is the body of PUT /api/v1/projects/{project}/previews.
 // Zero values take the defaults: a TTL of 72 hours and at most 5 previews.
+// With PATCH, what is left out stays as it is.
 type PreviewSettingsRequest struct {
 	// Base is the environment previews copy; empty means production.
 	Base       string            `json:"base,omitempty"`
@@ -24,24 +25,35 @@ type PreviewSettingsRequest struct {
 }
 
 func (s *server) setPreviewSettings(w http.ResponseWriter, r *http.Request) {
+	var cur state.PreviewSettings
+	projects, err := s.cp.ListProjects(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	on := false
+	for _, p := range projects {
+		if p.Name == r.PathValue("project") && p.Previews != nil {
+			cur, on = *p.Previews, true
+		}
+	}
 	var req PreviewSettingsRequest
+	if r.Method == http.MethodPatch {
+		if !on {
+			writeError(w, http.StatusConflict, "previews are not on for this project")
+			return
+		}
+		req = PreviewSettingsRequest{Base: cur.Base, Domain: cur.Domain, TTLSeconds: cur.TTLSeconds, Max: cur.Max}
+	}
 	if !decodeStrict(w, r, &req, 1<<20) {
 		return
 	}
-	settings := state.PreviewSettings{Base: req.Base, Domain: req.Domain, TTLSeconds: req.TTLSeconds, Max: req.Max, Env: req.Env}
+	if r.Method == http.MethodPatch && req.Env == nil {
+		req.Env = cur.Env
+	}
+	settings := state.PreviewSettings{Base: req.Base, Domain: req.Domain, TTLSeconds: req.TTLSeconds, Max: req.Max, Env: req.Env, SleepAfter: cur.SleepAfter}
 	if req.SleepAfter != nil {
 		settings.SleepAfter = *req.SleepAfter
-	} else {
-		projects, err := s.cp.ListProjects(r.Context())
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		for _, p := range projects {
-			if p.Name == r.PathValue("project") && p.Previews != nil {
-				settings.SleepAfter = p.Previews.SleepAfter
-			}
-		}
 	}
 	p, err := s.cp.SetPreviewSettings(r.Context(), r.PathValue("project"), settings)
 	if err != nil {

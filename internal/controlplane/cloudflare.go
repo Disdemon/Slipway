@@ -538,7 +538,10 @@ func (cp *ControlPlane) endTunnels(ctx context.Context, c *cloudflare.Client, tu
 		if !t.Removing {
 			continue
 		}
-		if slices.ContainsFunc(records, func(r state.DNSRecord) bool { return r.Content == t.Target() }) {
+		if slices.ContainsFunc(records, func(r state.DNSRecord) bool {
+			_, changed := cp.dns.drift[r.RecordID]
+			return r.Content == t.Target() && !changed
+		}) {
 			left = true
 			continue
 		}

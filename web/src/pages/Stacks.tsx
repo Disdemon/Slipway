@@ -236,10 +236,10 @@ function StackDetail({ stack: initial, onClose }: { stack: Stack; onClose: () =>
       {showFile && <pre className="mt-4 max-h-80 overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-xs text-zinc-300">{st.content}</pre>}
       {error && <div className="mt-4"><ErrorNote>{error}</ErrorNote></div>}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-5">
-        <Button variant="ghost" onClick={() => setForget(true)}><Icon name="trash" /> Forget stack</Button>
+        {can && <Button variant="ghost" onClick={() => setForget(true)}><Icon name="trash" /> Forget stack</Button>}
         <div className="flex gap-2">
           {!st.content_hidden && <Button variant="ghost" onClick={() => setShowFile(!showFile)}><Icon name="code" /> {showFile ? 'Hide' : 'Show'} file</Button>}
-          <Button variant={st.template && !st.error ? 'ghost' : 'accent'} busy={busy} onClick={apply}><Icon name="refresh" /> {st.git ? 'Apply the branch again' : 'Apply again'}</Button>
+          {can && <Button variant={st.template && !st.error ? 'ghost' : 'accent'} busy={busy} onClick={apply}><Icon name="refresh" /> {st.git ? 'Apply the branch again' : 'Apply again'}</Button>}
         </div>
       </div>
     </Modal>

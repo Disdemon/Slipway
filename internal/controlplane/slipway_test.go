@@ -194,8 +194,21 @@ func TestSlipwayStacks(t *testing.T) {
 	if err := os.Chtimes(cp.sources.path(src2.Digest), old, old); err != nil {
 		t.Fatal(err)
 	}
+	// An upload slipd stopped in goes too; one that is on its way stays.
+	dead, live := filepath.Join(dataDir, "sources", "upload-1"), filepath.Join(dataDir, "sources", "upload-2")
+	for path, at := range map[string]time.Time{dead: old, live: now} {
+		if err := os.WriteFile(path, []byte("half"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := cp.pruneSources(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.Remove(live); err != nil {
+		t.Fatalf("an upload on its way: %v", err)
 	}
 	if cp.sources.Has(src1.Digest) || !cp.sources.Has(src2.Digest) {
 		t.Fatalf("after pruning: src1 %v, src2 %v", cp.sources.Has(src1.Digest), cp.sources.Has(src2.Digest))
@@ -235,7 +248,7 @@ func TestSlipwayStacks(t *testing.T) {
 	mu.Lock()
 	head = "2222222222222222222222222222222222222222"
 	mu.Unlock()
-	if done := cp.pushStacks(ctx, "", "https://github.com/acme/shop.git", "main", head); !slices.Equal(done, []string{"applied stack shop/app"}) {
+	if done := cp.pushStacks(ctx, "", "https://github.com/acme/shop.git", "main", head, func(string) string { return "" }); !slices.Equal(done, []string{"applied stack shop/app"}) {
 		t.Fatalf("push %v", done)
 	}
 	if got, _ := cp.GetStack(ctx, "shop", "", "app"); got.Commit != head {

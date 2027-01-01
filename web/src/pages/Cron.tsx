@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type CronInput, type CronJob, type CronOverlap, type CronRun, type CronRunStatus, type Service } from '../api'
+import { changed } from '../changed'
 import { zoned } from '../clock'
 import { useResource } from '../live'
 import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, Time, duration, type Tone, Switch } from '../ui'
@@ -321,7 +322,9 @@ function CronForm({ job, taken, onClose, onSave }: { job?: CronJob; taken: strin
   const [timezone, setTimezone] = useState(job?.timezone ?? 'UTC')
   const [command, setCommand] = useState(job?.command ?? '')
   const [overlap, setOverlap] = useState<CronOverlap>(job?.overlap ?? 'skip')
-  const [minutes, setMinutes] = useState(String(Math.round((job?.timeout_seconds ?? 3600) / 60)))
+  // The field has whole minutes: a job's 90 seconds stay, until it is changed.
+  const wasMinutes = String(Math.max(1, Math.round((job?.timeout_seconds ?? 3600) / 60)))
+  const [minutes, setMinutes] = useState(wasMinutes)
   const [retries, setRetries] = useState(String(job?.retries ?? 0))
   const [enabled, setEnabled] = useState(job?.enabled ?? true)
   const [busy, setBusy] = useState(false)
@@ -356,11 +359,12 @@ function CronForm({ job, taken, onClose, onSave }: { job?: CronJob; taken: strin
     if (!Number.isFinite(mins) || mins < 1 || mins > 1440) return setError('The timeout is 1 to 1440 minutes.')
     const retry = Number(retries)
     if (!Number.isInteger(retry) || retry < 0 || retry > 5) return setError('Retries are 0 to 5.')
-    const body: CronInput = { schedule: schedule.trim(), timezone: zone, command: command.trim(), overlap, timeout_seconds: Math.round(mins * 60), retries: retry, enabled }
+    const body: CronInput = { schedule: schedule.trim(), timezone: zone, command: command.trim(), overlap, retries: retry, enabled,
+      timeout_seconds: job && minutes === wasMinutes ? job.timeout_seconds : Math.round(mins * 60) }
     if (!job) body.name = name
     setBusy(true)
     try {
-      await onSave(body)
+      await onSave(job ? changed<CronInput>(job, body) : body)
       onClose()
     } catch (e) {
       setError(apiError(e))

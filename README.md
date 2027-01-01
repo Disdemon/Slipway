@@ -50,10 +50,11 @@ install, guides, the CLI reference and the [architecture decisions](docs/adr/).
 
 ## Install
 
-On a fresh Ubuntu 22.04/24.04 or Debian 12 server, with a DNS name pointing at it:
+On a fresh Ubuntu 22.04, 24.04 or 26.04 or Debian 12 or 13 server, with a DNS name pointing at it
+(we test on Ubuntu 22.04 and 24.04):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com --email you@example.com
+curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --domain slip.example.com --email you@example.com
 ```
 
 It installs Docker if needed and Slipway under systemd, then prints a setup

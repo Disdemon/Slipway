@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -496,21 +495,16 @@ func (cp *ControlPlane) runAction(ctx context.Context, project, env string, a st
 		if slices.Contains(svc.SecretKeys, a.Key) {
 			return nil, 0, fmt.Errorf("%s is a secret, which the AI may not change", a.Key)
 		}
-		next := maps.Clone(svc.Spec.Env)
-		if next == nil {
-			next = map[string]string{}
-		}
 		if old, ok := svc.Spec.Env[a.Key]; ok {
 			undo = &state.PlanAction{Tool: ai.ToolSetEnv, Service: a.Service, Key: a.Key, Value: old}
 		} else {
 			undo = &state.PlanAction{Tool: ai.ToolUnsetEnv, Service: a.Service, Key: a.Key}
 		}
+		next := map[string]*string{a.Key: nil}
 		if a.Tool == ai.ToolSetEnv {
-			next[a.Key] = a.Value
-		} else {
-			delete(next, a.Key)
+			next[a.Key] = &a.Value
 		}
-		view, err = cp.SetEnv(ctx, project, env, a.Service, state.EnvChange{Env: next})
+		view, err = cp.SetEnv(ctx, project, env, a.Service, state.EnvChange{ChangeEnv: next})
 	case ai.ToolDeployImage:
 		if svc.Git != nil || svc.Database != nil || svc.Stack != "" {
 			return nil, 0, fmt.Errorf("%s does not run an image Slipway can swap", a.Service)

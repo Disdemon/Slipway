@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -72,6 +73,10 @@ func (f *fakeGitHub) waitFor(t *testing.T, want string) {
 func TestBuildFromGitDeploys(t *testing.T) {
 	gh := &fakeGitHub{}
 	api := gh.serve(t)
+	// Where the host says the branch is.
+	var at atomic.Pointer[string]
+	head, pushed := headSHA, pushSHA
+	at.Store(&head)
 	c := startClusterWith(t, func(cfg *controlplane.Config) {
 		cfg.GitHubAPI = api.URL
 		cfg.PublicURL = "https://slip.example.com/"
@@ -79,7 +84,7 @@ func TestBuildFromGitDeploys(t *testing.T) {
 			if repo != "https://github.com/acme/web.git" || branch != "main" || token != "ghp_x" {
 				return "", fmt.Errorf("resolve %s %s %q", repo, branch, token)
 			}
-			return headSHA, nil
+			return *at.Load(), nil
 		}
 	})
 	dataDir := t.TempDir()
@@ -169,6 +174,7 @@ func TestBuildFromGitDeploys(t *testing.T) {
 	gh.waitFor(t, "1 success Deployed as deploy #1")
 
 	// A push to the branch builds the pushed commit.
+	at.Store(&pushed)
 	wh, err := c.cp.Webhook(bg, "default", "", "web")
 	if err != nil || !strings.HasPrefix(wh.URL, "https://slip.example.com/hooks/git/") || wh.Path != wh.URL[len("https://slip.example.com"):] {
 		t.Fatalf("webhook %+v %v", wh, err)

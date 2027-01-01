@@ -24,7 +24,7 @@ import (
 
 // WAL shipping: Postgres copies each segment it archives into a spool
 // volume; the shipper uploads them through URLs slipd signs, and removes
-// each from the spool once it is in the bucket. See
+// them from the spool once slipd has written down that it has them. See
 // docs/adr/0042-restore-drills-and-pitr.md.
 
 // Spool is where the spool volume is in a database's container.
@@ -51,7 +51,9 @@ type Shipper struct {
 	Ship func(ctx context.Context, req *agentv1.ShipWALRequest) (*agentv1.ShipWALResponse, error)
 	// HTTP reaches the storage; nil means one of its own.
 	HTTP *http.Client
-	Log  *slog.Logger
+	// TempDir holds segments on their way; empty means os.TempDir.
+	TempDir string
+	Log     *slog.Logger
 	// Every is how often each spool is looked at; 15s by default.
 	Every time.Duration
 }
@@ -131,8 +133,9 @@ func (s *Shipper) spool(ctx context.Context, id string) ([]spooled, error) {
 	return list, nil
 }
 
-// ship uploads a batch of one database's spool and reports it. It reports
-// whether more waits.
+// ship uploads a batch of one database's spool, reports it, and then clears it
+// out: a report that gets lost is made again, with the same segments. It
+// reports whether more waits.
 func (s *Shipper) ship(ctx context.Context, workload string) (bool, error) {
 	list, err := s.Docker.ListContainers(ctx, map[string]string{reconcile.LabelWorkload: workload})
 	if err != nil {
@@ -187,16 +190,38 @@ func (s *Shipper) ship(ctx context.Context, workload string) (bool, error) {
 	if _, err := s.Ship(ctx, report); err != nil {
 		return false, err
 	}
+	if err := s.clear(ctx, id, report.GetShipped()); err != nil {
+		return false, err
+	}
 	return len(rest) > 0 && shipErr == nil, shipErr
 }
 
-// upload copies one segment out of the container, gzipped, to url, and
-// removes it from the spool once the storage has it.
+// clear removes segments from the spool.
+func (s *Shipper) clear(ctx context.Context, id string, shipped []*agentv1.ShippedWAL) error {
+	if len(shipped) == 0 {
+		return nil
+	}
+	cmd := []string{"rm", "-f"}
+	for _, w := range shipped {
+		cmd = append(cmd, Spool+"/"+w.GetName())
+	}
+	stderr := &tail{max: 1 << 10}
+	code, err := s.Docker.Exec(ctx, id, cmd, nil, io.Discard, stderr)
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("clear out the spool: %s", stderr.text())
+	}
+	return nil
+}
+
+// upload copies one segment out of the container, gzipped, to url.
 func (s *Shipper) upload(ctx context.Context, id, name, url string) (int64, error) {
 	if url == "" {
 		return 0, errors.New("slipd gave no URL for it")
 	}
-	f, err := os.CreateTemp("", "slipway-wal-*.gz")
+	f, err := os.CreateTemp(s.TempDir, "slipway-wal-*.gz")
 	if err != nil {
 		return 0, err
 	}
@@ -234,13 +259,6 @@ func (s *Shipper) upload(ctx context.Context, id, name, url string) (int64, erro
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		return 0, fmt.Errorf("upload: storage answered %s%s", resp.Status, storageMessage(resp.Body))
-	}
-	code, err = s.Docker.Exec(ctx, id, []string{"rm", "-f", Spool + "/" + name}, nil, io.Discard, stderr)
-	if err != nil {
-		return 0, err
-	}
-	if code != 0 {
-		return 0, fmt.Errorf("remove it from the spool: %s", stderr.text())
 	}
 	return size, nil
 }

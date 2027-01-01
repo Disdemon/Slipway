@@ -46,6 +46,10 @@ func (c *commentRecorder) serve(t *testing.T) *httptest.Server {
 			fmt.Fprint(w, `{"commit":{"message":"Add a cart"}}`)
 			return
 		}
+		if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/pulls/") {
+			fmt.Fprint(w, `{"state":"open"}`)
+			return
+		}
 		var in map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		c.mu.Lock()
@@ -347,6 +351,7 @@ func TestEnvironmentsAndPushes(t *testing.T) {
 	}
 	push := func(ref string) HookResult {
 		t.Helper()
+		cp.resolveBranch = func(context.Context, string, string, string) (string, error) { return strings.Repeat("3", 40), nil }
 		body := fmt.Sprintf(`{"ref":%q,"after":"3333333333333333333333333333333333333333","head_commit":{"message":"Fix"}}`, ref)
 		mac := hmac.New(sha256.New, []byte(wh.Secret))
 		mac.Write([]byte(body))
@@ -467,13 +472,17 @@ func TestPreviewsOfBranchesAndImages(t *testing.T) {
 		return cp.pushHook(ctx, "shop", "https://github.com/acme/shop.git", gitsource.Push{Ref: "refs/heads/" + branch, After: after, Deleted: deleted, Title: "Wrap it"})
 	}
 	next := strings.Repeat("3", 40)
+	heads["feature/gift-cards"] = next
 	if res := push("feature/gift-cards", next, false); res.Status != http.StatusAccepted || res.Message != "updated preview shop/gift-cards; building web" {
 		t.Fatalf("push: %+v", res)
 	}
 	if res := push("feature/gift-cards", next, false); res.Status != http.StatusOK || !strings.Contains(res.Message, "already at") {
 		t.Fatalf("the same push: %+v", res)
 	}
-	heads["feature/gift-cards"] = next
+	// An older one, re-sent.
+	if res := push("feature/gift-cards", strings.Repeat("2", 40), false); res.Status != http.StatusOK || !strings.Contains(res.Message, "by now") {
+		t.Fatalf("an older push: %+v", res)
+	}
 	if again, err := cp.CreatePreview(ctx, "shop", PreviewOf{Service: "web", Branch: "feature/gift-cards"}); err != nil || again.Preview.Title != "Wrap it" {
 		t.Fatalf("asked again, it lost its title: %+v, %v", again.Preview, err)
 	}

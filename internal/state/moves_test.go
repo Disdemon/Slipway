@@ -73,8 +73,8 @@ func finishMove(t *testing.T, s *PostgresStore, name, to string) Service {
 }
 
 func TestMove(t *testing.T) {
-	s, svc := moveSetup(t)
-	svc = startMove(t, s, "files", "n2")
+	s, _ := moveSetup(t)
+	svc := startMove(t, s, "files", "n2")
 	if svc.OfflineForMove() || svc.NodeID != "n1" {
 		t.Fatalf("offline while preparing, or on %s", svc.NodeID)
 	}
@@ -169,7 +169,7 @@ func TestMoveFailsBack(t *testing.T) {
 				if m := svc.ActiveMove(); m == nil || m.Status != MoveReturning || !svc.OfflineForMove() || svc.NodeID != "n1" || m.Forwarding {
 					t.Fatalf("on %s, move %+v", svc.NodeID, svc.Moves[0])
 				}
-				if _, err := s.DeleteNode(ctx, "n2"); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "--cancel --force") {
+				if _, err := s.DeleteNode(ctx, "n2", NodeRemoval{}); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "--cancel --force") {
 					t.Fatalf("removed the server it may run on: %v", err)
 				}
 				a, b, c, err = s.MoveReturned(ctx, svc.ID, 1, t0)
@@ -238,7 +238,7 @@ func TestCleanUpSparesTheOnlyCopy(t *testing.T) {
 	// folders.
 	lose := func(t *testing.T, s *PostgresStore, node, next string) Change {
 		t.Helper()
-		change, err := s.DeleteNode(ctx, node)
+		change, err := s.DeleteNode(ctx, node, NodeRemoval{Losing: []string{"shop/files"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -315,7 +315,7 @@ func TestCleanUpSparesTheOnlyCopy(t *testing.T) {
 		moveStep(t, a, b, c, err)
 		a, b, c, err = s.MoveArrived(ctx, svc.ID, 3, t0)
 		moveStep(t, a, b, c, err)
-		if _, err := s.DeleteNode(ctx, "n3"); err != nil {
+		if _, err := s.DeleteNode(ctx, "n3", NodeRemoval{Losing: []string{"shop/files"}}); err != nil {
 			t.Fatal(err)
 		}
 		kept(t, s, false, "may be the only one")
@@ -336,7 +336,7 @@ func TestCleanUpSparesTheOnlyCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 		move(t, s, "n1", true, "may not be whole")
-		if _, err := s.DeleteNode(ctx, "n2"); err != nil {
+		if _, err := s.DeleteNode(ctx, "n2", NodeRemoval{Losing: []string{"shop/files"}}); err != nil {
 			t.Fatal(err)
 		}
 		kept(t, s, true, "may not be whole")
@@ -461,7 +461,7 @@ func TestAbandonMove(t *testing.T) {
 	if m := svc.Moves[0]; svc.NodeID != "n1" || m.Status != MoveFailed || m.Message != "off" || m.Cleanup != CopyKept || m.Forwarding {
 		t.Fatalf("on %s, move %+v", svc.NodeID, m)
 	}
-	if _, err := s.DeleteNode(ctx, "n2"); err != nil {
+	if _, err := s.DeleteNode(ctx, "n2", NodeRemoval{Losing: []string{"shop/files"}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -496,7 +496,7 @@ func TestMoveRefusals(t *testing.T) {
 			_, _, err := s.QueueBackup(ctx, "shop", "", "files", BackupRequest{Kind: KindBackup}, t0)
 			return err
 		},
-		"remove its server": func() error { _, err := s.DeleteNode(ctx, "n1"); return err },
+		"remove its server": func() error { _, err := s.DeleteNode(ctx, "n1", NodeRemoval{}); return err },
 	} {
 		if err := try(); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "being moved") {
 			t.Errorf("%s: %v", what, err)
@@ -504,7 +504,7 @@ func TestMoveRefusals(t *testing.T) {
 	}
 
 	// Removing the server it goes to ends the move.
-	if _, err := s.DeleteNode(ctx, "n2"); err != nil {
+	if _, err := s.DeleteNode(ctx, "n2", NodeRemoval{}); err != nil {
 		t.Fatal(err)
 	}
 	if svc := reload(t, s, "files"); svc.NodeID != "n1" || svc.Moves[0].Status != MoveFailed || svc.Moves[0].Cleanup != "" {

@@ -28,6 +28,8 @@ type gitSource struct {
 	WaitForCI        *bool `json:"wait_for_ci,omitempty"`
 	CITimeoutSeconds int   `json:"ci_timeout_seconds,omitempty"`
 	CIMinWaitSeconds int   `json:"ci_min_wait_seconds,omitempty"`
+	// TimeoutSeconds is how long a build may take, an hour if zero.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 }
 
 // buildSummary is a service's latest build.
@@ -115,7 +117,7 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 	said := ""
 	for {
 		var b buildView
-		if err := c.do(http.MethodGet, path, nil, &b); err != nil {
+		if err := c.poll(path, &b, deadline, stdout); err != nil {
 			return err
 		}
 		if b.Status == "waiting" && said != "waiting" {
@@ -131,7 +133,11 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 		case "succeeded":
 			fmt.Fprintf(stdout, "%s succeeded.\n", ref)
 			if b.Deploy == 0 {
-				fmt.Fprintf(stdout, "It was not deployed: %s\n", orDash(strings.TrimPrefix(b.Message, "not deployed: ")))
+				why, refused := strings.CutPrefix(b.Message, "not deployed: ")
+				fmt.Fprintf(stdout, "It was not deployed: %s\n", orDash(why))
+				if refused && !strings.HasSuffix(why, " is newer") {
+					return errors.New("the build was not deployed")
+				}
 				return nil
 			}
 			return waitForDeploy(c, svc, b.Deploy, time.Until(deadline)+time.Minute, stdout)
@@ -140,7 +146,7 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 			fmt.Fprintln(stdout, "Nothing was deployed; the service keeps running what it ran before.")
 			return errors.New("build failed")
 		case "canceled":
-			fmt.Fprintf(stdout, "%s was canceled: %s\n", ref, orDash(b.Message))
+			fmt.Fprintf(stdout, "%s was canceled: %s\n", ref, orDash(strings.TrimPrefix(b.Message, "canceled ")))
 			return nil
 		case "ci_failed":
 			fmt.Fprintf(stdout, "%s was not built: %s\n", ref, orDash(b.Message))
@@ -151,11 +157,14 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 		}
 		if time.Now().After(deadline) {
 			fmt.Fprintf(stdout, "%s is still %s. Follow it with: slip builds%s --log %d %s\n", ref, b.Status, svc.flags(), number, svc.name)
-			return nil
+			return errStillGoing
 		}
 		time.Sleep(pollInterval)
 	}
 }
+
+// errStillGoing is a wait that ended before what it waited for.
+var errStillGoing = errors.New("gave up waiting; it goes on without slip")
 
 // printLog prints the part of a build's log after printed bytes, and returns
 // how much of the log has been printed. The API keeps only the end of a log,
@@ -219,6 +228,15 @@ Flags:
 }
 
 func listBuilds(c *client, args []string, stdout, stderr io.Writer) error {
+	// A service can have one of these names too: alone, it is that.
+	if len(args) > 1 {
+		switch args[0] {
+		case "cancel":
+			return cancelBuild(c, args[1:], stdout, stderr)
+		case "limit":
+			return buildLimit(c, args[1:], stdout, stderr)
+		}
+	}
 	fs := flag.NewFlagSet("builds", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	scope := addScopeFlags(fs)
@@ -227,7 +245,7 @@ func listBuilds(c *client, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("builds needs exactly one service name")
+		return errors.New("builds needs exactly one service name; to end a build: slip builds cancel NAME")
 	}
 	ref := scope.ref(fs.Arg(0))
 	if *logOf != 0 {
