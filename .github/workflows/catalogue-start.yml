@@ -29,8 +29,8 @@ jobs:
         batch: ${{ fromJSON(inputs.batches) }}
     name: start batch ${{ strategy.job-index }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Build the binaries
@@ -54,7 +54,7 @@ jobs:
           [ -s results.jsonl ] || exit 0
           jq -r '"| \(.name) | \(if .ok then "started" else "**" + (.why | gsub("[|\n]"; " ")) + "**" end) |"' results.jsonl | { printf '| App | |\n| --- | --- |\n'; cat; } >>"$GITHUB_STEP_SUMMARY"
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: results-${{ strategy.job-index }}
           path: results.jsonl

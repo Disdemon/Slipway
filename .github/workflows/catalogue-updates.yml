@@ -30,8 +30,8 @@ jobs:
       commit: ${{ steps.try.outputs.commit }}
       batches: ${{ steps.try.outputs.batches }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Ask the registries what is newer
@@ -48,7 +48,7 @@ jobs:
           jq -r 'keys[]' plan.json | shuf | jq -R . |
             jq -cs '(if length > 100 then 30 else 5 end) as $n | [range(0; length; $n) as $i | .[$i:$i + $n] | join(" ")]' >batches
           echo "batches=$(cat batches)" >>"$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: plan
           path: plan.json
@@ -70,14 +70,14 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: plan
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: results-*
           path: results
@@ -96,7 +96,7 @@ jobs:
           git push -qf origin catalogue-updates
           echo "changed=true" >>"$GITHUB_OUTPUT"
       - if: steps.commit.outputs.changed == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const repo = context.repo

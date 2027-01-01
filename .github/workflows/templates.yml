@@ -44,10 +44,10 @@ jobs:
     outputs:
       templates: ${{ steps.pick.outputs.templates }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - id: pick
@@ -87,8 +87,8 @@ jobs:
         template: ${{ fromJSON(needs.pick.outputs.templates) }}
     name: deploy ${{ matrix.template }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Build the binaries
@@ -104,7 +104,7 @@ jobs:
           sudo deploy/test-templates.sh dist "${{ matrix.template }}"
           mkdir passed
           echo passed > "passed/${{ matrix.template }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: passed-${{ matrix.template }}
           path: passed/
@@ -121,14 +121,14 @@ jobs:
       templates: ${{ steps.candidate.outputs.templates }}
       release: ${{ steps.candidate.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       # When none passed there is nothing to download, which is not an error.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: passed-*
@@ -160,7 +160,7 @@ jobs:
     env:
       RELEASE: ${{ needs.candidate.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Get the latest release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -179,7 +179,7 @@ jobs:
         # shellcheck disable=SC2086
         run: sudo deploy/check-community.sh dist "https://raw.githubusercontent.com/${{ github.repository }}/$COMMIT/index.json" results.jsonl $TEMPLATES
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: released
           path: results.jsonl
@@ -200,19 +200,19 @@ jobs:
       contents: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: passed-*
           merge-multiple: true
           path: passed
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: released
@@ -246,7 +246,7 @@ jobs:
     permissions:
       issues: write
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v9
         with:
           script: |
             const title = 'Template deploys failed'

@@ -38,7 +38,7 @@ jobs:
       NAME: slipway-five-minutes-${{ github.run_id }}
       API: https://api.hetzner.cloud/v1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the token
         run: test -n "$HCLOUD_TOKEN" || { echo "::error::Add the repository secret HCLOUD_TOKEN first."; exit 1; }
 
