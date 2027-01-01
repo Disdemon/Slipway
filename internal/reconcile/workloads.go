@@ -129,6 +129,9 @@ type Desired struct {
 	Waiting map[string]string
 	// Copies names the workloads that are one of two copies of a database.
 	Copies map[string]bool
+	// NeedsVolume gives, by workload, the volume that it must not start
+	// without.
+	NeedsVolume map[string]string
 	// OnceDone names the workloads that run once whose deploy has ended.
 	OnceDone map[string]bool
 	// Sleep is how long each workload that may sleep is idle before it does.
@@ -322,6 +325,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 			}
 			d.Waiting[w.GetName()] = w.GetWaiting()
 		}
+		if w.GetNeedsVolume() != "" {
+			if d.NeedsVolume == nil {
+				d.NeedsVolume = map[string]string{}
+			}
+			d.NeedsVolume[w.GetName()] = w.GetNeedsVolume()
+		}
 		if w.GetCopy() {
 			if d.Copies == nil {
 				d.Copies = map[string]bool{}
@@ -418,7 +427,9 @@ type Workloads struct {
 	// creates.
 	names   map[string]WorkloadNames
 	sources map[string]string
-	mesh    *agentv1.Mesh
+	// needsVolume is the last pass's Desired.NeedsVolume.
+	needsVolume map[string]string
+	mesh        *agentv1.Mesh
 	// addresses caches serving containers' mesh addresses by container name.
 	addresses map[string]string
 	// captured holds the output of a container that failed its rollout,
@@ -490,6 +501,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	w.discard = desired.Discard
 	w.names = desired.Names
 	w.sources = desired.Sources
+	w.needsVolume = desired.NeedsVolume
 	w.mesh = desired.Mesh
 	w.mu.Unlock()
 

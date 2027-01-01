@@ -61,6 +61,18 @@ func Join(ctx context.Context, server, token, dataDir string, info *agentv1.Node
 	if _, err := os.Stat(filepath.Join(dataDir, nodeFile)); err == nil {
 		return nil, fmt.Errorf("this node has already joined a cluster; remove %s to join again", dataDir)
 	}
+	id, err := enroll(ctx, server, token, info)
+	if err != nil {
+		return nil, err
+	}
+	if err := id.save(dataDir); err != nil {
+		return nil, err
+	}
+	return id, nil
+}
+
+// enroll gets this machine an identity, which it does not save.
+func enroll(ctx context.Context, server, token string, info *agentv1.NodeInfo) (*Identity, error) {
 	tok, err := jointoken.Parse(token)
 	if err != nil {
 		return nil, err
@@ -114,11 +126,7 @@ func Join(ctx context.Context, server, token, dataDir string, info *agentv1.Node
 		return nil, err
 	}
 
-	id := &Identity{NodeID: resp.GetNodeId(), Server: server, CA: ca, StateKey: stateKey, Cert: cert}
-	if err := id.save(dataDir); err != nil {
-		return nil, err
-	}
-	return id, nil
+	return &Identity{NodeID: resp.GetNodeId(), Server: server, CA: ca, StateKey: stateKey, Cert: cert}, nil
 }
 
 // nodeCert checks a certificate the control plane issued for this node and
