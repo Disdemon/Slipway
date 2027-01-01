@@ -27,7 +27,7 @@ The installer:
 
 The installer only installs releases signed by Slipway's release workflow: see [Verifying releases](/operations/verifying-releases/), which also shows how to check the script before running it.
 
-Without `--domain`, the dashboard is at `https://<server-ip>.sslip.io`, a name that points at the server's address. `--version vX.Y.Z` installs a given release instead of the latest.
+Without `--domain`, the dashboard is at `https://<server-ip>.sslip.io`, a name that points at the server's address. You can [give it a domain of your own](/guides/domains-and-https/#a-domain-for-the-dashboard) later, in the dashboard. `--version vX.Y.Z` installs a given release instead of the latest.
 
 ### Look first, on a server that is in use
 

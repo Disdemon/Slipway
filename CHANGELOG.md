@@ -4,6 +4,49 @@ Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one. A release that fixes a security problem has a
 "### Security" section, and only such a release: Slipway's update message looks for it.
 
+## Unreleased
+
+### The dashboard at your own domain
+
+- **Give the dashboard a domain in Settings → Address**, or with `slip address add`. Until now
+  that meant editing a file on the server. Slipway shows the DNS record to add, or sets it itself
+  if the domain is at your Cloudflare, gets the certificate, and uses the domain for links,
+  webhooks and invitations once it works. The address you installed Slipway with always keeps
+  working, so a typing error locks nobody out.
+- **At a new address you sign in again**, and a passkey works only at the address it was made at.
+  Somebody who tries one elsewhere is told where it works.
+
+### Cloudflare
+
+- **Connecting takes two steps.** Settings opens the page at Cloudflare with the permissions
+  filled in, and you paste the token. It says which permission to add by hand for tunnels.
+- **You see whether tunnels will work before you turn one on**, and each server's tunnel beside the
+  Cloudflare connection. After you changed the token, **Check again** or `slip dns check` looks
+  at once.
+- **A new domain is suggested** from those you have at Cloudflare.
+
+### Build and deploy
+
+- **See why a deploy failed.** Slipway keeps the end of what the new container wrote, and shows it
+  with the deploy. `slip up`, `slip run` and `slip deploy` print it, so a CI job shows the
+  reason. Before, it was gone once the deploy was rolled back.
+- **Change the repository, branch or folder of an app** in its settings, or go from an image to
+  git. Everything else about the app stays.
+- **Restart really restarts.** Until now **Restart** and `slip redeploy` said that they were done
+  while the same containers ran on. It takes as long as a deploy now.
+- **Builds survive a restart** of Slipway or Docker on the server that builds, as in an upgrade.
+  They failed before, along with every build that waited.
+- **Two pushes at once build the newer commit.** The older one could win. Commits at GitHub and
+  the other hosts no longer stay on "pending" when a newer push took over.
+- **Cleaning the built-in registry no longer fails builds**, and it deletes the images of
+  apps you removed.
+
+### Fixed
+
+- One of several copies of an app that keeps crashing now says so, instead of "starting".
+- Logs no longer show pieces of color codes such as `[31m`.
+- The dashboard's own domain uses a wildcard certificate that covers it.
+
 ## v0.5.0
 
 This release makes it easier to start with the server you already have. Slipway runs

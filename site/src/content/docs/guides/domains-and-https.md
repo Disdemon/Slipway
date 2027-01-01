@@ -28,6 +28,24 @@ An app you create gets a free address by itself. For one you have, choose **Free
 - With several servers, deploy the service first, so Slipway knows which server's address to use.
 - Slipway offers no address for a server whose public IP address it does not know, such as one behind a home router.
 
+## A domain for the dashboard
+
+The dashboard opens at the address you installed Slipway with. To open it at a domain of your own, an Owner goes to **Settings → Address**, enters one such as `slip.example.com` and chooses **Add domain**.
+
+- If the domain is in a Cloudflare zone that Slipway [knows](#dns-records-through-cloudflare), its DNS is set by itself. Otherwise the page shows the record to add.
+- Slipway looks every few seconds whether the domain leads to it, and says what is missing. Once it does, the domain gets its certificate and becomes the **main address**: links in emails, webhooks and invitations use it from then on.
+- Every other address keeps working, and the one from the installation always does. You cannot lock yourself out.
+- Some home routers do not let a server reach its own public address. If the domain works in your browser but the page does not see it, choose **Use anyway**.
+
+At a new address everybody signs in again. A [passkey](/guides/teams-and-access/) works only at the address it was made at, so add another one there. If you sign in with Google, GitHub or another provider, add the new callback address at the provider. **Settings → Team** shows it.
+
+```sh
+slip address                         # the addresses, and whether each works
+slip address add slip.example.com
+slip address main slip.example.com   # also one that Slipway cannot reach itself
+slip address rm slip.example.com
+```
+
 ## Several apps on one domain
 
 A domain belongs to one app, which answers everything by default. Send some of
@@ -177,9 +195,12 @@ curl -k https://app.localhost/
 
 With a Cloudflare API token, every domain in a zone the token can edit gets A and AAAA records to the servers that serve it. Records follow services as they move or scale, and a removed domain's records are deleted.
 
+In **Settings → Cloud and DNS**, **Open Cloudflare** leads to the page where you make the token, with the permissions filled in. Cloudflare's page cannot fill in the one for tunnels, so add that one yourself if you want tunnels. Then paste the token. When you add a domain to an app, Slipway suggests one in your zones.
+
 ```sh
 echo "$CF_TOKEN" | slip dns token set     # needs Zone:Read and DNS:Edit, see below
 slip dns                                   # what Slipway did for each domain
+slip dns check                             # look again now, after you changed something there
 slip dns token rm                          # forget the token; records stay at Cloudflare
 ```
 
@@ -197,7 +218,7 @@ The token's permissions, made at Cloudflare under **My Profile → API Tokens**:
 | `Cache Purge:Purge` on your zones | Clearing stored files after a deploy |
 | `Cloudflare Tunnel:Edit` on your account | Tunnels |
 
-The last two are optional. Without one, the rest works, and the dashboard says what is missing where you need it.
+The last two are optional. Without one, the rest works, and the dashboard says what is missing where you need it. You can add a permission to a token at Cloudflare later: choose **Check again** afterwards, and Slipway sees it.
 
 ## Domains behind Cloudflare's proxy
 
@@ -240,6 +261,7 @@ A [preview](/guides/previews/) domain in a Cloudflare zone gets its wildcard on 
 
 ## Learn more
 
+- [ADR-133: The dashboard's own address](/adr/0133-the-dashboards-own-address/)
 - [ADR-005: Edge proxy and TLS](/adr/0005-edge-proxy-and-tls/)
 - [ADR-053: Per-domain rules and maintenance mode](/adr/0053-domain-rules-and-maintenance/)
 - [ADR-044: Cloud servers, DNS records and wildcard certificates](/adr/0044-cloud-servers-dns-and-wildcards/)

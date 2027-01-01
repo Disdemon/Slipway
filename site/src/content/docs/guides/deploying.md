@@ -297,6 +297,14 @@ A rollback is a new deploy, health-checked like any other. Slipway keeps the las
 
 The newest 100 builds and deploys of a service stay listed, and all of the last 90 days. The output of a build or a pre-deploy command is removed after 90 days. Whatever a rollback needs stays.
 
+### When a deploy fails
+
+The service keeps running what it ran. Open the failed deploy under **Deployments** to see why: what its health check said, and the end of what the new container wrote before Slipway removed it. `slip run`, `slip up` and `slip deploy` print the same, so a CI job shows the reason too. Later:
+
+```sh
+slip deploys --output 12 app   # what deploy #12 wrote
+```
+
 ### Newer versions of the same tag
 
 A server uses the copy of an image it has, so a redeploy of `app:latest` runs the same version again. To get a newer one, choose **Get the newest version** in the service's menu, or run:
@@ -307,7 +315,11 @@ slip redeploy --newest app
 
 Slipway asks the registry which version the tag names now and deploys exactly that one, on every replica. A rollback then brings back the version that ran. An image whose version was never looked up comes back as its tag only.
 
-In the Control Center, a service's page has the same history, build logs, and buttons to redeploy, build and roll back. **Restart** in the menu of a service on the project's map is the same as a redeploy.
+In the Control Center, a service's page has the same history, build logs, and buttons to redeploy, build and roll back. **Restart** in the menu of a service on the project's map is the same as a redeploy: new containers of the same version, which take over once they are healthy.
+
+### Build from somewhere else
+
+To build a service from another repository, branch or folder, change its **Source** in the service's settings. Its variables, domains and everything else stay. It builds at once, and runs what it ran until the build is done. A service that runs an image can be built from git from then on in the same way.
 
 ## Build on every push
 

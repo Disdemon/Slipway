@@ -138,6 +138,9 @@ later record supersedes an earlier one instead.
 | [130](0130-alerts-that-arrive.md) | Alerts that arrive | Accepted |
 | [131](0131-data-outlives-what-it-was-made-for.md) | Data outlives what it was made for | Accepted |
 | [132](0132-changing-one-thing.md) | Changing one thing leaves the rest | Accepted |
+| [133](0133-the-dashboards-own-address.md) | The dashboard's own address | Accepted |
+| [134](0134-a-restart-restarts.md) | A restart starts new containers | Accepted |
+| [135](0135-pushes-in-order.md) | Pushes take turns, and builds outlive a restart | Accepted |
 
 ## Template
 

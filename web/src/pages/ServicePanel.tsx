@@ -39,6 +39,7 @@ import { Editor } from '../Editor'
 import { canFollow } from '../traces'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => needed(() => import('./Shell')).then((m) => ({ default: m.ShellTab })))
+import { SourceForm } from './SourceForm'
 
 type Action = { title: string; body: ReactNode; confirm: string; close?: string; danger?: boolean; disabled?: boolean; run: () => Promise<void> }
 
@@ -1129,6 +1130,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
   onChanged: () => void
   onDelete?: () => void
 }) {
+  const [sourcing, setSourcing] = useState(false)
   const row = (k: string, v: ReactNode) => (
     <div key={k} className="grid gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 text-sm last:border-b-0 sm:grid-cols-[9rem_1fr]">
       <dt className="text-zinc-500">{k}</dt>
@@ -1160,7 +1162,12 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
         <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">
           {s.git ? (
             <>
-              {row('Repository', mono(s.git.repository))}
+              {row('Repository', (
+                <span className="flex items-center justify-between gap-2">
+                  <span className="min-w-0">{s.git.repository === 'upload' ? 'Sent by slip up' : mono(s.git.repository)}</span>
+                  {canEdit && <Button size="sm" variant="ghost" onClick={() => setSourcing(true)}>Change</Button>}
+                </span>
+              ))}
               {row('Branch', mono(s.git.branch || 'main'))}
               {row('Build', <BuildWith git={s.git} />)}
               {row('Time limit', <BuildLimit key={s.git.timeout_seconds} s={s} />)}
@@ -1170,6 +1177,12 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
               {s.git.repository !== 'upload' && row('Wait for CI', <WaitForCI key={`${s.git.wait_for_ci}:${s.git.ci_timeout_seconds}:${s.git.ci_min_wait_seconds}`} s={s} />)}
             </>
           ) : row('Image', canScale && !s.database ? <ImageEditor key={s.spec.image} s={s} onSaved={onSaved} /> : mono(s.spec.image))}
+          {!s.git && !s.database && !s.spec.site && canEdit && row('Git', (
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500">Build it from a repository instead</span>
+              <Button size="sm" variant="ghost" onClick={() => setSourcing(true)}>Build from git</Button>
+            </span>
+          ))}
           {!s.git && !s.database && !s.spec.image.includes('@') && row('Version', (
             <span className="flex items-center justify-between gap-2">
               {s.spec.digest ? <span title={s.spec.digest} className="font-mono text-xs">{shortDigest(s.spec.digest)}</span> : <span className="text-zinc-500">The one its server has</span>}
@@ -1178,6 +1191,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           ))}
           {!canEdit && s.spec.command?.length ? row('Command', mono(commandText(s.spec.command))) : null}
         </dl>
+        {sourcing && <SourceForm s={s} onSaved={onChanged} onClose={() => setSourcing(false)} />}
       </Section>
       {canEdit && (
         <Section title="Deploy link">
