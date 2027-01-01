@@ -367,7 +367,7 @@ func TestWhatDokployDoesBesides(t *testing.T) {
 	if n := strings.Join(items["main-db"].Notes, " "); !strings.Contains(n, "vacuumdb --all") || !strings.Contains(n, "0 4 * * 0") {
 		t.Errorf("a database's schedule: %q", n)
 	}
-	s.Seen("198.51.100.1")
+	s.Seen("198.51.100.1", false)
 	for name, it := range items {
 		if want := map[bool]string{true: "worker-2"}[name == "cache"]; it.Elsewhere != want {
 			t.Errorf("%s is elsewhere: %q", name, it.Elsewhere)
@@ -379,9 +379,16 @@ func TestWhatDokployDoesBesides(t *testing.T) {
 
 	// Slipway beside one of its other servers.
 	s, items = survey("v0.32.2")
-	s.Seen("203.0.113.9")
+	s.Seen("203.0.113.9", false)
 	if items["cache"].Elsewhere != "" || items["api"].Elsewhere != "Dokploy's own server" {
 		t.Errorf("seen from the other server: %q %q", items["cache"].Elsewhere, items["api"].Elsewhere)
+	}
+
+	// The platform's own server, which it lists as another one too.
+	s, items = survey("v0.32.2")
+	s.Seen("203.0.113.9", true)
+	if items["cache"].Elsewhere != "" || items["api"].Elsewhere != "" {
+		t.Errorf("one server under two names: %q %q", items["cache"].Elsewhere, items["api"].Elsewhere)
 	}
 
 	if _, items = survey("v0.31.13"); strings.Contains(strings.Join(items["main-db"].Notes, " "), "vacuumdb") {

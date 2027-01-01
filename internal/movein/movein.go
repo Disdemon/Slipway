@@ -423,20 +423,22 @@ const (
 )
 
 // Seen says from which server the old platform is looked at: the one with
-// this address, or the platform's own. What runs on another one of its servers
-// has its data there.
-func (s *Survey) Seen(ip string) {
+// this address, if it is one of the platform's other servers, or else the
+// platform's own. With own it is known to be that one, and may be listed as
+// another one too. What runs elsewhere has its data there.
+func (s *Survey) Seen(ip string, own bool) {
 	var all []*Item
 	for _, p := range s.Projects {
 		for _, e := range p.Environments {
 			all = append(all, e.Items...)
 		}
 	}
-	on := ip != "" && slices.ContainsFunc(all, func(it *Item) bool { return it.ServerIP == ip })
+	on := func(it *Item) bool { return ip != "" && it.ServerIP == ip }
+	own = own || !slices.ContainsFunc(all, on)
 	title := strings.ToUpper(s.Platform[:1]) + s.Platform[1:]
 	for _, it := range all {
 		switch {
-		case on && it.ServerIP == ip, !on && it.Server == "":
+		case on(it), own && it.Server == "":
 			continue
 		case it.Server == "":
 			it.Elsewhere = title + "'s own server"

@@ -121,6 +121,7 @@ type MoveInSurvey struct {
 func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (MoveInSurvey, error) {
 	ctx, cancel := context.WithTimeout(ctx, moveInTimeout)
 	defer cancel()
+	own := false // the platform's dashboard is on the server of Slipway's
 	if req.Node != "" {
 		n, err := cp.besideNode(ctx, req.Node)
 		if err != nil {
@@ -131,7 +132,7 @@ func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (Move
 		}
 		req.Platform = n.Beside.Platform
 		if req.Address == "" && n.System != nil && n.System.ControlPlane {
-			req.Address = besideAddress[req.Platform]
+			req.Address, own = besideAddress[req.Platform], true
 		}
 	}
 	s, err := movein.Read(ctx, req.Platform, req.Address, req.Key, nil)
@@ -148,7 +149,7 @@ func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (Move
 			at = cmp.Or(all[req.Node].IPv4, all[req.Node].IPv6)
 		}
 	}
-	s.Seen(at)
+	s.Seen(at, own)
 	cp.lookOver(ctx, s)
 	id, err := cp.moveIns.add(s, req.Node, cp.now())
 	if err != nil {
