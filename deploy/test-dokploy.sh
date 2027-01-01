@@ -250,6 +250,10 @@ retry 60 "the website never stopped" moved web '.move.stopped_at'
 back web
 ends web undone
 retry 30 "the old website did not come back" serves web.localhost "second web"
+# It was still stopping when it was told to start, which must not win later.
+sleep 12
+serves web.localhost "second web" || fail "the old website stopped after it came back"
+[ -n "$(old web)" ] || fail "the old website does not run"
 press wiki
 retry 60 "the wiki never stopped" moved wiki '.move.stopped_at'
 on systemctl restart slipd

@@ -226,3 +226,45 @@ func TestAnAppWhoseDataWasDeletedDoesNotStartEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Whoever presses "Go back" right away asks for a start while the app stops.
+func TestAStartWaitsForTheStop(t *testing.T) {
+	for _, a := range []App{{Name: "wiki", Part: "app"}, {Name: "shop-web"}} {
+		m, r := theirServer(t)
+		runs := func() bool {
+			on, err := m.runs(t.Context(), a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return on
+		}
+		if !runs() {
+			t.Fatalf("%s does not run to begin with", a)
+		}
+		stops, goOn := make(chan struct{}), make(chan struct{})
+		m.Secure = func(context.Context) error { close(stops); <-goOn; return nil }
+		halted, started := make(chan error, 1), make(chan error, 1)
+		go func() { halted <- m.Halt(t.Context(), a, time.Minute) }()
+		<-stops
+		go func() { started <- m.Unhalt(t.Context(), a) }()
+		select {
+		case err := <-started:
+			t.Errorf("%s: a start did not wait for the stop: %v", a, err)
+			started <- err
+		case <-time.After(50 * time.Millisecond):
+		}
+		close(goOn)
+		if err := <-halted; err != nil {
+			t.Fatal(err)
+		}
+		if err := <-started; err != nil {
+			t.Fatal(err)
+		}
+		if !runs() {
+			t.Errorf("%s stays stopped: %v", a, r.calls)
+		}
+		if images, volumes := m.Halted(); len(images)+len(volumes) != 0 {
+			t.Errorf("%s: it still counts as stopped", a)
+		}
+	}
+}

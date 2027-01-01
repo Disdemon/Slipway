@@ -69,6 +69,7 @@ func (m *Manager) haltedAt(a App) int {
 // Halt stops an app of the other platform's, and returns once nothing of it
 // runs. It starts again after lease, unless Hold says otherwise before.
 func (m *Manager) Halt(ctx context.Context, a App, lease time.Duration) error {
+	defer m.turn(a)()
 	services, list, err := m.parts(ctx, a)
 	if err != nil {
 		return err
@@ -226,12 +227,22 @@ func (m *Manager) Hold(ctx context.Context, a App, lease time.Duration) error {
 	return m.save()
 }
 
+// turn waits until nothing else stops or starts an app, and returns what ends
+// its own turn. Someone who changes their mind asks for a start while the app
+// still stops: started then, it would stop all the same, and stay so.
+func (m *Manager) turn(a App) (end func()) {
+	l, _ := m.turns.LoadOrStore(a, new(sync.Mutex))
+	l.(*sync.Mutex).Lock()
+	return l.(*sync.Mutex).Unlock
+}
+
 // Unhalt starts an app as it ran before Halt, and returns once it runs. One that
 // was not halted stays as it is.
 func (m *Manager) Unhalt(ctx context.Context, a App) error { return m.unhalt(ctx, a, false) }
 
 // unhalt is Unhalt. With due, it leaves an app alone whose lease goes on.
 func (m *Manager) unhalt(ctx context.Context, a App, due bool) error {
+	defer m.turn(a)()
 	m.mu.Lock()
 	i := m.haltedAt(a)
 	if i < 0 || due && !m.due(m.state.Halted[i]) {

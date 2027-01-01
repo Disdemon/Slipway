@@ -199,6 +199,10 @@ type Manager struct {
 
 	token string
 
+	// turns has a lock for each app that is stopped or started: one waits for
+	// the other. It is taken before mu.
+	turns sync.Map
+
 	mu      sync.Mutex
 	state   saved
 	step    Step

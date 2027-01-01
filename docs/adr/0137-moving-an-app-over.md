@@ -49,6 +49,10 @@ every minute. If nothing comes, the agent starts the app again by itself, also a
 restart. It keeps what it needs for that in its own folder: how many replicas there were, and the
 service's definition in case the other platform removed it.
 
+**A start waits for a stop.** Whoever presses "Go back" at once asks for a start while the app still
+stops. The agent does one after the other for each app. Side by side, the start found the app running
+and was done, the stop then ended, and the app stayed off.
+
 **What was stopped cannot be cleaned away.** Dokploy deletes stopped containers, unused images and,
 if told to, unused volumes every day. So the agent holds the images and volumes of stopped apps with
 containers of its own, until the other platform is deleted. It does so before it stops the app: a
