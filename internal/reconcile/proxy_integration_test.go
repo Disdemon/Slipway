@@ -539,7 +539,17 @@ func edgeAttempt(addr, sni, proto, path string) (string, error) {
 			ForceAttemptHTTP2: true,
 		}
 		defer tr.CloseIdleConnections()
-		resp, err := (&http.Client{Transport: tr, Timeout: 5 * time.Second}).Get("https://" + sni + path)
+		client := &http.Client{Transport: tr, Timeout: 5 * time.Second}
+		resp, err := client.Get("https://" + sni + path)
+		// An old server that is shutting down can close a connection before
+		// the request is sent on it. Go's client made a new one until 1.26;
+		// since 1.27 it says so instead, and leaves that to us.
+		for range 2 {
+			if err == nil || !strings.Contains(err.Error(), "http2: client conn could not be established") {
+				break
+			}
+			resp, err = client.Get("https://" + sni + path)
+		}
 		if err != nil {
 			return "request", err
 		}
