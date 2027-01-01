@@ -6,7 +6,7 @@ import { ServiceTile } from '../logos'
 import { projectPath } from '../router'
 import { Icon, Modal, Pill, Time, toastNote, type IconName } from '../ui'
 import { createChoices, type CreateKind } from './Canvas'
-import { engines } from './Database'
+import { engines } from '../engines'
 import { AppLogo, isOwn, isTested, score, useTemplates } from './Marketplace'
 
 // The Create box: one search over everything a project can run. Databases,

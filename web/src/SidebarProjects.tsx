@@ -1,13 +1,14 @@
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
-import { useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import type { Node, Project, Service } from './api'
 import { worst } from './cluster'
+import type { Drag } from './Dragging'
+import { later } from './later'
 import { accents } from './looks'
 import { inOrder, setProjects, useProjectPrefs, type ProjectOrder } from './projects'
 import { Link, projectPath } from './router'
 import { ContextMenu, Icon, MenuChoice, MenuItem, MenuRule, StatusDot } from './ui'
+
+const Dragging = later(() => import('./Dragging'), 'Dragging')
 
 // The projects in the sidebar: drag them into an order, pin and color them
 // (ADR-098).
@@ -15,43 +16,33 @@ export function SidebarProjects({ projects, services, nodes, current }: { projec
   const prefs = useProjectPrefs()
   const shown = inOrder(projects, services, prefs)
   const [menu, setMenu] = useState<{ name: string; x: number; y: number } | null>(null)
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    // Enter opens the project; the space bar picks it up.
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates, keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] } }),
-  )
-  // Letting go is a click on the link, too.
-  const still = (e: Event) => e.preventDefault()
-  const start = () => window.addEventListener('click', still, true)
-  const stop = () => window.setTimeout(() => window.removeEventListener('click', still, true), 50)
-  const end = ({ active, over }: DragEndEvent) => {
-    stop()
-    const names = shown.map((p) => p.name)
-    if (over && active.id !== over.id) setProjects(prefs, { sort: 'own', order: arrayMove(names, names.indexOf(String(active.id)), names.indexOf(String(over.id))) })
-  }
+  // What drags them comes a moment after the start, or when it may be needed.
+  const [dragging, setDragging] = useState(false)
+  const soon = () => setDragging(true)
+  useEffect(() => {
+    const t = window.setTimeout(soon, 2500)
+    return () => window.clearTimeout(t)
+  }, [])
+  const [drags, setDrags] = useState<Record<string, Drag | undefined>>({})
+  const onDrag = useCallback((name: string, d?: Drag) => setDrags((all) => ({ ...all, [name]: d })), [])
   return (
-    <div role="group" aria-label="Projects" className="space-y-0.5 pb-2">
-      <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[({ transform }) => ({ ...transform, x: 0 })]} onDragStart={start} onDragEnd={end} onDragCancel={stop}
-        accessibility={{ screenReaderInstructions: { draggable: 'Press space to pick it up, the arrow keys to move it, and space again to let go.' } }}>
-        <SortableContext items={shown.map((p) => p.name)} strategy={verticalListSortingStrategy}>
-          {shown.map((p) => (
-            <Row key={p.id} name={p.name} active={p.name === current} open={menu?.name === p.name} color={prefs.colors?.[p.name]} pinned={!!prefs.pinned?.includes(p.name)}
-              health={worst(services.filter((s) => s.project === p.name), nodes)} onMenu={(x, y) => setMenu({ name: p.name, x, y })} />
-          ))}
-        </SortableContext>
-      </DndContext>
+    <div role="group" aria-label="Projects" className="flex flex-col gap-0.5 pb-2" onPointerEnter={soon} onFocus={soon}>
+      {shown.map((p) => (
+        <Row key={p.id} name={p.name} active={p.name === current} open={menu?.name === p.name} color={prefs.colors?.[p.name]} pinned={!!prefs.pinned?.includes(p.name)} drag={drags[p.name]}
+          health={worst(services.filter((s) => s.project === p.name), nodes)} onMenu={(x, y) => setMenu({ name: p.name, x, y })} />
+      ))}
+      {dragging && <Suspense><Dragging names={shown.map((p) => p.name)} onDrag={onDrag} onOrder={(order) => setProjects(prefs, { sort: 'own', order })} /></Suspense>}
       {menu && <ProjectMenu key={menu.name} name={menu.name} at={menu} onClose={() => setMenu(null)} />}
     </div>
   )
 }
 
-function Row({ name, active, open, color, pinned, health: h, onMenu }: { name: string; active: boolean; open: boolean; color?: string; pinned: boolean; health: ReturnType<typeof worst>; onMenu: (x: number, y: number) => void }) {
-  const { setNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({ id: name })
+function Row({ name, active, open, color, pinned, drag, health: h, onMenu }: { name: string; active: boolean; open: boolean; color?: string; pinned: boolean; drag?: Drag; health: ReturnType<typeof worst>; onMenu: (x: number, y: number) => void }) {
   return (
-    <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} {...listeners} onDragStart={(e) => e.preventDefault()}
+    <div ref={drag?.ref} style={{ transform: drag?.move, transition: drag?.transition }} {...drag?.listeners} onDragStart={(e) => e.preventDefault()}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY) }}
-      className={`group/project relative rounded-lg transition-colors ${isDragging ? 'z-10 bg-raised shadow-lg shadow-black/30' : active ? 'bg-raised' : open ? 'bg-raised/60 ring-1 ring-line-strong' : 'hover:bg-raised/60 has-[:focus-visible]:bg-raised/60'}`}>
-      <Link to={projectPath(name)} describedBy={attributes['aria-describedby']}
+      className={`group/project relative rounded-lg transition-colors ${drag?.held ? 'z-10 bg-raised shadow-lg shadow-black/30' : active ? 'bg-raised' : open ? 'bg-raised/60 ring-1 ring-line-strong' : 'hover:bg-raised/60 has-[:focus-visible]:bg-raised/60'}`}>
+      <Link to={projectPath(name)} describedBy={drag?.describedBy}
         className={`flex h-8 items-center gap-2.5 rounded-lg pl-9 pr-2.5 text-sm ${active ? 'text-zinc-100' : 'text-zinc-400 group-hover/project:text-zinc-100'}`}>
         <span className="absolute left-[13px] grid size-3 place-items-center">
           {color ? <span className="size-2.5 rounded-[3px]" style={{ background: color }} /> : pinned && <Icon name="pin" className="size-3 text-zinc-600" />}

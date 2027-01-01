@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { startTransition, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Environment, type Node, type Project, type Service } from '../api'
 import { dropDrafts } from '../drafts'
 import { RulesCard } from './AlertRules'
@@ -10,22 +10,24 @@ import { Link, marketPath, navigate, projectPath, servicePath, type Route } from
 import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast, MenuRule } from '../ui'
 import { Canvas } from './Canvas'
 import { CreateBox, type Creating } from './Create'
-import { CreateService } from './CreateService'
-import { CreateDatabase } from './Database'
 import { SharedCard } from './Shared'
 import { ChangesBar, openReview, ReviewCard } from './Changes'
-import { CopyChanges } from './CopyChanges'
 import { ServicePanel } from './ServicePanel'
 import { ViewSwitch } from './ServiceList'
 import { ProjectLogs, ProjectMetrics } from './Observe'
-import { OneTrace } from './Trace'
-import { ProjectTraces } from './Traces'
 import { AuditLog } from './Audit'
 import { Timeline } from './Timeline'
 import { SaveTemplate, TemplateCard } from './SaveTemplate'
 import { CreateStack, ExportEnvironment } from './Stacks'
+import { later } from '../later'
 import { useCan } from '../me'
 import { useWanted } from '../wanted'
+
+const CreateService = later(() => import('./CreateService'), 'CreateService')
+const CreateDatabase = later(() => import('./Database'), 'CreateDatabase')
+const CopyChanges = later(() => import('./CopyChanges'), 'CopyChanges')
+const OneTrace = later(() => import('./Trace'), 'OneTrace')
+const ProjectTraces = later(() => import('./Traces'), 'ProjectTraces')
 
 type ProjectRoute = Extract<Route, { page: 'project' }>
 
@@ -41,10 +43,11 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const deploy = useCan('developer')
   const admin = useCan('admin')
   const { project: name, env } = route
-  // An app of the marketplace has its own page, which knows where it goes.
-  const create = (c: Creating) => c.kind === 'template' ? navigate(marketPath(c.template, `${name}/${env}`)) : setCreating(c)
-  const back = creating?.query === undefined ? undefined : () => setCreating({ kind: 'search', query: creating.query })
-  useWanted(projectPath(name, env), { service: () => setCreating({ kind: 'search' }), database: () => setCreating({ kind: 'database' }), environment: () => setNewEnv(true) })
+  // The search stays until the form that comes after it is there. An app of the
+  // marketplace has its own page, which knows where it goes.
+  const create = (c: Creating) => c.kind === 'template' ? navigate(marketPath(c.template, `${name}/${env}`)) : startTransition(() => setCreating(c))
+  const back = creating?.query === undefined ? undefined : () => create({ kind: 'search', query: creating.query })
+  useWanted(projectPath(name, env), { service: () => create({ kind: 'search' }), database: () => create({ kind: 'database' }), environment: () => setNewEnv(true) })
   // The C key opens it from anywhere in the project.
   useEffect(() => {
     const on = () => deploy && setCreating((c) => c ?? { kind: 'search' })
@@ -83,7 +86,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <div className="ml-auto flex h-12 items-center gap-2 @4xl:h-auto">
           {route.tab === 'canvas' && services.length > 0 && <span className="max-sm:hidden"><ViewSwitch project={name} /></span>}
           {deploy && environment && (
-            <Button variant="accent" title="Add a service (C)" onClick={() => setCreating({ kind: 'search' })}><Icon name="plus" /> Create</Button>
+            <Button variant="accent" title="Add a service (C)" onClick={() => create({ kind: 'search' })}><Icon name="plus" /> Create</Button>
           )}
         </div>
       </header>
@@ -99,8 +102,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <div className="min-h-0 flex-1"><ProjectLogs key={env} project={name} env={env} services={services} /></div>
       ) : route.tab === 'traces' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {route.trace ? <OneTrace key={route.trace} project={name} env={env} services={services} id={route.trace} />
-            : <ProjectTraces key={env} project={name} env={env} services={services} onChanged={reload} />}
+          <Suspense fallback={<Loading className="p-10" />}>
+            {route.trace ? <OneTrace key={route.trace} project={name} env={env} services={services} id={route.trace} />
+              : <ProjectTraces key={env} project={name} env={env} services={services} onChanged={reload} />}
+          </Suspense>
         </div>
       ) : route.tab === 'metrics' ? (
         <div className="min-h-0 flex-1 overflow-y-auto"><ProjectMetrics key={env} project={name} env={env} services={services} /></div>
@@ -130,38 +135,40 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         </div>
       )}
 
-      {creating?.kind === 'search' && environment && (
-        <CreateBox env={env} query={creating.query} onPick={create} onClose={() => setCreating(null)}
-          onNewEnv={() => { setCreating(null); setNewEnv(true) }} onExport={() => { setCreating(null); setExporting(true) }}
-          onSave={services.length > 0 && !environment.preview ? () => { setCreating(null); setSaving(true) } : undefined} project={name} />
-      )}
-      {(creating?.kind === 'image' || creating?.kind === 'git') && environment && (
-        <CreateService kind={creating.kind} initial={creating} onBack={back} onDatabase={(engine) => setCreating({ kind: 'database', engine, query: creating.query })}
-          onCompose={(source, branch, path) => setCreating({ kind: 'compose', source, branch, path, query: creating.query })} project={name} env={env} nodes={data.nodes} services={services} onClose={() => setCreating(null)} onCreated={(svc) => {
-          reload()
-          navigate(servicePath(name, env, svc))
-        }} />
-      )}
-      {creating?.kind === 'database' && environment && (
-        <CreateDatabase initial={creating.engine} project={name} env={env} taken={services.map((s) => s.name)} onBack={back} onClose={() => setCreating(null)} onCreated={(svc) => {
-          reload()
-          navigate(servicePath(name, env, svc, 'database'))
-        }} />
-      )}
-      {creating?.kind === 'compose' && environment && (
-        <CreateStack initial={creating} project={name} env={env} onBack={back} onClose={() => setCreating(null)} onCreated={reload} />
-      )}
-      {saving && <SaveTemplate project={name} env={env} onClose={() => setSaving(false)} />}
-      {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}
-      {copying && (
-        <CopyChanges project={project} current={env} services={data.services.filter((s) => s.project === name)} onClose={() => setCopying(false)}
-          onCopied={(from, to, review) => {
-            setCopying(false)
+      <Suspense>
+        {creating?.kind === 'search' && environment && (
+          <CreateBox env={env} query={creating.query} onPick={create} onClose={() => setCreating(null)}
+            onNewEnv={() => { setCreating(null); setNewEnv(true) }} onExport={() => { setCreating(null); setExporting(true) }}
+            onSave={services.length > 0 && !environment.preview ? () => { setCreating(null); setSaving(true) } : undefined} project={name} />
+        )}
+        {(creating?.kind === 'image' || creating?.kind === 'git') && environment && (
+          <CreateService kind={creating.kind} initial={creating} onBack={back} onDatabase={(engine) => create({ kind: 'database', engine, query: creating.query })}
+            onCompose={(source, branch, path) => create({ kind: 'compose', source, branch, path, query: creating.query })} project={name} env={env} nodes={data.nodes} services={services} onClose={() => setCreating(null)} onCreated={(svc) => {
             reload()
-            navigate(projectPath(name, to))
-            if (review) openReview(name, to, `Copied from ${from}`)
+            navigate(servicePath(name, env, svc))
           }} />
-      )}
+        )}
+        {creating?.kind === 'database' && environment && (
+          <CreateDatabase initial={creating.engine} project={name} env={env} taken={services.map((s) => s.name)} onBack={back} onClose={() => setCreating(null)} onCreated={(svc) => {
+            reload()
+            navigate(servicePath(name, env, svc, 'database'))
+          }} />
+        )}
+        {creating?.kind === 'compose' && environment && (
+          <CreateStack initial={creating} project={name} env={env} onBack={back} onClose={() => setCreating(null)} onCreated={reload} />
+        )}
+        {saving && <SaveTemplate project={name} env={env} onClose={() => setSaving(false)} />}
+        {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}
+        {copying && (
+          <CopyChanges project={project} current={env} services={data.services.filter((s) => s.project === name)} onClose={() => setCopying(false)}
+            onCopied={(from, to, review) => {
+              setCopying(false)
+              reload()
+              navigate(projectPath(name, to))
+              if (review) openReview(name, to, `Copied from ${from}`)
+            }} />
+        )}
+      </Suspense>
       {newPreview && (
         <NewPreview project={project} services={data.services} onClose={() => setNewPreview(false)} onTurnedOn={reload}
           onMade={(e) => { setNewPreview(false); navigate(projectPath(name, e)) }} />

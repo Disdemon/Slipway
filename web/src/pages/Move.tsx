@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Move, type MoveDNS, type Node, type Service } from '../api'
 import { bytes } from '../charts'
 import { useResource } from '../live'
-import { copied } from './SecondCopy'
+import { activeMove, copied } from '../cluster'
 import { navigate, servicePath } from '../router'
 import { Button, Code, Confirm, CopyButton, duration, ErrorNote, Field, Host, Icon, Modal, Pill, StatusDot, Time, type Tone } from '../ui'
 
@@ -13,7 +13,6 @@ const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 tex
 type Names = (id: string) => string
 const namesOf = (nodes: Node[]): Names => (id) => nodes.find((n) => n.id === id)?.hostname || id
 
-export const activeMove = (s: Service): Move | undefined => s.moves?.find((m) => !m.finished_at)
 const newestMove = (s: Service): Move | undefined => s.moves?.at(-1)
 const isRecent = (m: Move) => !!m.finished_at && Date.now() - Date.parse(m.finished_at) < 3_600_000
 // leftOn is the server with the copy a move left over.

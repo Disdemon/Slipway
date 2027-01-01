@@ -1,4 +1,4 @@
-import { api, type Node, type Service } from './api'
+import { api, type Move, type Node, type Service } from './api'
 import { diagnose, type Health } from './diagnose'
 import { useResource } from './live'
 import type { IconName, Tone } from './ui'
@@ -84,3 +84,9 @@ export const publicAddress = (s: Service) => s.domains[0]?.host ?? (s.path_of?.[
 
 // runsOn are the services with a copy on a server.
 export const runsOn = (id: string, services: Service[]) => services.filter((s) => s.node_id === id || s.replica_status?.some((r) => r.node_id === id))
+
+// copied reports whether a database has a second copy, or one on its way.
+export const copied = (s: Service) => !!s.failover && s.failover.stage !== 'off'
+
+// activeMove is the move to another server that a service is in.
+export const activeMove = (s: Service): Move | undefined => s.moves?.find((m) => !m.finished_at)
