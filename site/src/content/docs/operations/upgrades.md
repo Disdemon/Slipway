@@ -39,7 +39,7 @@ Any of these:
   sudo slipd upgrade
   ```
 
-Slipway only goes forward: a release older than the running one is refused, however well signed. On the control plane's server, `sudo slipd upgrade --version vX.Y.Z --allow-downgrade` goes back anyway. An older slipd refuses a database that a newer one has migrated, so this rolls back unless no database changes came between.
+Slipway only goes forward: a release older than the running one is refused, however well signed. On the control plane's server, `sudo slipd upgrade --version vX.Y.Z --allow-downgrade` goes back anyway. An older slipd refuses a database that a newer one has migrated, so this rolls back unless no database changes came between. To go back to the version before the last upgrade, [undo it](#undo-an-upgrade) instead.
 
 `slip upgrade` waits until the upgrade is over. Pass `--no-wait` to return once it has started. The dashboard is away while slipd restarts, then shows progress when it is back. Your apps keep running: only the control plane stops.
 
@@ -51,10 +51,27 @@ Upgrades need the control plane installed with `install.sh`. Otherwise the dashb
 
 1. slipd downloads its own binary and `slip-agent` from the release. It checks that the release's `SHA256SUMS` was [signed](/operations/verifying-releases/) by Slipway's release workflow for that version, then each file against it. If either check fails, the upgrade stops and nothing changes.
 2. It stops, and saves its database with `pg_dump`.
-3. It keeps the running binary as `slipd.previous` and installs the new one.
-4. It starts the new slipd and waits for it to answer with the new version.
+3. If the release comes with a newer minor version of Postgres for that database, such as 17.11 after 17.6, it starts that one on the same data. If it does not work, the older one comes back and the upgrade goes on with it.
+4. It keeps the running binary as `slipd.previous` and installs the new one.
+5. It starts the new slipd and waits for it to answer with the new version. Changes to the database may take long on a large one; each gets 30 minutes. Apart from those, the new slipd has 3 minutes.
 
-If the new slipd is not healthy, the old binary is put back, the database is restored from the dump, and the old slipd starts again. A rollback loses what changed in the minute or so the new slipd ran. The result is in the audit log as `slipd.upgrade` or `slipd.upgrade_rolled_back`.
+If the new slipd is not healthy, the database is restored from the dump, the old binary is put back, and the old slipd starts again. The restore happens as a whole or not at all, so the database is never left empty. A rollback loses what changed in the minute or so the new slipd ran. The result is in the audit log as `slipd.upgrade` or `slipd.upgrade_rolled_back`.
+
+### If the server restarts in the middle
+
+Nothing to do: the upgrade goes on where it was when the server is back, or is taken back as above. It is a plan on the disk, and a service named `slipd-upgrade` follows it. The service is there only while an upgrade is under way.
+
+Upgrades **from** v0.4.1 and older do not have this, because the version you leave does the work. If such an upgrade was cut off and slipd does not start again, [run the installer again](#run-the-installer-again).
+
+### Undo an upgrade
+
+When the new version runs but you want the one before back, on the control plane's server:
+
+```sh
+sudo slipd upgrade undo
+```
+
+It says what you lose and asks for `--yes`. The older slipd comes back with its database as it was when the upgrade began, so everything you changed in Slipway since then is gone: new apps, settings, members. Your apps keep running in the meantime, and are then changed back to what that database says. It goes back one version, to the one before the last upgrade.
 
 Slipway also makes a [control-plane backup](/operations/control-plane-backup/) before every self-upgrade. `slipd upgrade --skip-backup` goes without.
 
@@ -64,7 +81,7 @@ Once the new slipd is up, it upgrades every connected server whose agent runs an
 
 - One server goes first. Then the rest go in waves of about a quarter, each after the one before.
 - The control plane's own server goes last, because its edge proxy serves the dashboard.
-- Each agent downloads the new binary from slipd, checks its SHA-256, and keeps the old one. A timer puts the old one back in about 7 minutes if nothing confirms the new one.
+- Each agent downloads the new binary from slipd, checks its SHA-256, and keeps the old one. A timer puts the old one back in about 7 minutes if nothing confirms the new one, also if the server restarts in the meantime.
 - slipd waits for the server to reconnect on the new version and run as many workloads as before, then tells the agent to keep it. If the agent does not come back, it rolls back.
 - A server that rolls back stops the rollout. The servers after it stay on their version.
 
@@ -74,16 +91,17 @@ A server that is still away, runs an agent too old to upgrade itself, or does no
 
 ## Run the installer again
 
-The installer is also an upgrade. Running it again replaces the binaries and restarts the services, keeping `/etc/slipway` and all data:
+The installer is also an upgrade. Run again on the control plane's server, it has slipd upgrade itself and then the servers as above, with the same way back, and keeps `/etc/slipway` and all data. If slipd does not run, it replaces the binaries and starts it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com --email you@example.com
+curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --domain slip.example.com --email you@example.com
 ```
 
-Use `--version vX.Y.Z` to pick a release. See [Install](/start/install/).
+Use `--version vX.Y.Z` to pick a release. One older than what is installed is refused. See [Install](/start/install/).
 
 ## Learn more
 
 - [ADR-029: Self-upgrade](/adr/0029-self-upgrade/)
+- [ADR-129: Upgrades that survive a reboot](/adr/0129-upgrades-that-survive-a-reboot/)
 - [ADR-015: Install](/adr/0015-install/)
 - [ADR-055: Signed releases](/adr/0055-signed-releases/)

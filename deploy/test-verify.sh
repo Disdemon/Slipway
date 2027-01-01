@@ -9,6 +9,7 @@
 # Usage: sudo deploy/test-verify.sh DIST
 set -eu
 dist="$(realpath "${1:?usage: test-verify.sh DIST}")"
+arch="$(dpkg --print-architecture)"
 site="$(mktemp -d)"
 log="$(mktemp)"
 trap 'kill "${server:-}" 2>/dev/null || true; rm -rf "$site" "$log"' EXIT
@@ -24,8 +25,8 @@ fail() {
 # release NAME: a release of the built slip-agent, without a signature.
 release() {
 	mkdir -p "$site/releases/download/$1"
-	cp "$dist/slip-agent-linux-amd64" "$site/releases/download/$1/"
-	(cd "$site/releases/download/$1" && sha256sum -- slip-agent-linux-amd64 >SHA256SUMS)
+	cp "$dist/slip-agent-linux-$arch" "$site/releases/download/$1/"
+	(cd "$site/releases/download/$1" && sha256sum -- "slip-agent-linux-$arch" >SHA256SUMS)
 }
 release v9.9.1
 release v9.9.2

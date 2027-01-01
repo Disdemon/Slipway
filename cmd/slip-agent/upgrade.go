@@ -45,7 +45,7 @@ func (u *upgrader) handle(ctx context.Context, req *agentv1.WatchRequestsRespons
 			return ok
 		}
 		u.log.Warn("slipd asked to put the old agent back")
-		if err := upgrade.RollBackNow(ctx); err != nil {
+		if err := upgrade.RollBackNow(ctx, u.dataDir); err != nil {
 			return fail(fmt.Errorf("start the rollback: %w", err))
 		}
 		return ok
@@ -126,10 +126,11 @@ func exitSelf() {
 func upgradeGuard(ctx context.Context, args []string, logger *slog.Logger) error {
 	fs := flag.NewFlagSet("upgrade-guard", flag.ContinueOnError)
 	dataDir := fs.String("data-dir", defaultDataDir(), "the agent's data directory")
+	wait := fs.Duration("wait", 0, "how long slipd still has to confirm the new agent")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	rolled, err := upgrade.Guard(ctx, filepath.Clean(*dataDir))
+	rolled, err := upgrade.Guard(ctx, filepath.Clean(*dataDir), *wait)
 	if rolled {
 		logger.Warn("the agent upgrade was not confirmed; put the old agent back", "version", version.Version)
 	}

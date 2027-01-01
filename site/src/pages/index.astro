@@ -12,7 +12,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 const card = new URL(base + 'demo/social.png', Astro.site).href
 const docs = (path: string) => base + path
 const repo = 'https://github.com/Disdemon/Slipway'
-const install = 'curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh'
+const install = 'curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh'
 // The dashboard itself, on made-up data (docs/adr/0093-live-demo.md).
 const demo = base + 'demo/'
 

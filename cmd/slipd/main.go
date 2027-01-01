@@ -28,6 +28,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/mcpserver"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/webui"
 )
@@ -122,7 +123,7 @@ func main() {
 	cfg.db.register(flag.CommandLine)
 	masterKeyFlag(flag.CommandLine, &cfg.masterKey)
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL\n       slipd keys [flags] rotate\n       slipd upgrade [--version vX.Y.Z] | status\n       slipd restore [--backup NAME | --file PATH] [--list]\n       slipd verify-release [--version vX.Y.Z] DIR")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL\n       slipd keys [flags] rotate\n       slipd upgrade [--version vX.Y.Z] | status | undo\n       slipd restore [--backup NAME | --file PATH] [--list]\n       slipd verify-release [--version vX.Y.Z] DIR")
 		flag.PrintDefaults()
 	}
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -171,7 +172,11 @@ func run(cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// An upgrade waits for changes of the database that take long.
+	at, migrated := upgrade.NoteMigrations(cfg.dataDir)
+	migrator.OnUp = func(m state.Migration) { at(fmt.Sprintf("%04d_%s", m.Version, m.Name)) }
 	ran, err := migrator.Up(ctx)
+	migrated()
 	if err != nil {
 		return fmt.Errorf("migrate database: %w", err)
 	}

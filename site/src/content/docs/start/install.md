@@ -5,7 +5,7 @@ sidebar: { order: 2 }
 ---
 ## What you need
 
-- A server running **Ubuntu 22.04 or 24.04, or Debian 12**, amd64 or arm64, with a public address. Nothing else needs to be installed.
+- A server running **Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13**, amd64 or arm64, with a public address. Nothing else needs to be installed. Each change to the installer is tried on Ubuntu 22.04 and 24.04. Ubuntu 26.04 and Debian are not tested by us yet.
 - Ports **80 and 443** open to the internet, so that people can reach your apps.
 - If you add more servers: **TCP 7443** open on this first server, where the others connect to it, and **UDP 51820** open between all of them. The installer opens these in `ufw`; open them in your cloud's own firewall too.
 - Optionally, a DNS name pointing at the server, such as `slip.example.com`.
@@ -13,7 +13,7 @@ sidebar: { order: 2 }
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com --email you@example.com
+curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --domain slip.example.com --email you@example.com
 ```
 
 The installer:
@@ -34,7 +34,7 @@ Without `--domain`, the dashboard is at `https://<server-ip>.sslip.io`, a name t
 `--check` says whether anything on the server would be in the way, such as a taken port or another WireGuard, and how to solve it. It changes nothing. On a server with Dokploy, add `--beside dokploy` at the end, and with Coolify `--beside coolify`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --check
+curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --check
 ```
 
 ### If ports 80 or 443 are taken
@@ -81,14 +81,14 @@ Run the printed command on the new server, as root. It installs Docker and `slip
 
 ## Upgrade
 
-From **Settings → Updates**, with `slip upgrade latest`, or with `sudo slipd upgrade` on the server. Running the installer again upgrades too, without the automatic rollback. See [Upgrades](/operations/upgrades/).
+From **Settings → Updates**, with `slip upgrade latest`, or with `sudo slipd upgrade` on the server. Running the installer again does the same. See [Upgrades](/operations/upgrades/).
 
 ## Remove Slipway
 
 On the server, as root. It lists what it will remove and asks before it does:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --remove
+curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --remove
 ```
 
 Your apps in Slipway stop, so their sites go offline. Everything else on the server stays as it is. If Slipway took ports 80 and 443 from Dokploy or Coolify, that gets them back first, and the old apps answer again if you start them. They do not have what was saved in Slipway. If you deleted the old platform, there is nothing to go back to. The data of your apps and databases and Slipway's own settings stay, so installing it again brings everything back. To delete those too, for good, add `--delete-data`.

@@ -33,18 +33,21 @@ jobs:
   measure:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The token is given only to the steps that use it.
     env:
-      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
       NAME: slipway-five-minutes-${{ github.run_id }}
       API: https://api.hetzner.cloud/v1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the token
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
         run: test -n "$HCLOUD_TOKEN" || { echo "::error::Add the repository secret HCLOUD_TOKEN first."; exit 1; }
 
       - name: Make a server
         id: server
         env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           LOCATION: ${{ inputs.location }}
           SERVER_TYPE: ${{ inputs.server_type }}
           IMAGE: ${{ inputs.image }}
@@ -102,6 +105,7 @@ jobs:
       - name: Delete the server
         if: always()
         env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           ID: ${{ steps.server.outputs.id }}
           KEY_ID: ${{ steps.server.outputs.key_id }}
         run: |

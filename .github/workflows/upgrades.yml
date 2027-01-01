@@ -1,0 +1,90 @@
+# Upgrades older releases to this code, each on a fresh server with an app,
+# databases and a second server on it, as deploy/test-upgrade.sh does for the
+# newest one on every pull request. And upgrades the release before the newest
+# to the newest from GitHub, signatures and all. Push a branch release/vX.Y.Z
+# before tagging a release, and wait for this to pass.
+name: Upgrades
+
+on:
+  push:
+    branches: ["release/**"]
+  pull_request:
+    paths:
+      - .github/workflows/upgrades.yml
+      - deploy/test-signed-upgrade.sh
+  schedule:
+    - cron: "41 3 * * 0" # Sundays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrades-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  releases:
+    runs-on: ubuntu-24.04
+    outputs:
+      all: ${{ steps.list.outputs.all }}
+      newest: ${{ steps.list.outputs.newest }}
+      before: ${{ steps.list.outputs.before }}
+    steps:
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # v0.1.0 is left out: its installer cannot share ports, and GitHub's
+          # runners have something on 443. Its database is that of v0.1.1.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' |
+            grep -vx v0.1.0 | sort -V >releases
+          {
+            echo "all=$(jq -R . releases | jq -cs .)"
+            echo "newest=$(tail -n 1 releases)"
+            echo "before=$(tail -n 2 releases | head -n 1)"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  from:
+    needs: releases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.releases.outputs.all) }}
+    name: from ${{ matrix.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build the binaries, as a release newer than any
+        run: |
+          mkdir -p dist-next
+          for c in slipd slip-agent; do
+            CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/Slipway/internal/version.Version=v99.0.0-test" \
+              -o "dist-next/$c-linux-amd64" "./cmd/$c"
+          done
+          (cd dist-next && sha256sum -- * >SHA256SUMS)
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
+      - name: Upgrade it
+        env:
+          RELEASE: ${{ matrix.release }}
+        run: sudo deploy/test-upgrade.sh dist-next "$RELEASE"
+
+  signed:
+    needs: releases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
+      - name: Upgrade one release to the next, from GitHub
+        env:
+          FROM: ${{ needs.releases.outputs.before }}
+          TO: ${{ needs.releases.outputs.newest }}
+        run: sudo deploy/test-signed-upgrade.sh "$FROM" "$TO"

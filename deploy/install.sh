@@ -1,17 +1,20 @@
 #!/bin/sh
-# Slipway installer for Ubuntu 22.04/24.04 and Debian 12, amd64 and arm64.
-# See docs/adr/0015-install.md. It installs only releases signed by this
-# repository's release workflow (docs/adr/0055-signed-releases.md).
+# Slipway installer for Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13,
+# amd64 and arm64. See docs/adr/0015-install.md. It installs only releases
+# signed by this repository's release workflow (docs/adr/0055-signed-releases.md).
+#
+# Take it from a release, not from the main branch: a release's installer is
+# signed with it, and was tested with the programs it installs.
 #
 # Control plane (the first server; it runs apps too):
-#   curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com
+#   curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --domain slip.example.com
 #
 # Another server, with the command `slip token create` prints:
 #   curl -fsSL .../install.sh | sudo sh -s -- join --server slip.example.com:7443 --token sj1....
 #
 # Upgrade: from the dashboard, slip upgrade latest, or sudo slipd upgrade
-# (docs/adr/0029-self-upgrade.md); or run the same command again. Settings
-# and data are kept.
+# (docs/adr/0029-self-upgrade.md); or run the same command again, which has
+# slipd do that. Settings and data are kept.
 #
 # Restore a control plane from its backup onto a new server (it asks for the
 # S3 storage and the recovery key; docs/adr/0030-control-plane-backup.md):
@@ -49,7 +52,8 @@ COSIGN_VERSION="v3.1.6"
 COSIGN_SHA256_AMD64="318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6"
 COSIGN_SHA256_ARM64="bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334"
 
-PG_IMAGE="postgres:17"
+# The same as in internal/upgrade/postgres.go, which moves servers to it.
+PG_IMAGE="postgres:17.11-trixie"
 PG_CONTAINER="slipway-postgres"
 PG_PORT="5439"
 ETC="/etc/slipway"
@@ -115,7 +119,7 @@ install.sh --remove [--delete-data] [--yes]
 files are checked (give --version); a folder you built needs --unsigned.
 
 Once installed, upgrade from the dashboard or with: sudo slipd upgrade
-Running this again upgrades too, without the automatic rollback.
+Running this again upgrades in the same way, and replaces what is broken.
 --email is given to Let's Encrypt.
 EOF
 }
@@ -155,7 +159,9 @@ done
 
 # ---- checks ----
 
-supported_os() { case "$1" in ubuntu:22.04 | ubuntu:24.04 | debian:12) return 0 ;; *) return 1 ;; esac; }
+supported_os() { case "$1" in ubuntu:22.04 | ubuntu:24.04 | ubuntu:26.04 | debian:12 | debian:13) return 0 ;; *) return 1 ;; esac; }
+# The systems every change to this installer is tried on.
+tested_os() { case "$1" in ubuntu:22.04 | ubuntu:24.04) return 0 ;; *) return 1 ;; esac; }
 
 # arch prints the name releases use for this server's processor.
 arch() {
@@ -202,9 +208,11 @@ preflight() {
 	OS_NAME="$(os_release PRETTY_NAME)"
 	if ! supported_os "$OS_ID:$(os_release VERSION_ID)"; then
 		if [ -z "${SLIPWAY_ANY_OS:-}" ]; then
-			die "Slipway supports Ubuntu 22.04 and 24.04 and Debian 12; this is ${OS_NAME:-unknown}. Set SLIPWAY_ANY_OS=1 to try anyway."
+			die "Slipway supports Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13; this is ${OS_NAME:-unknown}. Set SLIPWAY_ANY_OS=1 to try anyway."
 		fi
 		warn "${OS_NAME:-this Linux} is not supported; going on because SLIPWAY_ANY_OS is set"
+	elif ! tested_os "$OS_ID:$(os_release VERSION_ID)"; then
+		say "${OS_NAME:-this Linux} should work, but is not tested by us yet. Please tell us if something does not."
 	fi
 	ARCH="$(arch)" || die "Slipway runs on amd64 and arm64; this server is $(uname -m)"
 	check_arguments
@@ -239,10 +247,29 @@ os_release() {
 APT_UPDATED=""
 apt_install() {
 	if [ -z "$APT_UPDATED" ]; then
-		DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null
+		apt_get update -q
 		APT_UPDATED=1
 	fi
-	DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@" >/dev/null
+	apt_get install -y -q "$@"
+}
+
+# apt_get runs apt-get, and waits up to ten minutes while something else has
+# it: a new server installs its own updates when it first starts.
+apt_get() {
+	tries=0
+	until out="$(LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get "$@" 2>&1)"; do
+		case "$out" in
+		*"Could not get lock"* | *"Unable to lock"* | *"Unable to acquire the dpkg"*) ;;
+		*)
+			printf '%s\n' "$out" >&2
+			die "apt-get $1 did not work; it says why above"
+			;;
+		esac
+		[ "$tries" -gt 0 ] || say "Waiting for this server to finish installing its own updates."
+		tries=$((tries + 1))
+		[ "$tries" -lt 120 ] || die "something else on this server has been installing software for ten minutes. Wait until it is done, and run this again"
+		sleep 5
+	done
 }
 
 # port_taken PORT [ADDRESSES] [u for UDP]: what listens on the port where we
@@ -712,7 +739,7 @@ our_containers() {
 		for l in slipway.managed slipway.node slipway.pre-deploy slipway.cron slipway.keeps; do
 			docker ps -a --filter "label=$l" --format '{{.Names}}'
 		done
-		docker ps -a --format '{{.Names}}' | grep -xF -e "$PG_CONTAINER" || true
+		docker ps -a --format '{{.Names}}' | grep -xF -e "$PG_CONTAINER" -e "$PG_CONTAINER-previous" -e slipway-upgrade || true
 	} | sort -u
 }
 
@@ -751,7 +778,7 @@ strangers() {
 }
 
 our_binaries() {
-	for f in "$BIN/slipd" "$BIN/slip-agent" "$BIN/slip" "$BIN/slipd.previous" "$BIN/slip-agent.previous"; do
+	for f in "$BIN/slipd" "$BIN/slip-agent" "$BIN/slip" "$BIN/slipd.previous" "$BIN/slipd.undo" "$BIN/slip-agent.previous"; do
 		# Go writes the module's name into the program.
 		if [ -f "$f" ] && grep -q 'github.com/Disdemon/Slipway' "$f" 2>/dev/null; then echo "$f"; fi
 	done
@@ -966,7 +993,8 @@ run_remove() {
 	fi
 
 	# An upgrade under way would start a service again.
-	systemctl stop slip-agent-upgrade-guard.timer slip-agent-upgrade-guard.service slipd-upgrade.service >/dev/null 2>&1 || true
+	systemctl stop slip-agent-upgrade-guard.timer slip-agent-upgrade-guard.service slip-agent-upgrade-boot.service slipd-upgrade.service >/dev/null 2>&1 || true
+	systemctl disable slip-agent-upgrade-boot.service slipd-upgrade.service >/dev/null 2>&1 || true
 	[ -z "$back" ] || give_back
 	# The agent first: it would put back what goes.
 	case "$units" in
@@ -1021,7 +1049,8 @@ run_remove() {
 	done
 	remove_ufw
 	rm -f /etc/systemd/system/slipd.service /etc/systemd/system/multi-user.target.wants/slipd.service \
-		/etc/systemd/system/slip-agent.service /etc/systemd/system/multi-user.target.wants/slip-agent.service ||
+		/etc/systemd/system/slip-agent.service /etc/systemd/system/multi-user.target.wants/slip-agent.service \
+		/etc/systemd/system/slipd-upgrade.service /etc/systemd/system/slip-agent-upgrade-boot.service ||
 		left "the service files"
 	systemctl daemon-reload || true
 	systemctl reset-failed slipd slip-agent >/dev/null 2>&1 || true
@@ -1100,7 +1129,7 @@ verify_sums() {
 		die "the downloaded cosign does not match its checksum; not installing anything"
 	chmod 0755 "$TMP/cosign"
 	"$TMP/cosign" version >/dev/null 2>&1 ||
-		die "cosign does not run from $TMP. If /tmp is mounted noexec, run the installer with TMPDIR set to a folder that allows it"
+		die "cosign does not run from $TMP. If /var/tmp is mounted noexec, run the installer with TMPDIR set to a folder that allows it"
 	TUF_ROOT="$TMP/sigstore" "$TMP/cosign" verify-blob \
 		--bundle "$TMP/SHA256SUMS.sigstore.json" \
 		--certificate-identity "https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$VERSION" \
@@ -1132,14 +1161,25 @@ get() {
 	}
 }
 
-# fetch installs the named binaries into $BIN. A release's SHA256SUMS has its
-# signature checked first, then each binary is checked against it. A folder
-# without a signature was accepted with --unsigned, and is installed as it is.
+# room stops before a full disk does.
+room() {
+	for d in "$BIN" /var/lib; do
+		free="$(df -Pk "$d" 2>/dev/null | awk 'NR == 2 { printf "%d", $4 / 1024 }')"
+		[ -z "$free" ] || [ "$free" -ge 1024 ] ||
+			die "only $free MB is free on the disk that has $d, and installing needs 1024. Nothing was changed. Make room, for example with: docker image prune -a"
+	done
+}
+
+# fetch puts the named programs in $TMP. A release's SHA256SUMS has its
+# signature checked first, then each program is checked against it. A folder
+# without a signature was accepted with --unsigned, and is taken as it is.
 fetch() {
 	command -v curl >/dev/null 2>&1 || apt_install curl ca-certificates
-	TMP="$(mktemp -d)"
+	room
+	# Not /tmp, which newer systems keep in memory.
+	TMP="$(mktemp -d "${TMPDIR:-/var/tmp}/slipway.XXXXXX")"
 	if [ -n "$BINARIES" ]; then
-		step "Installing $* from $BINARIES"
+		step "Getting $* from $BINARIES"
 		if [ -f "$BINARIES/SHA256SUMS.sigstore.json" ]; then
 			cp "$BINARIES/SHA256SUMS" "$BINARIES/SHA256SUMS.sigstore.json" "$TMP/"
 			resolve_latest
@@ -1157,12 +1197,75 @@ fetch() {
 	fi
 	for name in "$@"; do
 		get "$name-linux-$ARCH" || die "could not get $name-linux-$ARCH; not installing it"
-		cp "$TMP/$name-linux-$ARCH" "$TMP/$name"
+		chmod 0755 "$TMP/$name-linux-$ARCH"
+	done
+}
+
+# put installs what fetch got. Each is written next to the old one and then
+# takes its place in one step, so there is never half a program.
+put() {
+	for name in "$@"; do
+		install -m 0755 "$TMP/$name-linux-$ARCH" "$BIN/$name.new" || {
+			rm -f "$BIN/$name.new"
+			die "could not write $BIN/$name.new. The $name that was there still is"
+		}
 	done
 	for name in "$@"; do
-		install -m 0755 "$TMP/$name" "$BIN/$name"
+		mv -f "$BIN/$name.new" "$BIN/$name" || die "could not replace $BIN/$name"
 	done
-	say "Installed $("$BIN/$1" -version 2>/dev/null || "$BIN/$1" version 2>/dev/null || echo "$1")."
+	say "Installed $(version_of "$BIN/$1")."
+}
+
+# version_of prints what a program says it is: slipd v1.2.3 (commit ...).
+version_of() { "$1" -version 2>/dev/null || "$1" version 2>/dev/null || echo "$1"; }
+second() { awk 'NR == 1 { print $2 }'; }
+
+# older A B: whether release A came before B. Builds that are no release are
+# older than nothing.
+older() {
+	case "$1:$2" in
+	v[0-9]*:v[0-9]*) ;;
+	*) return 1 ;;
+	esac
+	[ "$1" != "$2" ] || return 1
+	# sort puts a ~ before the end of a line: v1.0.0-rc.1 comes before v1.0.0.
+	a="$(printf '%s' "$1" | tr - '~')"
+	b="$(printf '%s' "$2" | tr - '~')"
+	[ "$(printf '%s\n%s\n' "$a" "$b" | sort -V | head -n 1)" = "$a" ]
+}
+
+# running_slipd prints the version of the slipd that runs here.
+running_slipd() {
+	systemctl is-active --quiet slipd || return 0
+	curl -fsS -m 10 http://127.0.0.1:7070/api/v1/version 2>/dev/null | sed -n 's/^{"version": *"\([^"]*\)".*/\1/p'
+}
+
+# hand_over has the slipd that runs upgrade itself and then the servers: it
+# saves its database first, and comes back if the new one does not work. It
+# fails if that is not needed, or slipd does not run to do it.
+hand_over() {
+	was="$(running_slipd)"
+	new="$(version_of "$TMP/slipd-linux-$ARCH" | second)"
+	[ -n "$was" ] && [ "$was" != "$new" ] || return 1
+	step "Upgrading slipd $was to $new"
+	# slipd gives the other servers their agents from there.
+	for a in amd64 arm64; do
+		[ -n "$SIGNED" ] || [ -f "$BINARIES/slip-agent-linux-$a" ] || continue
+		get "slip-agent-linux-$a" || die "could not get slip-agent-linux-$a. Nothing was upgraded"
+	done
+	if [ -n "$SIGNED" ]; then
+		set -- --binaries "$TMP" --version "$VERSION"
+	else
+		(cd "$TMP" && sha256sum -- slip*-linux-* >SHA256SUMS) || die "could not write to $TMP. Nothing was upgraded"
+		set -- --binaries "$TMP" --unsigned
+	fi
+	if "$BIN/slipd" upgrade "$@"; then
+		# One that is too old to upgrade itself was left as it is.
+		[ "$(version_of "$BIN/slip-agent" | second)" = "$new" ] || put slip-agent
+		return 0
+	fi
+	[ "$(running_slipd)" = "$new" ] || die "slipd was not upgraded to $new; it says why above. To see where it is: sudo slipd upgrade status"
+	warn "slipd runs $new now, but not every server could follow. It says above why"
 }
 
 # keep_release leaves a verified release's agents where slipd looks for them,
@@ -1401,6 +1504,11 @@ install_control_plane() {
 	fi
 	install_docker
 	fetch slipd slip-agent slip
+	if [ -n "$upgrade" ] && [ -x "$BIN/slipd" ]; then
+		new="$(version_of "$TMP/slipd-linux-$ARCH" | second)"
+		was="$(version_of "$BIN/slipd" | second)"
+		! older "$new" "$was" || die "$new is older than the slipd here, $was, and could not read its database. Nothing was changed. To go back to the version before the last upgrade: sudo slipd upgrade undo"
+	fi
 	if [ -z "$upgrade" ]; then
 		pick_domain
 		write_settings
@@ -1415,6 +1523,11 @@ install_control_plane() {
 	keep_address
 	keep_beside
 	start_postgres
+	if [ -n "$upgrade" ] && hand_over; then
+		put slip
+	else
+		put slipd slip-agent slip
+	fi
 	write_units
 	if [ -n "$RESTORE" ]; then
 		step "Restoring the control plane from its backup"
@@ -1460,6 +1573,7 @@ install_node() {
 	fi
 	install_docker
 	fetch slip-agent
+	put slip-agent
 	keep_address
 	keep_beside
 	write_units

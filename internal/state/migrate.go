@@ -85,6 +85,8 @@ func Migrations() ([]Migration, error) {
 type Migrator struct {
 	pool       *pgxpool.Pool
 	migrations []Migration
+	// OnUp, when set, is called with each migration before Up applies it.
+	OnUp func(Migration)
 }
 
 // NewMigrator returns a migrator for the embedded migrations.
@@ -163,6 +165,9 @@ func (m *Migrator) Up(ctx context.Context) ([]Migration, error) {
 		for _, mig := range m.migrations {
 			if done[mig.Version] {
 				continue
+			}
+			if m.OnUp != nil {
+				m.OnUp(mig)
 			}
 			if err := runInTx(ctx, conn, mig.Up,
 				"INSERT INTO schema_migrations (version, name) VALUES ($1, $2)", mig.Version, mig.Name); err != nil {

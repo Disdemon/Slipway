@@ -21,9 +21,10 @@ set -eu
 dist="$(realpath "${1:?usage: test-install.sh DIST BRANCH}")"
 branch="${2:?usage: test-install.sh DIST BRANCH}"
 domain="slipway.localhost"
+arch="$(dpkg --print-architecture)"
 jar="$(mktemp)"
 dev_jar="$(mktemp)"
-trap 'rm -f "$jar" "$dev_jar"; docker rm -f node2 s3 >/dev/null 2>&1 || true' EXIT
+trap 'rm -f "$jar" "$dev_jar" deploy/install-older.sh; docker rm -f node2 s3 >/dev/null 2>&1 || true' EXIT
 
 fail() {
 	echo "FAIL: $*" >&2
@@ -67,8 +68,10 @@ retry() { # TRIES DESCRIPTION COMMAND...
 
 echo "--- install"
 edge="$(sh deploy/test-address.sh)"
+# With an older Postgres for Slipway's own data, which an upgrade moves on.
+sed 's/^PG_IMAGE=.*/PG_IMAGE="postgres:17.6-trixie"/' deploy/install.sh >deploy/install-older.sh
 # shellcheck disable=SC2086 # none, or two arguments
-sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" $edge
+sh deploy/install-older.sh --binaries "$dist" --unsigned --domain "$domain" $edge
 
 echo "--- dashboard through the edge proxy"
 api GET /healthz | grep -q ok || fail "no /healthz through Caddy"
@@ -99,9 +102,9 @@ docker run -d --privileged --name node2 --hostname node2 -v "$dist:/dist:ro" doc
 retry 60 "node2's Docker never started" docker exec node2 docker info
 docker exec node2 apk add --no-cache iproute2 util-linux-misc >/dev/null || fail "install iproute2 and nsenter on node2"
 token="$(api POST /api/v1/join-tokens '{}' | jq -r .token)"
-docker exec node2 /dist/slip-agent-linux-amd64 join --server 172.17.0.1:7443 --token "$token" \
+docker exec node2 "/dist/slip-agent-linux-$arch" join --server 172.17.0.1:7443 --token "$token" \
 	--data-dir /var/lib/slip-agent >/dev/null || fail "node2 did not join"
-docker exec -d node2 sh -c '/dist/slip-agent-linux-amd64 run --data-dir /var/lib/slip-agent >/var/log/slip-agent.log 2>&1'
+docker exec -d node2 sh -c "/dist/slip-agent-linux-$arch run --data-dir /var/lib/slip-agent >/var/log/slip-agent.log 2>&1"
 nodes_connected() { [ "$(api GET /api/v1/nodes | jq '[.nodes[] | select(.connected)] | length')" = 2 ]; }
 retry 30 "node2 never connected" nodes_connected
 node1="$(api GET /api/v1/nodes | jq -r '.nodes[] | select(.hostname != "node2") | .id')"
@@ -304,7 +307,7 @@ show_build=
 
 echo "--- slip up applies a slipway.toml and builds the folder it uploads"
 token="$(api POST /api/v1/tokens '{"name":"ci"}' | jq -r .token)" || fail "make an API token"
-slip() { SLIP_TOKEN="$token" "$dist/slip-linux-amd64" --server http://127.0.0.1:7070 "$@"; }
+slip() { SLIP_TOKEN="$token" "$dist/slip-linux-$arch" --server http://127.0.0.1:7070 "$@"; }
 work="$(mktemp -d)"
 cp -r internal/build/testdata/site "$work/site"
 mkdir "$work/site/node_modules" && echo junk >"$work/site/node_modules/x.js"
@@ -556,25 +559,27 @@ backups_by() { api GET "/api/v1/audit?action=control_plane.backup" | jq "[.entri
 
 echo "--- a broken release is rolled back with its database"
 next="$dist-next"
-[ -x "$next/slipd-linux-amd64" ] || fail "no $next: build slipd and slip-agent there with another version"
+[ -x "$next/slipd-linux-$arch" ] || fail "no $next: build slipd, slip-agent and slip there with another version"
 running_version() { curl -fsS http://127.0.0.1:7070/api/v1/version | jq -r .version; }
 before="$(running_version)"
 broken="$(mktemp -d)"
 # It says it is a release, changes the database, and never serves.
-cat >"$broken/slipd-linux-amd64" <<'SCRIPT'
+cat >"$broken/slipd-linux-$arch" <<'SCRIPT'
 #!/bin/sh
 if [ "${1:-}" = "-version" ]; then echo "slipd v99.0.1-broken (commit test, built now)"; exit 0; fi
+[ $# -eq 0 ] || exit 1
 docker exec slipway-postgres psql -q -U slipway -d slipway -c "CREATE TABLE IF NOT EXISTS upgrade_canary (x int)" >/dev/null 2>&1
 echo "this release is broken" >&2
 exit 1
 SCRIPT
-chmod +x "$broken/slipd-linux-amd64"
+chmod +x "$broken/slipd-linux-$arch"
 (cd "$broken" && sha256sum -- * >SHA256SUMS)
 /usr/local/bin/slipd upgrade --binaries "$broken" 2>/dev/null && fail "a release without a signature went through"
 /usr/local/bin/slipd upgrade --binaries "$broken" --unsigned && fail "the broken release went through"
 journalctl -u slipd-upgrade --no-pager -n 40 || true
 [ "$(running_version)" = "$before" ] || fail "slipd is not back on $before"
-cmp -s /usr/local/bin/slipd "$dist/slipd-linux-amd64" || fail "the old slipd binary is not back"
+[ ! -e /var/lib/slipd/upgrade/plan.json ] && [ ! -e /etc/systemd/system/slipd-upgrade.service ] || fail "the rollback left its plan or its unit"
+cmp -s /usr/local/bin/slipd "$dist/slipd-linux-$arch" || fail "the old slipd binary is not back"
 sql "SELECT 1 FROM upgrade_canary" >/dev/null 2>&1 && fail "the broken release's change to the database was kept"
 /usr/local/bin/slipd upgrade status | grep -q "rolled back" || fail "slipd upgrade status does not say it was rolled back"
 api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the rollback"
@@ -585,13 +590,19 @@ slip audit verify || fail "the audit log does not check out after the rollback"
 retry 60 "web.localhost not served after the rollback" web_serves
 rm -rf "$broken"
 
-echo "--- slipd upgrades itself, then the servers"
-/usr/local/bin/slipd upgrade --binaries "$next" --unsigned || fail "slipd upgrade"
+echo "--- the installer has slipd upgrade itself, then the servers"
+out="$(sh deploy/install.sh --binaries "$next" --unsigned 2>&1)" || { echo "$out"; fail "the installer, run again with a newer release"; }
+echo "$out"
+echo "$out" | grep -q "Saving slipd's database" || fail "the installer replaced slipd without a way back"
 [ "$(running_version)" = v99.0.0-test ] || fail "slipd runs $(running_version), not v99.0.0-test"
 /usr/local/bin/slip-agent version | grep -q v99.0.0-test || fail "this server's agent was not upgraded"
 systemctl is-active --quiet slip-agent || fail "slip-agent is not running after its upgrade"
 [ -f /var/lib/slip-agent/upgrade.json ] && fail "the agent upgrade was not confirmed"
 systemctl is-active --quiet slip-agent-upgrade-guard.timer && fail "the agent's rollback timer is still set"
+[ -e /etc/systemd/system/slip-agent-upgrade-boot.service ] && fail "the agent's guard would start with the server"
+pg_image="$(sed -n 's/^PG_IMAGE="\(.*\)"/\1/p' deploy/install.sh)"
+[ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' slipway-postgres)" = "$pg_image true" ] || fail "the upgrade did not move Slipway's Postgres to $pg_image"
+docker inspect slipway-postgres-previous >/dev/null 2>&1 && fail "the older Postgres container was left"
 slip upgrade | grep -q "slipd v99.0.0-test" || fail "slip upgrade does not show the new version"
 slip audit --action slipd.upgrade | grep -q "slipd" || fail "the upgrade is not in the audit log"
 slip audit --action server.upgrade | grep -q "slipd" || fail "the agent upgrade is not in the audit log"
@@ -627,7 +638,7 @@ rm -rf /etc/slipway /var/lib/slipd /var/lib/slip-agent /etc/systemd/system/slipd
 systemctl daemon-reload
 # The release running when the backup was made; this repository's slip.
 bins="$(mktemp -d)"
-cp "$next"/*-linux-amd64 "$dist/slip-linux-amd64" "$bins/"
+cp "$next"/*-linux-"$arch" "$dist/slip-linux-$arch" "$bins/"
 # shellcheck disable=SC2086 # none, or two arguments
 out="$(SLIPD_RESTORE_ENDPOINT=http://127.0.0.1:9000 SLIPD_RESTORE_BUCKET=slipway SLIPD_RESTORE_PREFIX=ci \
 	SLIPD_RESTORE_PATH_STYLE=y SLIPD_RESTORE_ACCESS_KEY="$s3_key" SLIPD_RESTORE_SECRET_KEY="$s3_secret" \
@@ -652,7 +663,7 @@ retry 60 "node2 did not reconnect to the restored control plane" node2_back
 late_gone() { ! on_node2 shop-late; }
 retry 60 "node2 kept running shop/late, which the restored control plane does not have" late_gone
 on_node2 shop-db || fail "node2 stopped shop/db"
-docker exec node2 /dist/slip-agent-linux-amd64 repoint --server 172.17.0.1:7443 --data-dir /var/lib/slip-agent |
+docker exec node2 "/dist/slip-agent-linux-$arch" repoint --server 172.17.0.1:7443 --data-dir /var/lib/slip-agent |
 	grep -q "already reaches" || fail "slip-agent repoint"
 new_local() { api GET /api/v1/nodes | jq -e "[.nodes[] | select(.connected and .hostname != \"node2\")] | length == 1"; }
 retry 60 "this server's new agent never connected" new_local

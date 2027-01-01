@@ -32,7 +32,7 @@ Backups go under `slipway-control-plane/` beneath your bucket's prefix. After ea
 On a fresh server, run the installer with `--restore`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com --restore
+curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --domain slip.example.com --restore
 ```
 
 Use the old `--domain` to keep the dashboard's address.

@@ -110,12 +110,17 @@ func TestMigrationsRoundTrip(t *testing.T) {
 	all, _ := Migrations()
 
 	for round := 0; round < 2; round++ {
+		told := 0
+		m.OnUp = func(Migration) { told++ }
 		ran, err := m.Up(ctx)
 		if err != nil || len(ran) != len(all) {
 			t.Fatalf("round %d up: ran %d of %d, %v", round, len(ran), len(all), err)
 		}
 		if ran, err := m.Up(ctx); err != nil || len(ran) != 0 {
 			t.Fatalf("second up ran %d, %v", len(ran), err)
+		}
+		if told != len(all) {
+			t.Errorf("told of %d of %d migrations", told, len(all))
 		}
 		status, err := m.Status(ctx)
 		if err != nil {
