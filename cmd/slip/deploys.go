@@ -35,25 +35,28 @@ type deployView struct {
 // pollInterval is how often waiting commands ask about a deploy.
 var pollInterval = time.Second
 
+type deployList struct {
+	Deploys []deployView `json:"deploys"`
+}
+
 func getDeploys(c *client, svc svcRef) ([]deployView, error) {
-	var resp struct {
-		Deploys []deployView `json:"deploys"`
-	}
+	var resp deployList
 	err := c.do(http.MethodGet, svc.path("/deploys"), nil, &resp)
 	return resp.Deploys, err
 }
 
 // waitForDeploy follows a deploy until it finishes, and prints the outcome.
-// It returns an error if the deploy failed.
+// It returns an error if the deploy failed, or did not finish in time.
 func waitForDeploy(c *client, svc svcRef, number int, timeout time.Duration, stdout io.Writer) error {
 	ref := fmt.Sprintf("%s deploy #%d", svc, number)
 	fmt.Fprintf(stdout, "Waiting for %s to pass its health check...\n", ref)
 	deadline := time.Now().Add(timeout)
 	for {
-		deploys, err := getDeploys(c, svc)
-		if err != nil {
+		var resp deployList
+		if err := c.poll(svc.path("/deploys"), &resp, deadline, stdout); err != nil {
 			return err
 		}
+		deploys := resp.Deploys
 		var d *deployView
 		for i := range deploys {
 			if deploys[i].Number == number {
@@ -86,7 +89,7 @@ func waitForDeploy(c *client, svc svcRef, number int, timeout time.Duration, std
 		}
 		if time.Now().After(deadline) {
 			fmt.Fprintf(stdout, "%s is still pending. Follow it with: slip deploys%s %s\n", ref, svc.flags(), svc.name)
-			return nil
+			return errStillGoing
 		}
 		time.Sleep(pollInterval)
 	}

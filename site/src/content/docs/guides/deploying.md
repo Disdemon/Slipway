@@ -149,7 +149,7 @@ slip run --name app --image you/app:2 --domain app.example.com \
 
 Without a path, Slipway checks the domain's port (any answer below 500), or connects to the first published port. With nothing to check, it requires the container to still run after 5 seconds.
 
-`slip run` waits for the outcome. `--detach` returns at once. Running the same spec again retries a failed deploy. A service with host ports or volumes stops the old container first, so it has a short outage. Others start the new container beside the old one.
+`slip run` waits for the outcome, and ends with an error if the deploy fails or is not done in time. `--detach` returns at once. Running the same spec again retries a failed deploy. A service with host ports or volumes stops the old container first, so it has a short outage. Others start the new container beside the old one.
 
 ### Apps that must never run twice
 
@@ -279,6 +279,8 @@ slip rollback --to 4 app   # or to a specific one
 ```
 
 A rollback is a new deploy, health-checked like any other. Slipway keeps the last 3 deploys' images on each server so rollbacks stay quick.
+
+The newest 100 builds and deploys of a service stay listed, and all of the last 90 days. The output of a build or a pre-deploy command is removed after 90 days. Whatever a rollback needs stays.
 
 ### Newer versions of the same tag
 

@@ -33,7 +33,7 @@ func TestSleepReachesTheServer(t *testing.T) {
 		State: agentv1.WorkloadState_WORKLOAD_STATE_ASLEEP, Sleep: &agentv1.SleepStatus{AsleepSince: now.Unix(), WokenAt: now.Add(-time.Hour).Unix(), WakeMillis: 1200}}}}, now)
 	for range 3 {
 		now = now.Add(AlertGrace)
-		if err := cp.CheckAlerts(ctx); err != nil {
+		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
 	}

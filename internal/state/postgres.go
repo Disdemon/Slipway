@@ -33,9 +33,21 @@ type PostgresStore struct {
 
 var _ Store = (*PostgresStore)(nil)
 
+// minConns is how many connections a store may open at the least, unless its
+// URL says pool_max_conns. Left alone it is one for each core and at least
+// four, of which the serving lock holds one.
+const minConns = 10
+
 // Open connects to the database at url. It does not migrate; see Migrator.
 func Open(ctx context.Context, url string) (*PostgresStore, error) {
-	pool, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, fmt.Errorf("database URL: %w", err)
+	}
+	if !strings.Contains(url, "pool_max_conns") {
+		cfg.MaxConns = max(cfg.MaxConns, minConns)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("database URL: %w", err)
 	}
@@ -1637,7 +1649,13 @@ func bumpNodes(ctx context.Context, tx pgx.Tx, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := tx.Exec(ctx, "UPDATE nodes SET generation = generation + 1 WHERE id = ANY($1) OR id IN ("+replicaPeersSQL+")", ids)
+	// Locked in order first: two that lock the same nodes in another order
+	// would wait for each other.
+	which := " WHERE id = ANY($1) OR id IN (" + replicaPeersSQL + ")"
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM nodes"+which+" ORDER BY id FOR NO KEY UPDATE", ids); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, "UPDATE nodes SET generation = generation + 1"+which, ids)
 	return err
 }
 

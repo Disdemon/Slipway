@@ -279,6 +279,8 @@ slip alerts channel rm 2
 
 Channels get alerts, and a message when a [new version of Slipway](/operations/upgrades/#hear-about-new-versions) is out. There is no digest email.
 
+When a channel cannot be reached, Slipway tries again for about an hour, also after `slipd` restarts. Another channel that got the message does not get it twice. If the trouble is over before the message got through, you get one that says when it started and that it is resolved. The channel list shows the last error.
+
 ### Telegram
 
 1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, and copy the token it gives.

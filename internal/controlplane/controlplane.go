@@ -211,6 +211,7 @@ type ControlPlane struct {
 	smtpRoots *x509.CertPool
 	alerts    alertState
 	uptime    uptimeState
+	sender    *alertSender
 	// alertNow asks Run to check the alert rules before the next tick.
 	alertNow chan struct{}
 	scans    scanState
@@ -321,6 +322,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		defaultBranch: defaultBranch,
 		branches:      branches,
 		alertNow:      make(chan struct{}, 1),
+		sender:        newAlertSender(),
 		ciNow:         make(chan struct{}, 1),
 		ciHolds:       map[string]time.Time{},
 		readRepoFile:  readFile,

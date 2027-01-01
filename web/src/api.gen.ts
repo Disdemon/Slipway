@@ -8080,6 +8080,11 @@ export interface components {
             engine: string;
             service: string;
         };
+        /** @description A service of a stack's file that is not as the file says. */
+        StackFailure: {
+            reason: string;
+            service: string;
+        };
         /** @description Where a stack's file is: a path in a repository's branch. */
         StackGit: {
             branch?: string;
@@ -8111,6 +8116,8 @@ export interface components {
             created_at: string;
             environment: string;
             error?: string;
+            /** @description Names the services that were just applied and could not be made or changed. Empty when the stack is only read: its warnings keep why. */
+            failed?: components["schemas"]["StackFailure"][];
             git?: components["schemas"]["StackGit"] | null;
             id: string;
             /** @description The file's format: StackCompose or StackSlipway. */

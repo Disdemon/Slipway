@@ -99,8 +99,8 @@ func (s *alertState) forgetOthers(current map[string]bool) {
 }
 
 // CheckAlerts evaluates every rule once: conditions that started fire, and
-// firing alerts whose condition ended resolve. Both are sent to the
-// alert channels.
+// firing alerts whose condition ended resolve. Both are queued for the
+// alert channels and for members' devices; alertSendLoop sends them.
 func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 	now := cp.now()
 	book, err := cp.ruleBook(ctx, "")
@@ -131,25 +131,32 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 		if _, still := found[a.Rule+"|"+a.Key]; still && on(a) {
 			continue
 		}
-		resolved, ok, err := cp.store.ResolveAlert(ctx, a.ID, now)
+		// A rule switched off ends its alerts quietly, and so does
+		// maintenance mode: nothing recovered.
+		var to []state.AlertTarget
+		if on(a) && !planned[a.Rule+"|"+a.Key] {
+			if to, err = cp.alertTargets(ctx, a); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+		}
+		_, ok, err := cp.store.ResolveAlert(ctx, a.ID, now, to...)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if ok {
-			changed = true
-			// A rule switched off ends its alerts quietly, and so does
-			// maintenance mode: nothing recovered.
-			if on(a) && !planned[a.Rule+"|"+a.Key] {
-				cp.sendAlert(ctx, resolved)
-			}
-		}
+		changed = changed || ok
 	}
 	for id, a := range found {
 		if _, already := isFiring[id]; already || !on(a) {
 			continue
 		}
-		fired, created, err := cp.store.FireAlert(ctx, a, now)
+		to, err := cp.alertTargets(ctx, a)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		fired, created, err := cp.store.FireAlert(ctx, a, now, to...)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -158,14 +165,13 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 			changed = true
 			// The AI looks into it at once, so a diagnosis, and maybe a
 			// plan, is waiting when someone opens the page.
-			if cp.investigate(ctx, fired) {
-				fired.Investigating = true
-				fired.Message += " Slipway's AI is investigating: its diagnosis, and any fix it proposes, will be on the service's Diagnosis tab."
+			if err := cp.store.ReleaseAlert(ctx, fired.ID, cp.investigate(ctx, fired), cp.now()); err != nil {
+				errs = append(errs, err)
 			}
-			cp.sendAlert(ctx, fired)
 		}
 	}
 	if changed {
+		cp.sender.wake()
 		cp.events.Publish(Event{Kind: EventAlert})
 	}
 	return errors.Join(errs...)

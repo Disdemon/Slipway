@@ -147,7 +147,8 @@ Commands:
                                        Manage where community templates come from
   templates save --title T             Make a template of your own from a project
   templates deploy --domain D <name>   Deploy an app such as Plausible or Gitea, with its databases
-  up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds
+  up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds,
+                                       and wait until it is up
   validate [-f slipway.toml]           Check a slipway.toml without applying it
   export [--project P] [-o FILE]       Write an environment as a slipway.toml
   eject [--project P] [--with-secrets] Write docker-compose.yml, a Caddyfile and backup
@@ -569,7 +570,7 @@ Flags:
 ## slip up
 
 ```text
-usage: slip up [-f slipway.toml] [--project P] [--environment E] [--prune]
+usage: slip up [-f slipway.toml] [--project P] [--environment E] [--detach] [--prune]
 ```
 
 ## slip templates

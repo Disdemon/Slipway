@@ -103,9 +103,16 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 
 // Run does the control plane's periodic work until ctx ends: it removes
 // expired previews, queues scheduled backups, starts cron runs, checks the
-// alert rules and deletes old metrics, cron runs and uploaded sources.
+// alert rules and deletes what is old. What may wait for another computer, or
+// must not be late, has its own loop. It returns once the alerts on their way
+// were sent.
 func (cp *ControlPlane) Run(ctx context.Context) {
+	sending := make(chan struct{})
+	go func() { defer close(sending); cp.alertSendLoop(ctx) }()
+	defer func() { <-sending }()
 	cp.refreshVariables(ctx)
+	go cp.cronLoop(ctx)
+	go cp.pruneLoop(ctx)
 	go cp.resumeUpgrade(ctx)
 	go cp.checkReleases(ctx)
 	go cp.scheduleControlPlaneBackups(ctx)
@@ -133,13 +140,6 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			cp.log.Error("queue scheduled backups", "err", err)
 		}
 	}
-	crons := time.NewTicker(CronInterval)
-	defer crons.Stop()
-	sweepCron := func() {
-		if err := cp.sweepCron(ctx); err != nil && ctx.Err() == nil {
-			cp.log.Error("start cron runs", "err", err)
-		}
-	}
 	replicas := time.NewTicker(ReplicaInterval)
 	defer replicas.Stop()
 	alerts := time.NewTicker(AlertInterval)
@@ -156,20 +156,8 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			cp.log.Error("check alerts", "err", err)
 		}
 	}
-	prune := time.NewTicker(time.Hour)
-	defer prune.Stop()
-	pruneObservations := func() {
-		if err := cp.pruneObservations(ctx); err != nil && ctx.Err() == nil {
-			cp.log.Error("delete old metrics and alerts", "err", err)
-		}
-		if err := cp.pruneSources(ctx); err != nil && ctx.Err() == nil {
-			cp.log.Error("delete uploaded sources", "err", err)
-		}
-	}
 	sweepPreviews()
 	sweepBackups()
-	sweepCron()
-	pruneObservations()
 	for {
 		select {
 		case <-ctx.Done():
@@ -178,8 +166,6 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			sweepPreviews()
 		case <-backups.C:
 			sweepBackups()
-		case <-crons.C:
-			sweepCron()
 		case <-replicas.C:
 			cp.sweepReplicas(ctx)
 			cp.sweepMoves(ctx)
@@ -191,8 +177,41 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			evaluateUptime()
 		case <-cp.alertNow:
 			checkAlerts()
-		case <-prune.C:
-			pruneObservations()
+		}
+	}
+}
+
+// cronLoop starts cron runs on their own time: one that is CronLate is missed.
+func (cp *ControlPlane) cronLoop(ctx context.Context) {
+	every(ctx, CronInterval, func() {
+		if err := cp.sweepCron(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("start cron runs", "err", err)
+		}
+	})
+}
+
+// pruneLoop deletes what is old, which takes a while when much of it is in the
+// backup storage.
+func (cp *ControlPlane) pruneLoop(ctx context.Context) {
+	every(ctx, time.Hour, func() {
+		if err := cp.pruneObservations(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("delete old metrics, history and alerts", "err", err)
+		}
+		if err := cp.pruneSources(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("delete uploaded sources", "err", err)
+		}
+	})
+}
+
+// every does something now and then again and again until ctx ends.
+func every(ctx context.Context, d time.Duration, do func()) {
+	tick := time.NewTicker(d)
+	defer tick.Stop()
+	for ctx.Err() == nil {
+		do()
+		select {
+		case <-ctx.Done():
+		case <-tick.C:
 		}
 	}
 }

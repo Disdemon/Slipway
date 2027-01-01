@@ -158,11 +158,30 @@ slip validate                # check ./slipway.toml without applying it
 slip up                      # apply it; folders it builds are uploaded
 slip up -f other.toml --project shop --environment staging
 slip up --prune              # also remove services the file no longer has
+slip up --detach             # do not wait for the builds and deploys
 ```
 
-`slip up` makes the project if it does not exist. A service with `build = "folder"` is built from that folder. `.git` and what `.slipwayignore` (or else `.gitignore`) names are left out. An unchanged folder is not built again.
+`slip up` makes the project if it does not exist. It then waits until everything it built and deployed is up, and ends with an error if something is not, so a CI job fails when a deploy does. `--wait 10m` sets how long it waits, 30 minutes if you do not say. It does not wait for services that [wait for CI](/guides/deploying/).
 
-`--prune` removes the services the file dropped, and their data. It asks first. `--yes` skips the question.
+`--prune` removes the services the file dropped, and their data. It asks first. `--yes` skips the question. If anything failed, nothing is removed.
+
+### What is uploaded
+
+A service with `build = "folder"` is built from that folder. An unchanged folder is not built again. These stay behind:
+
+- `.git`, and what the `.gitignore` files name, from the root of the repository down to each folder.
+- `.env` files, such as `.env` and `.env.local`, as they often hold secrets. `slip up` says which. Set what the app needs with `slip env set`.
+- `node_modules`, as the build installs its own.
+
+A `.slipwayignore` is used instead of the `.gitignore` files in its folder and above. It has the same format, and a `!` brings something back:
+
+```text
+docs/
+!dist/
+!.env.production
+```
+
+Links to elsewhere in the repository are followed, so a folder can share code with its neighbors. `slip up` names links that lead out of the repository, and scripts with Windows line endings, as both tend to break a build.
 
 ### Apply on push
 

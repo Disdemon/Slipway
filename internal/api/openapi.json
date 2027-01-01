@@ -10891,6 +10891,22 @@
     ],
     "type": "object"
    },
+   "StackFailure": {
+    "description": "A service of a stack's file that is not as the file says.",
+    "properties": {
+     "reason": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason",
+     "service"
+    ],
+    "type": "object"
+   },
    "StackGit": {
     "description": "Where a stack's file is: a path in a repository's branch.",
     "properties": {
@@ -10962,6 +10978,13 @@
      },
      "error": {
       "type": "string"
+     },
+     "failed": {
+      "description": "Names the services that were just applied and could not be made or changed. Empty when the stack is only read: its warnings keep why.",
+      "items": {
+       "$ref": "#/components/schemas/StackFailure"
+      },
+      "type": "array"
      },
      "git": {
       "anyOf": [

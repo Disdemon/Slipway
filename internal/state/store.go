@@ -841,12 +841,28 @@ type Store interface {
 	// empty setting forgets it.
 	SetProjectAlertRule(ctx context.Context, project string, r AlertRuleSetting) error
 	// FireAlert records that a rule's condition holds for a key, unless it
-	// already fires for it; created tells which.
-	FireAlert(ctx context.Context, a Alert, now time.Time) (alert Alert, created bool, err error)
-	// ResolveAlert records that a firing alert's condition ended.
-	ResolveAlert(ctx context.Context, id int64, now time.Time) (Alert, bool, error)
+	// already fires for it; created tells which. The targets are told of a
+	// new one after AlertHold, or once ReleaseAlert is called.
+	FireAlert(ctx context.Context, a Alert, now time.Time, to ...AlertTarget) (alert Alert, created bool, err error)
+	// ReleaseAlert lets a new alert's messages go, saying whether the AI
+	// looks into it.
+	ReleaseAlert(ctx context.Context, id int64, investigating bool, now time.Time) error
+	// ResolveAlert records that a firing alert's condition ended, and has
+	// the targets told. Nobody is told any more that it fires.
+	ResolveAlert(ctx context.Context, id int64, now time.Time, to ...AlertTarget) (Alert, bool, error)
+	// DueAlerts returns the messages to send now, oldest first, but those to
+	// the targets that are busy.
+	DueAlerts(ctx context.Context, busy []string, now time.Time) ([]AlertDelivery, error)
+	// AlertArrived records that a target got its message.
+	AlertArrived(ctx context.Context, delivery int64, now time.Time) error
+	// AlertFailed records that it did not, and when to try again; nil gives
+	// it up.
+	AlertFailed(ctx context.Context, delivery int64, reason string, next *time.Time) error
 	// ListAlerts returns firing alerts, then resolved ones, newest first.
 	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
+	// PruneHistory removes old logs, builds, deploys, diagnoses and plans,
+	// and returns how many of each, by name.
+	PruneHistory(ctx context.Context, now time.Time) (map[string]int64, error)
 	// PruneAlerts deletes alerts resolved before a time.
 	PruneAlerts(ctx context.Context, before time.Time) error
 	// HomePanels is how Home is arranged for members who have not arranged

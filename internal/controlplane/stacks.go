@@ -49,9 +49,18 @@ type StackView struct {
 	// Update is true when the template it was deployed from has a newer
 	// version: see AppUpdate.
 	Update bool `json:"update,omitempty"`
+	// Failed names the services that were just applied and could not be made
+	// or changed. Empty when the stack is only read: its warnings keep why.
+	Failed []StackFailure `json:"failed,omitempty"`
 	// ContentHidden is true when Content was left out, for a Viewer: people
 	// write passwords into these files.
 	ContentHidden bool `json:"content_hidden,omitempty"`
+}
+
+// StackFailure is a service of a stack's file that is not as the file says.
+type StackFailure struct {
+	Service string `json:"service"`
+	Reason  string `json:"reason"`
 }
 
 // PutStack deploys a Compose file or a slipway.toml into an environment as
@@ -237,8 +246,10 @@ func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, cont
 		}
 	}
 	var mine []compose.Plan
+	var notMine []StackFailure
 	for _, p := range plans {
 		if s, ok := byName[p.Name]; ok && s.Stack != st.Name {
+			notMine = append(notMine, StackFailure{p.Name, "a service with that name exists that this stack did not make"})
 			warnings = append(warnings, fmt.Sprintf("%s: left out: a service named %s exists that this stack did not make; rename one of them", p.From, p.Name))
 			continue
 		}
@@ -258,15 +269,15 @@ func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, cont
 	// service that refers to one later in the order is tried again.
 	slices.SortStableFunc(mine, func(a, b compose.Plan) int { return cmp.Compare(planRank(a), planRank(b)) })
 	mine = waitedForFirst(mine)
-	var failed []string
+	var failures []StackFailure
 	retry := mine
 	for {
 		var again []compose.Plan
-		failed = failed[:0]
+		failures = failures[:0]
 		for _, p := range retry {
 			if err := cp.applyPlan(ctx, saved, p, byName); err != nil {
 				again = append(again, p)
-				failed = append(failed, fmt.Sprintf("%s: not deployed: %v", p.From, err))
+				failures = append(failures, StackFailure{p.Name, err.Error()})
 			}
 		}
 		if len(again) == 0 || len(again) == len(retry) {
@@ -274,9 +285,13 @@ func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, cont
 		}
 		retry = again
 	}
-	failed = append(failed, cp.missingSecrets(ctx, saved, mine)...)
-	if len(failed) > 0 {
-		saved.Warnings = append(saved.Warnings, failed...)
+	late := make([]string, 0, len(failures))
+	for i, f := range failures {
+		late = append(late, fmt.Sprintf("%s: not deployed: %s", retry[i].From, f.Reason))
+	}
+	late = append(late, cp.missingSecrets(ctx, saved, mine)...)
+	if len(late) > 0 {
+		saved.Warnings = append(saved.Warnings, late...)
 		if saved, err = cp.store.PutStack(ctx, saved, saved.AppliedAt); err != nil {
 			return StackView{}, err
 		}
@@ -284,7 +299,9 @@ func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, cont
 	cp.emit(EventStack, saved.Project, saved.Environment, saved.Name)
 	cp.log.Info("stack applied", "stack", serviceLabelOf(saved), "commit", commit, "services", len(saved.Services),
 		"warnings", len(saved.Warnings))
-	return cp.stackView(ctx, saved)
+	v, err := cp.stackView(ctx, saved)
+	v.Failed = append(notMine, failures...)
+	return v, err
 }
 
 // stackPlans reads a stack's file into the services it makes.
