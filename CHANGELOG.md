@@ -6,6 +6,27 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 
 ## Unreleased
 
+### Before you upgrade
+
+After the upgrade **you cannot go back to v0.5.0**, because Slipway's own database has changed;
+your apps' databases are not touched, and none of your apps restart.
+
+### Security
+
+If you use templates of your own, or from a catalogue you added, your audit log may hold a secret
+that somebody typed into one.
+
+- **The audit log kept some secrets in clear.** What you type into a template was left out only if its
+  name told that it is a secret, such as `api_key`. One called `smtp_login` was kept, where Admins can
+  read it. The names in Slipway's own marketplace all tell, so its apps are not affected. New entries
+  leave every one out. Old ones stay, as nobody can change the log: if yours has such a secret,
+  change it where it is used. Rows, SQL and files in refused requests are left out now too.
+- **Nobody can hold up the dashboard without signing in.** A request that stopped half way stayed
+  open for ever, and a made-up report of an uptime probe used hundreds of megabytes.
+- **Every change is in the audit log again.** One sent with certain bytes was made but not
+  written down.
+- **AI changes that need no approval keep to six an hour.** Many at once could go over that.
+
 ### The dashboard at your own domain
 
 - **Give the dashboard a domain in Settings → Address**, or with `slip address add`. Until now
@@ -41,8 +62,28 @@ workflow fails for a tag without one. A release that fixes a security problem ha
 - **Cleaning the built-in registry no longer fails builds**, and it deletes the images of
   apps you removed.
 
+### Dashboard
+
+- **Search finds everything.** `Ctrl K` goes to every tab of a service, every
+  section of Settings and every environment, and makes a new service, database, project or server.
+- **Paste a whole `.env` file** where a variable's name goes, also for a new service.
+- **What you typed for a new service is kept** when the box closes by accident.
+- **A build's log can be searched, copied, downloaded and seen over the whole window**, and a
+  deploy links to its commit and to what changed since the one before.
+- **Apps of the marketplace come with a free address**, so they can be deployed as they are.
+- **The first time an app is online, Slipway says so**, with its address and what to do next.
+- **The keyboard keeps its place** when a dialog or a service closes, and no screen is wider
+  than a phone.
+
 ### Fixed
 
+- One alert rule that cannot be checked, such as when the database is slow, no longer keeps
+  all others from being checked. Nobody was told about an app that was down.
+- A mistake in Slipway's own work on one app no longer stops it for all apps.
+- A slow database no longer holds up the dashboard request by request.
+- Members limited to some projects see all alerts and AI changes of theirs. Those of other
+  projects took up the list.
+- Undoing an AI change long after it was made no longer says that Slipway was restarted.
 - One of several copies of an app that keeps crashing now says so, instead of "starting".
 - Logs no longer show pieces of color codes such as `[31m`.
 - The dashboard's own domain uses a wildcard certificate that covers it.
