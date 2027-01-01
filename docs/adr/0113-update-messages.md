@@ -1,12 +1,12 @@
-# ADR-113: The alert channels tell of a new version of Slipway
+# ADR-113: The alert channels tell of a new version of DokForge
 
 **Status:** Accepted
 
 ## Context
 
-slipd looks for a new release once a day ([ADR-029](0029-self-upgrade.md)), and only the
+dokd looks for a new release once a day ([ADR-029](0029-self-upgrade.md)), and only the
 dashboard showed one. Someone who does not open it for a month does not hear of a security
-fix for a month. Slipway does not upgrade on its own, so hearing of it matters.
+fix for a month. DokForge does not upgrade on its own, so hearing of it matters.
 
 ## Decision
 
@@ -17,8 +17,8 @@ everyone or left out of a channel like the others.
 - It is news, not trouble: it is not stored as an alert, does not resolve, and has the
   colour and priority of a test message. A webhook gets it as `update.available`.
 - PagerDuty does not get it. It would wake someone, and nothing would close the incident.
-- slipd remembers the last release it told of in a file beside the upgrade's status, so a
-  restart does not repeat it, and going back to an older slipd stays possible as the
+- dokd remembers the last release it told of in a file beside the upgrade's status, so a
+  restart does not repeat it, and going back to an older dokd stays possible as the
   database does not change. If no channel got the message, the next daily look tries again.
 
 **Whether it fixes a security problem comes from the release notes**: they have a

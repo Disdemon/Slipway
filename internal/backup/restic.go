@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // Volume backups with restic: only what changed is sent, encrypted, into a
@@ -67,7 +67,7 @@ func (r *Runner) openRestic(ctx context.Context, spec ResticSpec) (ResticShell, 
 	return r.openContainer(ctx, spec)
 }
 
-// serve is the repository of a job or a download, whose requests to slipd
+// serve is the repository of a job or a download, whose requests to dokd
 // say which it is.
 func (r *Runner) serve(who *agentv1.BackupObjectRequest) *repository {
 	return &repository{http: r.HTTP, ask: func(ctx context.Context, op agentv1.ObjectOp, typ, name string, size int64) (*agentv1.BackupObjectResponse, error) {
@@ -144,7 +144,7 @@ func (j *resticJob) backupOnce(ctx context.Context, live bool) (pass, error) {
 		}
 	}}
 	code, err := j.shell.Run(ctx, []string{"backup", volumesRel, "--json", "--no-scan",
-		"--host", "slipway-" + j.info.GetRepository(), "--tag", fmt.Sprintf("slipway-%d", j.job.GetNumber())}, stdout, stderr)
+		"--host", "dokforge-" + j.info.GetRepository(), "--tag", fmt.Sprintf("dokforge-%d", j.job.GetNumber())}, stdout, stderr)
 	stdout.flush()
 	stderr.flush()
 	switch {
@@ -204,7 +204,7 @@ func (r *Runner) resticBackup(ctx context.Context, job *agentv1.Backup) (*agentv
 }
 
 // prepare makes the repository if there is none, and removes the locks a job
-// that was cut off left: slipd runs one job of a service at a time.
+// that was cut off left: dokd runs one job of a service at a time.
 func (j *resticJob) prepare(ctx context.Context) error {
 	resp, err := j.repo.ask(ctx, agentv1.ObjectOp_OBJECT_OP_STAT, "config", "", 0)
 	if err != nil {
@@ -279,8 +279,8 @@ func (j *resticJob) snapshots(ctx context.Context) ([]string, error) {
 	return ids, nil
 }
 
-// forget removes the snapshots slipd no longer keeps, and the data only they
-// used. A failure does not fail the backup: slipd asks again with the next.
+// forget removes the snapshots dokd no longer keeps, and the data only they
+// used. A failure does not fail the backup: dokd asks again with the next.
 func (j *resticJob) forget(ctx context.Context, out *agentv1.BackupStatus) {
 	old := j.info.GetForget()
 	if len(old) == 0 {

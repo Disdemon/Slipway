@@ -208,7 +208,7 @@ ORDER BY 5 DESC, 2 LIMIT %d`, healthLargest),
 }
 
 // pgWork are the statements an app sends to work with its data. Settings,
-// migrations, Slipway's own looks and pg_dump's are left out.
+// migrations, DokForge's own looks and pg_dump's are left out.
 const pgWork = `query ~* '^(\s|/\*.*?\*/|--[^\n]*\n)*(select|insert|update|delete|merge|with|call|execute)\y'
     AND query !~* 'pg_catalog|\ypg_\w+|information_schema'`
 
@@ -319,7 +319,7 @@ FROM performance_schema.events_statements_summary_by_digest
 WHERE count_star > 0 AND schema_name NOT IN (%s)
   AND digest_text REGEXP '^[(]?[[:space:]]*(SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH|CALL)[[:space:]]'
   AND digest_text NOT LIKE '%%information_schema%%' AND digest_text NOT LIKE '%%performance_schema%%'
-  AND digest_text NOT LIKE '%%slipway%%' AND digest_text NOT LIKE 'SELECT SQL_NO_CACHE%%' AND digest_text NOT LIKE 'SELECT @@%%'
+  AND digest_text NOT LIKE '%%dokforge%%' AND digest_text NOT LIKE 'SELECT SQL_NO_CACHE%%' AND digest_text NOT LIKE 'SELECT @@%%'
 ORDER BY %s DESC LIMIT %d)`, healthText, mySystem, by, healthTop)
 	}
 	res, err := m.run(ctx, run, []string{top("avg_timer_wait") + "\nUNION\n" + top("sum_timer_wait")}, false)
@@ -466,7 +466,7 @@ func (redis) health(ctx context.Context, run Run) (Health, error) {
 		case "EVAL", "SCRIPT", "FUNCTION":
 			key = "" // A script, not a key.
 		case "PSYNC", "SYNC", "SAVE", "BGSAVE", "BGREWRITEAOF", "INFO", "SLOWLOG", "CONFIG", "DEBUG", "AUTH", "HELLO", "ACL", "CLIENT":
-			continue // Slipway's backups, or about Redis itself.
+			continue // DokForge's backups, or about Redis itself.
 		}
 		text := strings.TrimSpace(command + " " + redisDigits.ReplaceAllString(key, "*"))
 		q := kinds[text]

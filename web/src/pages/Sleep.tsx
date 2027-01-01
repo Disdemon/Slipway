@@ -78,7 +78,7 @@ export function SleepCard({ s, canEdit, onChanged }: { s: Service; canEdit: bool
             </p>
             <p>
               Any request to its domains keeps it awake or wakes it, also from search engines and outside monitoring
-              services. Slipway's own uptime checks do not. Do not use this for an app that does work when nobody is
+              services. DokForge's own uptime checks do not. Do not use this for an app that does work when nobody is
               visiting, such as sending emails on a timer, or one that your other services call.
             </p>
           </>

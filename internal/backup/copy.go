@@ -42,22 +42,22 @@ const keepFree = `keep=$((all / 20)); if [ $keep -lt 2097152 ]; then keep=209715
 
 // copyStart takes the source from standard input, which no list of processes
 // shows, and sees to it that one copy runs at a time: an earlier one goes on
-// when Slipway restarts. What the script says to CopySaid begins with
-// "slipway-copy: ".
-const copyStart = `umask 077; t=${TMPDIR:-/tmp}; lock=$t/slipway-copy.lock
+// when DokForge restarts. What the script says to CopySaid begins with
+// "dokforge-copy: ".
+const copyStart = `umask 077; t=${TMPDIR:-/tmp}; lock=$t/dokforge-copy.lock
 IFS= read -r H; IFS= read -r P; IFS= read -r U; IFS= read -r W; IFS= read -r D
 q() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
-say() { printf 'slipway-copy: %s\n' "$*"; }
+say() { printf 'dokforge-copy: %s\n' "$*"; }
 if ! (set -C; echo $$ > "$lock") 2>/dev/null; then
   p=$(cat "$lock" 2>/dev/null)
-  if [ -n "$p" ] && [ "$p" != $$ ] && tr '\0' ' ' 2>/dev/null < "/proc/$p/cmdline" | grep -q slipway-copy; then exit 7; fi
+  if [ -n "$p" ] && [ "$p" != $$ ] && tr '\0' ' ' 2>/dev/null < "/proc/$p/cmdline" | grep -q dokforge-copy; then exit 7; fi
   echo $$ > "$lock"
 fi 2>/dev/null
 d=
-clean() { rm -rf "$t"/slipway-copy.d.* "$t/slipway-copy" "$t/slipway-copy.from" "$t/slipway-copy.to" "$lock"; }
+clean() { rm -rf "$t"/dokforge-copy.d.* "$t/dokforge-copy" "$t/dokforge-copy.from" "$t/dokforge-copy.to" "$lock"; }
 trap clean EXIT; trap 'exit 1' HUP TERM INT
-rm -rf "$t"/slipway-copy.d.*
-d=$(mktemp -d "$t/slipway-copy.d.XXXXXX") || exit 3
+rm -rf "$t"/dokforge-copy.d.*
+d=$(mktemp -d "$t/dokforge-copy.d.XXXXXX") || exit 3
 room() {
   df -Pk "$t" "$data" 2>/dev/null | {
     read -r x; free=; all=0
@@ -233,8 +233,8 @@ finish
 // users. The restore leaves users out, and so does anything that reads only
 // the databases.
 const mongoLook = `
-const a = db.getSiblingDB("admin"), only = process.env.SLIPWAY_D;
-a.auth(process.env.SLIPWAY_U, process.env.SLIPWAY_W);
+const a = db.getSiblingDB("admin"), only = process.env.DOKFORGE_D;
+a.auth(process.env.DOKFORGE_U, process.env.DOKFORGE_W);
 const names = a.adminCommand({ listDatabases: 1 }).databases.map((d) => d.name).filter((n) => !["admin", "config", "local"].includes(n));
 let size = 0;
 for (const n of [...names, "admin"]) {
@@ -243,12 +243,12 @@ for (const n of [...names, "admin"]) {
   size += 2 * Number(s.dataSize) + Number(s.storageSize) + Number(s.indexSize);
 }
 print("size " + Math.ceil(size));
-const list = (kind, all) => { if (all.length) print("slipway-copy: " + kind + " " + all.map((n) => n.replace(/[\r\n]/g, " ")).join(", ")); };
+const list = (kind, all) => { if (all.length) print("dokforge-copy: " + kind + " " + all.map((n) => n.replace(/[\r\n]/g, " ")).join(", ")); };
 if (only) list("others", names.filter((n) => n !== only));
 try {
-  list("users", a.getCollection("system.users").find().toArray().filter((u) => u.db !== "admin" || u.user !== process.env.SLIPWAY_U).map((u) => u.user + " of " + u.db));
+  list("users", a.getCollection("system.users").find().toArray().filter((u) => u.db !== "admin" || u.user !== process.env.DOKFORGE_U).map((u) => u.user + " of " + u.db));
   list("roles", a.getCollection("system.roles").find().toArray().map((r) => r.role + " of " + r.db));
-} catch (e) { print("slipway-copy: blind"); }
+} catch (e) { print("dokforge-copy: blind"); }
 `
 
 var copies = map[string]string{
@@ -261,13 +261,13 @@ var copies = map[string]string{
 data=/data/db; U=${U:-$MONGO_INITDB_ROOT_USERNAME}
 conf() { printf 'password: "%s"\n' "$(q "$1")"; }
 conf "${W:-$MONGO_INITDB_ROOT_PASSWORD}" > $d/from; conf "$MONGO_INITDB_ROOT_PASSWORD" > $d/to
-SLIPWAY_U=$U SLIPWAY_W=${W:-$MONGO_INITDB_ROOT_PASSWORD} SLIPWAY_D=$D mongosh --quiet --norc --host "$H" --port "$P" --eval '` + mongoLook + `' > $d/look || { cat $d/look; exit 3; }
+DOKFORGE_U=$U DOKFORGE_W=${W:-$MONGO_INITDB_ROOT_PASSWORD} DOKFORGE_D=$D mongosh --quiet --norc --host "$H" --port "$P" --eval '` + mongoLook + `' > $d/look || { cat $d/look; exit 3; }
 need=$(sed -n 's/^size //p' $d/look)
 room "${need:-0}" || exit 5
 mongodump --config=$d/from --host="$H" --port="$P" --username="$U" --authenticationDatabase=admin ${D:+--db="$D"} --quiet --archive=$d/main || exit 3
 room $(($(wc -c < $d/main))) || exit 5
 mongorestore --config=$d/to --username="$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase=admin --quiet --drop --nsExclude='admin.system.*' --nsExclude='config.*' --archive=$d/main || exit 4
-grep '^slipway-copy: ' $d/look
+grep '^dokforge-copy: ' $d/look
 finish
 `,
 	// Redis copies itself: it follows the old one until it has everything,
@@ -311,7 +311,7 @@ done
 func CopySaid(out string) (notes []string, rest string) {
 	var said []string
 	for _, line := range strings.Split(out, "\n") {
-		note, ok := strings.CutPrefix(line, "slipway-copy: ")
+		note, ok := strings.CutPrefix(line, "dokforge-copy: ")
 		if !ok {
 			said = append(said, line)
 			continue
@@ -328,7 +328,7 @@ func CopySaid(out string) (notes []string, rest string) {
 		case "others":
 			notes = append(notes, "Only the database you named was copied. The old server has others, which stay there: "+about+".")
 		case "left":
-			notes = append(notes, "These databases are still only on the old server, as Slipway cannot copy them: "+about+". Their names have characters it does not take, or they let nobody in.")
+			notes = append(notes, "These databases are still only on the old server, as DokForge cannot copy them: "+about+". Their names have characters it does not take, or they let nobody in.")
 		case "templates":
 			notes = append(notes, "These templates for new databases did not come along: "+about+".")
 		case "failed":
@@ -342,7 +342,7 @@ func CopySaid(out string) (notes []string, rest string) {
 		case "settings":
 			notes = append(notes, "Settings that were made for a database or a user did not come along: "+about+".")
 		case "blind":
-			notes = append(notes, "Slipway could not see which other users the old server has. They do not come along.")
+			notes = append(notes, "DokForge could not see which other users the old server has. They do not come along.")
 		}
 	}
 	return notes, strings.TrimSpace(strings.Join(said, "\n"))
@@ -358,7 +358,7 @@ func noRoom(need, free, keep float64) string {
 
 // CopyRuns is a command that ends with 0 while a copy runs in a database's
 // container.
-var CopyRuns = []string{"/bin/sh", "-c", `p=$(cat "${TMPDIR:-/tmp}/slipway-copy.lock") && tr '\0' ' ' < "/proc/$p/cmdline" | grep -q slipway-copy`}
+var CopyRuns = []string{"/bin/sh", "-c", `p=$(cat "${TMPDIR:-/tmp}/dokforge-copy.lock") && tr '\0' ' ' < "/proc/$p/cmdline" | grep -q dokforge-copy`}
 
 // CopyCommand is what copies a database of an engine from src, to run in the
 // new database's container, and what goes to its standard input.

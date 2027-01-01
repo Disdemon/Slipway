@@ -5,35 +5,35 @@
 
 ## Context
 
-Until now `slipd` kept its state in one JSON file, and operators set
-workloads on a server by hand (`slip run --node`). The spec calls for Postgres
+Until now `dokd` kept its state in one JSON file, and operators set
+workloads on a server by hand (`dok run --node`). The spec calls for Postgres
 as the control plane's store, and for projects and services as what users
-manage. Servers should be a detail Slipway takes care of.
+manage. Servers should be a detail DokForge takes care of.
 
 ## Decision
 
 ### Postgres, through pgx
 
-`slipd` stores everything in Postgres 15 or later, using `pgx` with a
+`dokd` stores everything in Postgres 15 or later, using `pgx` with a
 connection pool. The JSON file store is removed. `--database-url` (or
-`SLIPD_DATABASE_URL`) points at the database. For trying Slipway out and for
-development, `--dev-postgres` runs a private Postgres inside `slipd`'s data
+`DOKD_DATABASE_URL`) points at the database. For trying DokForge out and for
+development, `--dev-postgres` runs a private Postgres inside `dokd`'s data
 directory instead (the binaries are downloaded on first use).
 
 Tests start their own throwaway Postgres the same way, and each test gets a
-fresh database, so `go test ./...` needs no setup. `SLIPWAY_TEST_DATABASE_URL`
+fresh database, so `go test ./...` needs no setup. `DOKFORGE_TEST_DATABASE_URL`
 points the tests at an existing server instead.
 
 ### Reversible migrations
 
 Migrations are numbered SQL files embedded in the binary, each with an `up` and
-a `down` script. `slipd` applies pending migrations at start, each in its own
-transaction, holding a Postgres advisory lock so that two `slipd` processes
+a `down` script. `dokd` applies pending migrations at start, each in its own
+transaction, holding a Postgres advisory lock so that two `dokd` processes
 never migrate at once. Applied versions are recorded in `schema_migrations`.
 
-`slipd migrate status`, `slipd migrate up` and `slipd migrate down [n]` manage
+`dokd migrate status`, `dokd migrate up` and `dokd migrate down [n]` manage
 them by hand. Every migration must have a working `down`; CI applies all
-migrations, rolls them all back and applies them again. A `slipd` refuses to
+migrations, rolls them all back and applies them again. A `dokd` refuses to
 start against a database migrated by a newer version than it knows, rather than
 run against a schema it does not understand.
 
@@ -45,7 +45,7 @@ run against a schema it does not understand.
   up to 32 characters. On its node it runs as the workload
   `<project>-<service>`, and its volumes become `<project>-<volume>`, so names
   never collide across projects.
-- A service may be **pinned** to a node. Otherwise slipd places it.
+- A service may be **pinned** to a node. Otherwise dokd places it.
 
 ### Placement
 
@@ -70,14 +70,14 @@ told at once.
 When a node is removed, its services become unplaced. Those without volumes
 are placed elsewhere straight away. Those with volumes stay unplaced, because
 their data is on the removed node: moving them must be an explicit decision
-(pin them to another node). Unplaced services show as such in `slip ps`.
+(pin them to another node). Unplaced services show as such in `dok ps`.
 
 ### Interface
 
 The node workload API from slice 2 is replaced by project and service
-endpoints. `slip run` keeps its flags and gains `--project` (default
-`default`); `--node` now pins. `slip ps` lists services with their node and
-status; `slip projects` manages projects.
+endpoints. `dok run` keeps its flags and gains `--project` (default
+`default`); `--node` now pins. `dok ps` lists services with their node and
+status; `dok projects` manages projects.
 
 ## Consequences
 
@@ -85,14 +85,14 @@ status; `slip projects` manages projects.
 
 - State is transactional: enrolling a node, consuming its token and placing
   waiting services happen together or not at all.
-- Upgrades can be rolled back, and an old `slipd` will not damage a newer
+- Upgrades can be rolled back, and an old `dokd` will not damage a newer
   schema.
 - Users think in projects and services; adding a server needs no edits to
   existing services.
 
 **Costs**
 
-- Running `slipd` now needs Postgres (or `--dev-postgres`). The installer will
+- Running `dokd` now needs Postgres (or `--dev-postgres`). The installer will
   set it up.
 - Placement is deliberately simple: no CPU or memory accounting or node
   labels yet. Those build on the same transaction. Replicas came later, in

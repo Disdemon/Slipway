@@ -10,17 +10,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // An app made with Compose starts again after each clean-up that Docker has:
 // those delete its stopped containers, its network, its volumes, or all of it.
 func TestAnAppStartsAgainAfterACleanUp(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to clean up in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to clean up in Docker")
 	}
-	// Not named like Slipway's own, which it leaves alone.
-	const project, network, volume = "test-slipway-wiki", "test-slipway-wiki_default", "test-slipway-wiki_files"
+	// Not named like DokForge's own, which it leaves alone.
+	const project, network, volume = "test-dokforge-wiki", "test-dokforge-wiki_default", "test-dokforge-wiki_files"
 	run := func(args ...string) string {
 		t.Helper()
 		out, err := exec.Command("docker", args...).CombinedOutput()

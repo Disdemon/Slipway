@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Moving an app over from the other platform on its server with one press: the
@@ -112,7 +112,7 @@ func copies(s state.Service) bool {
 	return s.Database != nil && !s.Database.KeepsFiles() || s.Database == nil && len(s.Spec.Volumes) > 0
 }
 
-// oldMoves are the moves this slipd sees to, by the server: one at a time.
+// oldMoves are the moves this dokd sees to, by the server: one at a time.
 type oldMoves struct {
 	mu sync.Mutex
 	on map[string]*oldMoving
@@ -527,7 +527,7 @@ func (cp *ControlPlane) BackOld(ctx context.Context, nodeID, project, env, servi
 	case g.Move.Status != state.OldMoveDone:
 		return OldGroup{}, &conflictMessage{service + " is not moving, and did not"}
 	case st.Beside.Ports && len(g.Move.Hosts) > 0:
-		return OldGroup{}, &conflictMessage{fmt.Sprintf("Slipway has the ports of this server, so every domain leads to it. Give them back to %s first", st.Beside.Title)}
+		return OldGroup{}, &conflictMessage{fmt.Sprintf("DokForge has the ports of this server, so every domain leads to it. Give them back to %s first", st.Beside.Title)}
 	case st.Beside.Off:
 		return OldGroup{}, &conflictMessage{st.Beside.Title + " is turned off. Turn it on first"}
 	case !st.Connected:
@@ -557,7 +557,7 @@ func (cp *ControlPlane) runOldMove(ctx context.Context, m state.OldMove, do func
 		defer cp.emitNode(EventNode, m.NodeID)
 		defer cp.oldMoves.end(m.NodeID)
 		if do != nil {
-			err := errors.New("Slipway made a mistake, which its log describes")
+			err := errors.New("DokForge made a mistake, which its log describes")
 			cp.pass(func() { err = do(ctx, &m) })
 			if err == nil {
 				return
@@ -580,7 +580,7 @@ func (cp *ControlPlane) saveOldMove(ctx context.Context, m *state.OldMove) error
 	return err
 }
 
-// resumeOldMoves undoes the moves that an earlier slipd did not finish. What a
+// resumeOldMoves undoes the moves that an earlier dokd did not finish. What a
 // copy did that nobody saw end cannot be trusted.
 func (cp *ControlPlane) resumeOldMoves(ctx context.Context) {
 	cp.every(ctx, oldHold, func() {
@@ -597,7 +597,7 @@ func (cp *ControlPlane) resumeOldMoves(ctx context.Context) {
 				continue // it is seen to, or comes next
 			}
 			if m.Status == state.OldMoveRunning {
-				m.Message = "Slipway restarted in the middle of it. Nothing was lost: move it again"
+				m.Message = "DokForge restarted in the middle of it. Nothing was lost: move it again"
 			}
 			cp.runOldMove(run, m, nil)
 		}
@@ -647,7 +647,7 @@ func (cp *ControlPlane) moveOver(ctx context.Context, g oldGroup, m *state.OldMo
 		if err := cp.haltOld(ctx, m); err != nil {
 			return err
 		}
-		// From here on, the old ones start again by themselves if slipd is gone.
+		// From here on, the old ones start again by themselves if dokd is gone.
 		ctx, release = cp.holdOld(ctx, m)
 		if err := step(oldStepCopy); err != nil {
 			return err
@@ -697,7 +697,7 @@ func (cp *ControlPlane) moveOver(ctx context.Context, g oldGroup, m *state.OldMo
 	release()
 	now := cp.now()
 	if len(g.Jobs) > 0 {
-		// Written down first: should slipd stop now, the next one turns them off.
+		// Written down first: should dokd stop now, the next one turns them off.
 		m.Jobs = slices.Clone(g.Jobs)
 		if err := cp.saveOldMove(ctx, m); err != nil {
 			return err
@@ -846,7 +846,7 @@ func (cp *ControlPlane) eachOld(ctx context.Context, m *state.OldMove, do agentv
 func (cp *ControlPlane) haltOld(ctx context.Context, m *state.OldMove) error {
 	now := cp.now()
 	m.StoppedAt = &now
-	// First: should slipd stop now, the next one starts them.
+	// First: should dokd stop now, the next one starts them.
 	if err := cp.saveOldMove(ctx, m); err != nil {
 		return err
 	}

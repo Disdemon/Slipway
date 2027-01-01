@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/seal"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/seal"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // dump is every row of the tables that hold secrets, as text.
@@ -48,7 +48,7 @@ func TestSecretsAtRest(t *testing.T) {
 	}, t0); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SaveGitHubApp(ctx, GitHubApp{AppID: 77, Slug: "slipway", Name: "Slipway", HTMLURL: "https://github.com/apps/slipway",
+	if err := s.SaveGitHubApp(ctx, GitHubApp{AppID: 77, Slug: "dokforge", Name: "DokForge", HTMLURL: "https://github.com/apps/dokforge",
 		Owner: "acme", ClientID: "Iv1", ClientSecret: "CLIENTsecret", PrivateKey: "PRIVATEpem", WebhookSecret: "APPhook", CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestSecretsAtRest(t *testing.T) {
 	}
 }
 
-// Postgres forgets slipd's lock when it restarts, and with it that slipd runs.
+// Postgres forgets dokd's lock when it restarts, and with it that dokd runs.
 func TestServingLockIsTakenAgain(t *testing.T) {
 	s := openStore(t)
 	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
@@ -287,9 +287,9 @@ func TestServingLockIsTakenAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok, err := other.HoldServingLock(ctx); ok || err != nil {
-		t.Fatalf("keys rotate would not notice slipd: %v %v", ok, err)
+		t.Fatalf("keys rotate would not notice dokd: %v %v", ok, err)
 	}
-	// While somebody else has it slipd goes on, and takes it after that.
+	// While somebody else has it dokd goes on, and takes it after that.
 	cut()
 	rotation, ok, err := other.HoldServingLock(ctx)
 	if err != nil || !ok {

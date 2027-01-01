@@ -1,5 +1,5 @@
 // Package webui serves the dashboard: the React app in web/, which
-// `make web` builds into dist/ for slipd to embed (ADR-008).
+// `make web` builds into dist/ for dokd to embed (ADR-008).
 package webui
 
 import (
@@ -121,10 +121,10 @@ func (g *gzipped) serve(w http.ResponseWriter, r *http.Request, name string) boo
 }
 
 const notBuilt = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Slipway</title></head>
+<html lang="en"><head><meta charset="utf-8"><title>DokForge</title></head>
 <body>
-<h1>Slipway</h1>
-<p>This slipd was built without the dashboard. Build it with <code>make web</code>
-and then build slipd again. The API and the <code>slip</code> CLI work either way.</p>
+<h1>DokForge</h1>
+<p>This dokd was built without the dashboard. Build it with <code>make web</code>
+and then build dokd again. The API and the <code>dok</code> CLI work either way.</p>
 </body></html>
 `

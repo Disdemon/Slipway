@@ -16,11 +16,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// This file connects Slipway to GitHub through one GitHub App, made from a
+// This file connects DokForge to GitHub through one GitHub App, made from a
 // manifest. See docs/adr/0011-github-app.md.
 
 // AppHookPath is where the GitHub App's webhook deliveries arrive.
@@ -45,7 +45,7 @@ type appToken struct {
 	writes  bool // it may push
 }
 
-// errNoApp means Slipway has no GitHub App, or it is not installed where
+// errNoApp means DokForge has no GitHub App, or it is not installed where
 // it is needed.
 var errNoApp = errors.New("no GitHub App")
 
@@ -67,7 +67,7 @@ type GitHubInfo struct {
 func (cp *ControlPlane) GitHub(ctx context.Context) (GitHubInfo, error) {
 	info := GitHubInfo{Installations: []state.Installation{}}
 	if cp.PublicURL() == "" {
-		info.Blocked = "GitHub needs to reach Slipway: start slipd with --public-url set to the address of its webhook listener"
+		info.Blocked = "GitHub needs to reach DokForge: start dokd with --public-url set to the address of its webhook listener"
 	} else {
 		info.WebhookURL = cp.PublicURL() + AppHookPath
 	}
@@ -97,7 +97,7 @@ type GitHubManifestForm struct {
 	Manifest string `json:"manifest"`
 }
 
-// GitHubManifest makes the manifest of Slipway's GitHub App. origin is the
+// GitHubManifest makes the manifest of DokForge's GitHub App. origin is the
 // dashboard's address, where GitHub sends the browser back; org, if not
 // empty, is the organization to make the app under. With writes, it may push
 // the branches of the AI's code fixes.
@@ -107,20 +107,20 @@ func (cp *ControlPlane) GitHubManifest(ctx context.Context, origin, org string, 
 	case err != nil:
 		return GitHubManifestForm{}, err
 	case info.Connected:
-		return GitHubManifestForm{}, invalidArg("Slipway already has a GitHub App, %s; disconnect it first", info.App.Name)
+		return GitHubManifestForm{}, invalidArg("DokForge already has a GitHub App, %s; disconnect it first", info.App.Name)
 	case info.Blocked != "":
 		return GitHubManifestForm{}, invalidArg("%s", info.Blocked)
 	}
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
-		return GitHubManifestForm{}, invalidArg("origin %q must be the dashboard's address, such as https://slipway.example.com", origin)
+		return GitHubManifestForm{}, invalidArg("origin %q must be the dashboard's address, such as https://dok.example.com", origin)
 	}
 	org = strings.TrimSpace(org)
 	if org != "" && !githubLoginRe(org) {
 		return GitHubManifestForm{}, invalidArg("%q is not a GitHub organization name", org)
 	}
 	home := u.Scheme + "://" + u.Host
-	name := "Slipway " + strings.TrimPrefix(strings.TrimPrefix(cp.PublicURL(), "https://"), "http://")
+	name := "DokForge " + strings.TrimPrefix(strings.TrimPrefix(cp.PublicURL(), "https://"), "http://")
 	if r := []rune(name); len(r) > 34 {
 		name = string(r[:34]) // GitHub's limit; the name can be changed on GitHub's page
 	}
@@ -180,7 +180,7 @@ func (cp *ControlPlane) takeManifestState(st string) bool {
 // code and the state from GitHubManifest.
 func (cp *ControlPlane) GitHubConnect(ctx context.Context, code, st string) (GitHubInfo, error) {
 	if !cp.takeManifestState(st) {
-		return GitHubInfo{}, invalidArg("this GitHub App was not started from this Slipway, or it took over an hour; create it again")
+		return GitHubInfo{}, invalidArg("this GitHub App was not started from this DokForge, or it took over an hour; create it again")
 	}
 	if code == "" {
 		return GitHubInfo{}, invalidArg("GitHub sent no code")
@@ -210,7 +210,7 @@ func (cp *ControlPlane) GitHubConnect(ctx context.Context, code, st string) (Git
 func (cp *ControlPlane) GitHubInstalled(ctx context.Context, id int64) (GitHubInfo, error) {
 	jwt, err := cp.appJWT(ctx)
 	if errors.Is(err, errNoApp) {
-		return GitHubInfo{}, invalidArg("Slipway has no GitHub App; connect GitHub first")
+		return GitHubInfo{}, invalidArg("DokForge has no GitHub App; connect GitHub first")
 	}
 	if err != nil {
 		return GitHubInfo{}, err
@@ -409,7 +409,7 @@ func (cp *ControlPlane) GitHubAppHook(ctx context.Context, event, signature stri
 	defer cancel()
 	app, err := cp.store.GitHubApp(ctx)
 	if errors.Is(err, state.ErrNotFound) {
-		return HookResult{Status: http.StatusNotFound, Message: "Slipway has no GitHub App, or the signature is wrong"}
+		return HookResult{Status: http.StatusNotFound, Message: "DokForge has no GitHub App, or the signature is wrong"}
 	}
 	if err != nil {
 		cp.log.Error("look up GitHub App", "err", err)
@@ -417,7 +417,7 @@ func (cp *ControlPlane) GitHubAppHook(ctx context.Context, event, signature stri
 	}
 	if !gitsource.VerifySignature(app.WebhookSecret, body, signature) {
 		cp.log.Warn("GitHub App delivery with a wrong signature")
-		return HookResult{Status: http.StatusUnauthorized, Message: "Slipway has no GitHub App, or the signature is wrong"}
+		return HookResult{Status: http.StatusUnauthorized, Message: "DokForge has no GitHub App, or the signature is wrong"}
 	}
 	switch event {
 	case "ping":
@@ -442,7 +442,7 @@ func (cp *ControlPlane) GitHubAppHook(ctx context.Context, event, signature stri
 		}
 		return cp.checksChanged(ctx, repository, hook.Checked)
 	}
-	return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: Slipway acts on push and pull_request events, not %q", event)}
+	return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: DokForge acts on push and pull_request events, not %q", event)}
 }
 
 func (cp *ControlPlane) installationHook(ctx context.Context, body []byte) HookResult {
@@ -477,7 +477,7 @@ func (cp *ControlPlane) installationHook(ctx context.Context, body []byte) HookR
 	return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: installation %s", ev.Action)}
 }
 
-// repoURL is the URL Slipway stores for a github.com repository.
+// repoURL is the URL DokForge stores for a github.com repository.
 func repoURL(fullName string) string { return "https://github.com/" + fullName + ".git" }
 
 func (cp *ControlPlane) appPushHook(ctx context.Context, body []byte) HookResult {
@@ -524,7 +524,7 @@ func mergeResults(results []HookResult) HookResult {
 
 // forkAllowed reports whether a merge or pull request from a fork may have
 // a preview: its author must be able to write to the target repository,
-// which Slipway checks through the GitHub App or the git connection that
+// which DokForge checks through the GitHub App or the git connection that
 // covers the repository. why says what was decided.
 func (cp *ControlPlane) forkAllowed(ctx context.Context, svc state.Service, c *gitsource.Change) (ok bool, why string) {
 	user, repo := cmpOr(c.Author, c.AuthorID), c.BaseRepo
@@ -532,25 +532,25 @@ func (cp *ControlPlane) forkAllowed(ctx context.Context, svc state.Service, c *g
 		token, err := cp.appTokenFor(ctx, owner)
 		if errors.Is(err, errNoApp) {
 			return false, fmt.Sprintf("pull request #%d comes from a fork, and previews run with your environment variables; "+
-				"connect the GitHub App so Slipway can check that its author can write to the repository", c.Number)
+				"connect the GitHub App so DokForge can check that its author can write to the repository", c.Number)
 		}
 		if err == nil {
 			ok, err = cp.github.CanWrite(ctx, token, owner, name, c.AuthorID)
 		}
 		if err != nil {
 			cp.log.Warn("check a fork author's permission", "user", user, "err", err)
-			return false, fmt.Sprintf("pull request #%d comes from a fork, and Slipway could not check that %s can write to %s", c.Number, user, repo)
+			return false, fmt.Sprintf("pull request #%d comes from a fork, and DokForge could not check that %s can write to %s", c.Number, user, repo)
 		}
 	} else {
 		f, path := cp.forge(ctx, svc.ID, *svc.Git)
 		if f == nil {
 			return false, fmt.Sprintf("#%d comes from a fork, and previews run with your environment variables; "+
-				"connect the git host in Settings so Slipway can check that its author can write to the repository", c.Number)
+				"connect the git host in Settings so DokForge can check that its author can write to the repository", c.Number)
 		}
 		var err error
 		if ok, err = f.CanWrite(ctx, path, c.AuthorID); err != nil {
 			cp.log.Warn("check a fork author's permission", "user", user, "err", err)
-			return false, fmt.Sprintf("#%d comes from a fork, and Slipway could not check that %s can write to %s", c.Number, user, path)
+			return false, fmt.Sprintf("#%d comes from a fork, and DokForge could not check that %s can write to %s", c.Number, user, path)
 		}
 	}
 	if !ok {
@@ -591,7 +591,7 @@ func (cp *ControlPlane) githubDeployment(svc state.Service, number int, commit s
 			id, err = cp.github.CreateDeployment(ctx, token, owner, repo, gitsource.Deployment{
 				Ref:         commit,
 				Environment: svc.Label(),
-				Description: fmt.Sprintf("Slipway build #%d", number),
+				Description: fmt.Sprintf("DokForge build #%d", number),
 				Transient:   svc.Preview,
 				Production:  svc.Environment == "" || svc.Environment == "production",
 			})

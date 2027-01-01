@@ -12,10 +12,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
-// RequestTimeout is how long slipd waits for a node to answer a request.
+// RequestTimeout is how long dokd waits for a node to answer a request.
 const RequestTimeout = 20 * time.Second
 
 // ErrNodeOffline is returned when a request is for a node that is not

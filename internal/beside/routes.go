@@ -16,7 +16,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // maxRemembered bounds the domains that are remembered as the other
@@ -40,7 +40,7 @@ type route struct {
 // theirs is all the other proxy answers.
 type theirs struct {
 	routes []route
-	// more is what Slipway's proxy does not do at all: TCP and UDP.
+	// more is what DokForge's proxy does not do at all: TCP and UDP.
 	more []string
 }
 
@@ -145,7 +145,7 @@ func patternsIn(rule string) []*regexp.Regexp {
 			text = "^" + b.String() + regexp.QuoteMeta(text[at:]) + "$"
 		}
 		re, err := regexp.Compile("(?i)" + text)
-		if err != nil || re.MatchString("nobody-has-this.slipway.invalid") && re.MatchString("q7.test") {
+		if err != nil || re.MatchString("nobody-has-this.dokforge.invalid") && re.MatchString("q7.test") {
 			continue
 		}
 		out = append(out, re)
@@ -350,9 +350,9 @@ func (m *Manager) theirs(ctx context.Context) (theirs, error) {
 	return out, nil
 }
 
-// ours reports whether a container is Slipway's.
+// ours reports whether a container is DokForge's.
 func ours(c docker.Container) bool {
-	return c.Labels["slipway.managed"] != "" || strings.HasPrefix(c.Name(), "slipway-")
+	return c.Labels["dokforge.managed"] != "" || strings.HasPrefix(c.Name(), "dokforge-")
 }
 
 // remember notes the domains the other platform has, and returns all it ever

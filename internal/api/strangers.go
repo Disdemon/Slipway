@@ -8,15 +8,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// What anyone on the internet can send, and what slipd does about it. See
+// What anyone on the internet can send, and what dokd does about it. See
 // docs/adr/0125-hardening-the-panel.md.
 
 const (
-	// strangerBody is the largest body slipd reads from who is not signed in,
+	// strangerBody is the largest body dokd reads from who is not signed in,
 	// besides webhooks.
 	strangerBody = 64 << 10
 	// Refused sign-ins the audit log keeps an hour, of one network and of all.

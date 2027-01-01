@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/logstore"
-	"github.com/Disdemon/Slipway/internal/tracing"
+	"github.com/Disdemon/DokForge/internal/logstore"
+	"github.com/Disdemon/DokForge/internal/tracing"
 )
 
 // The most of the request log read in one go, so a busy proxy cannot keep

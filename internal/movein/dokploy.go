@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Dokploy's API, read from its source at 0.32. Environments came with 0.25;
@@ -207,7 +207,7 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 	databaseSchedules := newer(s.Version, 0, 32)
 	// Commands that Dokploy runs on its own server belong to no app. Any id does.
 	var own []dokploySchedule
-	if c.get(ctx, "/api/schedule.list?id=slipway&scheduleType=dokploy-server", &own) == nil {
+	if c.get(ctx, "/api/schedule.list?id=dokforge&scheduleType=dokploy-server", &own) == nil {
 		var names []string
 		for _, sc := range own {
 			if sc.Enabled == nil || *sc.Enabled {
@@ -262,7 +262,7 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 		}
 	}
 	if len(jobs) > maxItems {
-		return nil, errorf("There are %d apps there, more than Slipway reads at once.", len(jobs))
+		return nil, errorf("There are %d apps there, more than DokForge reads at once.", len(jobs))
 	}
 	apps := make([]*dokployApp, len(jobs))
 	schedules := make([][]dokploySchedule, len(jobs))
@@ -321,7 +321,7 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 			a.compose(j.it, vars)
 		case "libsql":
 			j.it.What = a.DockerImage
-			j.it.Problem = "Slipway runs no libSQL databases, so its data stays there. Copy it yourself before you delete Dokploy."
+			j.it.Problem = "DokForge runs no libSQL databases, so its data stays there. Copy it yourself before you delete Dokploy."
 		default:
 			a.database(j.it, j.kind, vars)
 		}
@@ -377,7 +377,7 @@ func (a *dokployApp) redacted() bool {
 
 var dokployRefRe = regexp.MustCompile(`\$\{\{\s*([^{}]*?)\s*\}\}`)
 
-// dokployVars has references to shared variables lead to Slipway's, and
+// dokployVars has references to shared variables lead to DokForge's, and
 // writes out those to an app's own.
 func dokployVars(it *Item, vars []variable, shared map[string]map[string]string, here map[string]string) []variable {
 	own := varMap(vars)
@@ -432,11 +432,11 @@ func (a *dokploySource) git(it *Item) (repo, branch, dir string) {
 			it.note("It is fetched with an SSH key there, and over https here.")
 		}
 	case "drop":
-		it.Problem = "Its code was uploaded, so it is on that server only. Deploy it from its folder with slip up, or from a repository."
+		it.Problem = "Its code was uploaded, so it is on that server only. Deploy it from its folder with dok up, or from a repository."
 	case "azure-devops":
-		it.Problem = "Its code is on Azure DevOps, which Slipway cannot fetch from yet."
+		it.Problem = "Its code is on Azure DevOps, which DokForge cannot fetch from yet."
 	default:
-		it.Problem = "Slipway does not know its source, " + a.SourceType + "."
+		it.Problem = "DokForge does not know its source, " + a.SourceType + "."
 	}
 	return repo, branch, folder(dir)
 }
@@ -482,7 +482,7 @@ func (a *dokployApp) addresses(it *Item) {
 			continue
 		}
 		if d.InternalPath != "" && d.InternalPath != "/" {
-			it.note("%s leads to the path %s inside the app there, which Slipway does not do.", d.Host, d.InternalPath)
+			it.note("%s leads to the path %s inside the app there, which DokForge does not do.", d.Host, d.InternalPath)
 		}
 		guard := d.guard()
 		if guard == "" && d.HTTPS != nil && !*d.HTTPS {
@@ -689,7 +689,7 @@ func (a *dokployApp) database(it *Item, kind string, vars func(string) []variabl
 	spec := workload.Spec{}
 	a.limits(it, &spec)
 	if a.Command != "" || len(a.Args) > 0 {
-		it.note("It starts with a command of its own there, which Slipway's databases do not.")
+		it.note("It starts with a command of its own there, which DokForge's databases do not.")
 	}
 	switch kind {
 	case "postgres":

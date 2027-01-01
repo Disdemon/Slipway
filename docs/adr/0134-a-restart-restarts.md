@@ -6,7 +6,7 @@
 ## Context
 
 An agent compares what a service should run with what its container was started from, and does
-nothing if they are equal (ADR-003). **Restart** in the dashboard and `slip redeploy` made a new
+nothing if they are equal (ADR-003). **Restart** in the dashboard and `dok redeploy` made a new
 deploy of the same version, so to the agent nothing had changed. The deploy was reported as
 done within seconds, and the same container ran on. Somebody who restarts an app that hangs
 saw a success and the same hanging app.

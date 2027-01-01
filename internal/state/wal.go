@@ -189,7 +189,7 @@ func (s *PostgresStore) BaseFor(ctx context.Context, serviceID string, target *t
 	return Backup{}, time.Time{}, kindError(ErrInvalid, errors.New("no base backup and the log after it reach that time; pick another"))
 }
 
-// walMargin covers the clocks of the node and slipd when a base backup does
+// walMargin covers the clocks of the node and dokd when a base backup does
 // not name its first segment, and the log after a target, which recovery
 // needs to find the first commit past it.
 const (

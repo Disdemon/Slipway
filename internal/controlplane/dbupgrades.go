@@ -9,12 +9,12 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/dbcare"
-	"github.com/Disdemon/Slipway/internal/dbdata"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/dbcare"
+	"github.com/Disdemon/DokForge/internal/dbdata"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Moving a database to a newer version. See docs/adr/0119-database-care.md.
@@ -32,7 +32,7 @@ const (
 	countWait = 30 * time.Minute
 )
 
-// careMemory is what slipd remembers of the databases it looks after: the
+// careMemory is what dokd remembers of the databases it looks after: the
 // copies that run. A restart ends them, and undoes what they were for.
 type careMemory struct {
 	mu   sync.Mutex
@@ -423,7 +423,7 @@ func (cp *ControlPlane) tendUpgrade(ctx context.Context, svc state.Service, u st
 
 	case state.UpgradeCopying:
 		if !cp.care.running(jobOf(svc, u)) {
-			return undo("Slipway started again in the middle of it, so it was stopped.")
+			return undo("DokForge started again in the middle of it, so it was stopped.")
 		}
 		return nil
 
@@ -646,7 +646,7 @@ func (cp *ControlPlane) copyForUpgrade(ctx context.Context, svc state.Service, u
 func (cp *ControlPlane) countIn(ctx context.Context, svc state.Service, name string) (*agentv1.BackupCounts, error) {
 	command, input, ok := backup.CountCommand(svc.Database.Engine)
 	if !ok {
-		return nil, errors.New("Slipway cannot count it")
+		return nil, errors.New("DokForge cannot count it")
 	}
 	out, code, err := cp.tellService(ctx, svc, name, dbcare.Command{Args: command, Input: input}, countWait)
 	if err != nil {

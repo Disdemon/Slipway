@@ -609,9 +609,9 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			if settings.SleepAfter != 0 && b.Database == nil {
 				settingsOut.sleepAfter = &settings.SleepAfter
 			}
-			own := map[string]string{"SLIPWAY_PREVIEW": "true"}
+			own := map[string]string{"DOKFORGE_PREVIEW": "true"}
 			if req.Kind == PreviewPullRequest {
-				own["SLIPWAY_PREVIEW_PR"] = strconv.Itoa(req.PR)
+				own["DOKFORGE_PREVIEW_PR"] = strconv.Itoa(req.PR)
 			}
 			if len(b.Domains) > 0 {
 				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port, Rules: previewRules(b.Domains)}})

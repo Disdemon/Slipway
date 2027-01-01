@@ -3,7 +3,7 @@ package controlplane
 import (
 	"context"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // maxDeploysListed bounds one deploy history listing.

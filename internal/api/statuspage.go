@@ -13,13 +13,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Public status pages (ADR-041): served at /status/{slug} on the
 // dashboard's address, and at "/" on the page's own domain, which the
-// dashboard's server routes to slipd. They are plain HTML that refreshes
+// dashboard's server routes to dokd. They are plain HTML that refreshes
 // itself, with no script, and a JSON copy at status.json.
 
 // statusDomains caches the pages' domains, so the dashboard's requests do
@@ -148,7 +148,7 @@ func (s *server) renderStatusPage(w http.ResponseWriter, r *http.Request, slug, 
 	if slug != "" {
 		jsonPath = "/status/" + page.Slug + "/status.json"
 	}
-	if err := statusTemplate.Execute(w, statusData{StatusView: view, Accent: cmpOr(page.Accent, "#0d9488"), JSONPath: jsonPath}); err != nil {
+	if err := statusTemplate.Execute(w, statusData{StatusView: view, Accent: cmpOr(page.Accent, "#71717a"), JSONPath: jsonPath}); err != nil {
 		s.log.Warn("status page", "err", err)
 	}
 }

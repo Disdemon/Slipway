@@ -227,7 +227,7 @@ func (c *Client) CreateVolume(ctx context.Context, name string, labels map[strin
 
 // LabelKeeps is on a container that only holds on to the volume it names, so
 // that another platform's clean-up does not take it for unused.
-const LabelKeeps = "slipway.keeps"
+const LabelKeeps = "dokforge.keeps"
 
 // ContainersWithVolume lists the containers that mount a volume, stopped ones
 // too, but not one that only holds on to it.

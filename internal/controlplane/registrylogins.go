@@ -9,11 +9,11 @@ import (
 	"slices"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/imageauth"
-	"github.com/Disdemon/Slipway/internal/registry"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/registry"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Sign-ins for the registries of private images. See
@@ -25,7 +25,7 @@ type RegistryLoginRequest struct {
 	Address  string `json:"address"`
 	Username string `json:"username"`
 	Password string `json:"password"`
-	// Unchecked saves it although Slipway cannot reach the registry: one only
+	// Unchecked saves it although DokForge cannot reach the registry: one only
 	// the servers reach.
 	Unchecked bool `json:"unchecked,omitempty"`
 }
@@ -135,13 +135,13 @@ func unreachable(host string, err error) string {
 	var call *url.Error
 	switch {
 	case errors.As(err, &dns) && dns.IsNotFound:
-		return fmt.Sprintf("Slipway cannot find %s. Check the address", host)
+		return fmt.Sprintf("DokForge cannot find %s. Check the address", host)
 	case errors.Is(err, context.DeadlineExceeded) || errors.As(err, &call) && call.Timeout():
-		return fmt.Sprintf("Slipway could not check the sign-in: %s did not answer", host)
+		return fmt.Sprintf("DokForge could not check the sign-in: %s did not answer", host)
 	case errors.As(err, &call):
-		return fmt.Sprintf("Slipway could not reach %s to check the sign-in: %v", host, call.Err)
+		return fmt.Sprintf("DokForge could not reach %s to check the sign-in: %v", host, call.Err)
 	}
-	return fmt.Sprintf("Slipway could not check the sign-in: %v", err)
+	return fmt.Sprintf("DokForge could not check the sign-in: %v", err)
 }
 
 // DeleteRegistryLogin forgets a registry sign-in, here and on the servers,

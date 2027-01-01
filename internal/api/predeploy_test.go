@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func (f *fakeControlPlane) SetPreDeploy(_ context.Context, _, _, name string, p *workload.PreDeploy) (controlplane.ServiceView, error) {

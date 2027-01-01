@@ -27,10 +27,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/catalogue"
-	"github.com/Disdemon/Slipway/catalogue/internal/convert"
-	"github.com/Disdemon/Slipway/internal/registry"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/catalogue"
+	"github.com/Disdemon/DokForge/catalogue/internal/convert"
+	"github.com/Disdemon/DokForge/internal/registry"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // plan is what is newer, by app.
@@ -65,7 +65,7 @@ func main() {
 	}
 }
 
-func stackFile(dir, app string) string { return filepath.Join(dir, "templates", app, "slipway.toml") }
+func stackFile(dir, app string) string { return filepath.Join(dir, "templates", app, "dokforge.toml") }
 
 func lookUp(dir, out string, only []string) error {
 	found, err := filepath.Glob(stackFile(dir, "*"))

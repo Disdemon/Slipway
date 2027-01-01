@@ -225,7 +225,7 @@ export function Together({ services, picked, onDone, place = 'absolute inset-x-3
   )
 }
 
-// inLeavingOrder puts those that others refer to last: slipd keeps them until
+// inLeavingOrder puts those that others refer to last: dokd keeps them until
 // nothing needs them.
 function inLeavingOrder(list: Service[]): Service[] {
   const left = [...list], out: Service[] = []

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
 )
 
 func TestMembers(t *testing.T) {
@@ -53,7 +53,7 @@ func TestMembers(t *testing.T) {
 	}
 
 	// The new member signs in, but can do nothing until they change the
-	// temporary password; slip login refuses until then.
+	// temporary password; dok login refuses until then.
 	ns, err := s.Login(ctx, "dev@example.com", "temporary one 1", "", c)
 	if err != nil || !errors.Is(s.Gate(ns.User), ErrMustChangePassword) {
 		t.Fatalf("login %+v %v", ns.User, err)

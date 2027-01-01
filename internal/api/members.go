@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // need is the least a route asks of the signed-in member (ADR-031).

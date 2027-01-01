@@ -7,7 +7,7 @@
 ## Context
 
 Many Compose files keep an app's data in a folder of the server: `./data:/app/data`. Dokploy and
-Coolify offer the same for any app. Slipway gives no app a folder of the server, as an app has to be
+Coolify offer the same for any app. DokForge gives no app a folder of the server, as an app has to be
 able to run on another one. So such a folder was left out, with a warning.
 
 The app then started all the same, and wrote to its container. At the next deploy that container

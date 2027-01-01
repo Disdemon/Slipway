@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/cloudflare"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/cloudflare"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Cloudflare's cache, cleared after each deploy, and the servers' tunnels. See
@@ -292,7 +292,7 @@ func (cp *ControlPlane) EnableTunnel(ctx context.Context, nodeID, account string
 	// Two tunnels of an account cannot have the same name.
 	b := make([]byte, 3)
 	_, _ = rand.Read(b)
-	name := "slipway-" + cmp.Or(nodes[i].Hostname, nodeID) + "-" + hex.EncodeToString(b)
+	name := "dokforge-" + cmp.Or(nodes[i].Hostname, nodeID) + "-" + hex.EncodeToString(b)
 	made, err := c.CreateTunnel(ctx, account, name)
 	if err != nil {
 		return NodeStatus{}, unavailableError{err.Error()}
@@ -304,7 +304,7 @@ func (cp *ControlPlane) EnableTunnel(ctx context.Context, nodeID, account string
 		err = cp.store.AddTunnel(ctx, t)
 	}
 	if err != nil {
-		// Nothing is left at Cloudflare that Slipway does not know of.
+		// Nothing is left at Cloudflare that DokForge does not know of.
 		if derr := c.DeleteTunnel(context.WithoutCancel(ctx), account, made.ID); derr != nil {
 			cp.log.Warn("tunnel: delete one that was not used", "name", name, "err", derr)
 		}

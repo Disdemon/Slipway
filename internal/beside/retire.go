@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
-// Once Slipway has the ports, the other platform can go: first off, which
+// Once DokForge has the ports, the other platform can go: first off, which
 // stops all it runs and deletes nothing, so that it can be turned on again, and
 // then deleted. See docs/adr/0124-removing-the-other-platform.md.
 
@@ -262,7 +262,7 @@ func (m *Manager) begin(ctx context.Context, doing string, check func() error, d
 	case m.state.Gone:
 		return errors.New(m.Title() + " is gone already")
 	case !m.state.Ports:
-		return fmt.Errorf("%s's proxy still lets the visitors in. Let Slipway take over the ports first", m.Title())
+		return fmt.Errorf("%s's proxy still lets the visitors in. Let DokForge take over the ports first", m.Title())
 	}
 	if err := check(); err != nil {
 		return err
@@ -623,7 +623,7 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	return nil
 }
 
-// letGo takes Slipway's containers off the other platform's networks: a
+// letGo takes DokForge's containers off the other platform's networks: a
 // database that was copied may still be on one.
 func (m *Manager) letGo(ctx context.Context, d RetireDocker, projects map[string]bool) error {
 	nets, err := d.ListNetworks(ctx, nil)
@@ -646,7 +646,7 @@ func (m *Manager) letGo(ctx context.Context, d RetireDocker, projects map[string
 			continue
 		}
 		for n := range c.NetworkSettings.Networks {
-			if theirs[n] && !strings.HasPrefix(n, "slipway") {
+			if theirs[n] && !strings.HasPrefix(n, "dokforge") {
 				errs = append(errs, d.DisconnectNetwork(ctx, n, c.ID))
 			}
 		}

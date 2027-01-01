@@ -14,41 +14,41 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/failover"
-	"github.com/Disdemon/Slipway/internal/guard"
-	"github.com/Disdemon/Slipway/internal/imageauth"
-	"github.com/Disdemon/Slipway/internal/sites"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/failover"
+	"github.com/Disdemon/DokForge/internal/guard"
+	"github.com/Disdemon/DokForge/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/sites"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Labels on every container the agent creates. See
 // docs/adr/0003-running-workloads-with-docker.md.
 const (
-	LabelManaged  = "slipway.managed"
-	LabelNode     = "slipway.node"
-	LabelWorkload = "slipway.workload"
-	LabelSpecHash = "slipway.spec-hash"
+	LabelManaged  = "dokforge.managed"
+	LabelNode     = "dokforge.node"
+	LabelWorkload = "dokforge.workload"
+	LabelSpecHash = "dokforge.spec-hash"
 	// LabelDeploy is the deploy a container of a workload that runs once is
 	// the run of. See docs/adr/0078-services-that-run-once.md.
-	LabelDeploy = "slipway.deploy"
+	LabelDeploy = "dokforge.deploy"
 	// LabelDiscard marks a volume that is removed once no desired workload
 	// uses it, such as a preview environment's. See
 	// docs/adr/0009-preview-environments.md.
-	LabelDiscard = "slipway.discard"
+	LabelDiscard = "dokforge.discard"
 	// LabelMesh marks an environment's mesh network. See
 	// docs/adr/0016-mesh.md.
-	LabelMesh = "slipway.mesh"
+	LabelMesh = "dokforge.mesh"
 	// LabelCron marks a container a cron run runs in, and LabelCronRun
 	// names its run; reconcile passes leave such containers alone. See
 	// docs/adr/0033-cron-jobs.md.
-	LabelCron    = "slipway.cron"
-	LabelCronRun = "slipway.cron-run"
+	LabelCron    = "dokforge.cron"
+	LabelCronRun = "dokforge.cron-run"
 	// LabelNet records a container's mesh network and DNS settings, which
 	// Docker fixes when it makes the container: a container made with other
 	// settings is replaced like one of an older spec.
-	LabelNet = "slipway.net"
+	LabelNet = "dokforge.net"
 )
 
 // Runtime is the container runtime the reconciler drives. *docker.Client
@@ -89,19 +89,19 @@ type Desired struct {
 	Discard map[string]bool
 	// Routes are the domains the edge proxy serves.
 	Routes []*agentv1.Route
-	// StatusDomains are status pages' domains, which slipd serves: the
+	// StatusDomains are status pages' domains, which dokd serves: the
 	// proxy routes them to the dashboard's socket, when it has one.
 	StatusDomains []string
 	// ACMEEmail is the contact address for certificate authorities.
 	ACMEEmail string
-	// Certificates are wildcard certificates slipd issued for some routes.
+	// Certificates are wildcard certificates dokd issued for some routes.
 	Certificates []*agentv1.ProxyCertificate
 	// NoCertificates are domains the proxy needs no certificate for, and
 	// Tunnel is the node's tunnel to Cloudflare, or nil. See
 	// docs/adr/0087-cloudflare.md.
 	NoCertificates []string
 	Tunnel         *agentv1.Tunnel
-	// Switched are domains that lead here although the platform Slipway runs
+	// Switched are domains that lead here although the platform DokForge runs
 	// beside still has them too.
 	Switched []string
 	// Mesh is the node's part of the WireGuard mesh; nil without one.
@@ -109,7 +109,7 @@ type Desired struct {
 	// Names gives each workload's service name, domain and mesh network, by
 	// workload name.
 	Names map[string]WorkloadNames
-	// Sources gives, for workloads whose image Slipway built on another
+	// Sources gives, for workloads whose image DokForge built on another
 	// server, the registry to pull it from, by workload name.
 	Sources map[string]string
 	// Logins are the saved registry sign-ins the node's images need.
@@ -458,7 +458,7 @@ type failure struct {
 }
 
 // FailedLogLines is how much of a failed container's output is kept. Every
-// report says the end of it, until slipd has settled the deploy: up to
+// report says the end of it, until dokd has settled the deploy: up to
 // maxFailedOutput bytes, and maxFailedOutputs for all workloads.
 const (
 	FailedLogLines   = 300
@@ -1199,7 +1199,7 @@ func (w *Workloads) ensureImage(ctx context.Context, name, image string) error {
 }
 
 // EnsureImage pulls an image the node lacks. source is the registry that has
-// it when Slipway built it on another server.
+// it when DokForge built it on another server.
 func (w *Workloads) EnsureImage(ctx context.Context, image, source string) error {
 	ok, err := w.Runtime.ImageExists(ctx, image)
 	if err != nil {
@@ -1221,9 +1221,9 @@ func (w *Workloads) EnsureImage(ctx context.Context, image, source string) error
 		return w.pull(pullCtx, image)
 	}
 	// Built on another server: from its builder's registry, under the name
-	// Slipway gave it. See docs/adr/0017-registry.md.
+	// DokForge gave it. See docs/adr/0017-registry.md.
 	if source == "" {
-		return fmt.Errorf("image %s is not on this server, and no registry has it: the server that built it is gone or is not on the mesh. Build the service again with slip deploy", image)
+		return fmt.Errorf("image %s is not on this server, and no registry has it: the server that built it is gone or is not on the mesh. Build the service again with dok deploy", image)
 	}
 	remote := source + "/" + strings.TrimPrefix(image, workload.BuiltImageRegistry+"/")
 	w.Log.Info("pulling image", "image", remote)
@@ -1291,7 +1291,7 @@ const (
 	// AppPidsLimit is how many processes and threads an app may have: far
 	// more than one needs, and few enough that others can still start some.
 	AppPidsLimit = 4096
-	// AppOomScore has the kernel kill apps before Slipway, Docker and SSH
+	// AppOomScore has the kernel kill apps before DokForge, Docker and SSH
 	// when the server runs out of memory, whichever uses more.
 	AppOomScore = 500
 )

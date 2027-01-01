@@ -1,4 +1,4 @@
-module github.com/Disdemon/Slipway/tools/restic
+module github.com/Disdemon/DokForge/tools/restic
 
 go 1.26.10
 

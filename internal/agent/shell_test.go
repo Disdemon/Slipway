@@ -11,7 +11,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 type fakeShellClient struct {

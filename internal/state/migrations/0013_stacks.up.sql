@@ -9,7 +9,7 @@ CREATE TABLE stacks (
     -- The file as last applied, and the commit it came from.
     content        text NOT NULL,
     commit         text NOT NULL DEFAULT '',
-    -- The Slipway services the file makes, and what it left out.
+    -- The DokForge services the file makes, and what it left out.
     services       jsonb NOT NULL DEFAULT '[]',
     warnings       jsonb NOT NULL DEFAULT '[]',
     error          text NOT NULL DEFAULT '',

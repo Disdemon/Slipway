@@ -4,11 +4,11 @@ import { useResource } from '../live'
 import { Button, Card, Confirm, ErrorNote, Icon, Input, Pill, Time } from '../ui'
 
 // Template catalogues: where community templates come from (ADR-038).
-// Slipway fetches each one every hour and keeps the last copy that loaded.
+// DokForge fetches each one every hour and keeps the last copy that loaded.
 
-// isTestedList is the one with the apps Slipway tests, which are built in too
+// isTestedList is the one with the apps DokForge tests, which are built in too
 // (ADR-123).
-const isTestedList = (c: TemplateCatalogue) => c.builtin && c.id === 'slipway-tested'
+const isTestedList = (c: TemplateCatalogue) => c.builtin && c.id === 'dokforge-tested'
 
 export function CataloguesCard() {
   const list = useResource(['catalogues'], api.catalogues)
@@ -34,7 +34,7 @@ export function CataloguesCard() {
       actions={<Button variant="ghost" size="sm" busy={busy === 'all'} onClick={() => act('all', () => api.refreshCatalogues())}><Icon name="refresh" /> Refresh now</Button>}>
       <div className="space-y-4 px-5 py-4">
         <p className="text-sm leading-relaxed text-zinc-400">
-          New versions of the apps in the Marketplace arrive here, without an upgrade. Slipway fetches each catalogue every hour, and
+          New versions of the apps in the Marketplace arrive here, without an upgrade. DokForge fetches each catalogue every hour, and
           keeps the last copy that loaded if a fetch fails. Apps you already run are offered the update and never change by themselves.
           Anyone who can deploy apps can deploy community ones, after a warning.
         </p>
@@ -47,7 +47,7 @@ export function CataloguesCard() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 text-zinc-100">
                       <span className="truncate">{c.title}</span>
-                      {c.builtin && <Pill>Slipway</Pill>}
+                      {c.builtin && <Pill>DokForge</Pill>}
                       {!c.enabled && <Pill>Off</Pill>}
                       {c.token_set && <Pill><Icon name="lock" className="size-3" />token</Pill>}
                     </div>
@@ -61,7 +61,7 @@ export function CataloguesCard() {
                     {!c.builtin && <Button variant="ghost" size="sm" onClick={() => setRemove(c)}>Remove</Button>}
                   </div>
                 </div>
-                {!c.enabled && isTestedList(c) && <div className="text-xs text-zinc-500">You have the versions that came with this Slipway.</div>}
+                {!c.enabled && isTestedList(c) && <div className="text-xs text-zinc-500">You have the versions that came with this DokForge.</div>}
                 {c.enabled && (
                   <div className="text-xs text-zinc-500">
                     {c.fetched_at ? <>{c.templates} templates · fetched <Time iso={c.fetched_at} /></> : 'Not fetched yet'}
@@ -70,7 +70,7 @@ export function CataloguesCard() {
                 )}
                 {c.enabled && c.error && (
                   <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-200">
-                    Last fetch <Time iso={c.checked_at} /> failed: {c.error}{c.fetched_at ? ' The last copy that loaded is still used.' : isTestedList(c) && ' You have the versions that came with this Slipway.'}
+                    Last fetch <Time iso={c.checked_at} /> failed: {c.error}{c.fetched_at ? ' The last copy that loaded is still used.' : isTestedList(c) && ' You have the versions that came with this DokForge.'}
                   </div>
                 )}
                 {(c.skipped ?? []).length > 0 && (

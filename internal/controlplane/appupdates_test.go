@@ -11,10 +11,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 const wikiTemplate = `title = "Wiki"
@@ -87,7 +87,7 @@ func TestAppUpdate(t *testing.T) {
 	}
 	publish := func(srv *catalogueServer, meta, stack string) {
 		t.Helper()
-		index, err := templates.BuildIndex(fstest.MapFS{"wiki/template.toml": {Data: []byte(meta)}, "wiki/slipway.toml": {Data: []byte(stack)}}, "Acme", "")
+		index, err := templates.BuildIndex(fstest.MapFS{"wiki/template.toml": {Data: []byte(meta)}, "wiki/dokforge.toml": {Data: []byte(stack)}}, "Acme", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -222,7 +222,7 @@ func TestAppUpdate(t *testing.T) {
 	}
 
 	// One's own file in its place is nobody's template.
-	mine, err := cp.PutStack(ctx, "docs", "", "wiki", StackRequest{Kind: state.StackSlipway, Content: done.Content + "\n# mine\n"})
+	mine, err := cp.PutStack(ctx, "docs", "", "wiki", StackRequest{Kind: state.StackDokForge, Content: done.Content + "\n# mine\n"})
 	if err != nil || mine.Template != nil {
 		t.Errorf("a file of one's own: %+v %v", mine.Template, err)
 	}

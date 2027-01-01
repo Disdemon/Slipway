@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 func TestTokenSecretPerHost(t *testing.T) {

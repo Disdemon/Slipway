@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Sleeping services: the server a service runs on stops it while nobody
@@ -32,7 +32,7 @@ func (cp *ControlPlane) cannotSleep(svc state.Service) string {
 		return why
 	}
 	if svc.NodeID != "" && cp.hub.lacksSleep(svc.NodeID) {
-		return "its server runs an older Slipway agent; upgrade that first"
+		return "its server runs an older DokForge agent; upgrade that first"
 	}
 	return ""
 }

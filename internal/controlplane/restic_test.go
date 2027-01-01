@@ -26,14 +26,14 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/reconcile"
-	"github.com/Disdemon/Slipway/internal/seal"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/reconcile"
+	"github.com/Disdemon/DokForge/internal/seal"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // memoryBucket is S3 enough for restic's repository: objects in memory, with
@@ -156,7 +156,7 @@ func buildRestic(t *testing.T) string {
 	if err != nil {
 		report := t.Skipf
 		// CI has the modules: there, this must not pass by being left out.
-		if os.Getenv("SLIPWAY_DOCKER_TESTS") == "1" {
+		if os.Getenv("DOKFORGE_DOCKER_TESTS") == "1" {
 			report = t.Fatalf
 		}
 		report("restic cannot be built from tools/restic here (it needs its modules): %v\n%s", err, stderr.String())
@@ -164,7 +164,7 @@ func buildRestic(t *testing.T) string {
 	return strings.TrimSpace(string(out))
 }
 
-// resticHarness is slipd with a service that has two volumes on one node,
+// resticHarness is dokd with a service that has two volumes on one node,
 // and that node's backup runner.
 type resticHarness struct {
 	t       *testing.T
@@ -199,11 +199,11 @@ func newResticHarness(t *testing.T, project string) *resticHarness {
 	_, err = h.cp.PutService(ctx, project, "", workload.Spec{Name: "web", Image: "web:1",
 		Volumes: []workload.Volume{{Name: "data", Path: "/data"}, {Name: "uploads", Path: "/uploads"}}}, state.ServiceOptions{})
 	h.must(err)
-	_, err = h.cp.SetBackupStorage(ctx, state.BackupStorage{Endpoint: srv.URL, Bucket: "b", Prefix: "slip", PathStyle: true,
+	_, err = h.cp.SetBackupStorage(ctx, state.BackupStorage{Endpoint: srv.URL, Bucket: "b", Prefix: "dok", PathStyle: true,
 		AccessKey: "AK", SecretKey: "SK"})
 	h.must(err)
 	// Not t.TempDir: in Docker the cache is written by root.
-	dir, err := os.MkdirTemp("", "slipway-restic-")
+	dir, err := os.MkdirTemp("", "dokforge-restic-")
 	h.must(err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	h.runner = &backup.Runner{
@@ -242,7 +242,7 @@ func (h *resticHarness) desired() *agentv1.DesiredState {
 	return &agentv1.DesiredState{Backups: backupJobs(jobs, services)}
 }
 
-// work runs the node's jobs, one at a time, and reports each to slipd.
+// work runs the node's jobs, one at a time, and reports each to dokd.
 func (h *resticHarness) work() {
 	h.t.Helper()
 	for {
@@ -351,7 +351,7 @@ func (h *resticHarness) download(number int) (string, []byte) {
 }
 
 // TestResticBackups runs the real restic through the agent's repository
-// server and slipd's own handler, into a bucket in memory: a first backup, a
+// server and dokd's own handler, into a bucket in memory: a first backup, a
 // second that sends little, retention, a restore, a stopped backup, a
 // download, and a check of the bucket's objects as a repository of restic's
 // own.
@@ -382,9 +382,9 @@ func TestResticBackups(t *testing.T) {
 	if first.Format != state.FormatRestic || first.Snapshot == "" || first.Size != 3<<20+5 || first.Added < 3<<20 || !h.infos[0].GetCheck() {
 		t.Fatalf("first %+v, check %v", first, h.infos[0].GetCheck())
 	}
-	repo := "slip/" + first.Key + "/"
+	repo := "dok/" + first.Key + "/"
 	if !strings.HasPrefix(first.Key, "restic/svc_") || !slices.Contains(h.bucket.keys(repo), "config") {
-		t.Fatalf("the repository is at %q: %v", repo, h.bucket.keys("slip/"))
+		t.Fatalf("the repository is at %q: %v", repo, h.bucket.keys("dok/"))
 	}
 
 	h.write("data/sub/a.txt", "two")
@@ -526,12 +526,12 @@ func TestBackupObjectRefused(t *testing.T) {
 	// The URL is for one object, in this service's repository.
 	resp, err := h.agents.BackupObject(h.node, &agentv1.BackupObjectRequest{Workload: "shop-web", Number: uint64(b.Number), Op: put, Type: "data", Name: name})
 	h.must(err)
-	if !strings.Contains(resp.GetUrl(), "/b/slip/"+b.Key+"/data/ab/"+name+"?") || !strings.Contains(resp.GetUrl(), "X-Amz-Expires=900") {
+	if !strings.Contains(resp.GetUrl(), "/b/dok/"+b.Key+"/data/ab/"+name+"?") || !strings.Contains(resp.GetUrl(), "X-Amz-Expires=900") {
 		t.Fatalf("url %s", resp.GetUrl())
 	}
 
 	// What is there is never written over.
-	h.bucket.objects["slip/"+b.Key+"/data/ab/"+name] = []byte("x")
+	h.bucket.objects["dok/"+b.Key+"/data/ab/"+name] = []byte("x")
 	resp, err = h.agents.BackupObject(h.node, &agentv1.BackupObjectRequest{Workload: "shop-web", Number: uint64(b.Number), Op: put, Type: "data", Name: name})
 	if h.must(err); resp.GetUrl() != "" || !resp.GetExists() || resp.GetSize() != 1 {
 		t.Fatalf("overwrite: %v", resp)
@@ -581,7 +581,7 @@ func TestBackupObjectRefused(t *testing.T) {
 	}
 }
 
-// TestRepositoryPasswordKept proves that slipd backs itself up once a new
+// TestRepositoryPasswordKept proves that dokd backs itself up once a new
 // repository holds a backup, as its password is nowhere else, and only then.
 func TestRepositoryPasswordKept(t *testing.T) {
 	h := newResticHarness(t, "shop")
@@ -591,7 +591,7 @@ func TestRepositoryPasswordKept(t *testing.T) {
 	h.cp.cpBackups.cfg.Source.MasterKeyFile = filepath.Join(t.TempDir(), "master.key")
 	h.must(seal.WriteFile(h.cp.cpBackups.cfg.Source.MasterKeyFile, master))
 	h.cp.cpBackups.cfg.Source.Run = func(_ context.Context, _ []string, _ string, args ...string) error {
-		return os.WriteFile(filepath.Join(strings.TrimSuffix(args[7], ":/backup"), "slipd.dump"), []byte("db"), 0o600)
+		return os.WriteFile(filepath.Join(strings.TrimSuffix(args[7], ":/backup"), "dokd.dump"), []byte("db"), 0o600)
 	}
 	last := func() *state.ControlPlaneBackupRun {
 		waitFor(t, func() bool { v, _ := h.cp.ControlPlaneBackup(ctx); return v.LastRun != nil && v.Running == "" })
@@ -628,6 +628,6 @@ func TestRepositoryPasswordKept(t *testing.T) {
 		t.Fatalf("the repository moved from %s to %s", first.Key, second.Key)
 	}
 	if again := last(); !again.StartedAt.Equal(run.StartedAt) {
-		t.Fatalf("slipd was backed up again for a password it had kept: %+v", again)
+		t.Fatalf("dokd was backed up again for a password it had kept: %+v", again)
 	}
 }

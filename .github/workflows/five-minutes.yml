@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Slipway release to install
+        description: DokForge release to install
         default: latest
       location:
         description: Hetzner location
@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 30
     # The token is given only to the steps that use it.
     env:
-      NAME: slipway-five-minutes-${{ github.run_id }}
+      NAME: dokforge-five-minutes-${{ github.run_id }}
       API: https://api.hetzner.cloud/v1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,7 +58,7 @@ jobs:
             hc -X POST "$API/ssh_keys" -d @- | jq -r .ssh_key.id)
           echo "key_id=$key_id" >> "$GITHUB_OUTPUT"
           body=$(jq -n --arg n "$NAME" --arg t "$SERVER_TYPE" --arg i "$IMAGE" --arg l "$LOCATION" --argjson k "$key_id" \
-            '{name: $n, server_type: $t, image: $i, location: $l, ssh_keys: [$k], labels: {purpose: "slipway-five-minutes"}}')
+            '{name: $n, server_type: $t, image: $i, location: $l, ssh_keys: [$k], labels: {purpose: "dokforge-five-minutes"}}')
           out=$(printf '%s' "$body" | hc -X POST "$API/servers" -d @-)
           echo "id=$(echo "$out" | jq -r .server.id)" >> "$GITHUB_OUTPUT"
           echo "ip=$(echo "$out" | jq -r .server.public_net.ipv4.ip)" >> "$GITHUB_OUTPUT"
@@ -90,7 +90,7 @@ jobs:
           {
             echo "### Fresh server to a live app over HTTPS"
             echo
-            echo "Slipway \`$VERSION\` on Hetzner \`$SERVER_TYPE\` in \`$LOCATION\`, image \`$IMAGE\`."
+            echo "DokForge \`$VERSION\` on Hetzner \`$SERVER_TYPE\` in \`$LOCATION\`, image \`$IMAGE\`."
             echo
             echo '```'
             sed -n '/^Stage/,/^Total/p' out.txt

@@ -187,7 +187,7 @@ func (f *Forge) Repos(ctx context.Context, workspace string) ([]Repository, erro
 	return out, nil
 }
 
-// EnsureHook makes sure the repository has Slipway's webhook at hookURL,
+// EnsureHook makes sure the repository has DokForge's webhook at hookURL,
 // sending pushes and merge or pull requests signed with secret, and returns
 // its ID. A webhook already at hookURL is updated rather than added again.
 func (f *Forge) EnsureHook(ctx context.Context, repo, hookURL, secret string) (string, error) {
@@ -199,12 +199,12 @@ func (f *Forge) EnsureHook(ctx context.Context, repo, hookURL, secret string) (s
 	switch f.Provider {
 	case GitLab:
 		body = map[string]any{"url": hookURL, "token": secret, "push_events": true, "merge_requests_events": true,
-			"pipeline_events": true, "tag_push_events": false, "enable_ssl_verification": true, "name": "Slipway", "description": "Deploys pushes and previews merge requests"}
+			"pipeline_events": true, "tag_push_events": false, "enable_ssl_verification": true, "name": "DokForge", "description": "Deploys pushes and previews merge requests"}
 	case Gitea:
 		body = map[string]any{"type": "gitea", "active": true, "events": []string{"push", "pull_request", "status"},
 			"config": map[string]string{"url": hookURL, "content_type": "json", "secret": secret}}
 	default:
-		body = map[string]any{"description": "Slipway", "url": hookURL, "active": true, "secret": secret,
+		body = map[string]any{"description": "DokForge", "url": hookURL, "active": true, "secret": secret,
 			"events": []string{"repo:push", "pullrequest:created", "pullrequest:updated", "pullrequest:fulfilled", "pullrequest:rejected",
 				"repo:commit_status_created", "repo:commit_status_updated"}}
 	}
@@ -230,7 +230,7 @@ func (f *Forge) EnsureHook(ctx context.Context, repo, hookURL, secret string) (s
 }
 
 // sameHook reports whether a webhook found at a host is the one for hookURL.
-// Its path names the connection, which no other Slipway has. The address before
+// Its path names the connection, which no other DokForge has. The address before
 // it changes when the dashboard gets another: a second webhook beside the old
 // one would deploy every push twice.
 func sameHook(found, hookURL string) bool {
@@ -482,7 +482,7 @@ func (f *Forge) callURL(ctx context.Context, method, target string, in, out any)
 		req.Header.Set("Authorization", "Bearer "+f.Token)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "slipway")
+	req.Header.Set("User-Agent", "dokforge")
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

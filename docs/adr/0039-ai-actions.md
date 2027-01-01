@@ -22,7 +22,7 @@ trust it. That means four things:
 
 ## Decision
 
-**Plans, not chat.** After a diagnosis succeeds, Slipway asks the model a
+**Plans, not chat.** After a diagnosis succeeds, DokForge asks the model a
 second question with a JSON schema (structured outputs): *the smallest plan
 that fixes what you found*, as at most five steps. The diagnosis itself
 stays read-only, and keeps its prompt and redaction (ADR-013). The plan is
@@ -32,7 +32,7 @@ stored, shown under the diagnosis, and moves through these statuses:
 - `proposed` → `denied` or `expired` (after 24 hours)
 - `succeeded` or `failed` → `undoing` → `undone`
 - `blocked` when a policy turns one of its steps off
-- `no_action` when nothing Slipway can do would help (a code fix, say)
+- `no_action` when nothing DokForge can do would help (a code fix, say)
 
 **Reversible tools only.** The AI may propose five tools:
 
@@ -45,7 +45,7 @@ stored, shown under the diagnosis, and moves through these statuses:
 | remove a variable | remove one plain variable | setting the old value |
 
 It never deletes anything, never opens a shell, and never touches secrets or
-`SLIPWAY_` variables. Destructive fixes stay in the diagnosis's text, for a
+`DOKFORGE_` variables. Destructive fixes stay in the diagnosis's text, for a
 person to make.
 
 Each step is checked against the environment before it is kept:
@@ -82,7 +82,7 @@ still holds.
 per hour. Past that, plans wait for a person.
 
 **Alerts investigate.** When an alert about a service fires and an AI
-provider is set, Slipway starts a diagnosis at once. Its plan carries the
+provider is set, DokForge starts a diagnosis at once. Its plan carries the
 alert's number. The notification says the AI is investigating and links to
 the service's Diagnosis tab. At most 10 investigations start per hour, to
 bound what the model costs.
@@ -91,7 +91,7 @@ bound what the model costs.
 
 - the dashboard, on the diagnosis;
 - an **Approvals** inbox, with a count in the sidebar;
-- `slip ai approve`.
+- `dok ai approve`.
 
 Approve, deny and undo need the Developer role on the plan's project:
 the same people who could take the steps by hand. Slack buttons can come
@@ -102,7 +102,7 @@ later.
   as `ai:<who approved>` or `ai:policy #N`.
 - Undo runs the steps' inverses newest first, as the person who asked,
   and is audited too.
-- After the steps, Slipway waits for the deploys they made and records
+- After the steps, DokForge waits for the deploys they made and records
   whether each passed its health check. A failure offers undo.
 
 ## Consequences

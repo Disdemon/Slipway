@@ -29,7 +29,7 @@ type CloudToken struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// CloudServer is a server Slipway made at a provider.
+// CloudServer is a server DokForge made at a provider.
 type CloudServer struct {
 	ID           string     `json:"id"`
 	Provider     string     `json:"provider"`
@@ -78,7 +78,7 @@ func (s *PostgresStore) CloudToken(ctx context.Context, provider string) (string
 	var sealed string
 	err := s.pool.QueryRow(ctx, "SELECT token FROM cloud_tokens WHERE provider = $1", provider).Scan(&sealed)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", kindError(ErrNotFound, fmt.Errorf("no %s API token is set; add one in Settings or with slip cloud token set %s", provider, provider))
+		return "", kindError(ErrNotFound, fmt.Errorf("no %s API token is set; add one in Settings or with dok cloud token set %s", provider, provider))
 	}
 	if err != nil {
 		return "", err
@@ -175,7 +175,7 @@ func (s *PostgresStore) DNSToken(ctx context.Context) (string, time.Time, error)
 	var at time.Time
 	err := s.pool.QueryRow(ctx, "SELECT token, updated_at FROM dns_settings").Scan(&sealed, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", at, kindError(ErrNotFound, errors.New("no Cloudflare API token is set; add one in Settings or with slip dns token set"))
+		return "", at, kindError(ErrNotFound, errors.New("no Cloudflare API token is set; add one in Settings or with dok dns token set"))
 	}
 	if err != nil {
 		return "", at, err
@@ -196,7 +196,7 @@ func (s *PostgresStore) SaveDNSToken(ctx context.Context, token string, now time
 	return err
 }
 
-// DeleteDNSToken implements Store. Slipway forgets the records it made;
+// DeleteDNSToken implements Store. DokForge forgets the records it made;
 // they stay at Cloudflare.
 func (s *PostgresStore) DeleteDNSToken(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -208,7 +208,7 @@ func (s *PostgresStore) DeleteDNSToken(ctx context.Context) error {
 	})
 }
 
-// DNSRecord is a record Slipway created.
+// DNSRecord is a record DokForge created.
 type DNSRecord struct {
 	Host      string    `json:"host"`
 	Type      string    `json:"type"`
@@ -285,7 +285,7 @@ type NodeAddress struct {
 	IPv4 string
 	IPv6 string
 	// Host is the name other servers reach it at, when that is a name and
-	// not an address: slipd's own server is known by its advertised name.
+	// not an address: dokd's own server is known by its advertised name.
 	Host string
 }
 
@@ -326,7 +326,7 @@ func (s *PostgresStore) NodeAddresses(ctx context.Context) (map[string]NodeAddre
 	return out, rows.Err()
 }
 
-// WildcardCert is a wildcard certificate slipd issues.
+// WildcardCert is a wildcard certificate dokd issues.
 type WildcardCert struct {
 	Name     string     `json:"name"`
 	Auto     bool       `json:"auto"`
@@ -444,7 +444,7 @@ func (s *PostgresStore) ACMEAccountKey(ctx context.Context, newKey func() ([]byt
 	if _, err := s.pool.Exec(ctx, "INSERT INTO acme_account (key_pem, created_at) VALUES ($1, $2) ON CONFLICT DO NOTHING", sealed, now); err != nil {
 		return "", err
 	}
-	// Another slipd may have won the race; read what is stored.
+	// Another dokd may have won the race; read what is stored.
 	if err := s.pool.QueryRow(ctx, "SELECT key_pem FROM acme_account").Scan(&sealed); err != nil {
 		return "", err
 	}

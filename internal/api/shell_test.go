@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/net/websocket"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 // fakeShell echoes what is typed, and ends with exit code 3 on "exit".

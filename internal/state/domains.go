@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Domain routes HTTPS traffic for a host name to one of a service's container
@@ -21,7 +21,7 @@ type Domain struct {
 	// Port is the container port; 0 means DefaultDomainPort.
 	Port int `json:"port,omitempty"`
 	// Proxied sends the domain's DNS records through Cloudflare's proxy,
-	// when Slipway manages them. See
+	// when DokForge manages them. See
 	// docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 	Proxied bool `json:"proxied,omitempty"`
 	// NoCache asks Cloudflare to store none of the domain's answers. See
@@ -55,7 +55,7 @@ type ServiceOptions struct {
 	// GitToken, if not nil, replaces the service's git token; "" removes it.
 	// Nil keeps it.
 	GitToken *string
-	// Database, if set, makes the service a database: Slipway picks its
+	// Database, if set, makes the service a database: DokForge picks its
 	// image, volume and health check, and generates its passwords when it
 	// is made. A database stays one when changed without it. See
 	// docs/adr/0012-databases.md.
@@ -154,7 +154,7 @@ func checkReservedPorts(spec workload.Spec) error {
 	for _, p := range spec.Normalized().Ports {
 		for _, r := range reservedHostPorts {
 			if p.HostPort == r.HostPort && p.Protocol == r.Protocol {
-				return fmt.Errorf("port %d on the server is reserved for Slipway, which serves websites on it; to put this service online, give it a domain", p.HostPort)
+				return fmt.Errorf("port %d on the server is reserved for DokForge, which serves websites on it; to put this service online, give it a domain", p.HostPort)
 			}
 		}
 	}

@@ -19,20 +19,20 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
-	"github.com/Disdemon/Slipway/internal/proxy"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// The dashboard's own addresses: the one Slipway was installed with, which
+// The dashboard's own addresses: the one DokForge was installed with, which
 // always works, and domains an Admin adds. One of them is the main one, which
 // links, webhooks and sign-ins use. See
 // docs/adr/0133-the-dashboards-own-address.md.
 
 const (
-	// AddressCheckPath is where slipd asks itself whether a domain leads here:
+	// AddressCheckPath is where dokd asks itself whether a domain leads here:
 	// the path ends in a word that only it knows.
-	AddressCheckPath = "/.well-known/slipway/"
+	AddressCheckPath = "/.well-known/dokforge/"
 	// addressSoon is how often a new domain is looked at, for addressPatience,
 	// addressLater one that still does not work then, and addressInterval one
 	// that does.
@@ -78,7 +78,7 @@ type addressLook struct {
 type PanelAddress struct {
 	URL    string `json:"url"`
 	Domain string `json:"domain"`
-	// Installed is set on the one Slipway was installed with. It always works,
+	// Installed is set on the one DokForge was installed with. It always works,
 	// and cannot be removed.
 	Installed bool `json:"installed,omitempty"`
 	// Main is set on the one that links, webhooks and sign-ins use.
@@ -88,7 +88,7 @@ type PanelAddress struct {
 	State     string     `json:"state,omitempty"`
 	Message   string     `json:"message,omitempty"`
 	CheckedAt *time.Time `json:"checked_at,omitempty"`
-	// DNS is what Slipway did about its records at Cloudflare. Without it, or
+	// DNS is what DokForge did about its records at Cloudflare. Without it, or
 	// while its state is not managed, somebody points the domain at the server.
 	DNS *HostDNS `json:"dns,omitempty"`
 }
@@ -123,7 +123,7 @@ func (cp *ControlPlane) loadAddresses(ctx context.Context) error {
 	return nil
 }
 
-// installedHost is the host of the address Slipway was installed with, or "".
+// installedHost is the host of the address DokForge was installed with, or "".
 func (cp *ControlPlane) installedHost() string {
 	u, err := url.Parse(cp.publicURL)
 	if err != nil {
@@ -138,7 +138,7 @@ func (cp *ControlPlane) addressList() []state.PanelAddress {
 	return slices.Clone(cp.address.list)
 }
 
-// PublicURL is the dashboard's main address, such as https://slip.example.com,
+// PublicURL is the dashboard's main address, such as https://dok.example.com,
 // without a slash at the end; "" if none is known.
 func (cp *ControlPlane) PublicURL() string {
 	for _, a := range cp.addressList() {
@@ -186,10 +186,10 @@ func (cp *ControlPlane) OwnURLs() []string {
 	return out
 }
 
-// slipwayDomains are the domains slipd serves besides the one it was installed
+// dokforgeDomains are the domains dokd serves besides the one it was installed
 // with: the status pages', and the dashboard's own. The agent leads them all to
-// slipd, which tells them apart.
-func (cp *ControlPlane) slipwayDomains(ctx context.Context) ([]string, error) {
+// dokd, which tells them apart.
+func (cp *ControlPlane) dokforgeDomains(ctx context.Context) ([]string, error) {
 	out, err := cp.store.StatusDomains(ctx)
 	if err != nil {
 		return nil, err
@@ -215,7 +215,7 @@ func (cp *ControlPlane) Addresses(ctx context.Context) (PanelAddresses, error) {
 		out.Node, out.Server = node, cmp.Or(addrs[node].IPv4, addrs[node].IPv6)
 	}
 	if out.Node == "" {
-		out.Blocked = "No server's proxy leads to this dashboard, so Slipway cannot give it a domain. The installer sets that up; if it did, the server's agent is not connected."
+		out.Blocked = "No server's proxy leads to this dashboard, so DokForge cannot give it a domain. The installer sets that up; if it did, the server's agent is not connected."
 	}
 	main := cp.PublicURL()
 	if cp.publicURL != "" {
@@ -257,7 +257,7 @@ func (cp *ControlPlane) Addresses(ctx context.Context) (PanelAddresses, error) {
 func (cp *ControlPlane) AddAddress(ctx context.Context, domain string) (PanelAddresses, error) {
 	domain = strings.ToLower(strings.TrimSpace(domain))
 	if domain == cp.installedHost() {
-		return PanelAddresses{}, &invalidArgError{fmt.Errorf("Slipway was installed with %s, so the dashboard has it already", domain)}
+		return PanelAddresses{}, &invalidArgError{fmt.Errorf("DokForge was installed with %s, so the dashboard has it already", domain)}
 	}
 	now, err := cp.Addresses(ctx)
 	if err != nil {
@@ -273,7 +273,7 @@ func (cp *ControlPlane) AddAddress(ctx context.Context, domain string) (PanelAdd
 }
 
 // RemoveAddress takes a domain off the dashboard. If it was the main one, the
-// address Slipway was installed with is that again.
+// address DokForge was installed with is that again.
 func (cp *ControlPlane) RemoveAddress(ctx context.Context, domain string) (PanelAddresses, error) {
 	before := cp.PublicURL()
 	if err := cp.store.DeletePanelAddress(ctx, strings.ToLower(domain)); err != nil {
@@ -287,7 +287,7 @@ func (cp *ControlPlane) RemoveAddress(ctx context.Context, domain string) (Panel
 }
 
 // UseAddress makes one of the dashboard's addresses the main one, also one that
-// slipd cannot reach itself, as behind some routers.
+// dokd cannot reach itself, as behind some routers.
 func (cp *ControlPlane) UseAddress(ctx context.Context, domain string) (PanelAddresses, error) {
 	if err := cp.useAddress(ctx, strings.ToLower(domain)); err != nil {
 		return PanelAddresses{}, err
@@ -399,7 +399,7 @@ func (cp *ControlPlane) lookAtAddresses(ctx context.Context) time.Duration {
 }
 
 // AddressCheckArrived notes that a request for AddressCheckPath came in, and
-// reports whether slipd made it.
+// reports whether dokd made it.
 func (cp *ControlPlane) AddressCheckArrived(word string) bool {
 	cp.address.mu.Lock()
 	defer cp.address.mu.Unlock()
@@ -584,7 +584,7 @@ func (cp *ControlPlane) moveWebhooks() {
 				if !c.Covers(r) {
 					continue
 				}
-				// Only those Slipway added.
+				// Only those DokForge added.
 				if _, err := cp.store.ConnectionHook(ctx, c.ID, r); err == nil {
 					cp.ensureHook(ctx, c, r, true)
 				}

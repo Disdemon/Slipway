@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // attempts is how often a copy that broke off is started again from the
@@ -105,7 +105,7 @@ func (m *Mover) checkThere(ctx context.Context, mv *agentv1.Move) error {
 }
 
 // checkFree makes sure the copy overwrites nothing but what this very move
-// made, and an older copy of the same service's files that slipd knows of. Any
+// made, and an older copy of the same service's files that dokd knows of. Any
 // other volume may have files that are nowhere else.
 func (m *Mover) checkFree(ctx context.Context, mv *agentv1.Move) error {
 	used, err := m.users(ctx, mv, false)

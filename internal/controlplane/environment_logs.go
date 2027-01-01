@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // The logs and metrics of everything in an environment together, for the

@@ -20,11 +20,11 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/desiredstate"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/pki"
-	"github.com/Disdemon/Slipway/internal/uptime"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/desiredstate"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/pki"
+	"github.com/Disdemon/DokForge/internal/uptime"
 )
 
 const (
@@ -41,7 +41,7 @@ const (
 	minBackoff = time.Second
 	maxBackoff = time.Minute
 	// For fastRetryFor after losing a connection that worked, the agent
-	// waits at most fastBackoff between tries: slipd restarting, as it does
+	// waits at most fastBackoff between tries: dokd restarting, as it does
 	// when it upgrades itself, is back within seconds, and the upgrade then
 	// waits for the servers to connect again.
 	fastRetryFor = 2 * time.Minute
@@ -69,7 +69,7 @@ type Agent struct {
 
 	stateMu sync.RWMutex
 	current *agentv1.DesiredState
-	// toldAt and toldHere are slipd's clock and this server's, when the
+	// toldAt and toldHere are dokd's clock and this server's, when the
 	// newest state arrived.
 	toldAt, toldHere time.Time
 
@@ -83,7 +83,7 @@ type Agent struct {
 	clientMu sync.Mutex
 	client   agentv1.AgentServiceClient // set while a session is open
 
-	// OnRequest answers a request slipd makes outside the desired state,
+	// OnRequest answers a request dokd makes outside the desired state,
 	// such as for a workload's logs. Set it before Run; nil refuses them.
 	OnRequest func(context.Context, *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest
 
@@ -267,7 +267,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		msg, err := stream.Recv()
 		if err != nil {
 			if !received && status.Code(err) == codes.Unauthenticated && a.renew(ctx, client) == nil {
-				// By slipd's clock it had expired, though not by this one.
+				// By dokd's clock it had expired, though not by this one.
 				return false, errRenewed
 			}
 			return received, err
@@ -281,7 +281,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 	}
 }
 
-// serveRequests answers slipd's requests until ctx ends or the stream drops;
+// serveRequests answers dokd's requests until ctx ends or the stream drops;
 // the next session opens it again.
 func (a *Agent) serveRequests(ctx context.Context, client agentv1.AgentServiceClient) {
 	stream, err := client.WatchRequests(ctx, &agentv1.WatchRequestsRequest{})
@@ -365,7 +365,7 @@ func (a *Agent) BuildSource(ctx context.Context, workload string, number uint64,
 	}
 }
 
-// AgentBinary downloads the slip-agent binary of a release from the
+// AgentBinary downloads the dok-agent binary of a release from the
 // control plane into w.
 func (a *Agent) AgentBinary(ctx context.Context, version, arch string, w io.Writer) error {
 	a.clientMu.Lock()
@@ -407,7 +407,7 @@ func (a *Agent) SendMetrics(ctx context.Context, req *agentv1.ReportMetricsReque
 	return err
 }
 
-// Connected reports whether slipd can be asked.
+// Connected reports whether dokd can be asked.
 func (a *Agent) Connected() bool {
 	a.clientMu.Lock()
 	defer a.clientMu.Unlock()
@@ -432,7 +432,7 @@ func (a *Agent) BackupFiles(ctx context.Context, workload string, number uint64)
 	return resp.GetUrl(), resp.GetWal(), nil
 }
 
-// ShipWAL calls slipd's ShipWAL, for the log shipper.
+// ShipWAL calls dokd's ShipWAL, for the log shipper.
 func (a *Agent) ShipWAL(ctx context.Context, req *agentv1.ShipWALRequest) (*agentv1.ShipWALResponse, error) {
 	a.clientMu.Lock()
 	client := a.client
@@ -491,7 +491,7 @@ func (a *Agent) BackupObject(ctx context.Context, req *agentv1.BackupObjectReque
 	return client.BackupObject(ctx, req, grpc.MaxCallRecvMsgSize(64<<20))
 }
 
-// SendDump opens the stream a download's archive goes to slipd on.
+// SendDump opens the stream a download's archive goes to dokd on.
 func (a *Agent) SendDump(ctx context.Context) (agentv1.AgentService_SendDumpClient, error) {
 	client, err := a.connected()
 	if err != nil {
@@ -539,9 +539,9 @@ func (a *Agent) accept(signed *agentv1.SignedDesiredState) error {
 	return nil
 }
 
-// Now is the time by slipd's clock, going by when it signed the newest state
-// that arrived, or this server's own before one has. What slipd plans, such as
-// when a cron run may start, goes by slipd's clock, and a server's own may be
+// Now is the time by dokd's clock, going by when it signed the newest state
+// that arrived, or this server's own before one has. What dokd plans, such as
+// when a cron run may start, goes by dokd's clock, and a server's own may be
 // wrong, or be put right meanwhile.
 func (a *Agent) Now() time.Time {
 	a.stateMu.RLock()
@@ -564,7 +564,7 @@ func (a *Agent) reportStatus(ctx context.Context, client agentv1.AgentServiceCli
 				if ctx.Err() != nil {
 					return
 				}
-				// slipd may only be busy; but while it takes no reports, no
+				// dokd may only be busy; but while it takes no reports, no
 				// deploy, build or backup here ends.
 				if failed++; failed%reportTries == 0 {
 					a.log.Warn("the control plane does not take this server's status reports", "tries", failed, "err", err)
@@ -645,7 +645,7 @@ func (a *Agent) certExpires() time.Time {
 func (a *Agent) certExpired() bool { return time.Now().After(a.certExpires()) }
 
 // keepRenewed renews the certificate when it is due while a session lasts,
-// which can be longer than a certificate does. slipd ends the connection in
+// which can be longer than a certificate does. dokd ends the connection in
 // time for the new one to be used.
 func (a *Agent) keepRenewed(ctx context.Context, client agentv1.AgentServiceClient) {
 	t := time.NewTicker(a.renewCheck)

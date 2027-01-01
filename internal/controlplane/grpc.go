@@ -23,12 +23,12 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/desiredstate"
-	"github.com/Disdemon/Slipway/internal/imageauth"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/pki"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/desiredstate"
+	"github.com/Disdemon/DokForge/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/pki"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Keepalive settings shared with the agent: a dead link is noticed within
@@ -288,7 +288,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		defer t.Stop()
 		reconnect = t.C
 	}
-	// Only the agent on slipd's own machine serves the dashboard. Were
+	// Only the agent on dokd's own machine serves the dashboard. Were
 	// another one believed, it could have the domain led to itself.
 	dashboard := ""
 	if fromHere(ctx) {
@@ -334,7 +334,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		if node.Generation > known {
 			doc, services := cp.placedState(ctx, node, services, builds, backups)
 			doc.CronRuns = cp.cronState(ctx, services, crons)
-			if doc.StatusDomains, err = cp.slipwayDomains(ctx); err != nil {
+			if doc.StatusDomains, err = cp.dokforgeDomains(ctx); err != nil {
 				return status.Error(codes.Internal, "look up status pages")
 			}
 			passing, err := cp.moveState(ctx, doc, services)
@@ -514,7 +514,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	return &agentv1.ReportStatusResponse{}, nil
 }
 
-// maxReported is how many builds, backups, cron runs or moves slipd takes from
+// maxReported is how many builds, backups, cron runs or moves dokd takes from
 // one report.
 const maxReported = 1000
 
@@ -522,7 +522,7 @@ func atMost[T any](cp *ControlPlane, nodeID, what string, list []T) []T {
 	if len(list) <= maxReported {
 		return list
 	}
-	cp.log.Warn("a server reported more than slipd takes at once", "node_id", nodeID, "what", what, "count", len(list))
+	cp.log.Warn("a server reported more than dokd takes at once", "node_id", nodeID, "what", what, "count", len(list))
 	return list[:maxReported]
 }
 
@@ -579,7 +579,7 @@ func (s *agentService) GetBuildSource(req *agentv1.GetBuildSourceRequest, stream
 	}
 	f, err := s.cp.sources.Open(digest)
 	if err != nil {
-		return status.Error(codes.NotFound, "the uploaded source is gone; upload it again with slip up")
+		return status.Error(codes.NotFound, "the uploaded source is gone; upload it again with dok up")
 	}
 	defer f.Close()
 	buf := make([]byte, 1<<20)

@@ -17,19 +17,19 @@ your connected repositories, public repositories on GitHub and images on Docker
 Hub. Picking one opens the form it always had, filled in. An address or an
 image name that is typed or pasted is used as it is.
 
-**slipd asks GitHub and Docker Hub, not the browser.** The dashboard's pages may
-only talk to slipd, and that stays so. The request has the search and nothing
+**dokd asks GitHub and Docker Hub, not the browser.** The dashboard's pages may
+only talk to dokd, and that stays so. The request has the search and nothing
 about who asks. Where the GitHub App is installed its token is used, as GitHub
 allows more searches with one; private repositories are left out of the public
 results either way.
 
 **Few requests are made.** The dashboard asks once typing stops, from three
-letters on, and slipd keeps an answer for ten minutes. When a site says it was
-asked too often, slipd leaves it alone for as long as it says, and the box says
+letters on, and dokd keeps an answer for ten minutes. When a site says it was
+asked too often, dokd leaves it alone for as long as it says, and the box says
 so. Everything else in it keeps working, as it does on a server with no way out
 to the internet.
 
-**What is safest to pick comes first**: what Slipway runs itself, then what is
+**What is safest to pick comes first**: what DokForge runs itself, then what is
 yours, then official images, then GitHub. Images anyone uploaded come last and
 say so. Searching for a well-known app finds copies of it by strangers, with
 nothing but the name to tell them apart.

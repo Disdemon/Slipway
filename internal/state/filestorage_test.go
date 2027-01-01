@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestFileStorage makes file storage, connects an app to it, and does with it

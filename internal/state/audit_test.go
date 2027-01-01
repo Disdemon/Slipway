@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/seal"
+	"github.com/Disdemon/DokForge/internal/seal"
 )
 
 func TestAuditLog(t *testing.T) {
@@ -71,7 +71,7 @@ func TestAuditLog(t *testing.T) {
 		}
 	}
 	es, _ := s.ListAudit(ctx, AuditFilter{Action: "build.push"})
-	if e := es[0]; e.ActorKind != ActorSystem || e.Actor != "slipd" || string(e.Details) != "{}" {
+	if e := es[0]; e.ActorKind != ActorSystem || e.Actor != "dokd" || string(e.Details) != "{}" {
 		t.Errorf("system entry %+v", e)
 	}
 
@@ -126,7 +126,7 @@ func TestAuditLog(t *testing.T) {
 
 	// An entry made up with another key does not pass as the next one.
 	other, _ := seal.NewKey()
-	fake := AuditEntry{Seq: 4, At: t0, ActorKind: ActorSystem, Actor: "slipd", Action: "auth.login", Details: json.RawMessage("{}")}
+	fake := AuditEntry{Seq: 4, At: t0, ActorKind: ActorSystem, Actor: "dokd", Action: "auth.login", Details: json.RawMessage("{}")}
 	fakeHash := auditDigest(seal.NewBox(other), hash3, fake)
 	if _, err := s.pool.Exec(ctx, restore, fake.Seq, fake.At, fake.ActorKind, "", fake.Actor, "", "", "", fake.Action, "", "", "", 0, "{}",
 		hash3, fakeHash); err != nil {

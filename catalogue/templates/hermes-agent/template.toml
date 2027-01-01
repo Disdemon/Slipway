@@ -5,7 +5,7 @@ website = "https://github.com/NousResearch/hermes-agent"
 tags = ["ai", "agent", "llm", "chatbot", "hermes", "openrouter", "anthropic", "openai"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
 show = ["hermes-agent.HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"]
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Coolify's catalogue; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.hermes-agent]

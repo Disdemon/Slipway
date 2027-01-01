@@ -40,7 +40,7 @@ type AppCredentials struct {
 	} `json:"owner"`
 }
 
-// AppManifest is the manifest of the app Slipway asks GitHub to create.
+// AppManifest is the manifest of the app DokForge asks GitHub to create.
 type AppManifest struct {
 	Name           string            `json:"name"`
 	URL            string            `json:"url"`
@@ -54,7 +54,7 @@ type AppManifest struct {
 
 // NewAppManifest returns the manifest of an app named name, whose webhook
 // goes to hookURL and which sends people back to returnURL once it is made
-// and once it is installed. It asks only for what Slipway uses: reading code
+// and once it is installed. It asks only for what DokForge uses: reading code
 // and checks, writing commit statuses, deployments and pull request comments,
 // and push, pull request and check events. With writes it may also push
 // branches, for the pull requests the AI's fixes come in.
@@ -301,7 +301,7 @@ type Deployment struct {
 
 // CreateDeployment records a deployment and returns its ID. It skips
 // GitHub's merge of the default branch and its check of commit statuses:
-// Slipway deploys the commit it was given.
+// DokForge deploys the commit it was given.
 func (c *StatusClient) CreateDeployment(ctx context.Context, token, owner, repo string, d Deployment) (int64, error) {
 	in := struct {
 		Deployment
@@ -321,7 +321,7 @@ func (c *StatusClient) CreateDeployment(ctx context.Context, token, owner, repo 
 	return out.ID, nil
 }
 
-// Deployment states Slipway sets.
+// Deployment states DokForge sets.
 const (
 	DeployInProgress = "in_progress"
 	DeploySuccess    = "success"
@@ -349,7 +349,7 @@ func (c *StatusClient) SetDeploymentStatus(ctx context.Context, token, owner, re
 	return c.call(ctx, http.MethodPost, path, token, st, nil)
 }
 
-// AppEvent is the part of every app webhook delivery Slipway reads first.
+// AppEvent is the part of every app webhook delivery DokForge reads first.
 type AppEvent struct {
 	Action       string `json:"action"`
 	Installation *struct {

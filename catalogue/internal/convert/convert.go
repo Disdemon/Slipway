@@ -1,5 +1,5 @@
 // Package convert turns apps described for another tool, once they are
-// Compose plans, into Slipway community templates. The importers in
+// Compose plans, into DokForge community templates. The importers in
 // catalogue/cmd read each tool's own files. See
 // docs/adr/0038-community-templates.md.
 package convert
@@ -19,9 +19,9 @@ import (
 	"github.com/BurntSushi/toml"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // Converted is one converted template: its folder name and files.
@@ -42,7 +42,7 @@ type Input struct {
 // it makes or the app's domain, while the Compose file is translated: its
 // interpolation leaves a sentinel alone, and Build asks App.Value what each
 // one is.
-const sentinelPrefix, sentinelSuffix = "ZZSLIPWAYZZ", "ZZEND"
+const sentinelPrefix, sentinelSuffix = "ZZDOKFORGEZZ", "ZZEND"
 
 var sentinelRe = regexp.MustCompile(sentinelPrefix + `([A-Z0-9_]+?)` + sentinelSuffix)
 
@@ -181,8 +181,8 @@ func Benign(w string) bool {
 	for _, ok := range []string{
 		"healthcheck is not supported",
 		"dns is not used",
-		"runs as ", // a Compose name Slipway spells otherwise; renamed below anyway
-		"database Slipway runs and backs up",
+		"runs as ", // a Compose name DokForge spells otherwise; renamed below anyway
+		"database DokForge runs and backs up",
 		"runs as written, without backups",
 		"restart: ",
 		"left out: the file gives it 0 replicas",
@@ -194,7 +194,7 @@ func Benign(w string) bool {
 	return false
 }
 
-// file is a slipway.toml as the converter writes it.
+// file is a dokforge.toml as the converter writes it.
 type file struct {
 	Services  map[string]*service  `toml:"services,omitempty"`
 	Databases map[string]*database `toml:"databases,omitempty"`
@@ -277,7 +277,7 @@ var moved = map[string]string{
 // oldMongo is a MongoDB with that same trouble.
 var oldMongo = regexp.MustCompile(`^8\.0\.([0-9]|[12][0-9]|3[0-6])$`)
 
-// madeBefore5 is a MongoDB without mongosh, which Slipway sets a database up
+// madeBefore5 is a MongoDB without mongosh, which DokForge sets a database up
 // with. They are no longer mended either.
 var madeBefore5 = regexp.MustCompile(`^[1-4](\.|$)`)
 
@@ -357,7 +357,7 @@ var mended = map[string][][2]string{
 	"puppetflow": {{"touch /framework/database.sqlite", "mkdir -p /framework/app /framework/logs /framework/framework/cache/data /framework/framework/sessions /framework/framework/views && touch /framework/database.sqlite"}},
 	// The name each part tells the others to find it at.
 	"seaweedfs": {{"-ip=filer", "-ip=seaweedfs"}, {"-ip=master", "-ip=seaweedfs-master"}},
-	// Slipway's own passwords for databases have other letters too.
+	// DokForge's own passwords for databases have other letters too.
 	"silentsuite": {{"'' | *[!0-9a-f]*)", "'')"}},
 }
 
@@ -456,7 +456,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		return Converted{}, fmt.Errorf("%q is not a stack name", tpl)
 	}
 	if len(web) == 0 {
-		return Converted{}, errors.New("has no web address: Slipway templates answer at a domain")
+		return Converted{}, errors.New("has no web address: DokForge templates answer at a domain")
 	}
 	web = whole(plain(web))
 	if port := ports[tpl]; port != 0 {
@@ -613,7 +613,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 				values[sm[1]] = "${{" + names[p.From] + "." + k + "}}"
 				atHost[v] = append(atHost[v], [2]string{"@" + p.From + ":", values[sm[1]]})
 			} else if v != "" && !sentinelRe.MatchString(v) {
-				// One written into the file: Slipway makes its own, which
+				// One written into the file: DokForge makes its own, which
 				// those that have it as a password refer to.
 				ref := "${{" + names[p.From] + "." + k + "}}"
 				for _, q := range plans {
@@ -652,7 +652,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	var signed [][2]string // the tokens among the secrets
 	resolve := func(p compose.Plan, key, v string) (string, error) {
 		var err error
-		// Two databases that share a password have one each in Slipway: an
+		// Two databases that share a password have one each in DokForge: an
 		// address has the one of the database it names.
 		for sentinel, dbs := range atHost {
 			for _, db := range dbs {
@@ -823,7 +823,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 				}
 			}
 			if err := throughVariables(line.to, env, n); err != nil {
-				return Converted{}, fmt.Errorf("%s's command uses a generated value, which Slipway fills into variables only", p.From)
+				return Converted{}, fmt.Errorf("%s's command uses a generated value, which DokForge fills into variables only", p.From)
 			}
 		}
 		if len(p.Spec.Ports) > 0 {
@@ -926,7 +926,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			m.Tags = append(m.Tags, t)
 		}
 	}
-	notes := []string{"A community template converted from " + app.Origin + "; Slipway has not deploy-tested it."}
+	notes := []string{"A community template converted from " + app.Origin + "; DokForge has not deploy-tested it."}
 	open := "{{domain}}"
 	if _, ok := at[open]; !ok && len(domains[main]) > 0 {
 		open, _, _ = strings.Cut(domains[main][0], ":") // a part of the domain, as app.{{domain}}
@@ -949,7 +949,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	if err := toml.NewEncoder(&st).Encode(f); err != nil {
 		return Converted{}, err
 	}
-	out := Converted{Name: tpl, Files: map[string]string{"template.toml": mt.String(), "slipway.toml": st.String()}}
+	out := Converted{Name: tpl, Files: map[string]string{"template.toml": mt.String(), "dokforge.toml": st.String()}}
 	// It must load as every template does.
 	fsys := fstest.MapFS{}
 	for k, v := range out.Files {
@@ -971,7 +971,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		if err := toml.NewEncoder(&st).Encode(f); err != nil {
 			return Converted{}, err
 		}
-		fsys[tpl+"/slipway.toml"] = &fstest.MapFile{Data: st.Bytes()}
+		fsys[tpl+"/dokforge.toml"] = &fstest.MapFile{Data: st.Bytes()}
 		if loaded, err = templates.Load(fsys); err != nil {
 			return Converted{}, err
 		}
@@ -1016,7 +1016,7 @@ var passwordKeyRe = regexp.MustCompile(`(?i)pass|pwd`)
 
 var fillRe = regexp.MustCompile(`\$\{\{([a-z0-9-]+)\.([A-Za-z0-9_]+)\}\}|\{\{([a-z0-9_]+)\}\}`)
 
-// throughVariables lets a shell read what Slipway fills in, which it does in
+// throughVariables lets a shell read what DokForge fills in, which it does in
 // variables only: in a script, or a store's command, whose image passes one
 // on as it is.
 func throughVariables(args *[]string, env map[string]string, service string) error {
@@ -1040,7 +1040,7 @@ func throughVariables(args *[]string, env map[string]string, service string) err
 			}
 			name, value := group(4), s[m[0]:m[1]]
 			if name == "" {
-				name = "SLIPWAY_INPUT_" + strings.ToUpper(group(6))
+				name = "DOKFORGE_INPUT_" + strings.ToUpper(group(6))
 			}
 			if had, ok := env[name]; ok && had != value || !open(s[:m[0]]) {
 				err = errors.New("cannot be read there")
@@ -1071,7 +1071,7 @@ func throughVariables(args *[]string, env map[string]string, service string) err
 
 // passwordOrder lists a database's passwords with the one to use last. The
 // other tool may give root and the app's user the same password, where
-// Slipway makes two: it is the app's user's, unless something signs in as
+// DokForge makes two: it is the app's user's, unless something signs in as
 // root.
 func passwordOrder(secrets map[string]string, plans []compose.Plan) []string {
 	asRoot := func(v string) bool {
@@ -1138,7 +1138,7 @@ func leavesFirst(plans []compose.Plan, plainHosts bool) []compose.Plan {
 }
 
 // rewriteHosts points the Compose names of other services in a value at
-// their Slipway names: a value that is only a name, for a variable whose
+// their DokForge names: a value that is only a name, for a variable whose
 // name says it is a host, and a name in an address, as in @db:5432 or
 // //db/. Plain ones are the name itself, not a reference to it.
 func rewriteHosts(key, v string, names map[string]string, plain bool) string {

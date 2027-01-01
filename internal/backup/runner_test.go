@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 type fakeDocker struct {
@@ -27,7 +27,7 @@ type fakeDocker struct {
 }
 
 func (d *fakeDocker) ListContainers(_ context.Context, labels map[string]string) ([]docker.Container, error) {
-	if labels["slipway.workload"] != "shop-db" {
+	if labels["dokforge.workload"] != "shop-db" {
 		return nil, nil
 	}
 	return []docker.Container{{ID: "old", State: "exited"}, {ID: "c1", State: "running"}}, nil
@@ -151,11 +151,11 @@ func TestBackupAndRestore(t *testing.T) {
 	}
 	// Then it counted the database; what it printed is no count, so the
 	// backup has none.
-	if !strings.Contains(d.execs[1], "SLIPWAY_SQL") || st[0].GetCounts() != nil {
+	if !strings.Contains(d.execs[1], "DOKFORGE_SQL") || st[0].GetCounts() != nil {
 		t.Fatalf("count %v %v", d.execs, st[0])
 	}
 	// The restore: unzipped into the container, then loaded.
-	if st[1].GetState() != agentv1.BackupState_BACKUP_STATE_SUCCEEDED || string(d.copied["c1:/tmp/slipway-restore.dump"]) != "PGDMP data" ||
+	if st[1].GetState() != agentv1.BackupState_BACKUP_STATE_SUCCEEDED || string(d.copied["c1:/tmp/dokforge-restore.dump"]) != "PGDMP data" ||
 		!strings.Contains(d.execs[2], "pg_restore") {
 		t.Fatalf("restore %v %v %v", st[1], d.copied, d.execs)
 	}
@@ -188,7 +188,7 @@ func TestFailedDumpAndRedisRestore(t *testing.T) {
 	for r.Pass(context.Background()) {
 	}
 	if st := r.Statuses(); st[0].GetState() != agentv1.BackupState_BACKUP_STATE_SUCCEEDED ||
-		string(d.copied["c1:/data/slipway-restore.rdb"]) != "PGDMP data" || d.restarted != 1 || len(d.execs) != 0 {
+		string(d.copied["c1:/data/dokforge-restore.rdb"]) != "PGDMP data" || d.restarted != 1 || len(d.execs) != 0 {
 		t.Fatalf("redis restore %v %v %d", st, d.copied, d.restarted)
 	}
 }

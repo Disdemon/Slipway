@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestRewriteNames(t *testing.T) {
@@ -95,7 +95,7 @@ func TestPreviews(t *testing.T) {
 	_, _, err := s.PutService(ctx, "shop", "", workload.Spec{
 		Name: "web",
 		Env: map[string]string{"API_URL": "https://api.shop.com", "DATABASE_URL": "postgres://shop-db:5432/shop", "STRIPE_KEY": "live",
-			"DB_PASSWORD": "${{db.POSTGRES_PASSWORD}}", "DB_HOST": "${{db.SLIPWAY_PRIVATE_HOST}}"},
+			"DB_PASSWORD": "${{db.POSTGRES_PASSWORD}}", "DB_HOST": "${{db.DOKFORGE_PRIVATE_HOST}}"},
 		Ports: []workload.Port{{HostPort: 8080, ContainerPort: 3000}},
 	}, ServiceOptions{Git: &GitSource{Repository: repo}, GitToken: strPtr("ghp_x"), Domains: []Domain{{Host: "shop.com", Port: 3000}}}, t0)
 	if err != nil {
@@ -157,15 +157,15 @@ func TestPreviews(t *testing.T) {
 		t.Fatalf("web = %+v", web)
 	}
 	wantEnv := map[string]string{
-		"API_URL":             "https://api-shop-pr-12.preview.example.com",
-		"DATABASE_URL":        "postgres://shop-pr-12-db:5432/shop",
-		"STRIPE_KEY":          "test",
-		"DB_PASSWORD":         "",
-		"DB_HOST":             "db.pr-12.shop.internal",
-		"SLIPWAY_PREVIEW":     "true",
-		"SLIPWAY_PREVIEW_PR":  "12",
-		"SLIPWAY_ENVIRONMENT": "pr-12",
-		"SLIPWAY_PUBLIC_URL":  "https://web-shop-pr-12.preview.example.com",
+		"API_URL":              "https://api-shop-pr-12.preview.example.com",
+		"DATABASE_URL":         "postgres://shop-pr-12-db:5432/shop",
+		"STRIPE_KEY":           "test",
+		"DB_PASSWORD":          "",
+		"DB_HOST":              "db.pr-12.shop.internal",
+		"DOKFORGE_PREVIEW":     "true",
+		"DOKFORGE_PREVIEW_PR":  "12",
+		"DOKFORGE_ENVIRONMENT": "pr-12",
+		"DOKFORGE_PUBLIC_URL":  "https://web-shop-pr-12.preview.example.com",
 	}
 	env := web.Workload().Env
 	for k, v := range wantEnv {

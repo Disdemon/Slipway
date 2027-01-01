@@ -1,4 +1,4 @@
--- Public access to databases: a TCP port Slipway picks, the IPv4 networks
+-- Public access to databases: a TCP port DokForge picks, the IPv4 networks
 -- allowed to connect, and the database's TLS certificate, whose key is
 -- sealed with the project's key. The certificate is kept while the port is
 -- off. See docs/adr/0036-public-databases.md.

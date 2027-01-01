@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/fileutil"
 )
 
 // The dashboard is behind the very ports that change hands. Should it not
-// answer, the command slip-agent ports does the same on the server: it leaves a
+// answer, the command dok-agent ports does the same on the server: it leaves a
 // file for the agent, which looks at it in every pass.
 
 // Asked is what the command may ask for.

@@ -1,7 +1,7 @@
 // Package eject writes what runs an environment's services on a plain
-// Docker host, without Slipway: a Compose file, a Caddyfile for their
+// Docker host, without DokForge: a Compose file, a Caddyfile for their
 // domains, a .env for their secrets, and scripts that back up and restore
-// their databases. See docs/adr/0020-slipway-toml.md.
+// their databases. See docs/adr/0020-dokforge-toml.md.
 package eject
 
 import (
@@ -18,9 +18,9 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Input is what is ejected.
@@ -143,7 +143,7 @@ func Eject(in Input) (Output, error) {
 	if caddyfile := e.caddyfile(names); caddyfile != "" {
 		edge := "caddy"
 		if _, taken := e.byName[edge]; taken {
-			edge = "slipway-caddy"
+			edge = "dokforge-caddy"
 		}
 		cf.Services[edge] = &composeService{
 			Image:   "caddy:2",
@@ -153,7 +153,7 @@ func Eject(in Input) (Output, error) {
 			Volumes: []string{"./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data", "caddy-config:/config"},
 		}
 		cf.Services[edge].Environment = e.passwordEnv()
-		comments[edge] = "Serves the domains over HTTPS, as Slipway's edge did: see Caddyfile."
+		comments[edge] = "Serves the domains over HTTPS, as DokForge's edge did: see Caddyfile."
 		if cf.Volumes == nil {
 			cf.Volumes = map[string]map[string]string{}
 		}
@@ -174,7 +174,7 @@ func Eject(in Input) (Output, error) {
 	}
 	commentServices(&node, comments)
 	var buf bytes.Buffer
-	fmt.Fprintf(&buf, "# The %s environment of %s, ejected from Slipway. Start it with: docker compose up -d\n", envName(in.Environment), in.Project)
+	fmt.Fprintf(&buf, "# The %s environment of %s, ejected from DokForge. Start it with: docker compose up -d\n", envName(in.Environment), in.Project)
 	buf.WriteString("# Secrets come from .env; see README.md.\n")
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -246,8 +246,8 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 	switch {
 	case s.Git != nil && s.Git.Uploaded():
 		out.Build = &composeBuild{Context: "./" + s.Name, Dockerfile: dockerfile(s.Git.Dockerfile)}
-		comment = fmt.Sprintf("Built from source uploaded with slip up: put it in ./%s.", s.Name)
-		e.note("%s: put the source slip up uploaded in ./%s", s.Name, s.Name)
+		comment = fmt.Sprintf("Built from source uploaded with dok up: put it in ./%s.", s.Name)
+		e.note("%s: put the source dok up uploaded in ./%s", s.Name, s.Name)
 	case s.Git != nil:
 		ref := s.Git.Branch
 		if state.ValidCommit(s.Build.Commit) {
@@ -258,7 +258,7 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 			context += ":" + s.Git.Context
 		}
 		out.Build = &composeBuild{Context: context, Dockerfile: dockerfile(s.Git.Dockerfile)}
-		comment = "Built from " + s.Git.Repository + " at the commit Slipway last built."
+		comment = "Built from " + s.Git.Repository + " at the commit DokForge last built."
 		if s.GitTokenSet {
 			e.note("%s: %s is private, so docker compose needs git credentials to build it", s.Name, s.Git.Repository)
 		}
@@ -324,13 +324,13 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 	for _, f := range s.Spec.Files {
 		delete(out.Environment, f.Variable)
 	}
-	// The names Slipway gave it still reach it.
+	// The names DokForge gave it still reach it.
 	out.Networks = map[string]*composeNetwork{"default": {Aliases: []string{s.PrivateHost(), s.WorkloadName()}}}
 	for _, sub := range s.Database.Subdomains(s.Spec.Env) {
 		out.Networks["default"].Aliases = append(out.Networks["default"].Aliases, sub+"."+s.Name)
 	}
 	if s.Database.KeepsFiles() {
-		e.note("%s: its files are in the volume %s, which backup.sh does not copy; copy them with an S3 client, or restore a Slipway backup with restic", s.Name, e.volumeName(s.Name, s.Spec.Volumes[0].Name))
+		e.note("%s: its files are in the volume %s, which backup.sh does not copy; copy them with an S3 client, or restore a DokForge backup with restic", s.Name, e.volumeName(s.Name, s.Spec.Volumes[0].Name))
 	}
 	if p := s.Spec.PreDeploy; p != nil {
 		e.note("%s: its pre-deploy command (%s) is not ejected; run it yourself before starting a new version", s.Name, p.Command)
@@ -394,7 +394,7 @@ func (e *ejector) buildVars(s state.Service, build *composeBuild) {
 			}
 			build.Args[k] = e.resolve(s.Name, s.Spec.Env[k], map[string]bool{})
 			if interpolationRe.MatchString(build.Args[k]) {
-				e.note("%s: the build argument %s holds a secret, which the image's history keeps; Slipway mounted it as a secret instead", s.Name, k)
+				e.note("%s: the build argument %s holds a secret, which the image's history keeps; DokForge mounted it as a secret instead", s.Name, k)
 			}
 		}
 	}
@@ -543,7 +543,7 @@ func (e *ejector) caddyfile(names []string) string {
 	if b.Len() == 0 {
 		return ""
 	}
-	return "# Domains, ejected from Slipway. Point their DNS at this server.\n\n" + strings.TrimSuffix(b.String(), "\n")
+	return "# Domains, ejected from DokForge. Point their DNS at this server.\n\n" + strings.TrimSuffix(b.String(), "\n")
 }
 
 func (e *ejector) databases(names []string) []state.Service {
@@ -568,7 +568,7 @@ func (e *ejector) backupScript(names []string) string {
 	var b strings.Builder
 	b.WriteString(`#!/bin/sh
 # Backs up the databases into backups/, keeping the newest of each as
-# Slipway did. Run it from cron at the schedule in README.md:
+# DokForge did. Run it from cron at the schedule in README.md:
 #   ./backup/backup.sh            every database
 #   ./backup/backup.sh NAME       one
 set -eu
@@ -626,8 +626,8 @@ var cronOf = map[string]string{state.BackupHourly: "0 * * * *", state.BackupDail
 
 func (e *ejector) readme(names []string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s (%s), without Slipway\n\n", e.in.Project, envName(e.in.Environment))
-	b.WriteString("These files run the services Slipway ran, on any server with Docker and\nthe Compose plugin:\n\n")
+	fmt.Fprintf(&b, "# %s (%s), without DokForge\n\n", e.in.Project, envName(e.in.Environment))
+	b.WriteString("These files run the services DokForge ran, on any server with Docker and\nthe Compose plugin:\n\n")
 	b.WriteString("```sh\ndocker compose up -d\n```\n\n")
 	b.WriteString("- `docker-compose.yml` has the services, their variables and volumes.\n")
 	b.WriteString("- `.env` has their secrets. ")
@@ -639,9 +639,9 @@ func (e *ejector) readme(names []string) string {
 	if slices.ContainsFunc(names, func(n string) bool { return len(e.byName[n].Domains) > 0 }) {
 		b.WriteString("- `Caddyfile` serves the domains over HTTPS. Point their DNS at this server.\n")
 	}
-	b.WriteString("\nThe data is not copied: volumes start empty. Restore each database from a\nSlipway backup with `backup/restore.sh`.\n")
+	b.WriteString("\nThe data is not copied: volumes start empty. Restore each database from a\nDokForge backup with `backup/restore.sh`.\n")
 	if dbs := e.databases(names); len(dbs) > 0 {
-		b.WriteString("\n## Backups\n\n`backup/backup.sh` dumps the databases into `backups/`. Slipway's schedule, as\ncron lines (`crontab -e`):\n\n```\n")
+		b.WriteString("\n## Backups\n\n`backup/backup.sh` dumps the databases into `backups/`. DokForge's schedule, as\ncron lines (`crontab -e`):\n\n```\n")
 		for _, s := range dbs {
 			if c, ok := cronOf[s.Database.Backup]; ok {
 				fmt.Fprintf(&b, "%s cd %s && ./backup/backup.sh %s\n", c, "/path/to/this/folder", s.Name)
@@ -649,7 +649,7 @@ func (e *ejector) readme(names []string) string {
 				fmt.Fprintf(&b, "# %s was backed up only when asked: ./backup/backup.sh %s\n", s.Name, s.Name)
 			}
 		}
-		b.WriteString("```\n\nCopy `backups/` off the server: Slipway kept backups in S3.\n")
+		b.WriteString("```\n\nCopy `backups/` off the server: DokForge kept backups in S3.\n")
 	}
 	if len(e.notes) > 0 {
 		b.WriteString("\n## To do by hand\n\n")

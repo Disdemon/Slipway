@@ -1,4 +1,4 @@
-// slipd is away for a moment whenever it is updated or restarted. Everything
+// dokd is away for a moment whenever it is updated or restarted. Everything
 // that waits for it to come back does so here.
 
 // pauseOf is how long to wait before asking for the nth time, from 0.
@@ -39,8 +39,8 @@ export function untilBack(ask: () => Promise<boolean>): { now: () => void; stop:
   return { now: () => void now(), stop }
 }
 
-// fetched gets a file of the dashboard that is needed now. While slipd is away
-// it waits. When slipd answers and the file is still not there, the dashboard
+// fetched gets a file of the dashboard that is needed now. While dokd is away
+// it waits. When dokd answers and the file is still not there, the dashboard
 // was upgraded since it was opened: renew loads it again, and says whether it
 // may, which is once in a while.
 export async function fetched<T>(load: () => Promise<T>, answers: () => Promise<boolean>, renew: () => boolean): Promise<T> {

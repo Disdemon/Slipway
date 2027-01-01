@@ -12,16 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // TestInDocker works through each kind of database with its own client, run
 // the way the agent does. It needs Docker, so it runs only with
-// SLIPWAY_DOCKER_TESTS=1, as in CI.
+// DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run databases in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run databases in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {
@@ -46,11 +46,11 @@ func TestInDocker(t *testing.T) {
 			for _, k := range db.Secrets() {
 				env = append(env, k+"=s3cretS3cretS3cretS3cretS3cret"+k[:2])
 			}
-			// As Slipway starts one that counts its statements.
+			// As DokForge starts one that counts its statements.
 			svc := state.Service{Project: "p", Environment: "production", Name: "db", Database: &db, QueryStats: true}
 			svc.Spec.Command = db.Command()
 			command := svc.Workload().Command
-			id, err := dc.CreateContainer(ctx, "slipway-test-data-"+engine, docker.ContainerConfig{Image: db.Image(), Cmd: command, Env: env})
+			id, err := dc.CreateContainer(ctx, "dokforge-test-data-"+engine, docker.ContainerConfig{Image: db.Image(), Cmd: command, Env: env})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -96,7 +96,7 @@ func TestInDocker(t *testing.T) {
 					break
 				}
 				// MongoDB's image now and then starts the real server before the
-				// port of the one that sets it up is free, and ends. Slipway
+				// port of the one that sets it up is free, and ends. DokForge
 				// starts a database that ended again, and so does this.
 				if strings.Contains(err.Error(), "is not running") {
 					_ = dc.StartContainer(ctx, id)
@@ -143,7 +143,7 @@ func bigResult(t *testing.T, run Run, engine string) {
 	if engine == "postgres" {
 		return
 	}
-	// MySQL's own limit is not for this one, so Slipway stops it. MariaDB's is,
+	// MySQL's own limit is not for this one, so DokForge stops it. MariaDB's is,
 	// and wakes a sleep without an error.
 	start = time.Now()
 	_, err = Query(context.Background(), run, engine, "DO SLEEP(60)", true)
@@ -194,7 +194,7 @@ func healthScenario(t *testing.T, run Run, sh func(string) error, engine string)
 		t.Errorf("no %q among the statements: %+v", want, h.Queries)
 	}
 	for _, q := range h.Queries.List {
-		if strings.Contains(q.Text, "pg_stat") || strings.Contains(q.Text, "slipway") || strings.Contains(q.Text, "991") {
+		if strings.Contains(q.Text, "pg_stat") || strings.Contains(q.Text, "dokforge") || strings.Contains(q.Text, "991") {
 			t.Errorf("not the app's, or has values: %q", q.Text)
 		}
 	}

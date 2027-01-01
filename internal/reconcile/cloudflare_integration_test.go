@@ -13,19 +13,19 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/proxy"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestVisitorsThroughCloudflareAgainstRealDocker sends requests through a
 // real Caddy as Cloudflare's proxy and a tunnel would, and as somebody who
 // only pretends to be them. Nothing is sent to Cloudflare. It runs when
-// SLIPWAY_DOCKER_TESTS=1.
+// DOKFORGE_DOCKER_TESTS=1.
 func TestVisitorsThroughCloudflareAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -37,7 +37,7 @@ func TestVisitorsThroughCloudflareAgainstRealDocker(t *testing.T) {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
-	nodeID, network, app := "test-"+suffix, "slipway-test-"+suffix, "cf-"+suffix
+	nodeID, network, app := "test-"+suffix, "dokforge-test-"+suffix, "cf-"+suffix
 	dir := t.TempDir()
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -77,7 +77,7 @@ func TestVisitorsThroughCloudflareAgainstRealDocker(t *testing.T) {
 	w := &Workloads{Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
 		Network: network, Log: log, StopTimeout: time.Second, PullTimeout: 2 * time.Minute}
 	p := &Proxy{Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
-		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: dir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: freePort(t), Serving: w.Serving, Log: log, PullTimeout: 2 * time.Minute}
 	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(time.Second) {
 		if err := errors.Join(w.Reconcile(ctx), p.Reconcile(ctx)); err != nil {

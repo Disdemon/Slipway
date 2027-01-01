@@ -12,17 +12,17 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/mcpserver"
-	"github.com/Disdemon/Slipway/internal/version"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/mcpserver"
+	"github.com/Disdemon/DokForge/internal/version"
 )
 
 // Asking and changing in the search box: see docs/adr/0103-ask-or-change.md.
 
 type askedKey struct{}
 
-// askedFor marks the requests slipd makes to itself to answer a question.
+// askedFor marks the requests dokd makes to itself to answer a question.
 // Nothing from outside can carry it.
 func askedFor(ctx context.Context) bool {
 	on, _ := ctx.Value(askedKey{}).(bool)
@@ -125,7 +125,7 @@ func (s *server) askTools(r *http.Request, touched func(mcpserver.Touched)) ([]a
 			head[k] = v
 		}
 	}
-	api := &mcpserver.API{Base: "http://slipd", Header: head, UserAgent: r.UserAgent(),
+	api := &mcpserver.API{Base: "http://dokd", Header: head, UserAgent: r.UserAgent(),
 		HTTP: &http.Client{Transport: mcpserver.HandlerTransport{Handler: s.self, From: r.RemoteAddr}}}
 	var who mcpserver.Session
 	who.User.Role = principalFrom(r.Context()).User.Role
@@ -137,7 +137,7 @@ func (s *server) askTools(r *http.Request, touched func(mcpserver.Touched)) ([]a
 	if err != nil {
 		return nil, nil, err
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "slipd", Version: version.Version}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "dokd", Version: version.Version}, nil)
 	cs, err := client.Connect(ctx, here, nil)
 	if err != nil {
 		_ = ss.Close()

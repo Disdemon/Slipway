@@ -66,7 +66,7 @@ APP_DEBUG=true
 API_BASE=http://localhost:4000/v1
 MAIL_FROM='Acme <hi@acme.example>'
 PORT=4000
-SLIPWAY_PROJECT=x
+DOKFORGE_PROJECT=x
 not a line
 `
 	vars := ReadVariables([]byte(file))

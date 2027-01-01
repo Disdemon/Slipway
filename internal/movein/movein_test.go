@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // old serves the answers of a platform, written after its source, to whoever
@@ -109,7 +109,7 @@ func TestRead(t *testing.T) {
 				g.Context != "" || !slices.Equal(g.Watch, []string{"src/**"}) {
 				t.Errorf("api: %+v", g)
 			}
-			if got := api.Spec.Env["DATABASE_URL"]; got != "postgres://shop:${{main-db.POSTGRES_PASSWORD}}@${{main-db.SLIPWAY_PRIVATE_HOST}}:5432/shop" {
+			if got := api.Spec.Env["DATABASE_URL"]; got != "postgres://shop:${{main-db.POSTGRES_PASSWORD}}@${{main-db.DOKFORGE_PRIVATE_HOST}}:5432/shop" {
 				t.Errorf("DATABASE_URL: %q", got)
 			}
 			if api.Spec.Env["REGION"] != "${{shared.SHARED_REGION}}" {
@@ -173,7 +173,7 @@ func TestRead(t *testing.T) {
 					t.Errorf("stops first: api %v, web %v", api.Spec.StopFirst, web.Spec.StopFirst)
 				}
 				if api.Replicas != 2 || api.Spec.Env["DB_PASSWORD"] != "${{main-db.POSTGRES_PASSWORD}}" ||
-					api.Spec.Env["CACHE_HOST"] != "${{cache.SLIPWAY_PRIVATE_HOST}}" || api.Options.InitialSecrets["KEY"] != "line one\nline two" {
+					api.Spec.Env["CACHE_HOST"] != "${{cache.DOKFORGE_PRIVATE_HOST}}" || api.Options.InitialSecrets["KEY"] != "line one\nline two" {
 					t.Errorf("api: %d %v %v", api.Replicas, api.Spec.Env, api.Options.InitialSecrets)
 				}
 				if u := items["api"].Addresses[0].Users; len(u) != 1 || u[0].Username != "team" {
@@ -261,9 +261,9 @@ func TestRewrite(t *testing.T) {
 		"E": "postgres://postgres:p%40ss%20word@postgres:5432/postgres", "F": "postgres", "G": "root-password", "H": "http://db-1a2b3c.",
 	}, at)
 	for k, want := range map[string]string{
-		"A": "mysql://u:${{db.MYSQL_PASSWORD}}@${{db.SLIPWAY_PRIVATE_HOST}}:3306/x", "B": "${{other.SLIPWAY_PRIVATE_HOST}}", "C": "my-db-1a2b3c",
-		"D": "${{db.MYSQL_PASSWORD}}", "E": "postgres://postgres:p%40ss%20word@${{main.SLIPWAY_PRIVATE_HOST}}:5432/postgres", "F": "postgres",
-		"G": "${{db.MYSQL_ROOT_PASSWORD}}", "H": "http://${{db.SLIPWAY_PRIVATE_HOST}}.",
+		"A": "mysql://u:${{db.MYSQL_PASSWORD}}@${{db.DOKFORGE_PRIVATE_HOST}}:3306/x", "B": "${{other.DOKFORGE_PRIVATE_HOST}}", "C": "my-db-1a2b3c",
+		"D": "${{db.MYSQL_PASSWORD}}", "E": "postgres://postgres:p%40ss%20word@${{main.DOKFORGE_PRIVATE_HOST}}:5432/postgres", "F": "postgres",
+		"G": "${{db.MYSQL_ROOT_PASSWORD}}", "H": "http://${{db.DOKFORGE_PRIVATE_HOST}}.",
 	} {
 		if got[k] != want {
 			t.Errorf("%s: %q, not %q", k, got[k], want)
@@ -313,7 +313,7 @@ func TestSources(t *testing.T) {
 	if g := it.Git(); g.Context != "" || g.Dockerfile != "services/deploy/api.Dockerfile" {
 		t.Errorf("%+v", g)
 	}
-	// Images Slipway does not run as a database run as they are.
+	// Images DokForge does not run as a database run as they are.
 	for image, managed := range map[string]bool{"postgres:16.4-alpine3.20": true, "postgres": true, "pgvector/pgvector:pg17": false, "docker.io/library/postgres:17": true} {
 		if _, ok := engineOf(state.EnginePostgres, image); ok != managed {
 			t.Errorf("%s: %v", image, ok)
@@ -342,7 +342,7 @@ func TestWhatDokployDoesBesides(t *testing.T) {
 			put("/api/application.one?applicationId=app_image001", `"applicationStatus": "done"`, `"applicationStatus": "idle"`)
 			put("/api/compose.one?composeId=cmp_demo0001", `"composeStatus": "done"`, `"composeStatus": "idle"`)
 			put("/api/redis.one?redisId=rd_demo0001", `"applicationStatus": "done"`, `"applicationStatus": "done", "serverId": "srv1", "server": {"name": "worker-2", "ipAddress": "203.0.113.9"}`)
-			m["/api/schedule.list?id=slipway&scheduleType=dokploy-server"] = json.RawMessage(`[{"name": "prune", "cronExpression": "0 3 * * *", "command": "docker system prune -f"}, {"name": "unused", "enabled": false}]`)
+			m["/api/schedule.list?id=dokforge&scheduleType=dokploy-server"] = json.RawMessage(`[{"name": "prune", "cronExpression": "0 3 * * *", "command": "docker system prune -f"}, {"name": "unused", "enabled": false}]`)
 			m["/api/schedule.list?id=pg_demo0001&scheduleType=postgres"] = json.RawMessage(`[{"name": "vacuum", "cronExpression": "0 4 * * 0", "command": "vacuumdb --all"}]`)
 		}).URL, "the-key", nil)
 		if err != nil {
@@ -377,7 +377,7 @@ func TestWhatDokployDoesBesides(t *testing.T) {
 		t.Errorf("the cache is at %q", items["cache"].OpenAt)
 	}
 
-	// Slipway beside one of its other servers.
+	// DokForge beside one of its other servers.
 	s, items = survey("v0.32.2")
 	s.Seen("203.0.113.9", false)
 	if items["cache"].Elsewhere != "" || items["api"].Elsewhere != "Dokploy's own server" {

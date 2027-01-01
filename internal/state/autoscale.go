@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/guard"
+	"github.com/Disdemon/DokForge/internal/guard"
 )
 
 // Services whose number of replicas follows how busy they are. See

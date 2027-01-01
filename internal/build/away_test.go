@@ -11,8 +11,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // awayDocker does not answer before a moment.
@@ -37,12 +37,12 @@ func (d awayDocker) Info(ctx context.Context) (docker.Info, error) {
 	return d.fakeDocker.Info(ctx)
 }
 
-// slipd or Docker restarts while builds wait. They wait a little longer: each
+// dokd or Docker restarts while builds wait. They wait a little longer: each
 // would fail for good, and need somebody to start it again.
 func TestQueueOutlivesARestart(t *testing.T) {
 	secrets := &agentv1.GetBuildSecretsResponse{GitToken: "ghp_x"}
 	for name, away := range map[string]func(h *harness, back time.Time){
-		"slipd is not connected": func(h *harness, back time.Time) {
+		"dokd is not connected": func(h *harness, back time.Time) {
 			h.runner.Connected = func() bool { return !time.Now().Before(back) }
 			h.runner.Secrets = func(context.Context, string, uint64) (*agentv1.GetBuildSecretsResponse, error) {
 				if time.Now().Before(back) {
@@ -51,7 +51,7 @@ func TestQueueOutlivesARestart(t *testing.T) {
 				return secrets, nil
 			}
 		},
-		"slipd goes while it is asked": func(h *harness, back time.Time) {
+		"dokd goes while it is asked": func(h *harness, back time.Time) {
 			h.runner.Secrets = func(context.Context, string, uint64) (*agentv1.GetBuildSecretsResponse, error) {
 				if time.Now().Before(back) {
 					return nil, status.Error(codes.Unavailable, "transport is closing")
@@ -89,7 +89,7 @@ func TestQueueOutlivesARestart(t *testing.T) {
 	}
 }
 
-// What slipd answers, and a Docker that says no, is not waited out.
+// What dokd answers, and a Docker that says no, is not waited out.
 func TestBuildFailsWithAnAnswer(t *testing.T) {
 	h := newHarness(t)
 	h.runner.RetryWait = time.Millisecond

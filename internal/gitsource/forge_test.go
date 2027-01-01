@@ -76,16 +76,16 @@ func TestForgeGitLab(t *testing.T) {
 	if err != nil || len(repos) != 1 || repos[0].FullName != "acme/web" || !repos[0].Private || repos[0].DefaultBranch != "main" {
 		t.Fatalf("repos %+v %v", repos, err)
 	}
-	if id, err := f.EnsureHook(ctx, "acme/web", "https://slip/hooks/git/connections/c1", "sec"); err != nil || id != "6" {
+	if id, err := f.EnsureHook(ctx, "acme/web", "https://dok/hooks/git/connections/c1", "sec"); err != nil || id != "6" {
 		t.Fatalf("hook %q %v", id, err)
 	}
 	if b := ff.bodies["POST /projects/acme%2Fweb/hooks"]; b["token"] != "sec" || b["merge_requests_events"] != true {
 		t.Fatalf("hook body %v", b)
 	}
-	if err := f.SetStatus(ctx, "acme/web", "abc", "main", "https://slip", Status{State: StatusPending, Context: "slipway/web", Description: "Building"}); err != nil {
+	if err := f.SetStatus(ctx, "acme/web", "abc", "main", "https://dok", Status{State: StatusPending, Context: "dokforge/web", Description: "Building"}); err != nil {
 		t.Fatal(err)
 	}
-	if b := ff.bodies["POST /projects/acme%2Fweb/statuses/abc"]; b["state"] != "running" || b["name"] != "slipway/web" || b["ref"] != "main" {
+	if b := ff.bodies["POST /projects/acme%2Fweb/statuses/abc"]; b["state"] != "running" || b["name"] != "dokforge/web" || b["ref"] != "main" {
 		t.Fatalf("status %v", b)
 	}
 	if id, err := f.Comment(ctx, "acme/web", 7, 0, "hi"); err != nil || id != 99 {
@@ -121,7 +121,7 @@ func TestForgeGitea(t *testing.T) {
 	ff := &fakeForge{routes: map[string]string{
 		"GET /user":                                        `{"login":"bot"}`,
 		"GET /user/repos?limit=50&page=1":                  `[{"full_name":"acme/web","clone_url":"https://git.example.com/acme/web.git","private":true},{"full_name":"acme/old","archived":true}]`,
-		"GET /repos/acme/web/hooks?limit=50":               `[{"id":3,"config":{"url":"https://slip/hooks/git/connections/c1"}}]`,
+		"GET /repos/acme/web/hooks?limit=50":               `[{"id":3,"config":{"url":"https://dok/hooks/git/connections/c1"}}]`,
 		"PATCH /repos/acme/web/hooks/3":                    `{}`,
 		"POST /repos/acme/web/statuses/abc":                `{}`,
 		"POST /repos/acme/web/issues/3/comments":           `{"id":11}`,
@@ -137,7 +137,7 @@ func TestForgeGitea(t *testing.T) {
 		t.Fatalf("repos %+v %v", repos, err)
 	}
 	// The hook is there already: it is updated, not added again.
-	if id, err := f.EnsureHook(ctx, "acme/web", "https://slip/hooks/git/connections/c1", "sec"); err != nil || id != "3" {
+	if id, err := f.EnsureHook(ctx, "acme/web", "https://dok/hooks/git/connections/c1", "sec"); err != nil || id != "3" {
 		t.Fatalf("hook %q %v", id, err)
 	}
 	if b := ff.bodies["PATCH /repos/acme/web/hooks/3"]; b["type"] != "gitea" || b["config"].(map[string]any)["secret"] != "sec" {
@@ -151,7 +151,7 @@ func TestForgeGitea(t *testing.T) {
 	if b := ff.bodies["PATCH /repos/acme/web/hooks/3"]; b["config"].(map[string]any)["url"] != "https://panel.example.com/hooks/git/connections/c1" {
 		t.Fatalf("hook body %v", b)
 	}
-	if err := f.SetStatus(ctx, "acme/web", "abc", "main", "", Status{State: StatusFailure, Context: "slipway/web"}); err != nil {
+	if err := f.SetStatus(ctx, "acme/web", "abc", "main", "", Status{State: StatusFailure, Context: "dokforge/web"}); err != nil {
 		t.Fatal(err)
 	}
 	if b := ff.bodies["POST /repos/acme/web/statuses/abc"]; b["state"] != "failure" {
@@ -196,14 +196,14 @@ func TestForgeBitbucket(t *testing.T) {
 	if err != nil || len(repos) != 2 || repos[0].CloneURL != "https://bitbucket.org/acme/web.git" || repos[0].DefaultBranch != "main" {
 		t.Fatalf("repos %+v %v", repos, err)
 	}
-	if id, err := f.EnsureHook(ctx, "acme/web", "https://slip/hooks/git/connections/c1", "sec"); err != nil || id != "{abc-1}" {
+	if id, err := f.EnsureHook(ctx, "acme/web", "https://dok/hooks/git/connections/c1", "sec"); err != nil || id != "{abc-1}" {
 		t.Fatalf("hook %q %v", id, err)
 	}
-	if err := f.SetStatus(ctx, "acme/web", "abc", "feat", "", Status{State: StatusSuccess, Context: "slipway/web", Description: "Deployed"}); err != nil {
+	if err := f.SetStatus(ctx, "acme/web", "abc", "feat", "", Status{State: StatusSuccess, Context: "dokforge/web", Description: "Deployed"}); err != nil {
 		t.Fatal(err)
 	}
 	b := ff.bodies["POST /repositories/acme/web/commit/abc/statuses/build"]
-	if b["state"] != "SUCCESSFUL" || b["key"] != "slipway/web" || b["refname"] != "feat" || b["url"] != "https://bitbucket.org/acme/web/commits/abc" {
+	if b["state"] != "SUCCESSFUL" || b["key"] != "dokforge/web" || b["refname"] != "feat" || b["url"] != "https://bitbucket.org/acme/web/commits/abc" {
 		t.Fatalf("status %v", b)
 	}
 	if id, err := f.Comment(ctx, "acme/web", 12, 0, "hi"); err != nil || id != 5 {

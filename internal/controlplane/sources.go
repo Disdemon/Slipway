@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// Limits on source uploaded with slip up. See docs/adr/0020-slipway-toml.md.
+// Limits on source uploaded with dok up. See docs/adr/0020-dokforge-toml.md.
 const (
 	// MaxSourceSize bounds the gzipped tar archive.
 	MaxSourceSize = 200 << 20
@@ -27,7 +27,7 @@ const (
 	maxSourceUnpacked = 2 << 30
 	maxSourceEntries  = 200_000
 	// sourceGrace is how long an upload is kept before anything uses it:
-	// slip up uploads, then applies the file.
+	// dok up uploads, then applies the file.
 	sourceGrace = time.Hour
 )
 
@@ -80,7 +80,7 @@ func (s sourceStore) put(r io.Reader) (SourceInfo, error) {
 	case err != nil:
 		return SourceInfo{}, err
 	case n > MaxSourceSize:
-		return SourceInfo{}, invalidArg("the source is larger than %d MiB, gzipped: leave out what the build does not need with .slipwayignore", MaxSourceSize>>20)
+		return SourceInfo{}, invalidArg("the source is larger than %d MiB, gzipped: leave out what the build does not need with .dokforgeignore", MaxSourceSize>>20)
 	case n == 0:
 		return SourceInfo{}, invalidArg("the source is empty")
 	}
@@ -88,7 +88,7 @@ func (s sourceStore) put(r io.Reader) (SourceInfo, error) {
 		return SourceInfo{}, err
 	}
 	if err := checkArchive(tmp); err != nil {
-		return SourceInfo{}, invalidArg("the source is not one slip up makes: %v", err)
+		return SourceInfo{}, invalidArg("the source is not one dok up makes: %v", err)
 	}
 	if err := tmp.Close(); err != nil {
 		return SourceInfo{}, err
@@ -149,8 +149,8 @@ func checkEntry(hdr *tar.Header) error {
 	return fmt.Errorf("%q is not a file, directory or symbolic link", name)
 }
 
-// UploadSource keeps a gzipped tar archive of source for slip up, for a
-// service of a slipway.toml to be built from.
+// UploadSource keeps a gzipped tar archive of source for dok up, for a
+// service of a dokforge.toml to be built from.
 func (cp *ControlPlane) UploadSource(ctx context.Context, r io.Reader) (SourceInfo, error) {
 	info, err := cp.sources.put(r)
 	if err != nil {
@@ -182,7 +182,7 @@ func (cp *ControlPlane) pruneSources(ctx context.Context) error {
 	cutoff := cp.now().Add(-sourceGrace)
 	for _, e := range entries {
 		digest, ok := strings.CutSuffix(e.Name(), ".tar.gz")
-		// An upload slipd stopped in the middle of.
+		// An upload dokd stopped in the middle of.
 		cutOff := strings.HasPrefix(e.Name(), "upload-")
 		if !ok && !cutOff || keep[digest] {
 			continue

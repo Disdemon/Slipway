@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/movein"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/movein"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func TestMovingInOnTheSameServer(t *testing.T) {

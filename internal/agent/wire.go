@@ -14,7 +14,7 @@ const (
 	// limit of 4 MiB is less than a few apps' config files can add up to.
 	maxStateBytes = 32 << 20
 	// maxReportBytes is the largest status report the agent sends, safely
-	// under the 4 MiB slipd takes.
+	// under the 4 MiB dokd takes.
 	maxReportBytes = 3 << 20
 )
 

@@ -9,24 +9,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestPublicTLSInDocker starts each database the way a public one runs,
-// with its TLS on from a certificate Slipway made, and connects to it over
+// with its TLS on from a certificate DokForge made, and connects to it over
 // TLS, trusting that certificate, and in plain text, as services in its
 // environment do. It needs Docker, so it runs only with
-// SLIPWAY_DOCKER_TESTS=1, as in CI.
+// DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestPublicTLSInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run databases in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run databases in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {
 		t.Fatal(err)
 	}
-	const ca = "/tmp/slipway-tls.crt"
+	const ca = "/tmp/dokforge-tls.crt"
 	mongo := `mongosh --quiet --host 127.0.0.1 -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin app `
 	for _, c := range []struct {
 		engine string
@@ -97,7 +97,7 @@ func TestPublicTLSInDocker(t *testing.T) {
 			if err := dc.PullImage(ctx, w.Image); err != nil {
 				t.Fatal(err)
 			}
-			id, err := dc.CreateContainer(ctx, "slipway-tls-test-"+c.engine, docker.ContainerConfig{Image: w.Image, Cmd: w.Command, Env: env})
+			id, err := dc.CreateContainer(ctx, "dokforge-tls-test-"+c.engine, docker.ContainerConfig{Image: w.Image, Cmd: w.Command, Env: env})
 			if err != nil {
 				t.Fatal(err)
 			}

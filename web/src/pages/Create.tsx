@@ -11,7 +11,7 @@ import { AppLogo, isOwn, isTested, score, useTemplates } from './Marketplace'
 
 // The Create box: one search over everything a project can run. Databases,
 // apps and your own repositories are found here; GitHub and Docker Hub are
-// searched through slipd. See docs/adr/0064-create-search.md.
+// searched through dokd. See docs/adr/0064-create-search.md.
 
 // Creating is what is being made, and what the search already knows of it.
 export type Creating = {
@@ -152,7 +152,7 @@ export function CreateBox({ env, query: start = '', onPick: picked, onNewEnv, on
       ...engines.filter((e) => has(`${e.label} ${e.id} database ${also[e.id] ?? ''}`)).map((e) => ({ id: `db ${e.id}`, group: 'Databases and file storage', tile: tileOf({ database: { engine: e.id } }),
         title: e.label, text: e.blurb, pick: () => onPick({ kind: 'database', engine: e.id }) })),
       ...apps.map((t) => ({ id: `app ${t.catalogue ?? ''}/${t.name}`, group: 'Apps, ready to use', tile: <AppLogo t={t} size="sm" />, title: t.title, text: t.description,
-        meta: isOwn(t) ? 'Yours' : isTested(t) || t.tried?.ok ? undefined : <span title={t.tried ? 'It did not start on a test server' : 'From a template catalogue, not tested by Slipway'}><Pill tone="warn">{t.tried ? 'Did not start' : 'Community'}</Pill></span>, pick: () => onPick({ kind: 'template', template: t }) })),
+        meta: isOwn(t) ? 'Yours' : isTested(t) || t.tried?.ok ? undefined : <span title={t.tried ? 'It did not start on a test server' : 'From a template catalogue, not tested by DokForge'}><Pill tone="warn">{t.tried ? 'Did not start' : 'Community'}</Pill></span>, pick: () => onPick({ kind: 'template', template: t }) })),
       ...own.map((r) => ({ id: `own ${r.url}`, group: 'Your repositories', tile: tileOf({ git: { repository: r.url } }),
         title: <>{r.full_name}{r.private && <Icon name="lock" className="ml-1.5 inline size-3 text-zinc-500" />}</>, meta: r.pushed_at && <Time iso={r.pushed_at} />,
         pick: () => onPick({ kind: 'git', source: r.url, branch: r.default_branch || 'main' }) })),
@@ -228,7 +228,7 @@ export function CreateBox({ env, query: start = '', onPick: picked, onNewEnv, on
 
 // ImageVersions offers the versions of an image on Docker Hub, so that
 // nobody runs whatever "latest" becomes.
-// engineOf is the database an image is of, if Slipway runs that one itself.
+// engineOf is the database an image is of, if DokForge runs that one itself.
 export function engineOf(image: string) {
   const name = image.trim().replace(/^(docker\.io\/)?(library\/)?/, '').replace(/[:@].*$/, '')
   return engines.find((e) => e.id === name || e.name === name)

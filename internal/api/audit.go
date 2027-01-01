@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // auditActions names what each audited route does (ADR-028). Every route
@@ -654,7 +654,7 @@ func (s *server) exportAudit(w http.ResponseWriter, r *http.Request) {
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
-	name := "slipway-audit-" + time.Now().UTC().Format("2006-01-02") + "." + format
+	name := "dokforge-audit-" + time.Now().UTC().Format("2006-01-02") + "." + format
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	if format == "json" {
 		if out == nil {

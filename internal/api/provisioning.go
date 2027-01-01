@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/cloud"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/cloud"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Cloud servers, DNS records and wildcard certificates. See

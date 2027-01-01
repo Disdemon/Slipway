@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // The dashboard changes one thing about a service at a time. PutService
@@ -60,7 +60,7 @@ func (s *PostgresStore) SetImage(ctx context.Context, project, env, name, image 
 		case cur.Git != nil:
 			return kindError(ErrInvalid, fmt.Errorf("%s runs the images it is built into; push or build it instead", cur.Label()))
 		case cur.Database != nil:
-			return kindError(ErrInvalid, fmt.Errorf("%s is a database: Slipway picks its image", cur.Label()))
+			return kindError(ErrInvalid, fmt.Errorf("%s is a database: DokForge picks its image", cur.Label()))
 		}
 		spec.Image = image
 		return nil

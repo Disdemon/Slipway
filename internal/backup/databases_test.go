@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // shellDocker runs what is run in a container here, with stand-ins for the
@@ -170,7 +170,7 @@ func (d *shellDocker) CopyFile(_ context.Context, _, _, name string, size int64,
 }
 
 func (d *shellDocker) ListContainers(_ context.Context, labels map[string]string) ([]docker.Container, error) {
-	if labels["slipway.workload"] == "" {
+	if labels["dokforge.workload"] == "" {
 		return nil, nil
 	}
 	return []docker.Container{{ID: "c1", State: "running"}}, nil
@@ -355,7 +355,7 @@ func TestMySQLDumpsEveryDatabase(t *testing.T) {
 	if st, _ := d.backup("mysql"); st.GetCounts().GetObjects() != 2 || st.GetCounts().GetRows() != 122 {
 		t.Fatalf("counts %v", st)
 	}
-	// Without Slipway the script finds them itself.
+	// Without DokForge the script finds them itself.
 	cmds, _ := EngineCommands("mysql")
 	var out bytes.Buffer
 	if code, err := d.Exec(context.Background(), "", cmds.Dump, nil, &out, os.Stderr); err != nil || code != 0 || out.String() != "use app: 120\nuse stats-2: 2\n" {
@@ -363,9 +363,9 @@ func TestMySQLDumpsEveryDatabase(t *testing.T) {
 	}
 }
 
-// TestPostgresWithoutSlipway has the scripts of slip eject make a backup, and
-// restore that and one of Slipway's.
-func TestPostgresWithoutSlipway(t *testing.T) {
+// TestPostgresWithoutDokForge has the scripts of dok eject make a backup, and
+// restore that and one of DokForge's.
+func TestPostgresWithoutDokForge(t *testing.T) {
 	all := map[string]string{"app": "3 120", "stats-2": "2 40"}
 	d := newShellDocker(t, all)
 	cmds, _ := EngineCommands("postgres")
@@ -381,12 +381,12 @@ func TestPostgresWithoutSlipway(t *testing.T) {
 			t.Fatalf("restore: %d %v", code, err)
 		}
 	}
-	_, slipways := d.backup("postgres")
+	_, dokforges := d.backup("postgres")
 	var own bytes.Buffer
 	if code, err := d.Exec(ctx, "", cmds.Dump, nil, &own, os.Stderr); err != nil || code != 0 {
 		t.Fatalf("dump: %d %v", code, err)
 	}
-	for _, dump := range [][]byte{own.Bytes(), unzip(t, slipways)} {
+	for _, dump := range [][]byte{own.Bytes(), unzip(t, dokforges)} {
 		restore(dump)
 		if !equal(d.holds(), all) {
 			t.Fatalf("%v", d.holds())

@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/registry"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/registry"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // commentRecorder is a GitHub API that records pull request comments and
@@ -240,14 +240,14 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 	}
 	cp.statusWG.Wait()
 
-	// What slipd did on its own is in the audit log.
+	// What dokd did on its own is in the audit log.
 	entries, err := cp.Audit(ctx, state.AuditFilter{Action: "preview.", Project: "shop"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var actions []string
 	for _, e := range entries {
-		if e.ActorKind != state.ActorSystem || e.Actor != "slipd" {
+		if e.ActorKind != state.ActorSystem || e.Actor != "dokd" {
 			t.Errorf("%s by %s %s", e.Action, e.ActorKind, e.Actor)
 		}
 		actions = append(actions, e.Action)
@@ -328,7 +328,7 @@ func TestEnvironmentsAndPushes(t *testing.T) {
 	if _, err := cp.SetEnv(ctx, "shop", "", "db", state.EnvChange{Secrets: map[string]*string{"PASSWORD": strPtr("s3cret")}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Env: map[string]string{"DB": "${{db.SLIPWAY_PRIVATE_HOST}}"}},
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Env: map[string]string{"DB": "${{db.DOKFORGE_PRIVATE_HOST}}"}},
 		state.ServiceOptions{Git: &state.GitSource{Repository: "https://github.com/acme/shop"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func TestPreviewsOfBranchesAndImages(t *testing.T) {
 	}
 	web, err := store.GetService(ctx, "shop", "gift-cards", "web")
 	if err != nil || web.Domains[0].Host != "web-shop-gift-cards.preview.example.com" || web.Git.Branch != "feature/gift-cards" ||
-		web.Spec.Env["SLIPWAY_PREVIEW"] != "true" || web.Spec.Env["SLIPWAY_PREVIEW_PR"] != "" {
+		web.Spec.Env["DOKFORGE_PREVIEW"] != "true" || web.Spec.Env["DOKFORGE_PREVIEW_PR"] != "" {
 		t.Fatalf("web %+v, %v", web, err)
 	}
 	// Asked again it starts its time over, and makes no second one.

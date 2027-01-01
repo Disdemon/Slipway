@@ -5,12 +5,12 @@ import (
 	"slices"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
-// Pre-deploy commands: one server runs a deploy's command, and slipd holds
+// Pre-deploy commands: one server runs a deploy's command, and dokd holds
 // every replica back until it has succeeded. See
 // docs/adr/0048-pre-deploy-command.md.
 
@@ -272,7 +272,7 @@ func (cp *ControlPlane) holdBack(ctx context.Context, services []state.Service, 
 func (cp *ControlPlane) settlePreDeploy(ctx context.Context, svc *state.Service) (ran bool, err error) {
 	number := svc.Deploy.Number
 	if svc.Deploy.PreDeploy == state.PreDeployFailed {
-		// Recorded, but slipd stopped before it could end the deploy.
+		// Recorded, but dokd stopped before it could end the deploy.
 		cp.finishDeploy(ctx, *svc, state.DeployFailed, "the pre-deploy command did not succeed")
 		return false, nil
 	}

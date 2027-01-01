@@ -40,7 +40,7 @@ they came from. The agent finds the service by that address, so an app cannot wr
 another's.
 
 **Notes stay on the server they were made on**, in the store that holds the logs, for 3 days
-and at most 256 MB. slipd asks all servers when somebody looks, and puts the parts of a
+and at most 256 MB. dokd asks all servers when somebody looks, and puts the parts of a
 request together. Nothing is sent to anybody else.
 
 **Values are taken out before anything is stored.** Queries lose the values in them, Redis
@@ -71,7 +71,7 @@ app's framework are hidden until asked for.
   with a page of their own that knows nothing of deploys, logs and services.
 - **Watch system calls in the kernel.** It needs no change in any app, but sees little inside
   encrypted connections, and cannot tell reliably which query belongs to which request.
-- **Send everything to slipd.** Its database would fill with what hardly anybody looks at, and
+- **Send everything to dokd.** Its database would fill with what hardly anybody looks at, and
   servers in other places would pay for the traffic.
 - **On for every app.** It costs memory, and changes how an app starts, without anybody
   asking for it.

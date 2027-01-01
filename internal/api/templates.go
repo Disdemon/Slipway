@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // Templates. See docs/adr/0021-templates.md.

@@ -483,7 +483,7 @@ function Editor({ s, path, onClose, onDownload }: { s: Service; path: string; on
   const kept = (s.spec.volumes ?? []).some((v) => under(path, v.path))
   const managed = s.spec.files?.find((f) => f.path === path)
   const can = !!file && !file.binary && !file.too_large
-  const warn = managed ? <>Slipway writes this file at every deploy, so changes made here are lost then. <Link to={servicePath(project, env, name, 'settings')} className="underline">Change it in Settings</Link> instead.</>
+  const warn = managed ? <>DokForge writes this file at every deploy, so changes made here are lost then. <Link to={servicePath(project, env, name, 'settings')} className="underline">Change it in Settings</Link> instead.</>
     : !kept && 'Not in a volume: changes made here are lost at the next deploy.'
   const notes = [
     can && !file.writable && 'The app’s user may only read this file, so it cannot be changed here.',

@@ -3,12 +3,12 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // The live demo on the website (ADR-093): the dashboard with src/demo in
-// place of slipd. `pnpm demo` builds it into the site.
+// place of dokd. `pnpm demo` builds it into the site.
 
 // Node's own, without its types for the sake of one line.
 declare const process: { env: Record<string, string | undefined> }
 
-const site = (process.env.BASE ?? '/Slipway').replace(/\/$/, '')
+const site = (process.env.BASE ?? '/DokForge').replace(/\/$/, '')
 
 const asIndex: Plugin = {
   name: 'demo-as-index',

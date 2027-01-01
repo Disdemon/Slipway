@@ -10,10 +10,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
-// The other platform's apps and databases, whose data Slipway copies on the
+// The other platform's apps and databases, whose data DokForge copies on the
 // server itself: nothing has to be opened to the internet for it.
 
 // ErrNotFound is that the other platform runs no such app here.
@@ -30,7 +30,7 @@ func (a App) String() string {
 	return a.Name
 }
 
-// partName is how Slipway names a service of a Compose file, which need not
+// partName is how DokForge names a service of a Compose file, which need not
 // be how the file does.
 func partName(s string) string {
 	return strings.Trim(partRe.ReplaceAllString(strings.ToLower(s), "-"), "-")
@@ -81,7 +81,7 @@ func (m *Manager) find(ctx context.Context, a App) (docker.Container, error) {
 	}), nil
 }
 
-// Reach lets a container of Slipway's reach an app of the other platform. It
+// Reach lets a container of DokForge's reach an app of the other platform. It
 // returns the app's address and the network the container was put on, which
 // Leave takes it off again.
 func (m *Manager) Reach(ctx context.Context, a App, container string) (address, network string, err error) {
@@ -122,9 +122,9 @@ func (m *Manager) Reach(ctx context.Context, a App, container string) (address, 
 	return "", "", err
 }
 
-// Leave takes a container of Slipway's off the other platform's network.
+// Leave takes a container of DokForge's off the other platform's network.
 func (m *Manager) Leave(ctx context.Context, container, network string) error {
-	if !joinable(network) || strings.HasPrefix(network, "slipway") {
+	if !joinable(network) || strings.HasPrefix(network, "dokforge") {
 		return fmt.Errorf("%s is not a network of %s", network, m.Title())
 	}
 	return m.Docker.DisconnectNetwork(ctx, network, container)
@@ -214,7 +214,7 @@ func (m *Manager) serviceFolders(ctx context.Context, a App) (map[string]docker.
 	return nil, nil
 }
 
-// Same reports whether two names are of one app. Slipway's name for a part of a
+// Same reports whether two names are of one app. DokForge's name for a part of a
 // Compose file need not be the file's, and Coolify adds to an app's name when it
 // started it.
 func (a App) Same(b App) bool {

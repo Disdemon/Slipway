@@ -4,20 +4,20 @@ description: Run PostgreSQL, MySQL, MariaDB, MongoDB and Redis, connect services
 sidebar: { order: 10 }
 ---
 
-Slipway runs PostgreSQL, MySQL, MariaDB, MongoDB and Redis as a kind of service. It picks the image, the data volume and the health check, generates the passwords as secrets, and gives the database a connection URL that other services refer to.
+DokForge runs PostgreSQL, MySQL, MariaDB, MongoDB and Redis as a kind of service. It picks the image, the data volume and the health check, generates the passwords as secrets, and gives the database a connection URL that other services refer to.
 
 ## Create a database
 
 ```sh
-slip db create --project shop --backup daily db                  # PostgreSQL, the default
-slip db create --project shop --engine mysql --version 8.4 db2   # or mariadb, mongodb, redis
+dok db create --project shop --backup daily db                  # PostgreSQL, the default
+dok db create --project shop --engine mysql --version 8.4 db2   # or mariadb, mongodb, redis
 ```
 
 `--engine` is one of `postgres`, `mysql`, `mariadb`, `mongodb` or `redis`. `--backup hourly|daily|weekly` sets a backup schedule and `--keep N` how many backups to keep. See [Backups and restores](/guides/backups-and-restores/).
 
 In the Control Center, **Create → Database** does the same.
 
-What Slipway sets up for you:
+What DokForge sets up for you:
 
 - A data volume, and a TCP health check, so a deploy waits until the database takes connections.
 - The user and database name as plain variables (`app`), which you can change.
@@ -37,7 +37,7 @@ A database's engine cannot change. Its version can: see [Move to a newer version
 Another service in the same environment refers to the database's URL variable:
 
 ```sh
-slip env set --project shop web 'DATABASE_URL=${{db.DATABASE_URL}}'   # REDIS_URL for Redis, MONGO_URL for MongoDB
+dok env set --project shop web 'DATABASE_URL=${{db.DATABASE_URL}}'   # REDIS_URL for Redis, MONGO_URL for MongoDB
 ```
 
 The URL variable is `DATABASE_URL` for PostgreSQL, MySQL and MariaDB, `REDIS_URL` for Redis and `MONGO_URL` for MongoDB. When the database's value changes, the services that refer to it deploy again.
@@ -45,8 +45,8 @@ The URL variable is `DATABASE_URL` for PostgreSQL, MySQL and MariaDB, `REDIS_URL
 You can also build a URL yourself from the database's variables and its private host:
 
 ```sh
-slip run --name web --image you/web \
-  -e 'DATABASE_URL=postgres://app:${{db.POSTGRES_PASSWORD}}@${{db.SLIPWAY_PRIVATE_HOST}}/app'
+dok run --name web --image you/web \
+  -e 'DATABASE_URL=postgres://app:${{db.POSTGRES_PASSWORD}}@${{db.DOKFORGE_PRIVATE_HOST}}/app'
 ```
 
 Services reach a database by its private name, such as `db.shop.internal`, over the mesh. See [Servers and the mesh](/operations/security/).
@@ -83,15 +83,15 @@ A database's **Database** tab in the Control Center shows:
 
 ## Logins
 
-**Change password** on the **Database** tab gives the database a new one, inside it and in its variables. The database starts again, and so do the services that take the password from its variables. Slipway names those that have it typed in instead, as they would keep the old one: connect them with the variable first.
+**Change password** on the **Database** tab gives the database a new one, inside it and in its variables. The database starts again, and so do the services that take the password from its variables. DokForge names those that have it typed in instead, as they would keep the old one: connect them with the variable first.
 
-**Add a look-only login** makes one for a colleague or a reporting tool. It sees all the data of the app's database, also what is added later, and can change nothing. Copy its address when it is shown: Slipway does not keep the password. If it gets lost, remove the login and add it anew. To use it from a computer, [open a public port](#open-a-public-port).
+**Add a look-only login** makes one for a colleague or a reporting tool. It sees all the data of the app's database, also what is added later, and can change nothing. Copy its address when it is shown: DokForge does not keep the password. If it gets lost, remove the login and add it anew. To use it from a computer, [open a public port](#open-a-public-port).
 
 ```sh
-slip db password --yes db          # new passwords
-slip db login add db anna          # makes anna_readonly, and shows its address once
-slip db login ls db
-slip db login rm db anna_readonly
+dok db password --yes db          # new passwords
+dok db login add db anna          # makes anna_readonly, and shows its address once
+dok db login ls db
+dok db login rm db anna_readonly
 ```
 
 Look-only logins need PostgreSQL 15 or newer. Redis has none, as it forgets them when it starts again. A login is part of the data: restoring the database to an earlier point in time brings back the logins of that time.
@@ -100,24 +100,24 @@ Look-only logins need PostgreSQL 15 or newer. Redis has none, as it forgets them
 
 Under **New version** on the **Database** tab, choose a version. This works for PostgreSQL, MySQL, MariaDB and Redis.
 
-1. **Practise the move.** The newer version starts beside the database and gets a copy of all the data. Slipway counts it and throws the copy away. The database runs as always. You see whether the move works, and how long the copying takes.
-2. **Move.** The database can be read but not written while the data is copied again, for about as long as the practice took. Slipway switches only if everything arrived and nothing was written meanwhile. Then the database starts again on the newer version, with the same address, passwords and logins.
+1. **Practise the move.** The newer version starts beside the database and gets a copy of all the data. DokForge counts it and throws the copy away. The database runs as always. You see whether the move works, and how long the copying takes.
+2. **Move.** The database can be read but not written while the data is copied again, for about as long as the practice took. DokForge switches only if everything arrived and nothing was written meanwhile. Then the database starts again on the newer version, with the same address, passwords and logins.
 3. **Keep the old data, or delete it.** It stays on the server until you choose **Delete the old data**. Until then **Go back** returns to the older version, with the data as it was when the move began. What was written since is not in it. The old data is on the server the move happened on: if the database runs on another one by now, move it back there first.
 
 ```sh
-slip db upgrade db                    # the versions it can move to
-slip db upgrade --to 18 db            # practise
-slip db upgrade --to 18 --move db     # move
-slip db upgrade back --yes db         # go back
-slip db upgrade clean --yes db        # delete the data that is left over
+dok db upgrade db                    # the versions it can move to
+dok db upgrade --to 18 db            # practise
+dok db upgrade --to 18 --move db     # move
+dok db upgrade back --yes db         # go back
+dok db upgrade clean --yes db        # delete the data that is left over
 ```
 
-If anything goes wrong before the switch, the database goes on as it was. If the newer version does not start after it, Slipway goes back by itself, and tries again if that does not work the first time.
+If anything goes wrong before the switch, the database goes on as it was. If the newer version does not start after it, DokForge goes back by itself, and tries again if that does not work the first time.
 
 Before you move:
 
 - Pick a quiet moment. An app that cannot write may show errors for that time.
-- The server needs free disk space for a second copy of the data. Slipway checks this first.
+- The server needs free disk space for a second copy of the data. DokForge checks this first.
 - A practice counts for 7 days. After that, practise again.
 - Settings you made by hand inside the database, such as `ALTER SYSTEM`, do not come along. Users, their rights and all databases do.
 - [Point-in-time recovery](/guides/backups-and-restores/) starts afresh: you cannot restore to a moment before the move. Backups stay, but one made by the newer version may not restore into the older.
@@ -129,12 +129,12 @@ MongoDB cannot move this way. Create a new database of the newer version, and [c
 
 PostgreSQL allows a limited number of connections, 100 unless you changed it, and each uses memory. Many replicas, or an app that opens a connection for each request, can use them up: its log then says “too many clients”.
 
-**Turn on the pool** on the **Database** tab adds PgBouncer as a service named after the database, such as `db-pool`. Up to 1,000 connections from apps share 20 to the database. Choose which apps use it: Slipway changes the variable that has the database's address, and they deploy again.
+**Turn on the pool** on the **Database** tab adds PgBouncer as a service named after the database, such as `db-pool`. Up to 1,000 connections from apps share 20 to the database. Choose which apps use it: DokForge changes the variable that has the database's address, and they deploy again.
 
 ```sh
-slip db pool on db web       # make the pool, and have web use it
-slip db pool status db
-slip db pool off db          # apps connect to the database itself again
+dok db pool on db web       # make the pool, and have web use it
+dok db pool status db
+dok db pool off db          # apps connect to the database itself again
 ```
 
 Each transaction may get another connection. What needs the same one for longer does not work through the pool: `LISTEN` and `NOTIFY`, session settings, session locks, and some tools that change tables. Let those connect to the database itself. If an app has its own pool and few replicas, it needs no other.
@@ -159,7 +159,7 @@ A request may take 15 seconds. Developers and Admins can use the tab. The audit 
 Open the database's own client, already signed in:
 
 ```sh
-slip shell --console db      # psql, mysql, mariadb, mongosh or redis-cli
+dok shell --console db      # psql, mysql, mariadb, mongosh or redis-cli
 ```
 
 The Database tab has a button for the same. Developers and Admins can open a console, and the audit log keeps each line typed. See [Cron jobs, shell and files](/guides/cron-and-shell/).
@@ -169,14 +169,14 @@ The Database tab has a button for the same. Developers and Admins can open a con
 A database is private to its environment unless an Admin opens it. Use it for a GUI client, a migration from a laptop, or an app hosted elsewhere.
 
 ```sh
-slip db public on --allow 203.0.113.7 db     # open it; --allow takes IPv4 addresses and networks
-slip db public --cert-out db.crt db          # show the port, and save its TLS certificate
-slip db public off db                        # close it
+dok db public on --allow 203.0.113.7 db     # open it; --allow takes IPv4 addresses and networks
+dok db public --cert-out db.crt db          # show the port, and save its TLS certificate
+dok db public off db                        # close it
 ```
 
-- Slipway picks the port, from 20000 to 29999. The port stays the same while the database is open, even if it moves to another server.
+- DokForge picks the port, from 20000 to 29999. The port stays the same while the database is open, even if it moves to another server.
 - With no `--allow`, any address can connect and the password is the only lock. The dashboard warns about this. With a list, the server's firewall drops everyone else. Only IPv4 is supported.
-- Slipway turns on the database's own TLS with a certificate it makes, so `sslmode=require` works. To have a client check the server, trust the certificate you saved with `--cert-out`. The certificate names the private host, not the server's address.
+- DokForge turns on the database's own TLS with a certificate it makes, so `sslmode=require` works. To have a client check the server, trust the certificate you saved with `--cert-out`. The certificate names the private host, not the server's address.
 - Opening or closing the port restarts the database. Changing only the allowlist does not.
 - Services in the environment keep connecting privately, without TLS.
 - Only Admins open or close a port, and the audit log records it. Copies and previews never get a public port.
@@ -187,22 +187,22 @@ The same controls are in the **Public access** section of the **Database** tab.
 
 In the **Database** tab, **Copy data**, under **Copy from another server**, brings the data of a database that runs somewhere else, of the same kind. Give its address, port and credentials. The other database is only read. Here, tables with the same names are replaced; in Redis, everything is.
 
-Slipway uses the tools of this database's version, so choose one that is as new as the other or newer. To bring everything from another platform, see [Move in](/guides/moving-in/).
+DokForge uses the tools of this database's version, so choose one that is as new as the other or newer. To bring everything from another platform, see [Move in](/guides/moving-in/).
 
 ## Delete a database, and have it back
 
-Deleting a database stops it. Its data stays on the server, and Slipway keeps its passwords.
+Deleting a database stops it. Its data stays on the server, and DokForge keeps its passwords.
 
-- A new database of the same name starts empty. It never gets the data of the one before. This is also so with `slip up` and Compose files.
+- A new database of the same name starts empty. It never gets the data of the one before. This is also so with `dok up` and Compose files.
 - To have the deleted one back, choose **Bring it back** under **Create → Database**, or:
 
 ```sh
-slip db left --project shop                       # deleted databases whose data is still there
-slip db left use --project shop db                # have it back
-slip db left use --project shop --as db-old db    # beside a new one that is called db
+dok db left --project shop                       # deleted databases whose data is still there
+dok db left use --project shop db                # have it back
+dok db left use --project shop --as db-old db    # beside a new one that is called db
 ```
 
-It comes back with its version, settings and passwords, on the server the data is on. If that server was removed from Slipway and joined again, name it with `--node`.
+It comes back with its version, settings and passwords, on the server the data is on. If that server was removed from DokForge and joined again, name it with `--node`.
 
 Deleting the project deletes the passwords too, and removing a preview deletes its data. So does destroying the server. Make a backup first if you may need the data.
 

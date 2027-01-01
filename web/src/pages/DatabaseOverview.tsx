@@ -152,7 +152,7 @@ function Safety({ s, go }: { s: Service; go: (t: PanelTab) => void }) {
           {drill.status === 'failed' ? <>{drill.message ?? `Backup #${drill.backup} could not be restored`}.{drill.verified && <> It last worked <Time iso={drill.verified} />.</>}</>
             : <>Backup #{drill.backup} came back whole{counts && `: ${plural(counts.objects, objects.slice(0, -1))}, ${plural(counts.rows, things.slice(0, -1))}`}</>}
         </Row>
-      ) : <Row tone="idle" title="No restore tested yet">{good ? 'Slipway restores the newest backup into a throwaway copy and checks it.' : 'The first test comes after the first backup.'}</Row>}
+      ) : <Row tone="idle" title="No restore tested yet">{good ? 'DokForge restores the newest backup into a throwaway copy and checks it.' : 'The first test comes after the first backup.'}</Row>}
       {copied(s) && (s.failover!.stage === 'on'
         ? <Row tone={s.failover_status?.protected ? 'ok' : 'warn'} title={s.failover_status?.protected ? 'Keeps working if a server is lost' : 'Would stop if its server is lost now'} action={open('Open')}>
             {s.failover_status?.protected ? 'A second copy on another server takes over.' : 'Its second copy is not in step.'}
@@ -162,7 +162,7 @@ function Safety({ s, go }: { s: Service; go: (t: PanelTab) => void }) {
         ? <Row tone={pitr.data?.error ? 'warn' : pitr.data?.from ? 'ok' : 'busy'} title={pitr.data?.from ? 'Can go back to any minute' : 'Any minute: waiting for the first copy'}>
             {pitr.data?.error ? `Sending its log failed: ${pitr.data.error}` : `of the last ${plural(s.pitr.keep, 'day')}`}
           </Row>
-        : !copied(s) && <Row tone="idle" title="Can only go back to a backup" action={open('Set up')}>Slipway can also keep every minute of the last days.</Row>)}
+        : !copied(s) && <Row tone="idle" title="Can only go back to a backup" action={open('Set up')}>DokForge can also keep every minute of the last days.</Row>)}
     </>
   }
   return <section><Heading title="Is the data safe?" /><ul className={box}>{rows}</ul></section>

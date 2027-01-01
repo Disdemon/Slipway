@@ -21,27 +21,27 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/imageauth"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Defaults for the BuildKit daemon on a builder.
 const (
 	DefaultImage  = "moby/buildkit:v0.35.2"
-	DefaultName   = "slipway-buildkit"
-	DefaultVolume = "slipway-buildkit"
+	DefaultName   = "dokforge-buildkit"
+	DefaultVolume = "dokforge-buildkit"
 )
 
 // Container labels. LabelManaged matches the reconciler's; the daemon has no
 // workload label, so the workload reconciler never touches it.
 const (
-	labelManaged  = "slipway.managed"
-	labelSpecHash = "slipway.spec-hash"
+	labelManaged  = "dokforge.managed"
+	labelSpecHash = "dokforge.spec-hash"
 	// LabelBuildKit marks the BuildKit container with its node ID.
-	LabelBuildKit = "slipway.buildkit"
+	LabelBuildKit = "dokforge.buildkit"
 )
 
 // CacheShare is the most of the disk BuildKit's build cache may hold; past
@@ -50,7 +50,7 @@ const (
 const CacheShare = "20%"
 
 // daemonTOML is BuildKit's configuration.
-const daemonTOML = `# Written by slip-agent: changes are overwritten. See docs/adr/0025-image-cleanup.md.
+const daemonTOML = `# Written by dok-agent: changes are overwritten. See docs/adr/0025-image-cleanup.md.
 [worker.oci]
   gc = true
   maxUsedSpace = "` + CacheShare + `"
@@ -62,13 +62,13 @@ const configMount = "/etc/buildkit"
 // MaxLogTail is how much of the end of a build log is reported.
 const MaxLogTail = 64 << 10
 
-// DefaultTimeout is how long a build may take when slipd does not say. See
+// DefaultTimeout is how long a build may take when dokd does not say. See
 // docs/adr/0128-ending-builds.md.
 const DefaultTimeout = time.Hour
 
 // tokenEnv carries a git token to buildctl, which passes it to BuildKit as a
 // build secret.
-const tokenEnv = "SLIPWAY_GIT_TOKEN"
+const tokenEnv = "DOKFORGE_GIT_TOKEN"
 
 // Docker is what the runner needs from the Docker daemon. *docker.Client
 // implements it.
@@ -96,7 +96,7 @@ type Runner struct {
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
 	Changed func() <-chan struct{}
-	// Connected reports whether slipd answers. No build starts while it does
+	// Connected reports whether dokd answers. No build starts while it does
 	// not: most need something of it. Nil means yes.
 	Connected func() bool
 	// Secrets returns a build's repository token and variables.
@@ -104,7 +104,7 @@ type Runner struct {
 	// Source writes the source uploaded for a build, a gzipped tar
 	// archive, to w. It is unpacked into SourceDir, a directory on this
 	// server that the BuildKit container sees. See
-	// docs/adr/0020-slipway-toml.md.
+	// docs/adr/0020-dokforge-toml.md.
 	Source    func(ctx context.Context, workload string, number uint64, w io.Writer) error
 	SourceDir string
 	// ConfigDir is where the runner writes BuildKit's buildkitd.toml, which
@@ -140,7 +140,7 @@ type Runner struct {
 	ReadyTimeout time.Duration
 	PullTimeout  time.Duration
 	// RetryWait is how long the first wait before another try lasts; 5s by
-	// default. Patience is how long a build waits for a Docker or a slipd that
+	// default. Patience is how long a build waits for a Docker or a dokd that
 	// does not answer; 10 minutes by default.
 	RetryWait time.Duration
 	Patience  time.Duration
@@ -232,7 +232,7 @@ func (r *Runner) Pass(ctx context.Context) bool {
 	return true
 }
 
-// away reports whether slipd does not answer.
+// away reports whether dokd does not answer.
 func (r *Runner) away() bool { return r.Connected != nil && !r.Connected() }
 
 // dockerTries is how often something is tried that Docker answers with an
@@ -243,7 +243,7 @@ const (
 )
 
 // patiently does what a build needs before its first step, and tries again
-// while whoever it asks is away: slipd or Docker may only be restarting, and
+// while whoever it asks is away: dokd or Docker may only be restarting, and
 // every build that waits would fail for it, one after the other.
 func (r *Runner) patiently(ctx context.Context, log io.Writer, who string, tries int, away func(error) bool, do func() error) error {
 	until := time.Now().Add(r.Patience)
@@ -270,9 +270,9 @@ func (r *Runner) patiently(ctx context.Context, log io.Writer, who string, tries
 	}
 }
 
-// slipdAway reports whether an error is of a slipd that does not answer,
+// dokdAway reports whether an error is of a dokd that does not answer,
 // rather than what it answered.
-func (r *Runner) slipdAway(err error) bool {
+func (r *Runner) dokdAway(err error) bool {
 	code := status.Code(err)
 	return r.away() || code == codes.Unavailable || code == codes.DeadlineExceeded || code == codes.Canceled
 }
@@ -466,7 +466,7 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 		fmt.Fprintf(log, "\nBuilt %s in %s.\n", job.GetImage(), time.Since(start).Round(time.Second))
 		log.flush()
 		// A build with variables that succeeded was given them: without
-		// this, slipd would not deploy it.
+		// this, dokd would not deploy it.
 		r.setStatus(k, agentv1.BuildState_BUILD_STATE_SUCCEEDED, "", log, job.GetVariables(), site)
 		r.Log.Info("build succeeded", "workload", k.workload, "build", k.number, "image", job.GetImage(),
 			"took", time.Since(start).Round(time.Second))
@@ -491,7 +491,7 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 		if r.Secrets == nil {
 			return nil, errors.New("this agent cannot fetch repository tokens or build variables")
 		}
-		if err := r.patiently(ctx, log, "slipd", 1, r.slipdAway, func() (err error) {
+		if err := r.patiently(ctx, log, "dokd", 1, r.dokdAway, func() (err error) {
 			secrets, err = r.Secrets(ctx, job.GetWorkload(), job.GetNumber())
 			return err
 		}); err != nil {
@@ -555,7 +555,7 @@ func (r *Runner) buildUpload(ctx context.Context, daemon string, job *agentv1.Bu
 	fmt.Fprintf(log, "Fetching the uploaded source\n")
 	var dir string
 	var cleanup func()
-	err := r.patiently(ctx, log, "slipd", 1, r.slipdAway, func() (err error) {
+	err := r.patiently(ctx, log, "dokd", 1, r.dokdAway, func() (err error) {
 		dir, cleanup, err = r.fetchSource(ctx, job)
 		return err
 	})
@@ -685,7 +685,7 @@ func (r *Runner) push(ctx context.Context, image string, log io.Writer) error {
 // authDir is where a build's registry sign-ins are while it runs: in memory,
 // as a file there does not outlive the container.
 func authDir(job *agentv1.Build) string {
-	return fmt.Sprintf("/dev/shm/slipway-auth/%s-%d", job.GetWorkload(), job.GetNumber())
+	return fmt.Sprintf("/dev/shm/dokforge-auth/%s-%d", job.GetWorkload(), job.GetNumber())
 }
 
 // signIn writes the Docker config buildctl signs in to registries with, for
@@ -911,7 +911,7 @@ func (r *Runner) daemonConfig(ctx context.Context, settings *agentv1.BuilderSett
 		// A new configuration needs a new daemon: buildkitd reads it once.
 		raw = append(raw, r.daemonTOML()...)
 	}
-	sum := sha256.Sum256(append([]byte("slipway.buildkit.v1\n"), raw...))
+	sum := sha256.Sum256(append([]byte("dokforge.buildkit.v1\n"), raw...))
 	cfg.Labels[labelSpecHash] = hex.EncodeToString(sum[:])
 	return cfg, nil
 }

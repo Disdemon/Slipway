@@ -17,12 +17,12 @@ import (
 
 	"golang.org/x/net/websocket"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // ShellIdle is how long a terminal session may go without input or output
-// before slipd closes it.
+// before dokd closes it.
 const ShellIdle = 30 * time.Minute
 
 // ShellMessage is a JSON message on a shell WebSocket, in either direction.
@@ -35,7 +35,7 @@ type ShellMessage struct {
 	Resize []int  `json:"resize,omitempty"`
 	EOF    bool   `json:"eof,omitempty"`
 
-	// From slipd: the session started; output (base64); the command ended
+	// From dokd: the session started; output (base64); the command ended
 	// with Exit; or Error, alone, when it could not start.
 	Session string   `json:"session,omitempty"`
 	Command []string `json:"command,omitempty"`
@@ -51,7 +51,7 @@ type ShellMessage struct {
 func (s *server) shell(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	// A WebSocket cannot carry the custom header, so a browser session
-	// must come from slipd's own pages.
+	// must come from dokd's own pages.
 	if p.Token == nil && !webSocketSameOrigin(r) {
 		writeError(w, http.StatusForbidden, errForgery.Error())
 		return
@@ -84,7 +84,7 @@ func (s *server) shell(w http.ResponseWriter, r *http.Request) {
 	ws.ServeHTTP(w, r)
 }
 
-// webSocketSameOrigin checks a browser's WebSocket comes from slipd's own
+// webSocketSameOrigin checks a browser's WebSocket comes from dokd's own
 // pages. Browsers always send Origin on a WebSocket.
 func webSocketSameOrigin(r *http.Request) bool {
 	u, err := url.Parse(r.Header.Get("Origin"))
@@ -247,7 +247,7 @@ wait:
 }
 
 // shellCommand is the command a session ran, as the audit log shows it: a
-// command given is kept, with secrets cut; the shell and consoles slipd
+// command given is kept, with secrets cut; the shell and consoles dokd
 // chose are named.
 func shellCommand(o controlplane.ShellOptions, cmd []string) string {
 	switch {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) Inbox(_ context.Context, u state.User) (controlplane.Inbox, error) {

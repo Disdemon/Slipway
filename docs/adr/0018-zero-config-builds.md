@@ -25,7 +25,7 @@ empty (auto), which builds the Dockerfile if the repository has one and uses
 Railpack if not. A Dockerfile path other than the default means that
 Dockerfile, so a missing one fails the build rather than turning into a
 Railpack build. Changing the builder builds again, as any source change does.
-`slip services create --builder` sets it; the dashboard shows it.
+`dok services create --builder` sets it; the dashboard shows it.
 
 **Everything stays in BuildKit.** The frontend reads the source and the plan
 from the client's disk, not from git, so a build that may use Railpack has a
@@ -45,7 +45,7 @@ directory, with a cache key per service. The work directory is removed
 after each build. BuildKit caches every step: the CLI is downloaded once
 per builder, and a commit is planned once.
 
-**PORT.** Railpack apps listen on `$PORT`, which Slipway does not set. The
+**PORT.** Railpack apps listen on `$PORT`, which DokForge does not set. The
 agent adds `PORT=80` to the plan's variables unless the plan sets PORT, so
 the image listens where a domain routes by default. A service variable
 overrides it, for a domain routed to another port.

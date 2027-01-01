@@ -39,8 +39,8 @@ or after a signal somebody sent, is not a crash. A new deploy starts afresh.
 
 **Why a container exited comes from Docker's event stream**, which reports
 exits, signals and memory kills as they happen. The agent also reads the last
-hour of it when it starts. It sends slipd facts, and slipd words them, once,
-for the dashboard, `slip`, alerts, the AI diagnosis and MCP: "ran out of
+hour of it when it starts. It sends dokd facts, and dokd words them, once,
+for the dashboard, `dok`, alerts, the AI diagnosis and MCP: "ran out of
 memory and was restarted. Its limit is 512 MiB." A failed deploy says so too.
 
 **Two alert rules**, `out_of_memory` and `not_answering`, each hold for half an

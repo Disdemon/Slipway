@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // fixModel diagnoses, and fixes the code with the calls it is given.
@@ -97,7 +97,7 @@ func TestCodeFix(t *testing.T) {
 		return true
 	}
 	cp, err := New(Config{DataDir: t.TempDir(), Hosts: []string{"127.0.0.1"}, AgentEndpoint: "panel.example.com:7443",
-		PublicURL: "https://slip.example.com", GitHubAPI: gh.serve().URL,
+		PublicURL: "https://dok.example.com", GitHubAPI: gh.serve().URL,
 		ResolveBranch: func(context.Context, string, string, string) (string, error) {
 			return "1111111111111111111111111111111111111111", nil
 		},
@@ -161,7 +161,7 @@ func TestCodeFix(t *testing.T) {
 	if _, err := cp.GitHubInstalled(ctx, 5); err != nil {
 		t.Fatal(err)
 	}
-	if a := access("worker"); a.Available || a.Link != "https://github.com/organizations/acme/settings/apps/slipway-test/permissions" {
+	if a := access("worker"); a.Available || a.Link != "https://github.com/organizations/acme/settings/apps/dokforge-test/permissions" {
 		t.Fatalf("read only: %+v", a)
 	}
 	gh.mu.Lock()

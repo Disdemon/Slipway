@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) ServiceUsage(_ context.Context, project, env, name string) (controlplane.ServiceUsage, error) {

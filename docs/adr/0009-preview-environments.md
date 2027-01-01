@@ -9,10 +9,10 @@ The spec's v1 Deployment Engine adds a preview environment per pull request:
 its own URL, a masked copy of the database, a comment on the pull request with
 the link, and removal when the pull request closes or after a time to live.
 
-Slices 1 to 6 gave Slipway everything a preview is made of: projects, services
+Slices 1 to 6 gave DokForge everything a preview is made of: projects, services
 built from git with per-service GitHub webhooks (ADR-007), health-gated
 deploys (ADR-006), domains with automatic HTTPS (ADR-005) and live status
-(ADR-008). Slipway does not manage databases yet, so there is nothing to make
+(ADR-008). DokForge does not manage databases yet, so there is nothing to make
 a masked copy of. The choices made with the user:
 
 - **A preview copies the whole project.** Real apps need their web, API and
@@ -21,7 +21,7 @@ a masked copy of. The choices made with the user:
 - **Production's environment variables, with preview overrides.** A preview
   copies each service's variables and then applies overrides set for the
   project's previews, such as a `DATABASE_URL` for a staging database. Volumes
-  start empty. Masked database copies come once Slipway manages databases.
+  start empty. Masked database copies come once DokForge manages databases.
 - **Open core for now.** The spec puts previews in the paid Team tier; the
   license split is a separate, deliberate step before launch.
 
@@ -33,7 +33,7 @@ A preview is a temporary environment of the project (ADR-010) linked to the
 pull request it is for. Its services are ordinary services, so everything
 that works for a service works for a preview's: placement, builds,
 health-gated deploys and rollback, domains, the service page, the palette,
-`slip ps`, live events. Nothing in the deploy path knows about previews.
+`dok ps`, live events. Nothing in the deploy path knows about previews.
 
 The preview of pull request 12 of project `shop` is the environment `pr-12`
 of `shop` (if that name is taken, `pr-12-2` and so on). Its services run as
@@ -49,8 +49,8 @@ before it was released.*
 Previews are off until turned on per project:
 
 ```sh
-slip previews enable --project shop --domain preview.example.com [--ttl 72h] [--max 5] [--base staging]
-slip previews env set --project shop DATABASE_URL=postgres://staging...
+dok previews enable --project shop --domain preview.example.com [--ttl 72h] [--max 5] [--base staging]
+dok previews env set --project shop DATABASE_URL=postgres://staging...
 ```
 
 - `--domain` is the base for preview URLs. Point a wildcard DNS record
@@ -63,13 +63,13 @@ slip previews env set --project shop DATABASE_URL=postgres://staging...
 - `--base` (default `production`) is the environment previews copy.
 - The preview overrides apply to every service of every preview.
 
-`slip previews disable` removes all of the project's previews and turns them
+`dok previews disable` removes all of the project's previews and turns them
 off.
 
 ### What starts and stops a preview
 
 The GitHub webhook a service already has (ADR-007) now also takes
-`pull_request` events; `slip webhook` lists both events. For a delivery to a
+`pull_request` events; `dok webhook` lists both events. For a delivery to a
 service in a project with previews on:
 
 - `opened`, `reopened` and `synchronize` create the preview or bring it up to
@@ -90,7 +90,7 @@ preview is idempotent, so the second delivery changes nothing.
 
 ### What a preview contains
 
-Each time a preview is created or updated, Slipway copies every service of
+Each time a preview is created or updated, DokForge copies every service of
 the base environment as it is at that moment:
 
 - **Services built from the pull request's repository** get the pull
@@ -112,7 +112,7 @@ the base environment as it is at that moment:
 Environment variables are built in this order:
 
 1. The base service's variables, **without its secrets** (ADR-010).
-   References such as `${{db.SLIPWAY_PRIVATE_HOST}}` stay references, so they
+   References such as `${{db.DOKFORGE_PRIVATE_HOST}}` stay references, so they
    resolve to the preview's own services.
 2. As a safety net for values written before references existed, every
    literal mention of a base service's name on the node network (`shop-api`)
@@ -120,8 +120,8 @@ Environment variables are built in this order:
    environment (`api.shop.com`) becomes its preview host. Only whole names are
    replaced.
 3. The project's preview overrides, which may contain references too.
-4. `SLIPWAY_PREVIEW=true` and `SLIPWAY_PREVIEW_PR` (the pull request number),
-   next to the variables every service gets, such as `SLIPWAY_PUBLIC_URL`.
+4. `DOKFORGE_PREVIEW=true` and `DOKFORGE_PREVIEW_PR` (the pull request number),
+   next to the variables every service gets, such as `DOKFORGE_PUBLIC_URL`.
 
 A reference that cannot resolve in the preview, usually to a secret that was
 not copied, becomes empty, and the pull request comment says which. Anything
@@ -134,7 +134,7 @@ push.
 
 ### Lifetime
 
-A preview's expiry is its last update plus the project's TTL. slipd checks
+A preview's expiry is its last update plus the project's TTL. dokd checks
 once a minute and removes expired previews; a later push to the pull request
 makes it again. Removing a preview deletes its services (the agents remove
 their containers and volumes) and its environment, in one transaction.
@@ -143,7 +143,7 @@ their containers and volumes) and its environment, in one transaction.
 
 Preview builds and deploys set commit statuses on the pull request's commits,
 as any build does (ADR-007), under the preview's own context
-(`slipway/shop/pr-12/web`). When the service has a git token, Slipway also
+(`dokforge/shop/pr-12/web`). When the service has a git token, DokForge also
 posts one comment on the pull request listing the preview's URLs and expiry,
 edits it when the preview is updated, and edits it again when the preview is
 removed. The token then needs write access to pull requests.

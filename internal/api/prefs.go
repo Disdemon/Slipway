@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // prefs answers GET /api/v1/prefs: how the member likes the dashboard.

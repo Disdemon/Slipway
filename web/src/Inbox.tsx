@@ -14,7 +14,7 @@ export type InboxState = { items?: InboxItem[]; unread: number; error?: string; 
 
 export function useInbox(): InboxState {
   const res = useResource(['inbox'], api.inbox)
-  // done is what was just read here, before slipd has said so.
+  // done is what was just read here, before dokd has said so.
   const [done, setDone] = useState<ReadonlySet<string>>(new Set())
   const items = res.data?.items.map((i) => (done.has(i.id) ? { ...i, read: true } : i))
   const read = (list: InboxItem[]) => {
@@ -29,7 +29,7 @@ export function useInbox(): InboxState {
   return { items, unread: items?.filter((i) => !i.read).length ?? 0, error: res.error, read }
 }
 
-export const openInbox = () => window.dispatchEvent(new Event('slipway:inbox'))
+export const openInbox = () => window.dispatchEvent(new Event('dokforge:inbox'))
 
 export function InboxButton({ unread, open, className = '' }: { unread: number; open: boolean; className?: string }) {
   return (
@@ -62,8 +62,8 @@ export function target(i: InboxItem): string {
 }
 
 export function title(i: InboxItem): string {
-  if (i.kind === 'update') return 'Slipway update'
-  if (i.kind === 'approval') return i.open ? 'A fix needs your approval' : i.auto ? 'Slipway tried a fix' : 'Proposed fix'
+  if (i.kind === 'update') return 'DokForge update'
+  if (i.kind === 'approval') return i.open ? 'A fix needs your approval' : i.auto ? 'DokForge tried a fix' : 'Proposed fix'
   if (i.rule === 'deploy_failed' && i.message.startsWith('Build ')) return 'Build failed'
   return ruleNames[i.rule ?? ''] ?? i.rule ?? 'Alert'
 }

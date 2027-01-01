@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// mine is Slipway's own status in these tests.
-func mine(context string) bool { return context == "slipway/shop/web" }
+// mine is DokForge's own status in these tests.
+func mine(context string) bool { return context == "dokforge/shop/web" }
 
 func wantChecks(t *testing.T, got []Check, want ...Check) {
 	t.Helper()
@@ -25,9 +25,9 @@ func TestGitHubChecks(t *testing.T) {
 	srv := answers(t, map[string]string{
 		base + "/status?per_page=100&page=1": `{"statuses":[
 			{"context":"ci/build","state":"success","target_url":"https://ci.example.com/1"},
-			{"context":"slipway/tests","state":"success"},
+			{"context":"dokforge/tests","state":"success"},
 			{"context":"ci/lint","state":"error","target_url":"javascript:alert(1)"},
-			{"context":"slipway/shop/web","state":"pending"}]}`,
+			{"context":"dokforge/shop/web","state":"pending"}]}`,
 		base + "/check-runs?per_page=100&page=1&filter=latest": `{"check_runs":[
 			{"name":"test","status":"completed","conclusion":"success","html_url":"https://github.com/o/r/runs/1"},
 			{"name":"docs","status":"completed","conclusion":"skipped"},
@@ -46,7 +46,7 @@ func TestGitHubChecks(t *testing.T) {
 	suites := "https://github.com/o/r/commit/abc/checks"
 	wantChecks(t, got,
 		Check{Name: "ci/build", State: CheckPassed, URL: "https://ci.example.com/1"},
-		Check{Name: "slipway/tests", State: CheckPassed},
+		Check{Name: "dokforge/tests", State: CheckPassed},
 		Check{Name: "ci/lint", State: CheckFailed},
 		Check{Name: "test", State: CheckPassed, URL: "https://github.com/o/r/runs/1"},
 		Check{Name: "docs", State: CheckPassed},
@@ -57,7 +57,7 @@ func TestGitHubChecks(t *testing.T) {
 	)
 }
 
-// A GitHub App made before Slipway asked to read checks must say so, not
+// A GitHub App made before DokForge asked to read checks must say so, not
 // pass the commit on its statuses alone.
 func TestGitHubChecksWithoutAccess(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +90,7 @@ func TestGitLabChecks(t *testing.T) {
 				{"name":"deploy","status":"manual","allow_failure":true},
 				{"name":"approve","status":"manual"},
 				{"name":"flaky","status":"failed","allow_failure":true},
-				{"name":"slipway/shop/web","status":"pending"}]`,
+				{"name":"dokforge/shop/web","status":"pending"}]`,
 			pipelines: `[{"id":1,"status":"failed","source":"external"},{"id":2,"status":"running","source":"push"}]`,
 		}, []Check{
 			{Name: "build", State: CheckPassed, URL: "https://gitlab.example.com/j/1"},
@@ -127,7 +127,7 @@ func TestGiteaChecks(t *testing.T) {
 			{"context":"ci / slow","status":"pending"},
 			{"context":"ci / warn","status":"warning"},
 			{"context":"older","state":"success"},
-			{"context":"slipway/shop/web","status":"pending"}]}`,
+			{"context":"dokforge/shop/web","status":"pending"}]}`,
 		"/repos/o/r/commits/abc/status?limit=50&page=2": `{"statuses":[{"context":"last","status":"success"}]}`,
 		"/repos/o/r/commits/abc/status?limit=50&page=3": `{"statuses":[]}`,
 	})
@@ -150,7 +150,7 @@ func TestBitbucketChecks(t *testing.T) {
 		"/repositories/o/r/commit/abc/statuses?pagelen=100": `{"values":[
 			{"key":"a","name":"Build","state":"SUCCESSFUL","url":"https://ci.example.com/a"},
 			{"key":"b","state":"INPROGRESS"},
-			{"key":"slipway/shop/web","state":"INPROGRESS"}],
+			{"key":"dokforge/shop/web","state":"INPROGRESS"}],
 			"next":"SERVER/repositories/o/r/commit/abc/statuses?page=2"}`,
 		"/repositories/o/r/commit/abc/statuses?page=2": `{"values":[{"key":"c","state":"STOPPED"}]}`,
 		// A list that goes on elsewhere is not followed, nor taken as whole.
@@ -191,8 +191,8 @@ func TestCheckHooks(t *testing.T) {
 		repository                          string // empty: ignored
 	}{
 		{"github status", GitHub, "X-GitHub-Event", "status", `{"sha":"ABC","context":"ci",` + gh + `}`, "https://github.com/o/r.git"},
-		{"github own status", GitHub, "X-GitHub-Event", "status", `{"sha":"abc","context":"slipway/p/web",` + gh + `}`, ""},
-		{"a user's status under slipway/", GitHub, "X-GitHub-Event", "status", `{"sha":"abc","context":"slipway/tests",` + gh + `}`, "https://github.com/o/r.git"},
+		{"github own status", GitHub, "X-GitHub-Event", "status", `{"sha":"abc","context":"dokforge/p/web",` + gh + `}`, ""},
+		{"a user's status under dokforge/", GitHub, "X-GitHub-Event", "status", `{"sha":"abc","context":"dokforge/tests",` + gh + `}`, "https://github.com/o/r.git"},
 		{"github check run", GitHub, "X-GitHub-Event", "check_run", `{"check_run":{"head_sha":"abc"},` + gh + `}`, "https://github.com/o/r.git"},
 		{"github check suite", GitHub, "X-GitHub-Event", "check_suite", `{"check_suite":{"head_sha":"abc"},"repository":{"full_name":"o/r"}}`, "https://github.com/o/r.git"},
 		{"gitlab pipeline", GitLab, "X-Gitlab-Event", "Pipeline Hook", `{"object_attributes":{"sha":"abc"},"project":{"git_http_url":"https://gitlab.com/o/r.git"}}`, "https://gitlab.com/o/r.git"},

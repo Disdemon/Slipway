@@ -18,9 +18,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/s3"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/s3"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // The storage side of restic volume backups. A node never holds the
@@ -45,7 +45,7 @@ var objectTypes = []string{"keys", "locks", "data", "index", "snapshots"}
 // is sent by StreamBackup instead.
 var ErrBackupStreamed = errors.New("this backup is sent as it is made")
 
-// restics is what slipd holds in memory for restic: the snapshots each
+// restics is what dokd holds in memory for restic: the snapshots each
 // running backup made, which it may forget again, and the downloads.
 type restics struct {
 	mu    sync.Mutex
@@ -407,7 +407,7 @@ func (cp *ControlPlane) BackupRepositories(ctx context.Context) ([]BackupReposit
 	return out, nil
 }
 
-// keepPassword backs slipd up, if its backups are on, once a repository has
+// keepPassword backs dokd up, if its backups are on, once a repository has
 // been made that none of them know: without its password the volume backups
 // in it cannot be opened, and the next night can be too late.
 func (cp *ControlPlane) keepPassword(ctx context.Context, serviceID string) {

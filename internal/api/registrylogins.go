@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 // The routes of registry sign-ins; see docs/adr/0071-registry-sign-ins.md.

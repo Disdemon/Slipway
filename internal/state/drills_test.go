@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestDrillSettings(t *testing.T) {
@@ -192,9 +192,9 @@ func TestPITR(t *testing.T) {
 	// It runs with archiving into its spool volume.
 	w := svc.Workload()
 	if !slices.ContainsFunc(w.Volumes, func(v workload.Volume) bool { return v.Name == "shop-db-wal" && v.Path == WALSpool }) ||
-		len(w.Command) != 3 || !strings.Contains(w.Command[2], "chown postgres:postgres /slipway-wal") ||
+		len(w.Command) != 3 || !strings.Contains(w.Command[2], "chown postgres:postgres /dokforge-wal") ||
 		!strings.Contains(w.Command[2], "exec docker-entrypoint.sh postgres") || !strings.Contains(w.Command[2], "'archive_mode=on'") ||
-		!strings.Contains(w.Command[2], "archive_command=if [ -f /slipway-wal/%f ]") {
+		!strings.Contains(w.Command[2], "archive_command=if [ -f /dokforge-wal/%f ]") {
 		t.Fatalf("workload %+v %q", w.Volumes, w.Command)
 	}
 	if err := w.Validate(); err != nil {

@@ -14,15 +14,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/cpbackup"
-	"github.com/Disdemon/Slipway/internal/dbdata"
-	"github.com/Disdemon/Slipway/internal/files"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/uptime"
-	"github.com/Disdemon/Slipway/internal/version"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/cpbackup"
+	"github.com/Disdemon/DokForge/internal/dbdata"
+	"github.com/Disdemon/DokForge/internal/files"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/version"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 type fakeControlPlane struct {
@@ -273,7 +273,7 @@ func (f *fakeControlPlane) CreateJoinToken(_ context.Context, ttl time.Duration,
 	if uses > controlplane.MaxTokenUses {
 		return controlplane.IssuedToken{}, controlplane.ErrInvalidArgument
 	}
-	return controlplane.IssuedToken{Token: "sj1.x", Uses: uses, JoinCommand: "slip-agent join"}, nil
+	return controlplane.IssuedToken{Token: "sj1.x", Uses: uses, JoinCommand: "dok-agent join"}, nil
 }
 
 func (f *fakeControlPlane) ListNodes(context.Context) ([]controlplane.NodeStatus, error) {

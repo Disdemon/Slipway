@@ -13,7 +13,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const kinds: { id: Want; label: string; about: string; for: 'viewer' | 'developer' | 'admin' }[] = [
   { id: 'alerts', label: 'Alerts', about: 'An app stops, a deploy fails, a disk fills up. You also get a silent update when it is over.', for: 'viewer' },
   { id: 'approvals', label: 'Fixes to approve', about: 'The AI proposed a fix that waits for someone’s approval.', for: 'developer' },
-  { id: 'updates', label: 'New versions', about: 'A newer Slipway is ready to install.', for: 'admin' },
+  { id: 'updates', label: 'New versions', about: 'A newer DokForge is ready to install.', for: 'admin' },
 ]
 
 function Wants({ user, value, onChange, disabled }: { user: User; value: Want[]; onChange: (w: Want[]) => void; disabled?: boolean }) {
@@ -53,7 +53,7 @@ function AddToHomeScreen() {
     <ol className="list-decimal space-y-1 pl-5 text-sm text-zinc-300 marker:text-zinc-500">
       <li>In Safari, tap <b className="font-medium text-zinc-100">Share</b>, the square with an arrow pointing up. It may be under <b className="font-medium text-zinc-100">•••</b>.</li>
       <li>Choose <b className="font-medium text-zinc-100">Add to Home Screen</b>.</li>
-      <li>Open Slipway from there, sign in, and go to <b className="font-medium text-zinc-100">Menu → Settings → Your devices</b>.</li>
+      <li>Open DokForge from there, sign in, and go to <b className="font-medium text-zinc-100">Menu → Settings → Your devices</b>.</li>
     </ol>
   )
 }
@@ -61,10 +61,10 @@ function AddToHomeScreen() {
 function InstallPart() {
   const offer = useInstall()
   if (installed()) {
-    return <Part icon="phone" title="Installed" side={<Pill tone="ok">Done</Pill>}><p className="text-sm text-zinc-400">Slipway is an app on this device, in a window of its own.</p></Part>
+    return <Part icon="phone" title="Installed" side={<Pill tone="ok">Done</Pill>}><p className="text-sm text-zinc-400">DokForge is an app on this device, in a window of its own.</p></Part>
   }
   return (
-    <Part icon="phone" title="Install Slipway" side={offer && <Button size="sm" variant="accent" onClick={() => void install()}>Install</Button>}>
+    <Part icon="phone" title="Install DokForge" side={offer && <Button size="sm" variant="accent" onClick={() => void install()}>Install</Button>}>
       <p className="text-sm text-zinc-400">
         It then opens from its own icon, without the browser around it.
         {!offer && !apple && ' Look in your browser’s menu for Install, Add to Home screen or, in Safari on a Mac, Add to Dock.'}
@@ -97,8 +97,8 @@ function NotifyPart({ user, device, onChange }: { user: User; device?: Device; o
     return (
       <Part icon="bell" title={title}>
         <p className="text-sm text-zinc-400">
-          {can_ === 'https' && 'Browsers allow notifications only at an address that starts with https. Open Slipway at its https address instead of this one.'}
-          {can_ === 'home-screen' && 'An iPhone or iPad allows them once Slipway is on its Home Screen. Follow the steps above first.'}
+          {can_ === 'https' && 'Browsers allow notifications only at an address that starts with https. Open DokForge at its https address instead of this one.'}
+          {can_ === 'home-screen' && 'An iPhone or iPad allows them once DokForge is on its Home Screen. Follow the steps above first.'}
           {can_ === 'no' && (apple ? 'They need iOS 16.4 or later. Update it in the settings of your device.' : 'This browser cannot show notifications from a website. Try another, or your phone.')}
         </p>
       </Part>
@@ -107,9 +107,9 @@ function NotifyPart({ user, device, onChange }: { user: User; device?: Device; o
   if (!device) {
     return (
       <Part icon="bell" title={title} side={<Pill>Off</Pill>}>
-        <p className="text-sm text-zinc-400">Know when an app stops, a deploy fails{can(user, 'developer') && ' or a fix waits for your approval'}, even while Slipway is closed. Once they are on, you choose what they are about.</p>
+        <p className="text-sm text-zinc-400">Know when an app stops, a deploy fails{can(user, 'developer') && ' or a fix waits for your approval'}, even while DokForge is closed. Once they are on, you choose what they are about.</p>
         {Notification.permission === 'denied'
-          ? <p className="text-sm text-amber-300">This browser blocks notifications from Slipway. Allow them in its settings for this site, then reload the page.</p>
+          ? <p className="text-sm text-amber-300">This browser blocks notifications from DokForge. Allow them in its settings for this site, then reload the page.</p>
           : <Button variant="accent" busy={busy === 'on'} className="max-sm:h-10 max-sm:w-full"
             onClick={() => void run('on', () => (key.data ? turnOn(user.id, key.data.key, all) : Promise.reject(new Error(key.error ?? 'Not ready yet. Try again in a moment.')))
               .then(() => toast('Notifications are on')))}>Turn on notifications</Button>}
@@ -157,7 +157,7 @@ export function DevicesCards({ user }: { user: User }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-zinc-100">{d.name}</span>
                   <span className="block text-xs text-zinc-400">
-                    {d.gone ? <span className="text-amber-300">Stopped taking notifications. Open Slipway there to start them again.</span>
+                    {d.gone ? <span className="text-amber-300">Stopped taking notifications. Open DokForge there to start them again.</span>
                       : <>{kinds.filter((k) => d.wants.includes(k.id)).map((k) => k.label).join(', ')} · {d.sent_at ? <>last notified <Time iso={d.sent_at} /></> : 'nothing sent yet'}</>}
                   </span>
                 </span>

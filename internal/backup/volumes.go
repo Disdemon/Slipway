@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // Volume backups: a copy of the files in a service's volumes, one archive
@@ -37,10 +37,10 @@ const volumesDir = "/volumes"
 
 // LabelHelper marks a helper container with the workload whose volumes it
 // mounts.
-const LabelHelper = "slipway.volume-helper"
+const LabelHelper = "dokforge.volume-helper"
 
 // restoreFile is the archive in the helper container.
-const restoreFile = "slipway-restore.tar.gz"
+const restoreFile = "dokforge-restore.tar.gz"
 
 // unpack empties each volume named in its arguments, then unpacks the
 // archive into them as root, which keeps each file's owner and mode.
@@ -233,7 +233,7 @@ func (r *Runner) helper(ctx context.Context, d VolumeDocker, job *agentv1.Backup
 			Type: "volume", Source: v.GetVolume(), Target: volumesDir + "/" + v.GetName(), ReadOnly: readOnly,
 		})
 	}
-	name := fmt.Sprintf("slipway-volume-%s-%s-%d", kind, job.GetWorkload(), job.GetNumber())
+	name := fmt.Sprintf("dokforge-volume-%s-%s-%d", kind, job.GetWorkload(), job.GetNumber())
 	return d.CreateContainer(ctx, name, cfg)
 }
 
@@ -283,7 +283,7 @@ func (r *Runner) volumeBackup(ctx context.Context, job *agentv1.Backup) (int64, 
 	}
 	defer r.removeHelper(d, id)
 
-	f, err := os.CreateTemp(r.TempDir, "slipway-backup-*")
+	f, err := os.CreateTemp(r.TempDir, "dokforge-backup-*")
 	if err != nil {
 		return 0, err
 	}
@@ -474,7 +474,7 @@ func (r *Runner) volumeRestore(ctx context.Context, job *agentv1.Backup) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(r.TempDir, "slipway-restore-*")
+	f, err := os.CreateTemp(r.TempDir, "dokforge-restore-*")
 	if err != nil {
 		return err
 	}

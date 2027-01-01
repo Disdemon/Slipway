@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Domain rules and maintenance mode: what a node's proxy does for a domain

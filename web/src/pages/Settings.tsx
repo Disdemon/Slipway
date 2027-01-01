@@ -34,21 +34,21 @@ type Section = 'account' | 'appearance' | 'devices' | 'tools' | 'tokens' | 'team
 const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean; group?: string }[] = [
   { id: 'account', group: 'You', label: 'Account', icon: 'lock', about: 'Your password and how you sign in.' },
   { id: 'appearance', label: 'Appearance', icon: 'sun', about: 'How the dashboard looks to you, in every browser you sign in with.' },
-  { id: 'devices', label: 'Your devices', icon: 'phone', about: 'Install Slipway like an app, and get notified when something needs you.' },
+  { id: 'devices', label: 'Your devices', icon: 'phone', about: 'Install DokForge like an app, and get notified when something needs you.' },
   { id: 'tools', label: 'AI tools', icon: 'terminal', about: 'Let Claude, Cursor and other AI tools work with your apps, as you.' },
   { id: 'tokens', label: 'API tokens', icon: 'key', about: 'Keys for scripts and CI.' },
   { id: 'git', group: 'Connections', label: 'Git', icon: 'git', about: 'Where your code lives, so pushes deploy.', admin: true },
   { id: 'registries', label: 'Registries', icon: 'box', about: 'Sign-ins for the places that hold your private images.', admin: true },
-  { id: 'servers', label: 'Cloud and DNS', icon: 'globe', about: 'Accounts Slipway may make servers, DNS records and certificates with.', admin: true },
+  { id: 'servers', label: 'Cloud and DNS', icon: 'globe', about: 'Accounts DokForge may make servers, DNS records and certificates with.', admin: true },
   { id: 'templates', label: 'Templates', icon: 'layers', about: 'Where ready-made apps come from.', admin: true },
   { id: 'team', group: 'Team and safety', label: 'Team', icon: 'user', about: 'Who can sign in here, and what they may do.', admin: true },
   { id: 'scanning', label: 'Image scanning', icon: 'shield', about: 'Known security holes in what your apps are made of.', admin: true },
-  { id: 'backups', label: 'Backups', icon: 'disk', about: 'Where backups go, and a copy of Slipway itself.', admin: true },
-  { id: 'notifications', label: 'Alerts and email', icon: 'bell', about: 'What Slipway warns about, and the server it sends email with.', admin: true },
-  { id: 'address', group: 'Slipway', label: 'Address', icon: 'home', about: 'The domain this dashboard opens at.', admin: true },
+  { id: 'backups', label: 'Backups', icon: 'disk', about: 'Where backups go, and a copy of DokForge itself.', admin: true },
+  { id: 'notifications', label: 'Alerts and email', icon: 'bell', about: 'What DokForge warns about, and the server it sends email with.', admin: true },
+  { id: 'address', group: 'DokForge', label: 'Address', icon: 'home', about: 'The domain this dashboard opens at.', admin: true },
   { id: 'logs', label: 'Logs and audit', icon: 'terminal', about: 'How long logs are kept, and who did what.', admin: true },
   { id: 'ai', label: 'AI', icon: 'sparkle', about: 'Diagnosis, and what it may change without asking.', admin: true },
-  { id: 'updates', label: 'Updates', icon: 'refresh', about: 'The version of Slipway that runs.', admin: true },
+  { id: 'updates', label: 'Updates', icon: 'refresh', about: 'The version of DokForge that runs.', admin: true },
 ]
 
 // Addresses from before Settings had sections.
@@ -138,7 +138,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
       <Card title="Your tokens">
         <div className="space-y-3 border-b border-line px-5 py-4">
           <p className="text-sm text-zinc-400">
-            For scripts and CI: <Code>SLIP_TOKEN=… slip deploy web</Code>. On your own computer, <Code>slip login</Code> makes one for you.
+            For scripts and CI: <Code>DOK_TOKEN=… dok deploy web</Code>. On your own computer, <Code>dok login</Code> makes one for you.
             Give each no more than it needs. <Link to="/settings#tools" className="text-zinc-200 underline">AI tools</Link> sign in without one.
           </p>
           <form onSubmit={create} className="space-y-2">

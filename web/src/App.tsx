@@ -38,7 +38,7 @@ function Gate() {
   // Who was signed in last. What was fetched for them is dropped when they
   // sign out, and for somebody else the dashboard starts over.
   const who = useRef<string>(undefined)
-  // check looks who is signed in, and says whether slipd answered. While it
+  // check looks who is signed in, and says whether dokd answered. While it
   // does not, the page that is there stays.
   const check = useCallback(() =>
     api
@@ -115,8 +115,8 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   useEffect(() => { if (known) badge(inbox.unread) }, [known, inbox.unread])
   useEffect(() => {
     const toggle = () => { setMenu(false); setInboxOpen((o) => !o) }
-    window.addEventListener('slipway:inbox', toggle)
-    return () => window.removeEventListener('slipway:inbox', toggle)
+    window.addEventListener('dokforge:inbox', toggle)
+    return () => window.removeEventListener('dokforge:inbox', toggle)
   }, [])
 
   let page: ReactNode
@@ -217,7 +217,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
         {inbox}
       </div>
       <div className="px-3">
-        <button type="button" onClick={() => window.dispatchEvent(new Event('slipway:palette'))}
+        <button type="button" onClick={() => window.dispatchEvent(new Event('dokforge:palette'))}
           className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-500 hover:border-line-strong hover:text-zinc-300">
           <Icon name="search" className="size-3.5" /> Search or ask
           <kbd className="ml-auto max-md:hidden rounded border border-line px-1 font-sans text-2xs text-zinc-500">{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
@@ -247,7 +247,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-200 ring-1 ring-line-strong" aria-hidden>{user.email[0]}</span>
             <span className="sr-only">Account</span>
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{user.email}</span>
-            {!connected && <span title="Reconnecting to slipd…"><StatusDot tone="warn" /></span>}
+            {!connected && <span title="Reconnecting to dokd…"><StatusDot tone="warn" /></span>}
             <Icon name="dots" className="text-zinc-500" />
           </button>
         )}>
@@ -258,7 +258,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
               <MenuItem onClick={() => { navigate('/settings#appearance') }}><Icon name="sun" className="text-zinc-500" />Themes and text size</MenuItem>
               <MenuItem onClick={() => { navigate('/settings#devices') }}><Icon name="phone" className="text-zinc-500" />Your devices</MenuItem>
               <MenuItem onClick={() => { navigate('/settings#account') }}><Icon name="user" className="text-zinc-500" />Your account</MenuItem>
-              <MenuItem hint={<kbd className="font-sans">?</kbd>} onClick={() => { window.dispatchEvent(new Event('slipway:shortcuts')) }}><Icon name="keyboard" className="text-zinc-500" />Keyboard shortcuts</MenuItem>
+              <MenuItem hint={<kbd className="font-sans">?</kbd>} onClick={() => { window.dispatchEvent(new Event('dokforge:shortcuts')) }}><Icon name="keyboard" className="text-zinc-500" />Keyboard shortcuts</MenuItem>
               <MenuItem onClick={onSignOut}><Icon name="logout" className="text-zinc-500" />Sign out</MenuItem>
         </Menu>
       </div>

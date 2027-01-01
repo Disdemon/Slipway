@@ -28,7 +28,7 @@ func (s *server) useLeftDatabase(w http.ResponseWriter, r *http.Request) {
 		// Name is what to call it; empty for the name it had.
 		Name string `json:"name"`
 		// Node is the server with the files, if its server was removed from
-		// Slipway and joined again since.
+		// DokForge and joined again since.
 		Node string `json:"node"`
 	}
 	if !decodeStrict(w, r, &req, 1<<10) {

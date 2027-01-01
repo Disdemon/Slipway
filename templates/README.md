@@ -1,16 +1,16 @@
 # Templates
 
-Maintained apps Slipway deploys in a step, with their databases: in the
+Maintained apps DokForge deploys in a step, with their databases: in the
 dashboard under **Create → Template**, or with
-`slip templates deploy --project P --domain app.example.com <template>`.
-Each folder is one template, built into `slipd`. Between two releases, servers
+`dok templates deploy --project P --domain app.example.com <template>`.
+Each folder is one template, built into `dokd`. Between two releases, servers
 fetch the ones that changed on main and passed their test. See
 [ADR-021](../docs/adr/0021-templates.md) and
 [ADR-123](../docs/adr/0123-templates-between-releases.md).
 
 ## A template
 
-`slipway.toml` is what it deploys, as [ADR-020](../docs/adr/0020-slipway-toml.md)
+`dokforge.toml` is what it deploys, as [ADR-020](../docs/adr/0020-dokforge-toml.md)
 describes, with:
 
 - `{{domain}}` and the template's other inputs filled in, in strings;
@@ -22,8 +22,8 @@ describes, with:
   `data` would be this one's too;
 - every image pinned to a version (`ghost:6.83.0-alpine`), or to a digest
   for an image that only publishes `latest`;
-- the app's own URL from `${{name.SLIPWAY_PUBLIC_URL}}`, and a database's
-  host from `${{name-db.SLIPWAY_PRIVATE_HOST}}`.
+- the app's own URL from `${{name.DOKFORGE_PUBLIC_URL}}`, and a database's
+  host from `${{name-db.DOKFORGE_PRIVATE_HOST}}`.
 
 `template.toml` describes it:
 
@@ -32,7 +32,7 @@ title = "Directus"
 description = "One sentence."
 category = "CMS"
 website = "https://directus.io"
-# Only if an older Slipway would load it and get it wrong: the release it needs.
+# Only if an older DokForge would load it and get it wrong: the release it needs.
 # A setting an older one does not know needs no such line.
 needs = "v0.6.0"
 # Generated secrets the person needs, shown once when it is deployed.
@@ -50,7 +50,7 @@ kind = "email"
 
 # Secrets made for each service when it is deployed, as hex:N or base64:N
 # (N random bytes) or alnum:N (N letters and digits). Each must be in the
-# service's secrets = [...] in slipway.toml.
+# service's secrets = [...] in dokforge.toml.
 [generate.directus]
 SECRET = "alnum:48"
 ADMIN_PASSWORD = "alnum:24"
@@ -64,14 +64,14 @@ contains = "pong"
 
 ## Testing
 
-`go test ./templates` checks every template renders into a slipway.toml
-Slipway runs without warnings. The **Templates** workflow deploys the
+`go test ./templates` checks every template renders into a dokforge.toml
+DokForge runs without warnings. The **Templates** workflow deploys the
 templates a pull request changes on a fresh server and runs their checks;
 every Monday it deploys all of them, and opens an issue when one fails.
 Run it yourself, as root on a disposable Linux machine with Docker:
 
 ```sh
-for c in slipd slip-agent slip; do CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"; done
+for c in dokd dok-agent dok; do CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"; done
 sudo deploy/test-templates.sh dist umami gitea
 ```
 

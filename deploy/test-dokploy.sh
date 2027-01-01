@@ -3,19 +3,19 @@
 # .github/workflows/dokploy.yml and docs/adr/0120, 0124 and 0137). A container
 # with systemd is the server. Dokploy's own installer runs in it; its API makes
 # apps, a database and a Compose app. Then, with visitors coming all the time:
-# install Slipway beside it, move in, copy the data, switch some domains by
+# install DokForge beside it, move in, copy the data, switch some domains by
 # hand, move the other apps over with one press, which is broken off twice, let
 # Dokploy clean up, go back and move over again, take over the ports with the
 # agent killed halfway, give them back, take them again, restart the server,
 # turn Dokploy off, on and off, and delete it. In the end the server has only
-# Slipway.
+# DokForge.
 # Needs root, Docker and jq. Downloads Dokploy.
 # Usage: sudo deploy/test-dokploy.sh DIST [DOKPLOY_VERSION]
 set -eu
 dist="$(realpath "${1:?usage: test-dokploy.sh DIST [DOKPLOY_VERSION]}")"
 version="${2:-latest}"
 here="$(realpath "$(dirname "$0")")"
-domain="slipway.localhost"
+domain="dokforge.localhost"
 work="$(mktemp -d)"
 trap 'kill "$(cat "$work/visits.pid" 2>/dev/null)" 2>/dev/null || true; docker rm -f server >/dev/null 2>&1 || true; docker volume rm server-docker >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
@@ -31,9 +31,9 @@ fail() {
 	on docker ps -a >&2 || true
 	on sh -c 'docker ps -aq | xargs docker inspect --format "{{.Name}} {{.State.Status}} {{json .Mounts}} {{json .NetworkSettings.Networks}}"' 2>&1 | cut -c1-1500 >&2 || true
 	on docker service ls >&2 || true
-	on sh -c 'tail -n 60 /etc/dokploy/traefik/dynamic/*.yml; cat /var/lib/slip-agent/beside.json*' >&2 || true
+	on sh -c 'tail -n 60 /etc/dokploy/traefik/dynamic/*.yml; cat /var/lib/dok-agent/beside.json*' >&2 || true
 	on docker logs --tail 40 dokploy-traefik >&2 || true
-	on journalctl -u slipd -u slip-agent --no-pager -n 150 >&2 || true
+	on journalctl -u dokd -u dok-agent --no-pager -n 150 >&2 || true
 	exit 1
 }
 retry() { # TRIES DESCRIPTION COMMAND...
@@ -48,9 +48,9 @@ retry() { # TRIES DESCRIPTION COMMAND...
 }
 at() { curl -sS -k --max-time 10 --resolve "$1:443:$ip" "https://$1${2:-/}"; }
 serves() { at "$1" | grep -qF "$2"; }
-api() { # METHOD PATH [BODY]: a request to Slipway's dashboard
+api() { # METHOD PATH [BODY]: a request to DokForge's dashboard
 	curl --fail-with-body -sS -k --max-time 60 --resolve "$domain:443:$ip" -b "$work/jar" -c "$work/jar" \
-		-H "X-Slipway-Request: 1" -H "Content-Type: application/json" -X "$1" "https://$domain$2" ${3:+--data "$3"}
+		-H "X-Dokforge-Request: 1" -H "Content-Type: application/json" -X "$1" "https://$domain$2" ${3:+--data "$3"}
 }
 dok() { # PROCEDURE BODY: a request to Dokploy, as its owner
 	curl --fail-with-body -sS --max-time 300 -b "$work/dokjar" -c "$work/dokjar" -H "Content-Type: application/json" \
@@ -66,12 +66,12 @@ change() { # BODY: and wait for it
 	failed="$(platform '.failed // ""' || true)"
 	[ "$failed" = '""' ] || fail "$1: $failed"
 }
-# mine is that all that moved answers, from Slipway.
+# mine is that all that moved answers, from DokForge.
 mine() {
-	retry "${1:-60}" "the website does not answer from Slipway" serves web.localhost "first web"
-	retry 60 "docs.web does not answer from Slipway" serves docs.web.localhost "first dot"
-	retry 60 "docs-web does not answer from Slipway" serves docs-web.localhost "first dash"
-	retry 60 "the wiki does not answer from Slipway" serves wiki.localhost "first wiki"
+	retry "${1:-60}" "the website does not answer from DokForge" serves web.localhost "first web"
+	retry 60 "docs.web does not answer from DokForge" serves docs.web.localhost "first dot"
+	retry 60 "docs-web does not answer from DokForge" serves docs-web.localhost "first dash"
+	retry 60 "the wiki does not answer from DokForge" serves wiki.localhost "first wiki"
 }
 # lost FROM: the longest time between two answers in the visitors' log since
 # line FROM, in seconds.
@@ -87,7 +87,7 @@ done
 modprobe -a vxlan ip_vs wireguard br_netfilter || true
 
 step "a server"
-docker build -q -t slipway-test-server - >/dev/null <<'EOF'
+docker build -q -t dokforge-test-server - >/dev/null <<'EOF'
 FROM ubuntu:24.04
 RUN apt-get update -q && apt-get install -yq --no-install-recommends systemd systemd-sysv dbus ca-certificates curl jq iproute2 iptables openssl procps kmod cron gnupg gawk >/dev/null \
  && systemctl mask systemd-resolved systemd-networkd systemd-udevd getty.target console-getty.service && rm -rf /var/lib/apt/lists/*
@@ -96,7 +96,7 @@ CMD ["/sbin/init"]
 EOF
 docker volume create server-docker >/dev/null
 docker run -d --privileged --cgroupns=private --name server --hostname server --tmpfs /run --tmpfs /run/lock \
-	-v server-docker:/var/lib/docker -v /lib/modules:/lib/modules:ro -v "$dist:/dist:ro" -v "$here:/deploy:ro" slipway-test-server >/dev/null
+	-v server-docker:/var/lib/docker -v /lib/modules:/lib/modules:ro -v "$dist:/dist:ro" -v "$here:/deploy:ro" dokforge-test-server >/dev/null
 ip="$(docker inspect server --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
 booted() { case "$(on systemctl is-system-running 2>/dev/null || true)" in running | degraded) ;; *) return 1 ;; esac; }
 retry 60 "the server never started" booted
@@ -142,7 +142,7 @@ dok compose.update "{\"composeId\":\"$wiki\",\"sourceType\":\"raw\",\"composeFil
 dok domain.create "{\"host\":\"wiki.localhost\",\"path\":\"/\",\"port\":80,\"https\":true,\"certificateType\":\"letsencrypt\",\"composeId\":\"$wiki\",\"serviceName\":\"wiki\",\"domainType\":\"compose\"}" >/dev/null
 dok compose.deploy "{\"composeId\":\"$wiki\"}" >/dev/null
 
-old() { on docker ps --format '{{.ID}} {{.Names}}' | awk -v n="$1" '$2 ~ "^" n "-" && $2 !~ /slipway/ { print $1; exit }'; }
+old() { on docker ps --format '{{.ID}} {{.Names}}' | awk -v n="$1" '$2 ~ "^" n "-" && $2 !~ /dokforge/ { print $1; exit }'; }
 say() { c="$(old "$1")"; [ -n "$c" ] && on docker exec "$c" sh -c "echo '$2 $1' >/usr/share/nginx/html/index.html"; }
 psql_old() { on docker exec "$(old main-db)" psql -h 127.0.0.1 -U shop -d "$1" -v ON_ERROR_STOP=1 -tAc "$2"; }
 for s in web dot dash bot wiki; do retry 240 "$s never ran at Dokploy" say "$s" first; done
@@ -168,12 +168,12 @@ step "a look before installing, which changes nothing"
 on sh /deploy/install.sh --check --beside dokploy --domain "$domain" --binaries /dist --unsigned >"$work/check.log" 2>&1 || { cat "$work/check.log" >&2; fail "the look finds a problem"; }
 cat "$work/check.log"
 [ "$(on docker ps --format '{{.Names}}' | sort)" = "$others" ] || fail "the look changed what runs"
-on test ! -e /usr/local/bin/slipd || fail "the look installed something"
+on test ! -e /usr/local/bin/dokd || fail "the look installed something"
 
 step "install beside it"
 on sh /deploy/install.sh --binaries /dist --unsigned --domain "$domain" --beside dokploy >"$work/install.log" 2>&1 || { tail -n 40 "$work/install.log" >&2; fail "the installer"; }
 retry 90 "the dashboard does not answer through Dokploy's proxy" at "$domain" /healthz
-api POST /api/v1/auth/setup "{\"code\":\"$(on cat /var/lib/slipd/setup-code)\",\"email\":\"ci@example.com\",\"password\":\"$password\"}" >/dev/null || fail "setup"
+api POST /api/v1/auth/setup "{\"code\":\"$(on cat /var/lib/dokd/setup-code)\",\"email\":\"ci@example.com\",\"password\":\"$password\"}" >/dev/null || fail "setup"
 retry 60 "the server does not say it is shared" node '.beside.title == "Dokploy" and (.beside.others | index("web.localhost"))'
 node="$(node .id | tr -d '"')"
 
@@ -198,11 +198,11 @@ for s in $services; do
 	retry 240 "the data of $s never came over: $(copy "$s" .)" copy "$s" '.status != "running"'
 	copy "$s" '.status == "succeeded"' >/dev/null || fail "copy of $s: $(copy "$s" .)"
 done
-new_db() { on docker ps --format '{{.ID}} {{.Names}} {{.Image}}' | awk '$2 ~ /slipway/ && $2 ~ /main-db/ && $3 ~ /postgres/ { print $1; exit }'; }
+new_db() { on docker ps --format '{{.ID}} {{.Names}} {{.Image}}' | awk '$2 ~ /dokforge/ && $2 ~ /main-db/ && $3 ~ /postgres/ { print $1; exit }'; }
 count() { on docker exec "$(new_db)" psql -h 127.0.0.1 -U shop -d "$1" -tAc "SELECT count(*) FROM $2"; }
 data() { [ "$(count shop orders)" = "${orders:-42}" ] && [ "$(count reports totals)" = 7 ]; }
 data || fail "the rows did not come over"
-new_wiki() { on docker ps --format '{{.ID}} {{.Names}}' | awk '$2 ~ /slipway/ && $2 ~ /wiki/ { print $1; exit }'; }
+new_wiki() { on docker ps --format '{{.ID}} {{.Names}}' | awk '$2 ~ /dokforge/ && $2 ~ /wiki/ { print $1; exit }'; }
 notes() { [ "$(on docker exec "$(new_wiki)" cat /notes/one)" = kept ]; }
 retry 60 "the folder of the wiki did not come over" notes
 
@@ -256,15 +256,15 @@ serves web.localhost "second web" || fail "the old website stopped after it came
 [ -n "$(old web)" ] || fail "the old website does not run"
 press wiki
 retry 60 "the wiki never stopped" moved wiki '.move.stopped_at'
-on systemctl restart slipd
+on systemctl restart dokd
 retry 90 "the dashboard did not come back" at "$domain" /healthz
 retry 60 "nobody saw to the move" moved wiki '.move.finished_at'
 ends wiki failed
 moved wiki '.move.message | contains("restarted")' >/dev/null || fail "why it failed: $(moved wiki .move)"
 retry 30 "the old wiki did not come back" serves wiki.localhost "second wiki"
 psql_old shop "INSERT INTO orders VALUES (43)" >/dev/null
-new() { on docker ps --format '{{.ID}} {{.Names}}' | awk -v n="$1" '$2 ~ /slipway/ && $2 ~ "shop-" n { print $1; exit }'; }
-move_over() { # Both, and then they say again that they are the ones at Slipway.
+new() { on docker ps --format '{{.ID}} {{.Names}}' | awk -v n="$1" '$2 ~ /dokforge/ && $2 ~ "shop-" n { print $1; exit }'; }
+move_over() { # Both, and then they say again that they are the ones at DokForge.
 	for s in web wiki; do
 		from="$(lines)"
 		press "$s"
@@ -313,11 +313,11 @@ from="$(lines)"
 for after in 1 2 5; do
 	ports true
 	sleep "$after"
-	on systemctl kill -s KILL slip-agent
+	on systemctl kill -s KILL dok-agent
 	sleep 2
 	retry 180 "the ports never settled, killed after $after s" node '.connected and .beside and (.beside.moving | not)'
 	if node .beside.ports >/dev/null 2>&1; then
-		echo "killed after $after s: Slipway has them"
+		echo "killed after $after s: DokForge has them"
 		ports false
 		retry 180 "the ports never went back" settled false
 	else
@@ -326,7 +326,7 @@ for after in 1 2 5; do
 	mine
 done
 ports true
-retry 180 "Slipway never had the ports" settled true
+retry 180 "DokForge never had the ports" settled true
 mine
 echo "nobody was served for $(longest "$from") seconds at most"
 [ "$(longest "$from")" -le 40 ] || fail "too long without an answer"
@@ -343,7 +343,7 @@ mine
 [ "$(on docker inspect dokploy-traefik --format '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}')" = "true always" ] || fail "Dokploy's proxy is not as it was"
 from="$(lines)"
 ports true
-retry 180 "Slipway never had the ports again" settled true
+retry 180 "DokForge never had the ports again" settled true
 mine
 echo "nobody was served for $(longest "$from") seconds at most"
 [ "$(longest "$from")" -le 20 ] || fail "too long without an answer"
@@ -364,7 +364,7 @@ platform . | jq -c '.apps[] | {name, service, copied_at, note, running}'
 platform '[.apps[] | select(.service == null or .service == "") | .name] | length == 1 and (.[0] | startswith("bot"))' >/dev/null || fail "not only the bot is only there"
 platform '[.apps[] | select(.service) | .copied_at] | all' >/dev/null || fail "a copy is not noted"
 
-theirs() { on docker ps --format '{{.Names}}' | grep -v slipway | grep -vx other || true; }
+theirs() { on docker ps --format '{{.Names}}' | grep -v dokforge | grep -vx other || true; }
 step "turn Dokploy off, on, and off"
 change '{"do":"off"}'
 [ -z "$(theirs)" ] || fail "still running: $(theirs)"
@@ -391,11 +391,11 @@ if on docker volume inspect web-files >/dev/null 2>&1; then fail "the old data i
 on docker volume inspect bot-files other-data >/dev/null || fail "data that nobody asked to delete is gone"
 [ "$(on docker inspect other --format '{{.State.Running}}')" = true ] || fail "the other container does not run"
 
-step "only Slipway, after another restart"
+step "only DokForge, after another restart"
 restart
 mine 180
 data || fail "data is missing in the end"
-on sh /deploy/install.sh --binaries /dist --unsigned >"$work/again.log" 2>&1 || { tail -n 40 "$work/again.log" >&2; fail "an update of Slipway afterwards"; }
+on sh /deploy/install.sh --binaries /dist --unsigned >"$work/again.log" 2>&1 || { tail -n 40 "$work/again.log" >&2; fail "an update of DokForge afterwards"; }
 mine 120
 kill "$(cat "$work/visits.pid")"
-echo "$(grep -c ok "$work/visits.log") visits were answered. Dokploy is gone, and everything it ran is at Slipway."
+echo "$(grep -c ok "$work/visits.log") visits were answered. Dokploy is gone, and everything it ran is at DokForge."

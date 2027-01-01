@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 // Requests followed through the apps. See docs/adr/0122-following-a-request.md.

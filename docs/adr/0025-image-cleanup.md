@@ -13,18 +13,18 @@ users of both still report full disks, mostly from build cache.
 
 ## Decision
 
-**Keep the last 3 deploys of each service.** slipd tells each server, in
+**Keep the last 3 deploys of each service.** dokd tells each server, in
 its desired state, which images it must keep: the image each of its
 services runs now, the newest deploy's (it may still be going out), and
 the images of the last 3 deploys that succeeded, so a rollback never needs
 a pull. It also tells the server which images it may delete at all: the
-ones Slipway built (named `slipway.local/...`) and the ones some deploy
+ones DokForge built (named `dokforge.local/...`) and the ones some deploy
 named. A trigger on the deploys table records every image a deploy names,
 so an image stays known after its service is deleted.
 
-The agent deletes an image only when it is not in the keep list, Slipway
+The agent deletes an image only when it is not in the keep list, DokForge
 knows it, no container (running or stopped) uses it, and it is at least an
-hour old. Images Slipway never deployed, such as ones the user pulled by
+hour old. Images DokForge never deployed, such as ones the user pulled by
 hand or the proxy's and BuildKit's own, are left alone. Deletes are never
 forced: an image Docker says is in use is skipped quietly.
 
@@ -41,8 +41,8 @@ keeps its cache volume.
 **Show it, and clean up now.** Each server reports its last cleanup (when,
 why, how many images and how much space they held alone, and any errors).
 The server's card in the dashboard shows it with a "Clean up now" button,
-and `slip nodes prune <node-id>` does the same from the shell
-(`POST /api/v1/nodes/{id}/prune`). slipd waits up to 10 minutes for it.
+and `dok nodes prune <node-id>` does the same from the shell
+(`POST /api/v1/nodes/{id}/prune`). dokd waits up to 10 minutes for it.
 
 ## Consequences
 
@@ -53,7 +53,7 @@ and `slip nodes prune <node-id>` does the same from the shell
 - The settings (3 deploys, daily, 80%, 20%) are fixed. They can become
   per-server settings when someone needs that.
 - An agent older than this release ignores the image lists and answers the
-  cleanup request with nothing; slipd says to upgrade it.
+  cleanup request with nothing; dokd says to upgrade it.
 
 ## Alternatives considered
 
@@ -63,5 +63,5 @@ and `slip nodes prune <node-id>` does the same from the shell
 - **Keep images for some days instead of some deploys.** A service that
   deploys 30 times a day would keep hundreds of images; one that deploys
   monthly would lose its rollback target.
-- **Prune from slipd over the Docker API.** slipd has no access to the
+- **Prune from dokd over the Docker API.** dokd has no access to the
   servers' Docker; the agent already does everything on its server.

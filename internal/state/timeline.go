@@ -12,7 +12,7 @@ import (
 )
 
 // The project timeline: what changed and what broke, newest first, from the
-// records Slipway keeps anyway. See docs/adr/0043-project-timeline.md.
+// records DokForge keeps anyway. See docs/adr/0043-project-timeline.md.
 
 // The kinds of timeline event.
 const (
@@ -120,7 +120,7 @@ var timelineActions = map[string]string{
 	"stack.delete":           "Compose stack %s removed",
 	"template.deploy":        "Template deployed",
 	"template.save":          "Saved as a template",
-	"project.eject":          "slipway.toml exported",
+	"project.eject":          "dokforge.toml exported",
 }
 
 // timelineQuery builds one source's query: its filters, then the time
@@ -523,11 +523,11 @@ func (s *PostgresStore) timelineAudit(ctx context.Context, f TimelineFilter) ([]
 }
 
 // ActorLabel names who did something as the timeline shows it: an email,
-// with the API token used, or slipd.
+// with the API token used, or dokd.
 func ActorLabel(kind, actor, token string) string {
 	switch {
 	case kind == ActorSystem:
-		return "slipd"
+		return "dokd"
 	case token != "":
 		return fmt.Sprintf("%s (token %s)", actor, token)
 	}

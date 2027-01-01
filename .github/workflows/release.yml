@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a version tag (v0.1.0) builds slipd, slip-agent and slip, signs them
+# Pushing a version tag (v0.1.0) builds dokd, dok-agent and dok, signs them
 # and publishes them as a GitHub release, with their SBOMs, SHA256SUMS and the
 # installer. deploy/install.sh downloads from there, and installs only what
 # this workflow signed. It also publishes the uptime probe's image, signed.
@@ -114,30 +114,30 @@ jobs:
         env:
           SYFT: ${{ steps.syft.outputs.cmd }}
         run: |
-          for f in dist/slip*; do
+          for f in dist/dok*; do
             "$SYFT" scan "file:$f" -q -o "spdx-json=$f.spdx.json"
           done
-          # The dashboard is built into slipd; a Go binary does not say what
+          # The dashboard is built into dokd; a Go binary does not say what
           # its JavaScript came from, so its lock file is listed apart.
           web="$(mktemp -d)"
           cp web/package.json web/pnpm-lock.yaml "$web/"
-          "$SYFT" scan "dir:$web" -q -o spdx-json=dist/slipway-dashboard.spdx.json
+          "$SYFT" scan "dir:$web" -q -o spdx-json=dist/dokforge-dashboard.spdx.json
           # An SBOM that lists almost nothing means syft did not read the file.
           at_least() { # FILE PACKAGES
             n="$(jq '.packages | length' "$1")"
             echo "$1: $n packages"
             [ "$n" -ge "$2" ] || { echo "$1 lists almost nothing" >&2; exit 1; }
           }
-          at_least dist/slipd-linux-amd64.spdx.json 40
-          at_least dist/slipway-dashboard.spdx.json 4
+          at_least dist/dokd-linux-amd64.spdx.json 40
+          at_least dist/dokforge-dashboard.spdx.json 4
           (cd dist && rm SHA256SUMS && sha256sum -- * >SHA256SUMS)
       - name: Check that the probe image starts
         run: |
           # As the image job gets it: an artifact keeps no executable bit.
-          chmod 0644 dist/slip-linux-amd64
-          docker build -q -f deploy/probe.Dockerfile -t slip-probe-check .
-          docker run --rm slip-probe-check version
-          chmod 0755 dist/slip-linux-amd64
+          chmod 0644 dist/dok-linux-amd64
+          docker build -q -f deploy/probe.Dockerfile -t dok-probe-check .
+          docker run --rm dok-probe-check version
+          chmod 0755 dist/dok-linux-amd64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
@@ -173,7 +173,7 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # Checks what was signed the two ways it will be checked: by slipd, as its
+  # Checks what was signed the two ways it will be checked: by dokd, as its
   # self-upgrade does, and by cosign, as install.sh does. A release that
   # either would refuse is never published.
   verify:
@@ -187,13 +187,13 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: ${{ env.COSIGN_VERSION }}
-      - name: Verify as slipd does
+      - name: Verify as dokd does
         run: |
-          chmod +x dist/slipd-linux-amd64
+          chmod +x dist/dokd-linux-amd64
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            dist/slipd-linux-amd64 verify-release --complete --version "$GITHUB_REF_NAME" dist
+            dist/dokd-linux-amd64 verify-release --complete --version "$GITHUB_REF_NAME" dist
           else
-            dist/slipd-linux-amd64 verify-release --complete --ref "$GITHUB_REF" dist
+            dist/dokd-linux-amd64 verify-release --complete --ref "$GITHUB_REF" dist
           fi
       - name: Verify as install.sh does
         run: |
@@ -237,7 +237,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           SYFT: ${{ steps.syft.outputs.cmd }}
         run: |
-          image="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/slip-probe"
+          image="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/dok-probe"
           tags="-t $image:$TAG"
           case "$TAG" in *-*) ;; *) tags="$tags -t $image:latest" ;; esac
           # shellcheck disable=SC2086
@@ -276,10 +276,10 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           deploy/release-notes.sh "$TAG" >notes.md
-          printf '\nEvery file here is signed. To check them: https://disdemon.github.io/Slipway/operations/verifying-releases/\n' >>notes.md
+          printf '\nEvery file here is signed. To check them: https://disdemon.github.io/DokForge/operations/verifying-releases/\n' >>notes.md
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
-          gh release create "$TAG" dist/* --verify-tag --title "Slipway $TAG" --notes-file notes.md $pre
+          gh release create "$TAG" dist/* --verify-tag --title "DokForge $TAG" --notes-file notes.md $pre
       # The docs tell people to run this file as root.
       - name: The installer people download is the one that was signed
         env:

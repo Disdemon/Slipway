@@ -134,9 +134,9 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   const canRedeploy = !!s.spec.image && !activeMove(s)
   const redeploy: Action = {
     title: s.spec.once ? `Run ${s.name} again?` : `Redeploy ${s.name}?`,
-    body: s.spec.site ? <>Slipway copies its files out of the current version again, as deploy #{s.deploy.number + 1}. It stays online meanwhile.{leftOut(s)}</> : s.spec.once
+    body: s.spec.site ? <>DokForge copies its files out of the current version again, as deploy #{s.deploy.number + 1}. It stays online meanwhile.{leftOut(s)}</> : s.spec.once
       ? <>It runs again from the start, as deploy #{s.deploy.number + 1}. If it still runs, that run is stopped first.{leftOut(s)}</>
-      : <>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>,
+      : <>DokForge starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>,
     confirm: s.spec.once ? 'Run again' : 'Redeploy',
     run: async () => {
       await api.redeploy(project, env, name)
@@ -145,7 +145,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   }
   const newest: Action = {
     title: `Get the newest ${s.spec.image}?`,
-    body: <>Slipway asks for the newest version of <Code>{s.spec.image}</Code> and deploys it as deploy #{s.deploy.number + 1}.{!s.spec.once && ' It takes traffic only once it passes the health check.'}{leftOut(s)}</>,
+    body: <>DokForge asks for the newest version of <Code>{s.spec.image}</Code> and deploys it as deploy #{s.deploy.number + 1}.{!s.spec.once && ' It takes traffic only once it passes the health check.'}{leftOut(s)}</>,
     confirm: 'Get and deploy',
     run: async () => {
       await api.redeploy(project, env, name, true)
@@ -154,7 +154,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   }
   const build: Action = {
     title: `Build ${s.name}?`,
-    body: <>Slipway builds the head of <Code>{s.git?.branch || 'main'}</Code> and deploys it if the build succeeds. A build in progress is canceled.{leftOut(s)}</>,
+    body: <>DokForge builds the head of <Code>{s.git?.branch || 'main'}</Code> and deploys it if the build succeeds. A build in progress is canceled.{leftOut(s)}</>,
     confirm: 'Build and deploy',
     run: async () => {
       const b = await api.startBuild(project, env, name)
@@ -168,7 +168,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   const takers = siblings.filter((a) => takesFrom(a).includes(name))
   const onRollback = !deploy ? undefined : (d: Deploy) => setAction({
     title: `Roll back to deploy #${d.number}?`,
-    body: <>Slipway runs the version of #{d.number} (<Code>{d.spec.image}</Code>) again, as a new deploy, health-checked like any other.</>,
+    body: <>DokForge runs the version of #{d.number} (<Code>{d.spec.image}</Code>) again, as a new deploy, health-checked like any other.</>,
     confirm: `Roll back to #${d.number}`,
     danger: true,
     run: async () => {
@@ -303,7 +303,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               }} />
           )}
           {tab === 'logs' && <LogsTab s={s} />}
-          {site && (tab === 'shell' || tab === 'files' || tab === 'security') && <div className="p-6"><Empty>{s.name} runs in no container: Slipway serves its files itself. There is nothing here to look into.</Empty></div>}
+          {site && (tab === 'shell' || tab === 'files' || tab === 'security') && <div className="p-6"><Empty>{s.name} runs in no container: DokForge serves its files itself. There is nothing here to look into.</Empty></div>}
           {tab === 'shell' && deploy && !site && <ShellTab key={s.id} s={s} />}
           {tab === 'files' && !s.database && deploy && !site && <FilesTab key={s.id} s={s} />}
           {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
@@ -591,7 +591,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       const k = r.key.trim()
       if (!problem && /[=\s]/.test(k)) problem = `${k}: a name cannot contain = or spaces.`
       if (!problem && files.includes(k)) problem = `${k} holds the content of a config file. Change it in Settings.`
-      if (!problem && k.startsWith('SLIPWAY_')) problem = `${k}: names starting with SLIPWAY_ are Slipway's.`
+      if (!problem && k.startsWith('DOKFORGE_')) problem = `${k}: names starting with DOKFORGE_ are DokForge's.`
       if (!problem && r.secret && (!r.stored || r.replace) && !r.value) problem = `Give ${k} a value.`
       const builds = change.build?.[k] ?? 'runtime'
       if (!problem && builds !== 'runtime' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) problem = `${k}: a build variable's name is letters, digits and underscores.`
@@ -600,7 +600,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     return { change, count: names.length, problem, rebuilds }
   }, [whole, s])
   const clashes = known.filter((k) => k in (change.change_env ?? {}) || k in (change.secrets ?? {}))
-  // Slipway's own rollback of a failed deploy does not hold builds back.
+  // DokForge's own rollback of a failed deploy does not hold builds back.
   const rolledBack = !!s.git && !!s.deploy.rollback_of && !s.deploy.automatic
   // Names marked for the build that this environment gives no value, as in
   // a copy, which gets no secrets.
@@ -621,11 +621,11 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
   }
 
   const builtins: [string, string][] = [
-    ['SLIPWAY_PROJECT', s.project],
-    ['SLIPWAY_ENVIRONMENT', s.environment],
-    ['SLIPWAY_SERVICE', s.name],
-    ['SLIPWAY_PRIVATE_HOST', privateHost(s)],
-    ...(s.domains[0] ? [['SLIPWAY_PUBLIC_URL', `https://${s.domains[0].host}`] as [string, string]] : []),
+    ['DOKFORGE_PROJECT', s.project],
+    ['DOKFORGE_ENVIRONMENT', s.environment],
+    ['DOKFORGE_SERVICE', s.name],
+    ['DOKFORGE_PRIVATE_HOST', privateHost(s)],
+    ...(s.domains[0] ? [['DOKFORGE_PUBLIC_URL', `https://${s.domains[0].host}`] as [string, string]] : []),
   ]
   const others = siblings.filter((x) => x.name !== s.name)
   const shared = useResource(['shared', s.project, s.environment], () => api.shared(s.project, s.environment)).data
@@ -773,7 +773,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           {shared && !hasShared && <p className="text-xs text-zinc-500">When several services need the same value, such as an API key, keep it in one place and use it here.</p>}
         </Section>
 
-        <Section title="Provided by Slipway">
+        <Section title="Provided by DokForge">
           <ul className="overflow-hidden rounded-xl border border-line">
             {builtins.map(([k, v]) => (
               <li key={k} className="flex items-center gap-x-2 border-b border-line px-4 py-2 font-mono text-xs last:border-b-0 max-sm:flex-col max-sm:items-start">
@@ -982,7 +982,7 @@ function Webhook({ s }: { s: Service }) {
   if (wh.data.via_connection) {
     return (
       <span className="text-zinc-400">
-        Builds and deploys. Slipway added its webhook through its connection{wh.data.connection ? ` to ${wh.data.connection}` : ''}: pushes
+        Builds and deploys. DokForge added its webhook through its connection{wh.data.connection ? ` to ${wh.data.connection}` : ''}: pushes
         and merge/pull requests arrive, and commits get build and deploy statuses.
       </span>
     )
@@ -1147,7 +1147,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
   )
   const mono = (v: ReactNode) => <span className="break-all font-mono text-xs">{v}</span>
   const host = privateHost(s)
-  // A database's container is Slipway's to run: only its limits change.
+  // A database's container is DokForge's to run: only its limits change.
   const canEdit = canScale && !s.database
   const once = !!s.spec.once
   const site = !!s.spec.site
@@ -1172,7 +1172,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
             <>
               {row('Repository', (
                 <span className="flex items-center justify-between gap-2">
-                  <span className="min-w-0">{s.git.repository === 'upload' ? 'Sent by slip up' : mono(s.git.repository)}</span>
+                  <span className="min-w-0">{s.git.repository === 'upload' ? 'Sent by dok up' : mono(s.git.repository)}</span>
                   {canEdit && <Button size="sm" variant="ghost" onClick={() => setSourcing(true)}>Change</Button>}
                 </span>
               ))}

@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // DeployStatus is where a deploy stands. See
@@ -32,7 +32,7 @@ type DeploySummary struct {
 	Message string       `json:"message,omitempty"`
 	// RollbackOf is the deploy whose spec a rollback restores.
 	RollbackOf int `json:"rollback_of,omitempty"`
-	// Automatic marks a rollback slipd made because a deploy failed.
+	// Automatic marks a rollback dokd made because a deploy failed.
 	Automatic bool `json:"automatic,omitempty"`
 	// PreDeploy says how the pre-deploy command went, once it finished.
 	PreDeploy PreDeployStatus `json:"pre_deploy_status,omitempty"`
@@ -111,7 +111,7 @@ func insertDeploy(ctx context.Context, tx pgx.Tx, serviceID string, spec []byte,
 	}
 	a := ActorFrom(ctx)
 	if meta.automatic {
-		a = Actor{} // Slipway rolled it back, whoever's request found the failure
+		a = Actor{} // DokForge rolled it back, whoever's request found the failure
 	}
 	err = tx.QueryRow(ctx,
 		`INSERT INTO deploys (service_id, number, spec, status, message, rollback_of, automatic, created_at, changes, actor, actor_address,

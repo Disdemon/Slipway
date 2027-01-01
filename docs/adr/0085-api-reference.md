@@ -5,7 +5,7 @@
 
 ## Context
 
-The dashboard and `slip` do everything through one HTTP API, and API tokens let
+The dashboard and `dok` do everything through one HTTP API, and API tokens let
 anyone use it. Nothing said what is in it: people had to read our source, or
 watch what the dashboard sends. The API has about 280 routes and changes often,
 so a reference written by hand would soon be wrong.
@@ -30,7 +30,7 @@ does not have. A test makes the reference again and compares.
 sign-in, a person's own two-factor and passkeys, steps of connecting GitHub that
 need a browser, and what git hosts and probes call.
 
-**It is in two places.** The website draws it as pages. Each Slipway serves its
+**It is in two places.** The website draws it as pages. Each DokForge serves its
 own at `/api/v1/openapi.json`, without signing in, so a client can be made for
 the version that runs. It has nothing that the public source does not.
 
@@ -42,4 +42,4 @@ the version that runs. It has nothing that the public source does not.
 - Most fields have only a name and a type. A comment on the field in the source
   is all it takes to describe one.
 - The API keeps no promise yet that a route stays as it is. That comes with 1.0.
-- The file is about 500 KB in the repository and in `slipd`.
+- The file is about 500 KB in the repository and in `dokd`.

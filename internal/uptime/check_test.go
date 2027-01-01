@@ -130,7 +130,7 @@ func TestRunner(t *testing.T) {
 	select {
 	case <-done:
 	case <-ctx.Done():
-		t.Fatal("no result reached slipd")
+		t.Fatal("no result reached dokd")
 	}
 	cancel()
 	mu.Lock()

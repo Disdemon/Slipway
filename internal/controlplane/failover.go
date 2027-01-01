@@ -13,14 +13,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/failover"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/failover"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Databases with a second copy on another server. Patroni in the copies'
-// containers decides by itself which is the main one, whether slipd is there
-// or not; slipd sets it up a step at a time, notes where the main copy is,
+// containers decides by itself which is the main one, whether dokd is there
+// or not; dokd sets it up a step at a time, notes where the main copy is,
 // and says when something is missing. See docs/adr/0109-database-failover.md.
 
 const (
@@ -46,7 +46,7 @@ const (
 	copyGone = time.Minute
 )
 
-// copyMemory is what slipd holds in memory for second copies, by service ID.
+// copyMemory is what dokd holds in memory for second copies, by service ID.
 type copyMemory struct {
 	mu   sync.Mutex
 	kick chan struct{}
@@ -548,7 +548,7 @@ func (cp *ControlPlane) leaveFailover(ctx context.Context, svc state.Service) er
 		case cp.goneFor(p.NodeID) < copyGone || !cp.connected(svc.NodeID):
 			return nil
 		}
-		// It may still run where slipd cannot see it.
+		// It may still run where dokd cannot see it.
 		if _, err := cp.order(ctx, svc.NodeID, name, failover.Pause, ""); err != nil && cp.now().Sub(svc.Failover.Since) < failoverSwitch {
 			return fmt.Errorf("keep the other copy from taking over: %w", err)
 		}
@@ -569,7 +569,7 @@ type FailoverStatus struct {
 
 // CopyStatus is a copy or a vote on a server.
 type CopyStatus struct {
-	// NodeID is empty once the server was removed from Slipway.
+	// NodeID is empty once the server was removed from DokForge.
 	NodeID string `json:"node_id,omitempty"`
 	// State is main, in_step, copying, starting, waiting, failed, away or
 	// lost for a copy; ready, starting, failed, away or lost for a vote.
@@ -711,7 +711,7 @@ func (cp *ControlPlane) SetFailover(ctx context.Context, project, env, name, sec
 	}
 	words := strings.Fields(out)
 	if len(words) != 2 || !failover.ValidCodename(words[0]) {
-		return ServiceView{}, &conflictMessage{"Slipway could not tell which Debian release " + cur.Label() + " runs on"}
+		return ServiceView{}, &conflictMessage{"DokForge could not tell which Debian release " + cur.Label() + " runs on"}
 	}
 	if words[1] != "0" {
 		return ServiceView{}, &invalidArgError{fmt.Errorf("%s keeps some of its data in tablespaces of its own, outside its data volume; those cannot be copied", cur.Label())}
@@ -763,8 +763,8 @@ func (cp *ControlPlane) SwitchFailover(ctx context.Context, project, env, name s
 }
 
 // ReplaceFailover gives what a lost server had in a database's second copy
-// to another one. lost is empty for a server that was removed from Slipway,
-// and to for Slipway to choose.
+// to another one. lost is empty for a server that was removed from DokForge,
+// and to for DokForge to choose.
 func (cp *ControlPlane) ReplaceFailover(ctx context.Context, project, env, name, lost, to string) (ServiceView, error) {
 	if lost != "" {
 		n, err := cp.findServer(ctx, lost)
@@ -816,7 +816,7 @@ func (cp *ControlPlane) failoverConditions(ctx context.Context, book ruleBook, l
 				switch {
 				case c.NodeID == svc.NodeID || c.NodeID != "" && c.State != "away":
 				case c.NodeID == "":
-					why += " The server it was on was removed from Slipway."
+					why += " The server it was on was removed from DokForge."
 				default:
 					why += " Its server " + cp.serverName(ctx, c.NodeID) + " is not connected."
 				}

@@ -16,10 +16,10 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/agent"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/pki"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/agent"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/pki"
 )
 
 const day = 24 * time.Hour
@@ -188,7 +188,7 @@ func TestExpiredCertificateOnlyRenews(t *testing.T) {
 	}
 }
 
-// slipd ends a connection in time for the server to come back with its new
+// dokd ends a connection in time for the server to come back with its new
 // certificate, before the one it was made with expires.
 func TestConnectionOutlivesItsCertificate(t *testing.T) {
 	c, ca, id, dataDir := agingCluster(t)

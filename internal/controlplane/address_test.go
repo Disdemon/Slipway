@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
 )
 
-// asks answers the requests slipd makes to find out whether a domain leads to
+// asks answers the requests dokd makes to find out whether a domain leads to
 // it.
 type asks func(*http.Request) (*http.Response, error)
 
@@ -90,9 +90,9 @@ func TestDashboardAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The server's proxy leads it to slipd, and its record is made.
-	if got, err := h.slipwayDomains(ctx); err != nil || !slices.Equal(got, []string{"panel.example.com"}) {
-		t.Errorf("slipd's domains: %v %v", got, err)
+	// The server's proxy leads it to dokd, and its record is made.
+	if got, err := h.dokforgeDomains(ctx); err != nil || !slices.Equal(got, []string{"panel.example.com"}) {
+		t.Errorf("dokd's domains: %v %v", got, err)
 	}
 	h.reconcileDNS(ctx)
 	if got := h.f.contents("panel.example.com"); got != "A 203.0.113.1" {
@@ -137,7 +137,7 @@ func TestDashboardAddress(t *testing.T) {
 	}
 
 	// One that breaks says so, and stays the main one: links in flight lead
-	// there. After slipd starts again it is known.
+	// there. After dokd starts again it is known.
 	works = false
 	h.now = h.now.Add(time.Hour)
 	if next := h.lookAtAddresses(ctx); next != addressLater {
@@ -151,9 +151,9 @@ func TestDashboardAddress(t *testing.T) {
 		t.Errorf("after a start: %s %v", h.PublicURL(), err)
 	}
 
-	// Somebody chooses: an address that slipd cannot reach itself too. One that
+	// Somebody chooses: an address that dokd cannot reach itself too. One that
 	// works later does not take over.
-	if _, err := h.AddAddress(ctx, "slip.other.org"); err != nil {
+	if _, err := h.AddAddress(ctx, "dok.other.org"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.UseAddress(ctx, "203-0-113-1.sslip.io"); err != nil || h.PublicURL() != "https://203-0-113-1.sslip.io" {
@@ -164,7 +164,7 @@ func TestDashboardAddress(t *testing.T) {
 	if got := h.PublicURL(); got != "https://203-0-113-1.sslip.io" {
 		t.Errorf("one took over: %s", got)
 	}
-	if _, err := h.UseAddress(ctx, "slip.other.org"); err != nil || h.PublicURL() != "https://slip.other.org" {
+	if _, err := h.UseAddress(ctx, "dok.other.org"); err != nil || h.PublicURL() != "https://dok.other.org" {
 		t.Errorf("use it anyway: %s %v", h.PublicURL(), err)
 	}
 	if _, err := h.UseAddress(ctx, "nope.example.com"); !errors.Is(err, state.ErrNotFound) {
@@ -172,7 +172,7 @@ func TestDashboardAddress(t *testing.T) {
 	}
 
 	// Without it, the installed one is the main one, and the record goes.
-	for _, d := range []string{"slip.other.org", "panel.example.com"} {
+	for _, d := range []string{"dok.other.org", "panel.example.com"} {
 		if _, err := h.RemoveAddress(ctx, d); err != nil {
 			t.Fatal(err)
 		}
@@ -237,14 +237,14 @@ func TestWebhooksFollowTheAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gh := &fakeGitHub{t: t, key: key, hook: "https://slip.example.com" + AppHookPath}
+	gh := &fakeGitHub{t: t, key: key, hook: "https://dok.example.com" + AppHookPath}
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	cp, err := New(Config{DataDir: t.TempDir(), Hosts: []string{"127.0.0.1"}, AgentEndpoint: "panel.example.com:7443",
-		PublicURL: "https://slip.example.com", GitHubAPI: gh.serve().URL, Now: func() time.Time { return now }}, statetest.Open(t))
+		PublicURL: "https://dok.example.com", GitHubAPI: gh.serve().URL, Now: func() time.Time { return now }}, statetest.Open(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	form, err := cp.GitHubManifest(ctx, "https://slip.example.com", "", false)
+	form, err := cp.GitHubManifest(ctx, "https://dok.example.com", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,16 +271,16 @@ func TestWebhooksFollowTheAddress(t *testing.T) {
 		}
 	}
 	use("panel.example.com", "https://panel.example.com"+AppHookPath)
-	use("slip.example.com", "https://slip.example.com"+AppHookPath)
+	use("dok.example.com", "https://dok.example.com"+AppHookPath)
 	// One that leads somewhere else, such as a relay, is left alone.
 	gh.hook = "https://relay.example.org/github"
 	use("panel.example.com", "https://relay.example.org/github")
 	// GitHub not answering is said, for deliveries still go to the old one.
-	gh.hook = "https://slip.example.com" + AppHookPath
+	gh.hook = "https://dok.example.com" + AppHookPath
 	gh.hookDown = true
-	use("slip.example.com", gh.hook)
+	use("dok.example.com", gh.hook)
 	all, err := cp.Addresses(ctx)
-	if err != nil || !strings.Contains(all.Hooks, "https://slip.example.com"+AppHookPath) {
+	if err != nil || !strings.Contains(all.Hooks, "https://dok.example.com"+AppHookPath) {
 		t.Errorf("hooks: %q %v", all.Hooks, err)
 	}
 	if b, _ := json.Marshal(all); strings.Contains(string(b), webhookSecret) {

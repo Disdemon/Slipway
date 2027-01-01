@@ -53,4 +53,4 @@ out with a warning.
   changed there, each time a new container is made. Restarting one keeps it.
 - A file whose secret is not set, as in a copied environment, fails the deploy
   with the name of what to set.
-- Databases Slipway runs take none.
+- Databases DokForge runs take none.

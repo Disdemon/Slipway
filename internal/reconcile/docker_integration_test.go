@@ -12,17 +12,17 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestRecoveryInRealDocker runs an app out of memory, and one that freezes:
 // the first is told apart from any other crash and paused when it goes on,
 // the second is restarted.
 func TestRecoveryInRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -85,10 +85,10 @@ func TestRecoveryInRealDocker(t *testing.T) {
 }
 
 // TestAgainstRealDocker drives a real Docker daemon. It runs when
-// SLIPWAY_DOCKER_TESTS=1, as CI sets; it pulls busybox from Docker Hub.
+// DOKFORGE_DOCKER_TESTS=1, as CI sets; it pulls busybox from Docker Hub.
 func TestAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -181,8 +181,8 @@ func TestAgainstRealDocker(t *testing.T) {
 // TestEntrypointUserAndSharedVolumeInDocker starts two services that use one
 // volume, one of them as another user and through an entrypoint of its own.
 func TestEntrypointUserAndSharedVolumeInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -233,8 +233,8 @@ func TestEntrypointUserAndSharedVolumeInDocker(t *testing.T) {
 // TestRunsOnceInDocker: a job that fails once is tried again, ends well, and
 // is not run again by the passes after it.
 func TestRunsOnceInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {

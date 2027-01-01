@@ -1,9 +1,9 @@
 # Starts one copy of the database under Patroni.
 set -euo pipefail
-say() { echo "slipway: $*"; }
-keepers() { ETCDCTL_API=3 etcdctl --endpoints="$SLIPWAY_KEEPERS" --dial-timeout=3s --command-timeout=5s "$@"; }
+say() { echo "dokforge: $*"; }
+keepers() { ETCDCTL_API=3 etcdctl --endpoints="$DOKFORGE_KEEPERS" --dial-timeout=3s --command-timeout=5s "$@"; }
 
-install -d -m 700 -o postgres -g postgres /run/slipway
+install -d -m 700 -o postgres -g postgres /run/dokforge
 if [ ! -d "$PGDATA" ]; then
 	mkdir -p "$PGDATA"
 fi
@@ -11,8 +11,8 @@ chown postgres:postgres "$(dirname "$PGDATA")" "$PGDATA"
 chmod 700 "$PGDATA"
 
 # An answer means that most keepers are there and agree.
-until cluster=$(keepers get --print-value-only "$SLIPWAY_SCOPE/initialize" 2>/run/slipway/keepers.log); do
-	say "waiting for the keepers: $(tail -n 1 /run/slipway/keepers.log | cut -c 1-300)"
+until cluster=$(keepers get --print-value-only "$DOKFORGE_SCOPE/initialize" 2>/run/dokforge/keepers.log); do
+	say "waiting for the keepers: $(tail -n 1 /run/dokforge/keepers.log | cut -c 1-300)"
 	sleep 2
 done
 
@@ -25,17 +25,17 @@ if [ -s "$PGDATA/PG_VERSION" ]; then
 	fi
 	# The role the other copy follows this one as. The rest of the file, and
 	# whatever its owner put there, stays.
-	if ! grep -q slipway_copies "$PGDATA/pg_hba.conf"; then
-		printf '%s\n' '' '# The second copy that Slipway keeps.' \
-			'host replication slipway_copies all scram-sha-256' \
-			'host postgres slipway_copies all scram-sha-256' >>"$PGDATA/pg_hba.conf"
+	if ! grep -q dokforge_copies "$PGDATA/pg_hba.conf"; then
+		printf '%s\n' '' '# The second copy that DokForge keeps.' \
+			'host replication dokforge_copies all scram-sha-256' \
+			'host postgres dokforge_copies all scram-sha-256' >>"$PGDATA/pg_hba.conf"
 	fi
-	if [ -z "$(keepers get --print-value-only "$SLIPWAY_SCOPE/config")" ]; then
+	if [ -z "$(keepers get --print-value-only "$DOKFORGE_SCOPE/config")" ]; then
 		# Patroni sets these on both copies itself, to values of its own:
 		# start from the ones the database has.
-		python3 - >/run/slipway/shared.json <<'PY'
+		python3 - >/run/dokforge/shared.json <<'PY'
 import json, os, subprocess
-shared = json.loads(os.environ["SLIPWAY_SHARED"])
+shared = json.loads(os.environ["DOKFORGE_SHARED"])
 params = shared["postgresql"].setdefault("parameters", {})
 for name in ("max_connections", "max_worker_processes", "max_wal_senders", "max_replication_slots",
              "max_prepared_transactions", "max_locks_per_transaction", "track_commit_timestamp", "wal_level"):
@@ -45,19 +45,19 @@ for name in ("max_connections", "max_worker_processes", "max_wal_senders", "max_
         params[name] = got
 print(json.dumps(shared))
 PY
-		keepers put "$SLIPWAY_SCOPE/config" "$(cat /run/slipway/shared.json)" >/dev/null
+		keepers put "$DOKFORGE_SCOPE/config" "$(cat /run/dokforge/shared.json)" >/dev/null
 	fi
 else
 	# Only ever a copy of the main one, never a new database.
 	while [ -z "$cluster" ]; do
 		say "waiting for the main copy"
 		sleep 3
-		cluster=$(keepers get --print-value-only "$SLIPWAY_SCOPE/initialize" 2>/dev/null || true)
+		cluster=$(keepers get --print-value-only "$DOKFORGE_SCOPE/initialize" 2>/dev/null || true)
 	done
 fi
 
-(umask 077 && printf '%s' "$SLIPWAY_PATRONI" >/run/slipway/patroni.json)
-chown postgres:postgres /run/slipway/patroni.json
-unset SLIPWAY_PATRONI SLIPWAY_SHARED
+(umask 077 && printf '%s' "$DOKFORGE_PATRONI" >/run/dokforge/patroni.json)
+chown postgres:postgres /run/dokforge/patroni.json
+unset DOKFORGE_PATRONI DOKFORGE_SHARED
 cd /
-exec gosu postgres patroni /run/slipway/patroni.json
+exec gosu postgres patroni /run/dokforge/patroni.json

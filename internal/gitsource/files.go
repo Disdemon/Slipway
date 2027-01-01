@@ -144,7 +144,7 @@ func getOnce(ctx context.Context, hc *http.Client, target string, prepare func(*
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "slipway")
+	req.Header.Set("User-Agent", "dokforge")
 	prepare(req)
 	resp, err := hc.Do(req)
 	if err != nil {

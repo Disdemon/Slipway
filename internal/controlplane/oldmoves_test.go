@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // oldServer is a server that Dokploy is on too: it runs what it is told, and
@@ -503,7 +503,7 @@ func TestMoveOldAppFails(t *testing.T) {
 	}
 }
 
-// Somebody stops a move, and slipd restarts in the middle of one.
+// Somebody stops a move, and dokd restarts in the middle of one.
 func TestMoveOldAppBrokenOff(t *testing.T) {
 	s := newOldServer(t)
 	s.ready("web")
@@ -550,7 +550,7 @@ func TestMoveOldAppBrokenOff(t *testing.T) {
 	s.behind = nil
 	s.mu.Unlock()
 
-	// A move that an earlier slipd left. Its server does not answer at first.
+	// A move that an earlier dokd left. Its server does not answer at first.
 	s.mu.Lock()
 	s.stopped["shop-web-x2"], s.stopped["shop-worker-x3"] = true, true
 	s.mu.Unlock()

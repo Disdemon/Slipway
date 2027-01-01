@@ -16,19 +16,19 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/logstore"
-	"github.com/Disdemon/Slipway/internal/reconcile"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/logstore"
+	"github.com/Disdemon/DokForge/internal/reconcile"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestLogsAgainstRealDocker stores the output of real containers and the
 // requests a real Caddy serves, across a replacement of the container. It
-// runs when SLIPWAY_DOCKER_TESTS=1, as CI sets; it pulls busybox and caddy.
+// runs when DOKFORGE_DOCKER_TESTS=1, as CI sets; it pulls busybox and caddy.
 func TestLogsAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -43,7 +43,7 @@ func TestLogsAgainstRealDocker(t *testing.T) {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
-	nodeID, network := "test-"+suffix, "slipway-test-"+suffix
+	nodeID, network := "test-"+suffix, "dokforge-test-"+suffix
 	dir := t.TempDir() // before the cleanup below, so it is removed after it
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -114,7 +114,7 @@ httpd -f -p 8080 -h /www & wait`}}
 	httpsPort := testPort(t)
 	p := &reconcile.Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() reconcile.Desired { return desired },
-		Dir: proxyDir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: proxyDir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: testPort(t), HTTPSPort: httpsPort, Log: log, PullTimeout: 2 * time.Minute,
 	}
 	pass := func() {

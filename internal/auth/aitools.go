@@ -18,11 +18,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// AI tools sign in with a member's account (ADR-106). slipd is the OAuth 2.1
+// AI tools sign in with a member's account (ADR-106). dokd is the OAuth 2.1
 // authorization server of its own MCP server: a tool sends the member's
 // browser to the dashboard's /connect page, the member says yes, and the
 // tool trades the code it gets for a token that lasts an hour and a key that
@@ -38,9 +38,9 @@ const (
 	maxAIName   = 80
 	maxAIPage   = 16 << 10
 	maxClientID = 2000
-	// clientPrefix starts the client IDs slipd gives out.
+	// clientPrefix starts the client IDs dokd gives out.
 	clientPrefix = "app."
-	renewPrefix  = "slipr_"
+	renewPrefix  = "dokr_"
 )
 
 // OAuthError is an answer to a tool, with a code from the OAuth standards.
@@ -134,7 +134,7 @@ type registered struct {
 	Redirects []string `json:"r"`
 }
 
-// aiTool finds a tool by its client ID: one slipd gave out, or the address
+// aiTool finds a tool by its client ID: one dokd gave out, or the address
 // of the page where the tool describes itself.
 func (s *Service) aiTool(ctx context.Context, id string) (AITool, error) {
 	if len(id) > maxClientID {
@@ -147,7 +147,7 @@ func (s *Service) aiTool(ctx context.Context, id string) (AITool, error) {
 			err = json.Unmarshal(raw, &r)
 		}
 		if err != nil {
-			return AITool{}, oauthErr("invalid_client", "Slipway did not give out this client_id")
+			return AITool{}, oauthErr("invalid_client", "DokForge did not give out this client_id")
 		}
 		// Checked again: anyone can write such an ID.
 		t, err := s.RegisterAITool(r.Name, r.Redirects)
@@ -157,7 +157,7 @@ func (s *Service) aiTool(ctx context.Context, id string) (AITool, error) {
 	u, err := url.Parse(id)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || strings.Trim(u.Path, "/") == "" || !ascii(u.Host) ||
 		slices.ContainsFunc(strings.Split(u.Path, "/"), func(p string) bool { return p == "." || p == ".." }) {
-		return AITool{}, oauthErr("invalid_client", "Slipway does not know this client_id")
+		return AITool{}, oauthErr("invalid_client", "DokForge does not know this client_id")
 	}
 	s.ai.mu.Lock()
 	p, ok := s.ai.pages[id]
@@ -189,7 +189,7 @@ func (s *Service) fetchAITool(ctx context.Context, id, site string) (AITool, err
 		return AITool{}, bad("has no valid address")
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "slipway")
+	req.Header.Set("User-Agent", "dokforge")
 	client := s.AITools
 	if client == nil {
 		client = publicOnly
@@ -226,7 +226,7 @@ func (s *Service) fetchAITool(ctx context.Context, id, site string) (AITool, err
 }
 
 // publicOnly reaches public addresses and follows no redirects: the address
-// comes from whoever made the sign-in link, and slipd stands where private
+// comes from whoever made the sign-in link, and dokd stands where private
 // networks and cloud metadata are in reach. The address is checked as it is
 // dialed, after the name was looked up.
 var publicOnly = &http.Client{
@@ -327,7 +327,7 @@ func rightResource(resource, origin string) bool {
 }
 
 // CheckAISignIn checks a tool's request, for the page that asks the member.
-// origin is where the dashboard is, as https://slip.example.com.
+// origin is where the dashboard is, as https://dok.example.com.
 func (s *Service) CheckAISignIn(ctx context.Context, r AIRequest, origin string) (AISignIn, error) {
 	t, err := s.aiTool(ctx, r.ClientID)
 	if err != nil {
@@ -337,7 +337,7 @@ func (s *Service) CheckAISignIn(ctx context.Context, r AIRequest, origin string)
 	case !t.mayReturnTo(r.RedirectURI):
 		return AISignIn{}, oauthErr("invalid_request", "%s asks to be sent to an address it did not name before", t.Name)
 	case r.ResponseType != "code":
-		return AISignIn{}, oauthErr("unsupported_response_type", "%s asks for a kind of sign-in Slipway does not have", t.Name)
+		return AISignIn{}, oauthErr("unsupported_response_type", "%s asks for a kind of sign-in DokForge does not have", t.Name)
 	case r.CodeChallengeMethod != "S256" || len(r.CodeChallenge) != 43:
 		return AISignIn{}, oauthErr("invalid_request", "%s does not protect its sign-in with PKCE (S256)", t.Name)
 	case len(r.State) > 2000:

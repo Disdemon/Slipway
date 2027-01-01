@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // An app that keeps crashing is paused. When a restart of it fails too, it goes
@@ -189,7 +189,7 @@ func TestChosenAddressStays(t *testing.T) {
 	}
 }
 
-// A mistake of Slipway's own in a copy ends that copy, not slipd.
+// A mistake of DokForge's own in a copy ends that copy, not dokd.
 func TestACopyThatPanicsFailed(t *testing.T) {
 	cp := newControlPlane(t, time.Now)
 	svc := state.Service{ID: "svc1", Project: "shop", Environment: "production", Name: "db"}

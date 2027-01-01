@@ -78,7 +78,7 @@ func TestUsersSessionsAndTokens(t *testing.T) {
 	}
 
 	// Tokens.
-	tok, err := s.CreateAPIToken(ctx, APIToken{UserID: u.ID, Name: " laptop ", Hash: []byte("hash-1"), Prefix: "slp_ab", CreatedAt: t0})
+	tok, err := s.CreateAPIToken(ctx, APIToken{UserID: u.ID, Name: " laptop ", Hash: []byte("hash-1"), Prefix: "dok_ab", CreatedAt: t0})
 	if err != nil || tok.Name != "laptop" {
 		t.Fatalf("token: %+v %v", tok, err)
 	}
@@ -105,11 +105,11 @@ func TestUsersSessionsAndTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	ends := t0.Add(24 * time.Hour)
-	if _, err := s.CreateAPIToken(ctx, APIToken{UserID: u.ID, Name: "agent", Hash: []byte("hash-3"), Prefix: "slp_cd", CreatedAt: t0,
+	if _, err := s.CreateAPIToken(ctx, APIToken{UserID: u.ID, Name: "agent", Hash: []byte("hash-3"), Prefix: "dok_cd", CreatedAt: t0,
 		ReadOnly: true, Projects: []string{"nope"}, ExpiresAt: &ends}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("token for a missing project: %v", err)
 	}
-	narrow, err := s.CreateAPIToken(ctx, APIToken{UserID: u.ID, Name: "agent", Hash: []byte("hash-3"), Prefix: "slp_cd", CreatedAt: t0,
+	narrow, err := s.CreateAPIToken(ctx, APIToken{UserID: u.ID, Name: "agent", Hash: []byte("hash-3"), Prefix: "dok_cd", CreatedAt: t0,
 		ReadOnly: true, Projects: []string{"shop", "shop"}, ExpiresAt: &ends})
 	if err != nil || len(narrow.Projects) != 1 {
 		t.Fatalf("narrow token: %+v %v", narrow, err)

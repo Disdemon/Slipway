@@ -4,7 +4,7 @@
 
 ## Context
 
-Slipway had one account, the owner made at setup (ADR-008). Anyone else on
+DokForge had one account, the owner made at setup (ADR-008). Anyone else on
 the team shared it or used one of its API tokens, so the audit log
 (ADR-028) could not say who did what, and everyone could do everything:
 remove a server, read every secret, change the upgrade channel. Dokploy,
@@ -45,18 +45,18 @@ no projects left is refused when it is set.
 
 **Joining: an Admin sets a temporary password.** Adding a member makes the
 account at once, with a password the Admin hands over (the dashboard and
-`slip members add` make one and show it once). At their first sign-in the
+`dok members add` make one and show it once). At their first sign-in the
 member must choose their own before anything else: until then every route
 but the session, sign-out and change-password ones answers 403 with
 `"gate": "password"`, and the dashboard shows only the change-password
 screen. Resetting a member's password does the same again, and signs them
 out everywhere and revokes their API tokens. There are no invite links or
-emails: Slipway may have no email set up, and a link is one more secret to
+emails: DokForge may have no email set up, and a link is one more secret to
 leak.
 
 **Secrets.** Developers set secrets but cannot read them back. The API
 never returns a secret's value, only that it is set; the two ways out,
-`slip eject --with-secrets` and downloading a database backup, need an
+`dok eject --with-secrets` and downloading a database backup, need an
 Admin. Developers still deploy with them, so this
 keeps secrets out of screenshots and laptops rather than out of a hostile
 Developer's reach: a Developer can deploy code that prints its environment.
@@ -64,7 +64,7 @@ Developer's reach: a Developer can deploy code that prints its environment.
 **Two-factor.** Each member chooses (ADR-022). An Admin who has two-factor
 on can turn on "Require two-factor sign-in for everyone"; then a member
 without it gets 403 `"gate": "totp"` on everything but setting it up, and
-the dashboard walks them through it before anything else. `slip login`
+the dashboard walks them through it before anything else. `dok login`
 refuses with a pointer to the dashboard while a member is gated. An Admin
 can reset a member's two-factor when they lose their phone and recovery
 codes.
@@ -78,7 +78,7 @@ own password and the team rule are audited (`member.*`,
 - The audit log and the dashboard's "Seen" column now mean a person, not a
   shared account.
 - Every new API route must name a level; the route test fails otherwise.
-- `slipd admin create` still makes only the owner. `slipd admin password`
+- `dokd admin create` still makes only the owner. `dokd admin password`
   resets anyone's password from the server's shell.
 - Downgrading past migration 0021 deletes every member but the owner.
 

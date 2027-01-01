@@ -309,8 +309,8 @@ function ProviderDialog({ id, owner, current, base, onClose, onSaved }: {
             <Field label="Name on the button" hint="Such as Authentik or Okta.">
               <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Single sign-on" />
             </Field>
-            <Field label="Issuer URL" hint={owner ? 'Slipway reads /.well-known/openid-configuration there.' : 'Only the Owner can change this: it decides who signs in as whom.'}>
-              <Input required type="url" mono disabled={!owner} value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="https://auth.example.com/application/o/slipway/" />
+            <Field label="Issuer URL" hint={owner ? 'DokForge reads /.well-known/openid-configuration there.' : 'Only the Owner can change this: it decides who signs in as whom.'}>
+              <Input required type="url" mono disabled={!owner} value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="https://auth.example.com/application/o/dokforge/" />
             </Field>
           </div>
         )}
@@ -318,7 +318,7 @@ function ProviderDialog({ id, owner, current, base, onClose, onSaved }: {
           <Field label="Client ID">
             <Input required mono value={clientID} onChange={(e) => setClientID(e.target.value)} autoComplete="off" />
           </Field>
-          <Field label="Client secret" hint={keeps ? 'Saved. Leave it empty to keep it.' : current?.has_secret ? 'The saved one is for the old issuer. Give the new one.' : 'Slipway keeps it encrypted.'}>
+          <Field label="Client secret" hint={keeps ? 'Saved. Leave it empty to keep it.' : current?.has_secret ? 'The saved one is for the old issuer. Give the new one.' : 'DokForge keeps it encrypted.'}>
             <Input type="password" mono required={!keeps} value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />
           </Field>
         </div>

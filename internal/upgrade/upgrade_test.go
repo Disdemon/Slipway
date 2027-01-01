@@ -89,13 +89,13 @@ func release(t *testing.T, tag string, files map[string]string) string {
 
 func TestFetch(t *testing.T) {
 	ctx := context.Background()
-	src := release(t, "v2.0.0", map[string]string{"slipd-linux-amd64": "slipd 2", "slip-agent-linux-amd64": "agent 2"})
+	src := release(t, "v2.0.0", map[string]string{"dokd-linux-amd64": "dokd 2", "dok-agent-linux-amd64": "agent 2"})
 
 	// From a folder: the required file, and the optional ones the release
 	// has.
 	into := filepath.Join(t.TempDir(), "v2.0.0")
 	folder := Source{Dir: src, Verify: fakeVerify}
-	b, err := folder.Fetch(ctx, "v2.0.0", into, []string{"slipd-linux-amd64"}, []string{"slip-agent-linux-amd64", "slip-agent-linux-arm64"})
+	b, err := folder.Fetch(ctx, "v2.0.0", into, []string{"dokd-linux-amd64"}, []string{"dok-agent-linux-amd64", "dok-agent-linux-arm64"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestFetch(t *testing.T) {
 		t.Fatalf("open = %v, %v", again, err)
 	}
 	// A file changed after it was fetched is refused when opened.
-	if err := os.WriteFile(filepath.Join(into, "slip-agent-linux-amd64"), []byte("evil"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(into, "dok-agent-linux-amd64"), []byte("evil"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Open(into, "v2.0.0"); err == nil {
@@ -122,22 +122,22 @@ func TestFetch(t *testing.T) {
 
 	// A release without a required file, or with a file that does not
 	// match, is refused, and the bad file is not kept.
-	if _, err := folder.Fetch(ctx, "v2.0.0", t.TempDir(), []string{"slipd-linux-arm64"}, nil); err == nil {
+	if _, err := folder.Fetch(ctx, "v2.0.0", t.TempDir(), []string{"dokd-linux-arm64"}, nil); err == nil {
 		t.Error("a missing file was accepted")
 	}
-	if err := os.WriteFile(filepath.Join(src, "slipd-linux-amd64"), []byte("tampered"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "dokd-linux-amd64"), []byte("tampered"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	bad := t.TempDir()
-	if _, err := folder.Fetch(ctx, "v2.0.0", bad, []string{"slipd-linux-amd64"}, nil); err == nil || !strings.Contains(err.Error(), "checksum") {
+	if _, err := folder.Fetch(ctx, "v2.0.0", bad, []string{"dokd-linux-amd64"}, nil); err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Errorf("tampered: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(bad, "slipd-linux-amd64")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(bad, "dokd-linux-amd64")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the tampered file was kept")
 	}
 
 	// From GitHub: the latest release, then its files.
-	gh := release(t, "v3.0.0", map[string]string{"slipd-linux-amd64": "slipd 3"})
+	gh := release(t, "v3.0.0", map[string]string{"dokd-linux-amd64": "dokd 3"})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/repos/o/r/releases/latest":
@@ -154,10 +154,10 @@ func TestFetch(t *testing.T) {
 	if err != nil || rel.Version != "v3.0.0" || rel.Published.IsZero() {
 		t.Fatalf("latest = %+v, %v", rel, err)
 	}
-	if b, err := s.Fetch(ctx, "v3.0.0", t.TempDir(), []string{"slipd-linux-amd64"}, nil); err != nil || len(b.Files) != 1 {
+	if b, err := s.Fetch(ctx, "v3.0.0", t.TempDir(), []string{"dokd-linux-amd64"}, nil); err != nil || len(b.Files) != 1 {
 		t.Fatalf("fetch = %+v, %v", b, err)
 	}
-	if _, err := s.Fetch(ctx, "v4.0.0", t.TempDir(), []string{"slipd-linux-amd64"}, nil); err == nil || !strings.Contains(err.Error(), "published") {
+	if _, err := s.Fetch(ctx, "v4.0.0", t.TempDir(), []string{"dokd-linux-amd64"}, nil); err == nil || !strings.Contains(err.Error(), "published") {
 		t.Errorf("missing release: %v", err)
 	}
 	if _, err := s.Fetch(ctx, "../v3", t.TempDir(), nil, nil); err == nil {
@@ -169,8 +169,8 @@ func TestFetch(t *testing.T) {
 }
 
 func TestReleaseNotes(t *testing.T) {
-	notes := "\r\nThis release closes **two** gaps, see [Security](https://x.example/a) and `slip`.\r\n\r\n### Before you upgrade\r\n\r\nRead this.\r\n\r\n### Security\r\n\r\n- One.\r\n"
-	if got := summary(notes); got != "This release closes two gaps, see Security and slip." {
+	notes := "\r\nThis release closes **two** gaps, see [Security](https://x.example/a) and `dok`.\r\n\r\n### Before you upgrade\r\n\r\nRead this.\r\n\r\n### Security\r\n\r\n- One.\r\n"
+	if got := summary(notes); got != "This release closes two gaps, see Security and dok." {
 		t.Errorf("summary = %q", got)
 	}
 	if !fixesSecurity(notes) || !fixesSecurity("### Security") {
@@ -204,13 +204,13 @@ func TestReleaseNotes(t *testing.T) {
 	}
 }
 
-// fakeSystem records what Apply runs and answers as a slipd would.
+// fakeSystem records what Apply runs and answers as a dokd would.
 type fakeSystem struct {
 	calls []string
-	// running is the version that answers once slipd is started; "" when
+	// running is the version that answers once dokd is started; "" when
 	// stopped.
 	running string
-	binary  string // path of the installed slipd
+	binary  string // path of the installed dokd
 	failRun string // a command (name and first arg) that fails
 	// broken makes the new version never answer.
 	broken string
@@ -262,8 +262,8 @@ func (f *fakeSystem) Version(context.Context, string) (string, error) {
 func plan(t *testing.T) (Plan, *fakeSystem) {
 	t.Helper()
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "slipd")
-	newBin := filepath.Join(dir, "slipd-new")
+	bin := filepath.Join(dir, "dokd")
+	newBin := filepath.Join(dir, "dokd-new")
 	if err := os.WriteFile(bin, []byte("v1.0.0"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func plan(t *testing.T) (Plan, *fakeSystem) {
 		t.Fatal(err)
 	}
 	p := Plan{ID: "u1", From: "v1.0.0", To: "v1.1.0", StartedBy: "owner@example.test", StartedAt: time.Now(), DataDir: filepath.Join(dir, "data"),
-		Binary: bin, New: newBin, Unit: "slipd", VersionURL: "http://127.0.0.1:7070/api/v1/version",
+		Binary: bin, New: newBin, Unit: "dokd", VersionURL: "http://127.0.0.1:7070/api/v1/version",
 		DatabaseURL: "postgres://db", PostgresImage: "postgres:17"}
 	return p, &fakeSystem{running: "v1.0.0", binary: bin}
 }
@@ -304,13 +304,13 @@ func TestApply(t *testing.T) {
 	shorten(t)
 	ctx := context.Background()
 
-	// A healthy new slipd stays; the servers are next.
+	// A healthy new dokd stays; the servers are next.
 	p, sys := plan(t)
 	st := Apply(ctx, p, sys, io.Discard)
 	if st.State != StateServers || st.Message != "" {
 		t.Fatalf("status = %+v", st)
 	}
-	if got, want := steps(sys.calls), "systemctl stop slipd, dump, systemctl stop slipd, systemctl start slipd"; got != want {
+	if got, want := steps(sys.calls), "systemctl stop dokd, dump, systemctl stop dokd, systemctl start dokd"; got != want {
 		t.Errorf("steps = %s, want %s", got, want)
 	}
 	if data, _ := os.ReadFile(p.Binary); string(data) != "v1.1.0" {
@@ -323,18 +323,18 @@ func TestApply(t *testing.T) {
 		t.Errorf("saved = %+v, %v", saved, err)
 	}
 
-	// A new slipd that never answers: the old binary and the dump go back.
+	// A new dokd that never answers: the old binary and the dump go back.
 	p, sys = plan(t)
 	sys.broken = "v1.1.0"
 	st = Apply(ctx, p, sys, io.Discard)
 	if st.State != StateRolledBack || !strings.Contains(st.Message, "did not answer") || st.FinishedAt == nil {
 		t.Fatalf("status = %+v", st)
 	}
-	if got, want := steps(sys.calls), "systemctl stop slipd, dump, systemctl stop slipd, systemctl start slipd, systemctl stop slipd, restore, systemctl start slipd"; got != want {
+	if got, want := steps(sys.calls), "systemctl stop dokd, dump, systemctl stop dokd, systemctl start dokd, systemctl stop dokd, restore, systemctl start dokd"; got != want {
 		t.Errorf("steps = %s, want %s", got, want)
 	}
 	if data, _ := os.ReadFile(p.Binary); string(data) != "v1.0.0" {
-		t.Errorf("after the rollback slipd is %q", data)
+		t.Errorf("after the rollback dokd is %q", data)
 	}
 	if sys.running != "v1.0.0" {
 		t.Errorf("running %q", sys.running)
@@ -343,7 +343,7 @@ func TestApply(t *testing.T) {
 		t.Errorf("the plan, with the database's password, was kept: %v", err)
 	}
 
-	// The database cannot be saved: nothing changes and slipd starts again.
+	// The database cannot be saved: nothing changes and dokd starts again.
 	p, sys = plan(t)
 	sys.failRun = "docker"
 	st = Apply(ctx, p, sys, io.Discard)
@@ -351,22 +351,22 @@ func TestApply(t *testing.T) {
 		t.Fatalf("status = %+v", st)
 	}
 	if data, _ := os.ReadFile(p.Binary); string(data) != "v1.0.0" || sys.running != "v1.0.0" {
-		t.Errorf("slipd is %q, running %q", data, sys.running)
+		t.Errorf("dokd is %q, running %q", data, sys.running)
 	}
 
 	// The rollback cannot restore the database: someone must step in, and
-	// the message says where the dump is. The slipd that fits the database as
+	// the message says where the dump is. The dokd that fits the database as
 	// it is stays.
 	p, sys = plan(t)
 	sys.broken = "v1.1.0"
 	calls := 0
 	restoreFails := &failingRestore{fakeSystem: sys, calls: &calls}
 	st = Apply(ctx, p, restoreFails, io.Discard)
-	if st.State != StateFailed || !strings.Contains(st.Message, "slipd-v1.0.0.dump") || !strings.Contains(st.Message, "upgrade undo") {
+	if st.State != StateFailed || !strings.Contains(st.Message, "dokd-v1.0.0.dump") || !strings.Contains(st.Message, "upgrade undo") {
 		t.Fatalf("status = %+v", st)
 	}
 	if data, _ := os.ReadFile(p.Binary); string(data) != "v1.1.0" || sys.running != "v1.1.0" {
-		t.Errorf("slipd is %q, running %q, on the database of v1.1.0", data, sys.running)
+		t.Errorf("dokd is %q, running %q, on the database of v1.1.0", data, sys.running)
 	}
 }
 
@@ -385,12 +385,12 @@ func (f *failingRestore) Run(ctx context.Context, env []string, name string, arg
 
 func TestStart(t *testing.T) {
 	ctx := context.Background()
-	slipd := "slipd-linux-" + runtime.GOARCH
-	src := release(t, "v2", map[string]string{slipd: "slipd v2", "slip-agent-linux-amd64": "agent v2"})
+	dokd := "dokd-linux-" + runtime.GOARCH
+	src := release(t, "v2", map[string]string{dokd: "dokd v2", "dok-agent-linux-amd64": "agent v2"})
 	folder := Source{Dir: src, Verify: fakeVerify}
 	versionOf = func(_ context.Context, path string) (string, error) {
 		data, err := os.ReadFile(path)
-		return strings.TrimPrefix(string(data), "slipd "), err
+		return strings.TrimPrefix(string(data), "dokd "), err
 	}
 	t.Cleanup(func() { versionOf = BinaryVersion })
 	realPostgres := postgresOf
@@ -401,7 +401,7 @@ func TestStart(t *testing.T) {
 	st := &Status{ID: "u1", From: "v1", StartedBy: "me", StartedAt: time.Now()}
 	err := Start(ctx, Prepare{
 		Source: folder,
-		Plan:   Plan{DataDir: data, Binary: "/usr/local/bin/slipd", DatabaseURL: "postgres://db"},
+		Plan:   Plan{DataDir: data, Binary: "/usr/local/bin/dokd", DatabaseURL: "postgres://db"},
 		From:   "v1",
 		Launch: func(_ context.Context, path string) error { launched = path; return nil },
 	}, st)
@@ -413,7 +413,7 @@ func TestStart(t *testing.T) {
 	}
 	p, err := ReadPlan(launched)
 	if err != nil || p.From != "v1" || p.To != "v2" || p.ID != "u1" || p.DatabaseURL != "postgres://db" ||
-		p.New != filepath.Join(ReleaseDir(data, "v2"), slipd) || p.Postgres != "postgres:17.99-trixie" {
+		p.New != filepath.Join(ReleaseDir(data, "v2"), dokd) || p.Postgres != "postgres:17.99-trixie" {
 		t.Errorf("plan = %+v, %v", p, err)
 	}
 	if fi, err := os.Stat(launched); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
@@ -432,7 +432,7 @@ func TestStart(t *testing.T) {
 		Launch: func(context.Context, string) error { t.Error("launched"); return nil }}, st); err == nil || !strings.Contains(err.Error(), "not v3") {
 		t.Errorf("wrong version: %v", err)
 	}
-	liar := release(t, "v4", map[string]string{slipd: "slipd v5"})
+	liar := release(t, "v4", map[string]string{dokd: "dokd v5"})
 	if err := Start(ctx, Prepare{Source: Source{Dir: liar, Verify: fakeVerify}, Plan: Plan{DataDir: t.TempDir()}, From: "v1",
 		Launch: func(context.Context, string) error { t.Error("launched"); return nil }}, &Status{}); err == nil || !strings.Contains(err.Error(), "not v4") {
 		t.Errorf("a binary of another version than its signature: %v", err)
@@ -453,8 +453,8 @@ func TestStart(t *testing.T) {
 // missing, is of other files or is of another version.
 func TestSignatures(t *testing.T) {
 	ctx := context.Background()
-	slipd := "slipd-linux-" + runtime.GOARCH
-	files := map[string]string{slipd: "slipd v2"}
+	dokd := "dokd-linux-" + runtime.GOARCH
+	files := map[string]string{dokd: "dokd v2"}
 	ran := 0
 	versionOf = func(context.Context, string) (string, error) { ran++; return "v2.0.0", nil }
 	t.Cleanup(func() { versionOf = BinaryVersion })
@@ -495,7 +495,7 @@ func TestSignatures(t *testing.T) {
 		{"nothing to check with", Source{Dir: older}, "v1.0.0", "cannot check"},
 	} {
 		into := t.TempDir()
-		if _, err := tc.source.Fetch(ctx, tc.version, into, []string{slipd}, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := tc.source.Fetch(ctx, tc.version, into, []string{dokd}, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want %q", tc.name, err, tc.want)
 		}
 		if left, _ := os.ReadDir(into); len(left) != 0 {
@@ -515,7 +515,7 @@ func TestSignatures(t *testing.T) {
 	}
 
 	// An unsigned folder that was asked for still works.
-	b, err := (Source{Dir: unsigned, Unsigned: true}).Fetch(ctx, "v2.0.0", t.TempDir(), []string{slipd}, nil)
+	b, err := (Source{Dir: unsigned, Unsigned: true}).Fetch(ctx, "v2.0.0", t.TempDir(), []string{dokd}, nil)
 	if err != nil || len(b.Files) != 1 {
 		t.Errorf("unsigned: %+v, %v", b, err)
 	}
@@ -525,11 +525,11 @@ func TestSignatures(t *testing.T) {
 // asked for, and without a version the latest release is the target.
 func TestStartVersions(t *testing.T) {
 	ctx := context.Background()
-	slipd := "slipd-linux-" + runtime.GOARCH
-	older := release(t, "v1.0.0", map[string]string{slipd: "slipd v1.0.0"})
+	dokd := "dokd-linux-" + runtime.GOARCH
+	older := release(t, "v1.0.0", map[string]string{dokd: "dokd v1.0.0"})
 	versionOf = func(_ context.Context, path string) (string, error) {
 		data, err := os.ReadFile(path)
-		return strings.TrimPrefix(string(data), "slipd "), err
+		return strings.TrimPrefix(string(data), "dokd "), err
 	}
 	t.Cleanup(func() { versionOf = BinaryVersion })
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -565,7 +565,7 @@ func TestStartVersions(t *testing.T) {
 	if st, launched, err := start(web, "", "v0.9.0", false); err != nil || !launched || st.To != "v1.0.0" {
 		t.Errorf("latest: %+v %v", st, err)
 	}
-	// A slipd built from source has no version to be older than.
+	// A dokd built from source has no version to be older than.
 	if _, launched, err := start(web, "v1.0.0", "dev", false); err != nil || !launched {
 		t.Errorf("from dev: %v", err)
 	}
@@ -573,7 +573,7 @@ func TestStartVersions(t *testing.T) {
 
 func TestCheckFolder(t *testing.T) {
 	ctx := context.Background()
-	files := map[string]string{"slipd-linux-amd64": "slipd", "install.sh": "sh"}
+	files := map[string]string{"dokd-linux-amd64": "dokd", "install.sh": "sh"}
 	// release() lists "../escape" too, which parseSums leaves out.
 	dir := release(t, "v1.0.0", files)
 	var out strings.Builder

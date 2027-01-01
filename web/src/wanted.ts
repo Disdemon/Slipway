@@ -8,7 +8,7 @@ let wanted: { what: Opens; at: string; until: number } | undefined
 // want says whether the page is there, and opened it.
 export function want(what: Opens, at: string): boolean {
   wanted = { what, at, until: Date.now() + 10_000 }
-  window.dispatchEvent(new Event('slipway:want'))
+  window.dispatchEvent(new Event('dokforge:want'))
   return !wanted
 }
 
@@ -24,7 +24,7 @@ export function useWanted(at: string, open: Partial<Record<Opens, () => void>>) 
       now()
     }
     on()
-    window.addEventListener('slipway:want', on)
-    return () => window.removeEventListener('slipway:want', on)
+    window.addEventListener('dokforge:want', on)
+    return () => window.removeEventListener('dokforge:want', on)
   }, [at])
 }

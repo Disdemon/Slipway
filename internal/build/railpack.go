@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Builders a build can use. See docs/adr/0018-zero-config-builds.md.
@@ -34,7 +34,7 @@ const (
 	prepareBase = "alpine:3.22"
 	// workRoot holds each build's source and plan, inside the BuildKit
 	// container.
-	workRoot = "/tmp/slipway-builds"
+	workRoot = "/tmp/dokforge-builds"
 	// defaultPort is the PORT a Railpack image listens on unless the
 	// service sets its own: the port a domain routes to by default.
 	defaultPort = 80
@@ -80,12 +80,12 @@ RUN mkdir /tmp/railpack && tar -xzf /tmp/railpack.tar.gz -C /tmp/railpack \
  && rm -rf /tmp/railpack /tmp/railpack.tar.gz
 
 FROM railpack AS plan
-ARG SLIPWAY_BUILDER
-ARG SLIPWAY_DOCKERFILE
-ARG SLIPWAY_VARIABLES
+ARG DOKFORGE_BUILDER
+ARG DOKFORGE_DOCKERFILE
+ARG DOKFORGE_VARIABLES
 COPY --from=src . /app
 RUN ` + mounts.String() + `mkdir /out \
- && if [ "$SLIPWAY_BUILDER" != ` + BuilderRailpack + ` ] && [ -f "/app/$SLIPWAY_DOCKERFILE" ]; then echo ` + BuilderDockerfile + ` > /out/method; \
+ && if [ "$DOKFORGE_BUILDER" != ` + BuilderRailpack + ` ] && [ -f "/app/$DOKFORGE_DOCKERFILE" ]; then echo ` + BuilderDockerfile + ` > /out/method; \
     else railpack prepare /app ` + flags.String() + `--plan-out /out/railpack-plan.json --info-out /out/railpack-info.json` + missing + ` && echo ` + BuilderRailpack + ` > /out/method; fi \
  && if [ -e /app/Caddyfile ] || [ -e /app/Caddyfile.template ]; then rm -f /out/railpack-info.json; fi
 
@@ -126,12 +126,12 @@ func prepareCommand(job *agentv1.Build, work, local string, vars buildVars, with
 	}
 	cmd = append(cmd, src...)
 	cmd = append(cmd,
-		"--opt", "build-arg:SLIPWAY_BUILDER="+job.GetBuilder(),
-		"--opt", "build-arg:SLIPWAY_DOCKERFILE="+dockerfileName(job),
+		"--opt", "build-arg:DOKFORGE_BUILDER="+job.GetBuilder(),
+		"--opt", "build-arg:DOKFORGE_DOCKERFILE="+dockerfileName(job),
 		"--output", "type=local,dest="+work+"/out",
 	)
 	if vars.key != "" {
-		cmd = append(cmd, "--opt", "build-arg:SLIPWAY_VARIABLES="+vars.key)
+		cmd = append(cmd, "--opt", "build-arg:DOKFORGE_VARIABLES="+vars.key)
 	}
 	return withSecret(append(cmd, vars.secretFlags()...), job, withToken)
 }

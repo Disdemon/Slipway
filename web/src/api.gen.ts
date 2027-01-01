@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * List the dashboard's own addresses
-         * @description The one Slipway was installed with, which always works, and the domains it was given. Links, webhooks and sign-ins use the main one.
+         * @description The one DokForge was installed with, which always works, and the domains it was given. Links, webhooks and sign-ins use the main one.
          */
         get: operations["listDashboardOwnAddresses"];
         put?: never;
@@ -34,7 +34,7 @@ export interface paths {
         get?: never;
         /**
          * Give the dashboard a domain
-         * @description It becomes the main address once it leads to Slipway.
+         * @description It becomes the main address once it leads to DokForge.
          */
         put: operations["giveDashboardDomain"];
         post?: never;
@@ -56,7 +56,7 @@ export interface paths {
         put?: never;
         /**
          * Make an address the main one
-         * @description Also one that Slipway could not reach itself.
+         * @description Also one that DokForge could not reach itself.
          */
         post: operations["makeAddressMainOne"];
         delete?: never;
@@ -389,7 +389,7 @@ export interface paths {
         put?: never;
         /**
          * Trade an email and password for a token
-         * @description As slip login does.
+         * @description As dok login does.
          */
         post: operations["tradeEmailAndPasswordForToken"];
         delete?: never;
@@ -427,7 +427,7 @@ export interface paths {
         };
         /**
          * Show a repository's password
-         * @description It opens the backups with restic, without Slipway.
+         * @description It opens the backups with restic, without DokForge.
          */
         get: operations["showRepositoryPassword"];
         put?: never;
@@ -511,7 +511,7 @@ export interface paths {
         get: operations["showDashboardNameAndLook"];
         /**
          * Change the dashboard's name and look
-         * @description look and accent are for members who have not chosen theirs. What you leave out goes back to Slipway's own; the logo stays.
+         * @description look and accent are for members who have not chosen theirs. What you leave out goes back to DokForge's own; the logo stays.
          */
         put: operations["changeDashboardNameAndLook"];
         post?: never;
@@ -536,8 +536,8 @@ export interface paths {
          */
         put: operations["changeLogo"];
         post?: never;
-        /** Go back to Slipway's logo */
-        delete: operations["goBackToSlipwayLogo"];
+        /** Go back to DokForge's logo */
+        delete: operations["goBackToDokforgeLogo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -694,8 +694,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Show Slipway's own backup */
-        get: operations["showSlipwayOwnBackup"];
+        /** Show DokForge's own backup */
+        get: operations["showDokforgeOwnBackup"];
         put?: never;
         post?: never;
         delete?: never;
@@ -718,8 +718,8 @@ export interface paths {
          * @description This turns the backup on. The key is in this answer only.
          */
         post: operations["makeNewRecoveryKey"];
-        /** Turn off Slipway's own backup */
-        delete: operations["turnOffSlipwayOwnBackup"];
+        /** Turn off DokForge's own backup */
+        delete: operations["turnOffDokforgeOwnBackup"];
         options?: never;
         head?: never;
         patch?: never;
@@ -734,8 +734,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Back up Slipway now */
-        post: operations["backUpSlipwayNow"];
+        /** Back up DokForge now */
+        post: operations["backUpDokforgeNow"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1314,7 +1314,7 @@ export interface paths {
         put?: never;
         /**
          * Read another platform's server
-         * @description What runs on a Dokploy or Coolify server or at Railway, which needs no `address`, and what Slipway would make of it. The key is used for this and not kept; what was read stays for an hour.
+         * @description What runs on a Dokploy or Coolify server or at Railway, which needs no `address`, and what DokForge would make of it. The key is used for this and not kept; what was read stays for an hour.
          */
         post: operations["readAnotherPlatformServer"];
         delete?: never;
@@ -1435,7 +1435,7 @@ export interface paths {
         put?: never;
         /**
          * Switch a domain on a shared server
-         * @description For a server Slipway shares with Dokploy or Coolify: whether the visitors of a domain both have come to Slipway.
+         * @description For a server DokForge shares with Dokploy or Coolify: whether the visitors of a domain both have come to DokForge.
          */
         post: operations["switchDomainOnSharedServer"];
         delete?: never;
@@ -1459,7 +1459,7 @@ export interface paths {
         put?: never;
         /**
          * Turn the other platform on a shared server off or on, or delete it
-         * @description `off` stops everything it runs and deletes nothing, once Slipway has the ports; `on` starts it again. `delete` needs it off. Of its data it deletes only the `volumes` named and, with `folder`, its folder. It answers when that begins: `doing` is set until it is done, and `failed` says what did not work.
+         * @description `off` stops everything it runs and deletes nothing, once DokForge has the ports; `on` starts it again. `delete` needs it off. Of its data it deletes only the `volumes` named and, with `folder`, its folder. It answers when that begins: `doing` is set until it is done, and `failed` says what did not work.
          */
         post: operations["turnOtherPlatformOnSharedServerOffOrOnOrDeleteIt"];
         delete?: never;
@@ -1549,7 +1549,7 @@ export interface paths {
         };
         /**
          * See what removing a server would do
-         * @description files are the services whose files are only there. destroys is set for a server Slipway made, whose disk goes too unless it is kept.
+         * @description files are the services whose files are only there. destroys is set for a server DokForge made, whose disk goes too unless it is kept.
          */
         get: operations["seeWhatRemovingServerWouldDo"];
         put?: never;
@@ -2026,7 +2026,7 @@ export interface paths {
         };
         /**
          * Show the DNS records of a project's domains
-         * @description What Slipway did about them at Cloudflare, and when it last cleared the cache.
+         * @description What DokForge did about them at Cloudflare, and when it last cleared the cache.
          */
         get: operations["showDnsRecordsOfProjectDomains"];
         put?: never;
@@ -2068,7 +2068,7 @@ export interface paths {
         put?: never;
         /**
          * Clear Cloudflare's cache of a domain
-         * @description Slipway does so by itself after each deploy.
+         * @description DokForge does so by itself after each deploy.
          */
         post: operations["clearCloudflareCacheOfDomain"];
         delete?: never;
@@ -2108,7 +2108,7 @@ export interface paths {
         put?: never;
         /**
          * Export a project as plain Compose files
-         * @description To run it without Slipway.
+         * @description To run it without DokForge.
          */
         post: operations["exportProjectAsPlainComposeFiles"];
         delete?: never;
@@ -2250,8 +2250,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export an environment as slipway.toml */
-        get: operations["exportEnvironmentAsSlipwayToml"];
+        /** Export an environment as dokforge.toml */
+        get: operations["exportEnvironmentAsDokforgeToml"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2420,7 +2420,7 @@ export interface paths {
         get?: never;
         /**
          * Scale a service automatically
-         * @description Slipway then runs min to max copies, as many as keep each at cpu_percent of its CPU limit (of one core without one) and requests_per_minute. Leave one of the two out to go by the other.
+         * @description DokForge then runs min to max copies, as many as keep each at cpu_percent of its CPU limit (of one core without one) and requests_per_minute. Leave one of the two out to go by the other.
          */
         put: operations["scaleServiceAutomatically"];
         post?: never;
@@ -2662,7 +2662,7 @@ export interface paths {
         put?: never;
         /**
          * Copy a service's data from the other platform on its server
-         * @description Replaces the data of a service that moved in on a server Slipway shares: a database with the database's own tools, another service's volumes as files. The service is stopped while files are copied.
+         * @description Replaces the data of a service that moved in on a server DokForge shares: a database with the database's own tools, another service's volumes as files. The service is stopped while files are copied.
          */
         post: operations["copyServiceDataFromOtherPlatformOnItsServer"];
         delete?: never;
@@ -3083,7 +3083,7 @@ export interface paths {
         get?: never;
         /**
          * Keep a second copy of a database on another server
-         * @description For Postgres. It takes over by itself when the server of the main copy is lost. A third server only votes. Give servers by ID or host name, or leave them out for Slipway to choose. The database starts again once. How it goes is in failover and failover_status of the service.
+         * @description For Postgres. It takes over by itself when the server of the main copy is lost. A third server only votes. Give servers by ID or host name, or leave them out for DokForge to choose. The database starts again once. How it goes is in failover and failover_status of the service.
          */
         put: operations["keepSecondCopyOfDatabaseOnAnotherServer"];
         post?: never;
@@ -3108,7 +3108,7 @@ export interface paths {
         put?: never;
         /**
          * Give a lost server's part to another server
-         * @description Leave lost out for a server that was removed from Slipway, and to for Slipway to choose.
+         * @description Leave lost out for a server that was removed from DokForge, and to for DokForge to choose.
          */
         post: operations["giveLostServerPartToAnotherServer"];
         delete?: never;
@@ -3736,7 +3736,7 @@ export interface paths {
         };
         /**
          * Open a shell
-         * @description This is a WebSocket, which curl cannot open. From a terminal, use slip shell. Give console=1 for a database's own console, or cmd once for each word of a command to run.
+         * @description This is a WebSocket, which curl cannot open. From a terminal, use dok shell. Give console=1 for a database's own console, or cmd once for each word of a command to run.
          */
         get: operations["openShell"];
         put?: never;
@@ -4393,7 +4393,7 @@ export interface paths {
         put?: never;
         /**
          * Upload source code
-         * @description The body is a gzipped tar file of at most 200 MiB. The answer names it, for a service or slipway.toml to build from.
+         * @description The body is a gzipped tar file of at most 200 MiB. The answer names it, for a service or dokforge.toml to build from.
          */
         post: operations["uploadSourceCode"];
         delete?: never;
@@ -4674,11 +4674,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Show whether there is a newer Slipway */
-        get: operations["showWhetherThereIsNewerSlipway"];
+        /** Show whether there is a newer DokForge */
+        get: operations["showWhetherThereIsNewerDokforge"];
         put?: never;
-        /** Upgrade Slipway */
-        post: operations["upgradeSlipway"];
+        /** Upgrade DokForge */
+        post: operations["upgradeDokforge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4785,10 +4785,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Check that Slipway answers
+         * Check that DokForge answers
          * @description It needs no token. The answer is the text ok. Its path does not start with /api/v1.
          */
-        get: operations["checkThatSlipwayAnswers"];
+        get: operations["checkThatDokforgeAnswers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4982,7 +4982,7 @@ export interface components {
         AuditEntry: {
             /** @description What was done, such as service.env.set. */
             action: string;
-            /** @description The user's email, or "slipd". */
+            /** @description The user's email, or "dokd". */
             actor: string;
             actor_id?: string;
             actor_kind: string;
@@ -4995,7 +4995,7 @@ export interface components {
             hash: string;
             project?: string;
             seq: number;
-            /** @description The HTTP status of the request; 0 for slipd's own actions. */
+            /** @description The HTTP status of the request; 0 for dokd's own actions. */
             status?: number;
             /** @description What it was done to within the project, such as a service. */
             target?: string;
@@ -5159,7 +5159,7 @@ export interface components {
             endpoint: string;
             /** @description Puts the bucket in the path rather than the host name, as MinIO and some others need. */
             path_style?: boolean;
-            /** @description Goes before every object's key, such as slipway/. */
+            /** @description Goes before every object's key, such as dokforge/. */
             prefix?: string;
             region: string;
             secret_key_set?: boolean;
@@ -5170,13 +5170,13 @@ export interface components {
         BasicAuthUser: {
             /** @description `password`, given by a caller, becomes the user's. It is hashed before it is stored and is never returned. */
             password?: string;
-            /** @description True when the user has a password. One without cannot sign in: slipway.toml names users, and their passwords are set apart. */
+            /** @description True when the user has a password. One without cannot sign in: dokforge.toml names users, and their passwords are set apart. */
             password_set?: boolean;
             username?: string;
         };
         /** @description A domain on a server shared with another platform. */
         BesideDomain: {
-            /** @description That its visitors come to Slipway. */
+            /** @description That its visitors come to DokForge. */
             here: boolean;
             host: string;
             /** @description That the other platform has none for it, so browsers warn. */
@@ -5190,7 +5190,7 @@ export interface components {
             /** @description The one the repository starts on. */
             default?: string;
         };
-        /** @description The name and look a team gives its dashboard. What is empty is Slipway's own. */
+        /** @description The name and look a team gives its dashboard. What is empty is DokForge's own. */
         Brand: {
             accent?: string;
             /** @description Names the logo's content, and changes with it. */
@@ -5389,7 +5389,7 @@ export interface components {
             id: string;
             title: string;
         };
-        /** @description A server Slipway made at a provider. */
+        /** @description A server DokForge made at a provider. */
         CloudServer: {
             /** Format: date-time */
             created_at: string;
@@ -5506,7 +5506,7 @@ export interface components {
         };
         /** @description The control plane's backups as the API shows them. */
         ControlPlaneBackupView: {
-            /** @description False when slipd cannot back itself up here; `blocked` says why. */
+            /** @description False when dokd cannot back itself up here; `blocked` says why. */
             available: boolean;
             backups: components["schemas"]["CpbackupBackup"][];
             blocked?: string;
@@ -5580,7 +5580,7 @@ export interface components {
             /** @description About how far a copy is behind, when it is. */
             behind_bytes?: number;
             message?: string;
-            /** @description Empty once the server was removed from Slipway. */
+            /** @description Empty once the server was removed from DokForge. */
             node_id?: string;
             /** @description Main, in_step, copying, starting, waiting, failed, away or lost for a copy; ready, starting, failed, away or lost for a vote. */
             state: string;
@@ -5720,7 +5720,7 @@ export interface components {
             updated_at?: string | null;
             zones: components["schemas"]["Zone"][];
         };
-        /** @description A service's last copy from elsewhere. slipd keeps it in memory, and after a restart looks it up in the audit log: nobody knows then how one ended that was running. */
+        /** @description A service's last copy from elsewhere. dokd keeps it in memory, and after a restart looks it up in the audit log: nobody knows then how one ended that was running. */
         DataCopy: {
             /** Format: date-time */
             finished_at?: string | null;
@@ -5751,7 +5751,7 @@ export interface components {
             table?: string;
             value?: string;
         };
-        /** @description Makes a service a database Slipway runs: it picks the image, the volume, the health check and the credentials. */
+        /** @description Makes a service a database DokForge runs: it picks the image, the volume, the health check and the credentials. */
         Database: {
             /** @description How often it is backed up: hourly, daily, weekly, or empty for only when asked. `keep` is how many scheduled backups are kept; 0 means DefaultKeep. */
             backup?: string;
@@ -5764,7 +5764,7 @@ export interface components {
         /** @description What the policies say about one tool call. */
         Decision: {
             mode: string;
-            /** @description The policy that decided, or 0 for Slipway's default. */
+            /** @description The policy that decided, or 0 for DokForge's default. */
             policy?: number;
             reason: string;
         };
@@ -5774,7 +5774,7 @@ export interface components {
         };
         /** @description One change to a service's workload spec. */
         Deploy: {
-            /** @description Marks a rollback slipd made because a deploy failed. */
+            /** @description Marks a rollback dokd made because a deploy failed. */
             automatic?: boolean;
             /** @description Says what the deploy changed, by name; never a value. */
             changes?: string[];
@@ -5812,7 +5812,7 @@ export interface components {
             /** Format: date-time */
             created_at?: string | null;
             path?: string;
-            /** @description Empty when slipd has no public `url` configured; `path` is then what goes after it. */
+            /** @description Empty when dokd has no public `url` configured; `path` is then what goes after it. */
             url?: string;
             /** Format: date-time */
             used_at?: string | null;
@@ -5841,7 +5841,7 @@ export interface components {
         DeployRecord: {
             /** @description Who made it; the API shows it to admins only. */
             actor?: string;
-            /** @description Marks a rollback slipd made because a deploy failed. */
+            /** @description Marks a rollback dokd made because a deploy failed. */
             automatic?: boolean;
             /** @description The build that made no deploy, and `build_status` how far it got. */
             build?: number;
@@ -5878,7 +5878,7 @@ export interface components {
         };
         /** @description A deploy without its spec. */
         DeploySummary: {
-            /** @description Marks a rollback slipd made because a deploy failed. */
+            /** @description Marks a rollback dokd made because a deploy failed. */
             automatic?: boolean;
             message?: string;
             number: number;
@@ -5976,7 +5976,7 @@ export interface components {
             no_cache?: boolean;
             /** @description The container port; 0 means DefaultDomainPort. */
             port?: number;
-            /** @description Sends the domain's DNS records through Cloudflare's proxy, when Slipway manages them. */
+            /** @description Sends the domain's DNS records through Cloudflare's proxy, when DokForge manages them. */
             proxied?: boolean;
             /** @description Its redirects, basic auth and response headers. In a change to a service, leaving them out keeps the domain's. */
             rules?: components["schemas"]["EdgeRules"] | null;
@@ -6171,7 +6171,7 @@ export interface components {
             /** @description Where the two copies run, and `keepers` where the three keepers do, which vote on which copy is the main one. */
             copies: components["schemas"]["FailoverPart"][];
             keepers: components["schemas"]["FailoverPart"][];
-            /** @description Says why Slipway turned it off by itself. */
+            /** @description Says why DokForge turned it off by itself. */
             message?: string;
             /**
              * Format: date-time
@@ -6189,7 +6189,7 @@ export interface components {
         /** @description A copy or a keeper on a server. */
         FailoverPart: {
             n: number;
-            /** @description Empty once the server was removed from Slipway. */
+            /** @description Empty once the server was removed from DokForge. */
             node_id?: string;
         };
         /** @description How a database's second copy does. */
@@ -6222,12 +6222,12 @@ export interface components {
             /** @description Keeps the content as a secret: it is not shown again. */
             secret?: boolean;
         };
-        /** @description What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of Slipway's, and the rest of the Create box works without it. */
+        /** @description What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of DokForge's, and the rest of the Create box works without it. */
         FoundImage: {
             results: components["schemas"]["DiscoverImage"][];
             unavailable?: string;
         };
-        /** @description What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of Slipway's, and the rest of the Create box works without it. */
+        /** @description What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of DokForge's, and the rest of the Create box works without it. */
         FoundRepository: {
             results: components["schemas"]["Repository"][];
             unavailable?: string;
@@ -6241,7 +6241,7 @@ export interface components {
             /** @description Says that index.html answers every address without a file. */
             index?: boolean;
         };
-        /** @description What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of Slipway's, and the rest of the Create box works without it. */
+        /** @description What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of DokForge's, and the rest of the Create box works without it. */
         FoundString: {
             results: string[];
             unavailable?: string;
@@ -6270,14 +6270,14 @@ export interface components {
             base_url: string;
             /** Format: date-time */
             created_at: string;
-            /** @description Where its webhooks deliver; empty if slipd has no public URL, in which case Slipway adds none. */
+            /** @description Where its webhooks deliver; empty if dokd has no public URL, in which case DokForge adds none. */
             hook_url?: string;
             id: string;
             provider: string;
             /** @description The Bitbucket workspace the token belongs to. */
             workspace?: string;
         };
-        /** @description The GitHub App Slipway made from a manifest. The client secret, private key and webhook secret never leave slipd. */
+        /** @description The GitHub App DokForge made from a manifest. The client secret, private key and webhook secret never leave dokd. */
         GitHubApp: {
             app_id: number;
             /** Format: date-time */
@@ -6355,7 +6355,7 @@ export interface components {
         };
         /** @description How the agent probes a new container. */
         HealthCheck: {
-            /** @description Leaves a container that stops answering or keeps crashing alone, where Slipway would restart or pause it. */
+            /** @description Leaves a container that stops answering or keeps crashing alone, where DokForge would restart or pause it. */
             no_restart?: boolean;
             /** @description The HTTP path to GET; empty means a TCP connect. */
             path?: string;
@@ -6477,7 +6477,7 @@ export interface components {
             x?: number;
             y?: number;
         };
-        /** @description What Slipway did about a domain's records. */
+        /** @description What DokForge did about a domain's records. */
         HostDNS: {
             /**
              * Format: date-time
@@ -6487,7 +6487,7 @@ export interface components {
             cache_error?: string;
             environment: string;
             host: string;
-            /** @description Dashboard or status_page for a domain of Slipway's own, and empty for a service's. */
+            /** @description Dashboard or status_page for a domain of DokForge's own, and empty for a service's. */
             kind?: string;
             message?: string;
             /** @description Something to know about it though its records are right. */
@@ -6661,7 +6661,7 @@ export interface components {
         IssuedToken: {
             /** Format: date-time */
             expires_at: string;
-            /** @description Installs Docker and slip-agent on a fresh Ubuntu or Debian server and joins it. */
+            /** @description Installs Docker and dok-agent on a fresh Ubuntu or Debian server and joins it. */
             install_command: string;
             join_command: string;
             token: string;
@@ -6674,12 +6674,12 @@ export interface components {
             cron_jobs: number;
             /** @description The folders whose files stay on the old server. */
             data: string[];
-            /** @description Those of a Compose file that Slipway runs, which start empty too. */
+            /** @description Those of a Compose file that DokForge runs, which start empty too. */
             databases?: components["schemas"]["StackDatabase"][];
             domains: string[];
             /** @description The server it runs on, when that is another one of the old platform's than the one that was read. */
             elsewhere?: string;
-            /** @description Set for a database Slipway runs, and `port` is where the old one is open to other servers, if it is: its data is copied from there. */
+            /** @description Set for a database DokForge runs, and `port` is where the old one is open to other servers, if it is: its data is copied from there. */
             engine?: string;
             id: string;
             kind: string;
@@ -6803,7 +6803,7 @@ export interface components {
         };
         /** @description Somebody who can sign in to a database, besides the app and the database's own administrators. */
         Login: {
-            /** @description Set for one that Slipway made, which cannot change data. */
+            /** @description Set for one that DokForge made, which cannot change data. */
             look_only: boolean;
             name: string;
         };
@@ -6828,7 +6828,7 @@ export interface components {
              * @description When it was last turned on, `ended_at` when it was last turned off.
              */
             since?: string | null;
-            /** @description `title` and `message` are on the page; empty uses Slipway's. */
+            /** @description `title` and `message` are on the page; empty uses DokForge's. */
             title?: string;
         };
         /** @description The fields left out keep what the service has. */
@@ -6900,7 +6900,7 @@ export interface components {
         };
         /** @description Where a moved service's domains point. */
         MoveDNS: {
-            /** @description The public address of the service's server, or empty when Slipway does not know one. */
+            /** @description The public address of the service's server, or empty when DokForge does not know one. */
             address?: string;
             hosts: components["schemas"]["MoveHost"][];
             /** @description Every reason not to delete yet what the moves left, for whoever is about to insist on it. */
@@ -6911,7 +6911,7 @@ export interface components {
             /** @description A name with its server's address in it, which can never point at another one. */
             free?: boolean;
             host: string;
-            /** @description True when Slipway changes the domain's records itself. */
+            /** @description True when DokForge changes the domain's records itself. */
             managed?: boolean;
             points: string;
         };
@@ -6931,7 +6931,7 @@ export interface components {
         MoveInRequest: {
             address?: string;
             key?: string;
-            /** @description The server Slipway shares with the platform, to read that one. Its data is then copied on the server itself. `platform` may be left out, and on the server the dashboard runs on so may `address`. */
+            /** @description The server DokForge shares with the platform, to read that one. Its data is then copied on the server itself. `platform` may be left out, and on the server the dashboard runs on so may `address`. */
             node?: string;
             /** @description Dokploy, coolify or railway, which needs no address. */
             platform?: string;
@@ -6957,13 +6957,13 @@ export interface components {
             /** @description An address it answers at now. */
             try?: string;
         };
-        /** @description What runs on another platform's server, and what Slipway would make of it. */
+        /** @description What runs on another platform's server, and what DokForge would make of it. */
         MoveInSurvey: {
             /** @description The old server's, as far as its address tells. */
             host: string;
             /** @description What to make it by, for an hour. */
             id: string;
-            /** @description The server Slipway shares with the platform, if it does. */
+            /** @description The server DokForge shares with the platform, if it does. */
             node?: string;
             /** @description `notes` say what of the old platform itself belongs to no item. */
             notes?: string[];
@@ -7056,28 +7056,28 @@ export interface components {
         };
         /** @description The other platform on a node. */
         NodeBeside: {
-            /** @description What else the other proxy does and Slipway's will not. */
+            /** @description What else the other proxy does and DokForge's will not. */
             also_lost?: string[];
-            /** @description Those of Slipway's on this server while the other one has the ports. */
+            /** @description Those of DokForge's on this server while the other one has the ports. */
             domains: components["schemas"]["BesideDomain"][];
             failed?: string;
-            /** @description Paths of Slipway's domains that another app there answers, and none here. They come with the domain. */
+            /** @description Paths of DokForge's domains that another app there answers, and none here. They come with the domain. */
             lost_paths?: string[];
-            /** @description Why visitors do not reach Slipway, if they do not. */
+            /** @description Why visitors do not reach DokForge, if they do not. */
             message?: string;
             /** @description Set while the ports change hands, and `failed` says why the last time did not work. */
             moving?: boolean;
-            /** @description `domains` that need a new certificate when Slipway takes the ports. */
+            /** @description `domains` that need a new certificate when DokForge takes the ports. */
             new_certificates?: string[];
             /** @description That the other platform is turned off: nothing of it runs. */
             off?: boolean;
-            /** @description The domains only the other platform has: nobody reaches them once Slipway has the ports. */
+            /** @description The domains only the other platform has: nobody reaches them once DokForge has the ports. */
             others: string[];
-            /** @description `domains` of Slipway's whose visitors come without HTTPS there. Slipway sends them on to HTTPS once it has the ports. */
+            /** @description `domains` of DokForge's whose visitors come without HTTPS there. DokForge sends them on to HTTPS once it has the ports. */
             plain_http?: string[];
             /** @description Dokploy or coolify, and `title` its name. */
             platform: string;
-            /** @description Set when Slipway has ports 80 and 443, and the other platform's proxy is stopped. */
+            /** @description Set when DokForge has ports 80 and 443, and the other platform's proxy is stopped. */
             ports: boolean;
             title: string;
         };
@@ -7138,9 +7138,9 @@ export interface components {
             builder?: components["schemas"]["BuilderSettings"] | null;
             /** @description Nil until the node has sent metrics. */
             capacity?: components["schemas"]["NodeCapacity"] | null;
-            /** @description How far the node's clock is ahead of slipd's, negative when it is behind; absent when it is right, or not known. */
+            /** @description How far the node's clock is ahead of dokd's, negative when it is behind; absent when it is right, or not known. */
             clock_ahead_seconds?: number;
-            /** @description Set when Slipway made the server at a provider; removing the node destroys it there. */
+            /** @description Set when DokForge made the server at a provider; removing the node destroys it there. */
             cloud?: components["schemas"]["NodeCloud"] | null;
             connected: boolean;
             /** Format: date-time */
@@ -7174,7 +7174,7 @@ export interface components {
             check_error?: string;
             /** Format: date-time */
             checked_at?: string | null;
-            /** @description Set for the server slipd runs on. */
+            /** @description Set for the server dokd runs on. */
             control_plane: boolean;
             docker: number;
             installing: boolean;
@@ -7183,7 +7183,7 @@ export interface components {
             /** @description Set when something installed waits for a restart. */
             restart_required: boolean;
             security: number;
-            /** @description Says why Slipway cannot install updates on it. */
+            /** @description Says why DokForge cannot install updates on it. */
             unsupported?: string;
             /** @description Counts what can be installed: `security` fix holes, and `docker` are `docker`'s own, which restart every app. */
             updates: number;
@@ -7197,7 +7197,7 @@ export interface components {
             check_error?: string;
             /** Format: date-time */
             checked_at?: string | null;
-            /** @description Set for the server slipd runs on. */
+            /** @description Set for the server dokd runs on. */
             control_plane: boolean;
             docker: number;
             install?: components["schemas"]["SystemInstall"] | null;
@@ -7208,7 +7208,7 @@ export interface components {
             /** @description Set when something installed waits for a restart. */
             restart_required: boolean;
             security: number;
-            /** @description Says why Slipway cannot install updates on it. */
+            /** @description Says why DokForge cannot install updates on it. */
             unsupported?: string;
             /** @description Counts what can be installed: `security` fix holes, and `docker` are `docker`'s own, which restart every app. */
             updates: number;
@@ -7471,10 +7471,10 @@ export interface components {
         PanelAddress: {
             /** Format: date-time */
             checked_at?: string | null;
-            /** @description What Slipway did about its records at Cloudflare. Without it, or while its state is not managed, somebody points the domain at the server. */
+            /** @description What DokForge did about its records at Cloudflare. Without it, or while its state is not managed, somebody points the domain at the server. */
             dns?: components["schemas"]["HostDNS"] | null;
             domain: string;
-            /** @description Set on the one Slipway was installed with. It always works, and cannot be removed. */
+            /** @description Set on the one DokForge was installed with. It always works, and cannot be removed. */
             installed?: boolean;
             /** @description Set on the one that links, webhooks and sign-ins use. */
             main: boolean;
@@ -7514,7 +7514,7 @@ export interface components {
         PasswordRequest: {
             password?: string;
         };
-        /** @description The body of POST /api/v1/auth/tokens, which slip login uses to swap an email and password for an API token. */
+        /** @description The body of POST /api/v1/auth/tokens, which dok login uses to swap an email and password for an API token. */
         PasswordTokenRequest: {
             /** @description As in LoginRequest. */
             code?: string;
@@ -7603,7 +7603,7 @@ export interface components {
             head?: string;
             key?: string;
             message?: string;
-            /** @description The policy that decided, or 0 for Slipway's default. */
+            /** @description The policy that decided, or 0 for DokForge's default. */
             policy?: number;
             /** @description `pull` and `head` are the pull request to close, and its branch. */
             pull?: number;
@@ -7807,9 +7807,9 @@ export interface components {
             container?: components["schemas"]["Container"] | null;
             cpu_millis?: number;
             cpu_reserved_millis?: number;
-            /** @description Makes the service a database Slipway runs. */
+            /** @description Makes the service a database DokForge runs. */
             database?: components["schemas"]["Database"] | null;
-            /** @description The version of `image` that was the newest when Slipway last looked it up, as sha256:<hex>. Empty means whichever version of it the server has. */
+            /** @description The version of `image` that was the newest when DokForge last looked it up, as sha256:<hex>. Empty means whichever version of it the server has. */
             digest?: string;
             domains?: components["schemas"]["Domain"][];
             /** @description Replaces the image's, with `command` as its arguments, and `user` is who the container runs as, user[:group]. Empty means the image's own. */
@@ -7838,7 +7838,7 @@ export interface components {
             ports?: components["schemas"]["Port"][];
             /** @description A command run before a new version rolls out, such as a database migration. Nil means none. */
             pre_deploy?: components["schemas"]["PreDeploy"] | null;
-            /** @description The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. Slipway sets it. */
+            /** @description The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. DokForge sets it. */
             restarted?: number;
             /** @description A new service's secrets; those of a service that exists are changed with its variables. */
             secrets?: {
@@ -7858,9 +7858,9 @@ export interface components {
         PutStackRequest: {
             content?: string;
             git?: components["schemas"]["StackGit"] | null;
-            /** @description Compose or slipway; empty is compose, unless git names a .toml file. */
+            /** @description Compose or dokforge; empty is compose, unless git names a .toml file. */
             kind?: string;
-            /** @description `uploads`, for a pasted slipway.toml, are the digests of the source uploaded for its services built from folders. */
+            /** @description `uploads`, for a pasted dokforge.toml, are the digests of the source uploaded for its services built from folders. */
             uploads?: {
                 [key: string]: string;
             };
@@ -7922,7 +7922,7 @@ export interface components {
         RegistryLoginRequest: {
             address?: string;
             password?: string;
-            /** @description Saves it although Slipway cannot reach the registry: one only the servers reach. */
+            /** @description Saves it although DokForge cannot reach the registry: one only the servers reach. */
             unchecked?: boolean;
             username?: string;
         };
@@ -7948,7 +7948,7 @@ export interface components {
             /** @description The connected servers whose agent is too old to use them. */
             old_servers?: string[];
         };
-        /** @description A published Slipway release. */
+        /** @description A published DokForge release. */
         Release: {
             /** Format: date-time */
             published?: string;
@@ -8165,7 +8165,7 @@ export interface components {
              * @description When it last had something new, and `synced_at` when it was last read. `error` says why the newest try failed, if it did.
              */
             changed_at: string;
-            /** @description That of the machine identity Slipway signs in as. */
+            /** @description That of the machine identity DokForge signs in as. */
             client_id: string;
             environment: string;
             error?: string;
@@ -8275,7 +8275,7 @@ export interface components {
         ServiceView: {
             /** @description Has the number of replicas follow how busy the service is; null for a number that stays. */
             autoscale?: components["schemas"]["Autoscale"] | null;
-            /** @description What automatic scaling makes of it now; null until Slipway has looked. */
+            /** @description What automatic scaling makes of it now; null until DokForge has looked. */
             autoscale_status?: components["schemas"]["AutoscaleStatus"] | null;
             /** @description The service's latest build. */
             build: components["schemas"]["BuildSummary"];
@@ -8287,7 +8287,7 @@ export interface components {
             cannot_sleep?: string;
             /** Format: date-time */
             created_at: string;
-            /** @description Set when the service is a database Slipway runs. */
+            /** @description Set when the service is a database DokForge runs. */
             database?: components["schemas"]["Database"] | null;
             /** @description The service's latest deploy. */
             deploy: components["schemas"]["DeploySummary"];
@@ -8301,7 +8301,7 @@ export interface components {
             failover?: components["schemas"]["Failover"] | null;
             /** @description How the second copy of a database does; null without. */
             failover_status?: components["schemas"]["FailoverStatus"] | null;
-            /** @description Set for a service built from git; its image is Slipway's. */
+            /** @description Set for a service built from git; its image is DokForge's. */
             git?: components["schemas"]["GitSource"] | null;
             /** @description True when the service has a git token. The token itself is never shown. */
             git_token_set?: boolean;
@@ -8325,7 +8325,7 @@ export interface components {
             notes?: string[];
             /**
              * Format: date-time
-             * @description When Slipway last changed a database's password.
+             * @description When DokForge last changed a database's password.
              */
             password_changed_at?: string | null;
             /** @description The paths of other services' domains that lead to it. */
@@ -8472,7 +8472,7 @@ export interface components {
             fallback?: string;
             /** @description The one in the image that holds the site, from the root, or from the image's working directory. Empty means the one the build found. */
             folder?: string;
-            /** @description What the build of the image said about it. Slipway fills it in. */
+            /** @description What the build of the image said about it. DokForge fills it in. */
             found?: components["schemas"]["FoundSite"] | null;
         };
         /** @description A server type. */
@@ -8521,7 +8521,7 @@ export interface components {
             container?: components["schemas"]["Container"] | null;
             cpu_millis?: number;
             cpu_reserved_millis?: number;
-            /** @description The version of `image` that was the newest when Slipway last looked it up, as sha256:<hex>. Empty means whichever version of it the server has. */
+            /** @description The version of `image` that was the newest when DokForge last looked it up, as sha256:<hex>. Empty means whichever version of it the server has. */
             digest?: string;
             /** @description Replaces the image's, with `command` as its arguments, and `user` is who the container runs as, user[:group]. Empty means the image's own. */
             entrypoint?: string[];
@@ -8542,7 +8542,7 @@ export interface components {
             ports?: components["schemas"]["Port"][];
             /** @description A command run before a new version rolls out, such as a database migration. Nil means none. */
             pre_deploy?: components["schemas"]["PreDeploy"] | null;
-            /** @description The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. Slipway sets it. */
+            /** @description The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. DokForge sets it. */
             restarted?: number;
             /** @description Set for a website made of files only, which the edge proxy serves without a container. */
             site?: components["schemas"]["Site"] | null;
@@ -8554,7 +8554,7 @@ export interface components {
             volumes?: components["schemas"]["Volume"][];
             wait_for?: string[];
         };
-        /** @description A service of a Compose file that Slipway runs as a database. */
+        /** @description A service of a Compose file that DokForge runs as a database. */
         StackDatabase: {
             engine: string;
             service: string;
@@ -8567,13 +8567,13 @@ export interface components {
         /** @description Where a stack's file is: a path in a repository's branch. */
         StackGit: {
             branch?: string;
-            /** @description The file in the repository; empty means, at the root, the first of ComposeFileNames, or slipway.toml for a slipway.toml. */
+            /** @description The file in the repository; empty means, at the root, the first of ComposeFileNames, or dokforge.toml for a dokforge.toml. */
             path?: string;
             repository?: string;
         };
         /** @description The template a stack was deployed from. */
         StackTemplate: {
-            /** @description Empty for a template built into Slipway. */
+            /** @description Empty for a template built into DokForge. */
             catalogue?: string;
             /** @description What the person who deployed it gave. */
             inputs: {
@@ -8599,30 +8599,30 @@ export interface components {
             failed?: components["schemas"]["StackFailure"][];
             git?: components["schemas"]["StackGit"] | null;
             id: string;
-            /** @description The file's format: StackCompose or StackSlipway. */
+            /** @description The file's format: StackCompose or StackDokForge. */
             kind: string;
             name: string;
             project: string;
             removed: string[];
-            /** @description The Slipway services the file makes. */
+            /** @description The DokForge services the file makes. */
             services: string[];
             /** @description What the file was made from, for an app deployed from a template whose file nobody replaced since. */
             template?: components["schemas"]["StackTemplate"] | null;
             /** @description True when the template it was deployed from has a newer version: see AppUpdate. */
             update?: boolean;
-            /** @description `uploads` name, for a slipway.toml applied with slip up, the source uploaded for each service it builds from a folder. */
+            /** @description `uploads` name, for a dokforge.toml applied with dok up, the source uploaded for each service it builds from a folder. */
             uploads?: {
                 [key: string]: string;
             };
             variable_names?: string[];
-            /** @description `warnings` name what the file has that Slipway left out; `error` is why the last apply failed, if it did. */
+            /** @description `warnings` name what the file has that DokForge left out; `error` is why the last apply failed, if it did. */
             warnings: string[];
         };
         StartUpgradeRequest: {
             /** @description The release to upgrade to; empty means the latest. */
             version?: string;
         };
-        /** @description The last or current upgrade, kept in a file in slipd's data directory so it outlives a restore of the database. */
+        /** @description The last or current upgrade, kept in a file in dokd's data directory so it outlives a restore of the database. */
         Status: {
             /** Format: date-time */
             finished_at?: string | null;
@@ -8630,7 +8630,7 @@ export interface components {
             id: string;
             /** @description Says why an upgrade was rolled back, failed or stopped. */
             message?: string;
-            /** @description Set once slipd has put the outcome of its own upgrade in the audit log. */
+            /** @description Set once dokd has put the outcome of its own upgrade in the audit log. */
             recorded?: boolean;
             servers?: components["schemas"]["Server"][];
             /** Format: date-time */
@@ -8735,7 +8735,7 @@ export interface components {
         };
         /** @description Says who answers a domain on a shared server. */
         SwitchDomainRequest: {
-            /** @description True for Slipway, and false for the other platform. */
+            /** @description True for DokForge, and false for the other platform. */
             here?: boolean;
             host?: string;
         };
@@ -8777,7 +8777,7 @@ export interface components {
         };
         /** @description Says who has ports 80 and 443 of a shared server. */
         TakePortsRequest: {
-            /** @description True for Slipway, and false for the other platform. */
+            /** @description True for DokForge, and false for the other platform. */
             take?: boolean;
         };
         /** @description The rules for every member. */
@@ -8794,7 +8794,7 @@ export interface components {
             require_sso?: boolean | null;
             require_totp?: boolean | null;
         };
-        /** @description One app Slipway can deploy in a step. */
+        /** @description One app DokForge can deploy in a step. */
         Template: {
             /** @description Names the catalogue a community template came from. */
             catalogue?: string;
@@ -8806,7 +8806,7 @@ export interface components {
             description: string;
             /** @description The hash of the template's files, and `tried` what starting exactly those files gave, when somebody tried a community one. */
             digest?: string;
-            /** @description Its slipway.toml as written, with {{input}} placeholders. */
+            /** @description Its dokforge.toml as written, with {{input}} placeholders. */
             file: string;
             images: string[];
             /** @description What the person deploying it gives; domain always. */
@@ -8826,9 +8826,9 @@ export interface components {
             ports: string[];
             /** @description Says where one's own template came from. */
             saved?: components["schemas"]["Saved"] | null;
-            /** @description `services`, `databases` and `images` are read from its slipway.toml. */
+            /** @description `services`, `databases` and `images` are read from its dokforge.toml. */
             services: string[];
-            /** @description Names the generated secrets the person deploying it needs, such as an admin password, as service.KEY: the deploy shows them once, since Slipway never shows a secret again. */
+            /** @description Names the generated secrets the person deploying it needs, such as an admin password, as service.KEY: the deploy shows them once, since DokForge never shows a secret again. */
             show?: string[];
             /** @description Credits where a template came from, such as another project's catalogue, and its licence. */
             source?: string;
@@ -9029,7 +9029,7 @@ export interface components {
         Traffic: {
             /** @description Says that request logs are switched off, so nothing is counted. */
             off?: boolean;
-            /** @description Names the service's servers whose agent is of another version than slipd, and may not count requests yet. */
+            /** @description Names the service's servers whose agent is of another version than dokd, and may not count requests yet. */
             outdated?: string[];
             points: components["schemas"]["TrafficPoint"][];
             range: string;
@@ -9091,7 +9091,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             kind: string;
-            /** @description False for what Slipway or Docker already recovered from. */
+            /** @description False for what DokForge or Docker already recovered from. */
             ongoing: boolean;
             /** @description Says it in one or two sentences. */
             text: string;
@@ -9152,20 +9152,20 @@ export interface components {
             /** @description The newer ones, the newest first. Empty when there are none, or Docker Hub does not say. */
             versions: string[];
         };
-        /** @description What slipd knows of versions and upgrades. */
+        /** @description What dokd knows of versions and upgrades. */
         UpgradeInfo: {
             available: boolean;
-            /** @description Says why slipd cannot upgrade itself here. */
+            /** @description Says why dokd cannot upgrade itself here. */
             blocked?: string;
             check_error?: string;
             /** Format: date-time */
             checked_at?: string | null;
-            /** @description The newest release, when slipd has looked. */
+            /** @description The newest release, when dokd has looked. */
             latest?: components["schemas"]["Release"] | null;
             servers: components["schemas"]["ServerVersion"][];
             /** @description The last or current upgrade. */
             status?: components["schemas"]["Status"] | null;
-            /** @description The running slipd's. */
+            /** @description The running dokd's. */
             version: string;
         };
         /** @description A check of a public address. */
@@ -9355,24 +9355,24 @@ export interface components {
         /** @description What an operator adds to a repository's webhooks. */
         WebhookInfo: {
             branch: string;
-            /** @description The address of the git connection that covers the repository, and `via_connection` is true once Slipway added its webhook to the repository: then this one is not needed. */
+            /** @description The address of the git connection that covers the repository, and `via_connection` is true once DokForge added its webhook to the repository: then this one is not needed. */
             connection?: string;
             content_type: string;
             events: string[];
             path: string;
-            /** @description The repository's host, when Slipway knows it: github, gitlab, gitea or bitbucket. */
+            /** @description The repository's host, when DokForge knows it: github, gitlab, gitea or bitbucket. */
             provider?: string;
             /** @description The repository and branch the webhook builds, and whether the service has a token for commit statuses. */
             repository: string;
             secret: string;
             token_set: boolean;
-            /** @description Empty when slipd has no public `url` configured; `path` is then what goes after it. */
+            /** @description Empty when dokd has no public `url` configured; `path` is then what goes after it. */
             url?: string;
             /** @description True when the GitHub App is installed on the repository's owner: pushes and pull requests arrive without this webhook, and the app reports commit statuses. */
             via_app: boolean;
             via_connection: boolean;
         };
-        /** @description A wildcard certificate slipd issues. */
+        /** @description A wildcard certificate dokd issues. */
         WildcardCert: {
             auto: boolean;
             /** Format: date-time */
@@ -10711,7 +10711,7 @@ export interface operations {
             };
         };
     };
-    goBackToSlipwayLogo: {
+    goBackToDokforgeLogo: {
         parameters: {
             query?: never;
             header?: never;
@@ -11055,7 +11055,7 @@ export interface operations {
             };
         };
     };
-    showSlipwayOwnBackup: {
+    showDokforgeOwnBackup: {
         parameters: {
             query?: never;
             header?: never;
@@ -11113,7 +11113,7 @@ export interface operations {
             };
         };
     };
-    turnOffSlipwayOwnBackup: {
+    turnOffDokforgeOwnBackup: {
         parameters: {
             query?: never;
             header?: never;
@@ -11140,7 +11140,7 @@ export interface operations {
             };
         };
     };
-    backUpSlipwayNow: {
+    backUpDokforgeNow: {
         parameters: {
             query?: never;
             header?: never;
@@ -14713,7 +14713,7 @@ export interface operations {
             };
         };
     };
-    exportEnvironmentAsSlipwayToml: {
+    exportEnvironmentAsDokforgeToml: {
         parameters: {
             query?: {
                 /** @description The environment. Default: production. */
@@ -21692,7 +21692,7 @@ export interface operations {
             };
         };
     };
-    showWhetherThereIsNewerSlipway: {
+    showWhetherThereIsNewerDokforge: {
         parameters: {
             query?: never;
             header?: never;
@@ -21721,7 +21721,7 @@ export interface operations {
             };
         };
     };
-    upgradeSlipway: {
+    upgradeDokforge: {
         parameters: {
             query?: never;
             header?: never;
@@ -21939,7 +21939,7 @@ export interface operations {
             };
         };
     };
-    checkThatSlipwayAnswers: {
+    checkThatDokforgeAnswers: {
         parameters: {
             query?: never;
             header?: never;

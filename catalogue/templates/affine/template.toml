@@ -4,7 +4,7 @@ category = "Productivity"
 website = "https://docs.affine.pro/docs/self-host-affine"
 tags = ["knowledge-management", "notion", "miro", "workspace"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: COPILOT_FAL_API_KEY, COPILOT_OPENAI_API_KEY, COPILOT_PERPLEXITY_API_KEY, MAILER_HOST, MAILER_PASSWORD, MAILER_PORT, MAILER_SENDER, MAILER_USER."
+notes = "A community template converted from Coolify's catalogue; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: COPILOT_FAL_API_KEY, COPILOT_OPENAI_API_KEY, COPILOT_PERPLEXITY_API_KEY, MAILER_HOST, MAILER_PASSWORD, MAILER_PORT, MAILER_SENDER, MAILER_USER."
 
 [generate]
   [generate.affine-postgres]

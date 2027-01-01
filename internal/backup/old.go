@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // OldFolder is a folder of another platform's app on this server, and the
@@ -31,7 +31,7 @@ type OldCopy struct{ State, Message string }
 
 // LabelOldCopy marks the container that copies another platform's files, with
 // the workload that gets them.
-const LabelOldCopy = "slipway.old-copy"
+const LabelOldCopy = "dokforge.old-copy"
 
 // How copyOld ends besides 0, which is that every file is in its place.
 const (
@@ -56,7 +56,7 @@ const heldByCopy = "stopped while its files are copied"
 // change places with them once all are there, so that wherever it is
 // interrupted, running it again with settle either finishes it or undoes it. Its
 // arguments are what to do, copy or settle, and where the folders are.
-const copyOld = `o=${2:-/old}; n=${3:-/new}; s=.slipway-copy
+const copyOld = `o=${2:-/old}; n=${3:-/new}; s=.dokforge-copy
 any() { for v in "$n"/*; do if [ -e "$v/$s" ]; then return 0; fi; done; return 1; }
 # Without the mark no half of it is taken for a whole.
 undo() {
@@ -104,7 +104,7 @@ full=$(find "$o" -type f -exec stat -c %s {} + | awk '{ s += $1 } END { printf "
 if [ "$full" -gt "$need" ]; then need=$full; fi
 set -- $(df -Pk "$n/0" | tail -n 1); all=$2 free=$4
 ` + keepFree + `
-if [ $((need + keep)) -gt "$free" ]; then echo "slipway-copy: room $need $free $keep"; exit 5; fi
+if [ $((need + keep)) -gt "$free" ]; then echo "dokforge-copy: room $need $free $keep"; exit 5; fi
 i=0
 while [ -d "$n/$i" ]; do
   mkdir -p "$n/$i/$s/new" && cp -a "$o/$i/." "$n/$i/$s/new/" || { undo; exit 3; }
@@ -238,7 +238,7 @@ func (r *Runner) settleCopies(ctx context.Context) {
 		}
 		if err != nil {
 			r.Log.Error("put the files right after a copy that was interrupted", "workload", j.Workload, "err", err)
-			end = OldCopy{State: "failed", Message: "The copy was interrupted, and its files are not all in place. The service stays stopped while Slipway keeps trying to put that right: " + err.Error()}
+			end = OldCopy{State: "failed", Message: "The copy was interrupted, and its files are not all in place. The service stays stopped while DokForge keeps trying to put that right: " + err.Error()}
 		}
 		r.mu.Lock()
 		r.settledLocked(j.Workload, end)
@@ -251,7 +251,7 @@ func (r *Runner) settleCopies(ctx context.Context) {
 	}
 }
 
-// settleRestore lets the workloads go that wait for a restore which slipd has
+// settleRestore lets the workloads go that wait for a restore which dokd has
 // given up. One it still asks for runs again, and lets them go itself.
 func (r *Runner) settleRestore(ctx context.Context, j oldJob) error {
 	if r.Current() == nil || r.listed(key{j.Workload, j.Restore}) {
@@ -363,7 +363,7 @@ func (r *Runner) runOldCopy(ctx context.Context, d VolumeDocker, workload, do st
 	for i, v := range volumes {
 		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts, docker.Mount{Type: "volume", Source: v, Target: fmt.Sprintf("/new/%d", i)})
 	}
-	id, err := d.CreateContainer(ctx, fmt.Sprintf("slipway-old-copy-%s-%d", workload, time.Now().UnixNano()), cfg)
+	id, err := d.CreateContainer(ctx, fmt.Sprintf("dokforge-old-copy-%s-%d", workload, time.Now().UnixNano()), cfg)
 	if err != nil {
 		return 0, "", fmt.Errorf("create the container that copies: %w", err)
 	}
@@ -413,7 +413,7 @@ func (r *Runner) CopyOld(ctx context.Context, workload string, folders []OldFold
 	} else if len(gone) > 0 {
 		return fmt.Errorf("the old app's volume %s is no longer on this server, so there is nothing to copy. Nothing here changed", strings.Join(gone, ", "))
 	}
-	// Docker would make a missing volume, and without the labels Slipway
+	// Docker would make a missing volume, and without the labels DokForge
 	// knows its own by.
 	mine, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelWorkload: workload})
 	if err != nil {
@@ -461,7 +461,7 @@ func (r *Runner) CopyOld(ctx context.Context, workload string, folders []OldFold
 	notes, rest := CopySaid(strings.Join(logLines(logs), "\n"))
 	switch {
 	case err != nil:
-		return fmt.Errorf("the copy was interrupted: %w. Slipway puts the files right and then starts the service again", err)
+		return fmt.Errorf("the copy was interrupted: %w. DokForge puts the files right and then starts the service again", err)
 	case code == 0:
 		settled = true
 		return nil
@@ -475,5 +475,5 @@ func (r *Runner) CopyOld(ctx context.Context, workload string, folders []OldFold
 		settled = true
 		return fmt.Errorf("Nothing here changed. If the old app was running, its files may have moved meanwhile: stop it there and copy again. What went wrong: %s", rest) //nolint:staticcheck // shown to people as it is
 	}
-	return fmt.Errorf("copying ended with %d. Slipway puts the files right and then starts the service again. What went wrong: %s", code, rest)
+	return fmt.Errorf("copying ended with %d. DokForge puts the files right and then starts the service again. What went wrong: %s", code, rest)
 }

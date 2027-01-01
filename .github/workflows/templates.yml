@@ -4,7 +4,7 @@
 # opens an issue. See docs/adr/0021-templates.md.
 #
 # On main it then publishes the templates that passed, signed, on the branch
-# tested-templates, from which Slipway servers take them between two releases.
+# tested-templates, from which DokForge servers take them between two releases.
 # They also have to work on the latest release, which is what most servers run.
 # Servers accept only what this workflow signed on main: its name is in
 # internal/signing. See docs/adr/0123-templates-between-releases.md.
@@ -94,7 +94,7 @@ jobs:
       - name: Build the binaries
         run: |
           mkdir -p dist
-          for c in slipd slip-agent slip; do
+          for c in dokd dok-agent dok; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
       - name: Download images from a mirror of Docker Hub
@@ -294,7 +294,7 @@ jobs:
             echo "::error::Another run published templates while this one worked. Run this workflow again."
             exit 1
           fi
-          deploy/push-file.sh tested-templates tested.json tested.json "The templates Slipway tests, from $GITHUB_SHA"
+          deploy/push-file.sh tested-templates tested.json tested.json "The templates DokForge tests, from $GITHUB_SHA"
 
   report:
     needs: [pick, deploy, candidate, released, collect, sign, publish]

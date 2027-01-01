@@ -378,7 +378,7 @@ export function AICard() {
       </div>
       {remove && (
         <Confirm title="Remove the AI provider?" danger confirm="Remove"
-          body="Slipway forgets the API key. Diagnoses already made stay."
+          body="DokForge forgets the API key. Diagnoses already made stay."
           onConfirm={async () => {
             await api.deleteAISettings()
             res.reload()

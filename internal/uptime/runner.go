@@ -12,11 +12,11 @@ import (
 // checks.
 const ExchangeEvery = 15 * time.Second
 
-// MaxPending bounds the results a runner keeps while slipd is away.
+// MaxPending bounds the results a runner keeps while dokd is away.
 const MaxPending = 1000
 
-// Runner runs the checks slipd gives it, each at its own interval, and
-// sends the results back. Slipway's agents and probes each run one.
+// Runner runs the checks dokd gives it, each at its own interval, and
+// sends the results back. DokForge's agents and probes each run one.
 type Runner struct {
 	Checker *Checker
 	// Exchange sends results and returns the checks to run from now on.
@@ -76,7 +76,7 @@ func (r *Runner) exchange(ctx context.Context) {
 		}
 		r.mu.Unlock()
 		if ctx.Err() == nil && r.Log != nil {
-			r.Log.Debug("uptime: exchange with slipd", "err", err)
+			r.Log.Debug("uptime: exchange with dokd", "err", err)
 		}
 		return
 	}

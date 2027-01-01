@@ -10,10 +10,10 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestImageCleanup(t *testing.T) {
@@ -58,7 +58,7 @@ func TestImageCleanup(t *testing.T) {
 
 	// The node keeps its services' current and recent images; it may
 	// delete the images deploys named, built ones aside (their names say
-	// they are Slipway's).
+	// they are DokForge's).
 	_, services, err := store.NodeServices(ctx, "n1")
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestImageCleanup(t *testing.T) {
 	slices.Sort(keep)
 	keep = slices.Compact(keep)
 	// Neither deploy of web has succeeded yet: only the newest stays.
-	if want := []string{"nginx:1.27", built}; !slices.Equal(keep, want) {
+	if want := []string{built, "nginx:1.27"}; !slices.Equal(keep, want) {
 		t.Errorf("keep = %q, want %q", keep, want)
 	}
 	if want := []string{"nginx:1.26", "nginx:1.27"}; !slices.Equal(doc.GetImages().GetKnown(), want) {

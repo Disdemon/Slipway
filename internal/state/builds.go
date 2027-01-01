@@ -14,8 +14,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/pathfilter"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/pathfilter"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // GitSource is where a service built from git gets its image. See
@@ -306,9 +306,9 @@ type BuilderSettings struct {
 var commitRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // UploadRepository is the repository of a service built from source
-// uploaded with slip up rather than fetched from git. It has no branch, and
+// uploaded with dok up rather than fetched from git. It has no branch, and
 // its builds' commits are the uploaded archives' digests. See
-// docs/adr/0020-slipway-toml.md.
+// docs/adr/0020-dokforge-toml.md.
 const UploadRepository = "upload"
 
 // Uploaded reports whether the source is uploaded rather than a repository.
@@ -615,7 +615,7 @@ func chooseBuilder(ctx context.Context, tx pgx.Tx, serviceNode string, offline [
 		   n.enrolled_at, n.id
 		 LIMIT 1`, serviceNode, offline).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", kindError(ErrInvalid, errors.New("no server builds images yet; choose one on the Servers page, or with: slip nodes builder <server>"))
+		return "", kindError(ErrInvalid, errors.New("no server builds images yet; choose one on the Servers page, or with: dok nodes builder <server>"))
 	}
 	return id, err
 }
@@ -925,7 +925,7 @@ func (s *PostgresStore) BuildNodes(ctx context.Context, images []string) (map[st
 	return out, rows.Err()
 }
 
-// builtImages is every image Slipway built and where: by the builds there
+// builtImages is every image DokForge built and where: by the builds there
 // are, and by what was kept of the removed ones.
 const builtImages = `(SELECT image, node_id, finished_at FROM builds WHERE status = 'succeeded' AND node_id IS NOT NULL
 	UNION ALL SELECT image, node_id, NULL FROM orphaned_images) b`

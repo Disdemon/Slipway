@@ -1,26 +1,26 @@
 ---
 title: Architecture
-description: The pieces of Slipway, what each one does, and what happens when one fails.
+description: The pieces of DokForge, what each one does, and what happens when one fails.
 sidebar: { order: 2 }
 ---
 ## The pieces
 
 | Piece | Runs on | What it does |
 |---|---|---|
-| `slipd` | One server | The control plane: API, dashboard, job queue, scheduler. Keeps its state in Postgres 15 or later. |
-| `slip-agent` | Every server | Dials out to slipd, receives the signed desired state, and makes the server match it: containers, the Caddy edge proxy, the WireGuard mesh, builds, backups. |
-| `slip` | Your computer, CI | The CLI. It uses the same API as the dashboard. |
-| The Control Center | Your browser | The dashboard, served by slipd. |
+| `dokd` | One server | The control plane: API, dashboard, job queue, scheduler. Keeps its state in Postgres 15 or later. |
+| `dok-agent` | Every server | Dials out to dokd, receives the signed desired state, and makes the server match it: containers, the Caddy edge proxy, the WireGuard mesh, builds, backups. |
+| `dok` | Your computer, CI | The CLI. It uses the same API as the dashboard. |
+| The Control Center | Your browser | The dashboard, served by dokd. |
 
 ## Agents, not an orchestrator
 
-Slipway has no Kubernetes or Swarm underneath. Each agent reconciles its own server to the state slipd last signed, with Docker. So:
+DokForge has no Kubernetes or Swarm underneath. Each agent reconciles its own server to the state dokd last signed, with Docker. So:
 
-- **Apps keep running if slipd is down.** Containers keep running and restarting, and the edge proxy keeps serving.
-- **Agents dial out.** Servers need no inbound port for the control plane; agents connect to slipd's agent port (7443) and keep the connection open.
-- **Desired state is signed.** An agent only acts on state slipd signed.
+- **Apps keep running if dokd is down.** Containers keep running and restarting, and the edge proxy keeps serving.
+- **Agents dial out.** Servers need no inbound port for the control plane; agents connect to dokd's agent port (7443) and keep the connection open.
+- **Desired state is signed.** An agent only acts on state dokd signed.
 
-Every pull request to Slipway runs a chaos test in CI: it kills slipd during a deploy, cuts slipd off from the agent while a change is made, and fills the disk, while two apps are probed several times a second. Not one probe may fail, and everything must come back on its own.
+Every pull request to DokForge runs a chaos test in CI: it kills dokd during a deploy, cuts dokd off from the agent while a change is made, and fills the disk, while two apps are probed several times a second. Not one probe may fail, and everything must come back on its own.
 
 ## Networking
 
@@ -30,14 +30,14 @@ Every pull request to Slipway runs a chaos test in CI: it kills slipd during a d
 
 ## Data
 
-- slipd's state is in Postgres. Every secret in it is encrypted with a key per project, wrapped by the master key in `/etc/slipway/master.key`. See [Security](/operations/security/).
-- Database and volume backups go straight from the server to your S3 bucket, through links slipd signs for each file, so the bucket's keys stay with slipd. Volume backups are restic repositories, encrypted; restic on the server runs with no network and reaches its repository through the agent.
+- dokd's state is in Postgres. Every secret in it is encrypted with a key per project, wrapped by the master key in `/etc/dokforge/master.key`. See [Security](/operations/security/).
+- Database and volume backups go straight from the server to your S3 bucket, through links dokd signs for each file, so the bucket's keys stay with dokd. Volume backups are restic repositories, encrypted; restic on the server runs with no network and reaches its repository through the agent.
 
 ## In the repository
 
 | Path | What it is |
 |---|---|
-| `cmd/slipd`, `cmd/slip-agent`, `cmd/slip` | The three programs |
+| `cmd/dokd`, `cmd/dok-agent`, `cmd/dok` | The three programs |
 | `internal/` | Shared packages: `api`, `state`, `reconcile`, `build`, `proxy`, `mesh`, `data`, `observe`, `ai`, `auth` |
 | `proto/`, `gen/` | The agent protocol (gRPC) and its generated code |
 | `web/` | The Control Center (React, TypeScript, Vite, Tailwind) |

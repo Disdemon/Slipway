@@ -40,7 +40,7 @@ test('the network coming back is a reason to ask at once', async (t) => {
   assert.equal(asked, 1)
 })
 
-test('a file of the dashboard is waited for while slipd is away', async (t) => {
+test('a file of the dashboard is waited for while dokd is away', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let up = false
   let renewed = 0

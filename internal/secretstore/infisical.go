@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/netguard"
 )
 
 const (
@@ -225,13 +225,13 @@ func (c *Infisical) list(ctx context.Context, s Source, tok string) (map[string]
 }
 
 // do sends a request. Its errors never have what the address answered, so
-// that this is no way to read what is inside slipd's network.
+// that this is no way to read what is inside dokd's network.
 func (c *Infisical) do(ctx context.Context, method, at, tok string, body []byte, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, at, bytes.NewReader(body))
 	if err != nil {
 		return errors.New("the address cannot be used")
 	}
-	req.Header.Set("User-Agent", "slipway")
+	req.Header.Set("User-Agent", "dokforge")
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

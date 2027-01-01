@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // MaxShells is how many terminal sessions may be open at once.
@@ -25,7 +25,7 @@ const MaxShells = 32
 var defaultShell = []string{"/bin/sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash; fi; exec sh"}
 
 // consoles are the commands that open each engine's own client, signed in
-// as the user Slipway made. Passwords stay out of command lines, read from
+// as the user DokForge made. Passwords stay out of command lines, read from
 // the environment or a file only the user can read, except mongosh's, which
 // reads it from no other place; only the container's own processes see it.
 var consoles = map[string]string{
@@ -154,7 +154,7 @@ func (s *Shell) Close() {
 	})
 }
 
-// shells pairs the sessions slipd asked nodes for with the streams the
+// shells pairs the sessions dokd asked nodes for with the streams the
 // nodes open.
 type shells struct {
 	mu      sync.Mutex
@@ -172,7 +172,7 @@ func (sh *shells) reserve() (func(), error) {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	if sh.open >= MaxShells {
-		return nil, unavailableError{fmt.Sprintf("%d terminal sessions are open, the most slipd allows; close one first", MaxShells)}
+		return nil, unavailableError{fmt.Sprintf("%d terminal sessions are open, the most dokd allows; close one first", MaxShells)}
 	}
 	sh.open++
 	var once sync.Once
@@ -196,7 +196,7 @@ func (cp *ControlPlane) OpenShell(ctx context.Context, project, env, name string
 	switch {
 	case o.Console:
 		if svc.Database == nil {
-			return nil, &invalidArgError{fmt.Errorf("%s is not a database Slipway runs, so it has no console; open a shell instead", name)}
+			return nil, &invalidArgError{fmt.Errorf("%s is not a database DokForge runs, so it has no console; open a shell instead", name)}
 		}
 		console, ok := consoles[svc.Database.Engine]
 		if !ok {
@@ -241,7 +241,7 @@ func (cp *ControlPlane) openShellOn(ctx context.Context, node, workload string, 
 		cp.shells.mu.Lock()
 		delete(cp.shells.waiting, id)
 		cp.shells.mu.Unlock()
-		// A stream that arrived after slipd gave up is closed.
+		// A stream that arrived after dokd gave up is closed.
 		if !opened {
 			select {
 			case s := <-ready:

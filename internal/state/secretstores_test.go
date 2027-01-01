@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestSecretStore(t *testing.T) {
@@ -47,7 +47,7 @@ func TestSecretStore(t *testing.T) {
 		t.Errorf("no store yet: %v", err)
 	}
 	store := SecretStore{Kind: "infisical", Address: "https://app.infisical.com", ProjectID: "p", Environment: "prod", Path: "/", ClientID: "me"}
-	found := map[string]string{"STRIPE": "first value", "SPARE": "x", "OWN": "theirs", "REGION": "us", "a-b": "x", "SLIPWAY_X": "x", "BIN": "a\x00b"}
+	found := map[string]string{"STRIPE": "first value", "SPARE": "x", "OWN": "theirs", "REGION": "us", "a-b": "x", "DOKFORGE_X": "x", "BIN": "a\x00b"}
 	out, err := s.SetSecretStore(ctx, "shop", "", store, StoreCredentials{ClientSecret: "hush hush"}, found, t0)
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestSecretStore(t *testing.T) {
 	if !slices.Equal(out.Shared.SecretKeys, []string{"OWN", "SPARE", "STRIPE"}) || !slices.Equal(out.Shared.Store.Names, []string{"SPARE", "STRIPE"}) {
 		t.Errorf("after connecting: %+v %+v", out.Shared, out.Shared.Store)
 	}
-	if want := map[string]string{"OWN": LeftOutHere, "REGION": LeftOutHere, "a-b": LeftOutName, "SLIPWAY_X": LeftOutName, "BIN": LeftOutValue}; !maps.Equal(left(out.Shared), want) {
+	if want := map[string]string{"OWN": LeftOutHere, "REGION": LeftOutHere, "a-b": LeftOutName, "DOKFORGE_X": LeftOutName, "BIN": LeftOutValue}; !maps.Equal(left(out.Shared), want) {
 		t.Errorf("left out: %v", left(out.Shared))
 	}
 	var raw string

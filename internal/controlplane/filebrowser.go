@@ -7,7 +7,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/files"
+	"github.com/Disdemon/DokForge/internal/files"
 )
 
 // The files in a service's running container, for the dashboard's Files
@@ -36,7 +36,7 @@ func (cp *ControlPlane) filesOf(ctx context.Context, project, env, name string) 
 	return func(ctx context.Context, command []string, in io.Reader, out io.Writer) (int, error) {
 		code, err := cp.stream(ctx, project, env, name, command, in, out)
 		if errors.Is(err, context.DeadlineExceeded) {
-			err = unavailableError{"it took too long, so Slipway stopped waiting"}
+			err = unavailableError{"it took too long, so DokForge stopped waiting"}
 		}
 		return code, err
 	}, volumes, nil

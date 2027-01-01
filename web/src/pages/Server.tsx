@@ -45,7 +45,7 @@ const tight = (here: Service[]) => here.filter((s) => s.in_use && s.spec.memory_
 // remarks says what of a server someone should know, the worst first. bad is
 // set when something does not work.
 export function remarks(n: Node, here: Service[], nodes: Node[]): { bad: boolean; chore?: boolean; say: string }[] {
-  if (!n.connected) return [{ bad: true, say: 'Slipway cannot reach it' }]
+  if (!n.connected) return [{ bad: true, say: 'DokForge cannot reach it' }]
   const out: { bad: boolean; chore?: boolean; say: string }[] = []
   const c = n.capacity
   const y = n.system
@@ -137,7 +137,7 @@ function Updates({ n, onRestart }: { n: Node; onRestart: () => void }) {
     return () => window.clearInterval(t)
   }, [y?.installing, reload])
   if (!y) {
-    return <Panel title="System updates"><p className="px-5 py-4 text-sm text-zinc-400">{n.connected ? 'Slipway’s agent on this server is too old to look for them. Update it under Settings, Updates.' : 'The server is not connected.'}</p></Panel>
+    return <Panel title="System updates"><p className="px-5 py-4 text-sm text-zinc-400">{n.connected ? 'DokForge’s agent on this server is too old to look for them. Update it under Settings, Updates.' : 'The server is not connected.'}</p></Panel>
   }
   const d: NodeSystemDetails = { packages: [], ...res.data, ...y }
   const last = res.data?.install
@@ -184,7 +184,7 @@ function Updates({ n, onRestart }: { n: Node; onRestart: () => void }) {
                 </p>
                 <p className="mt-0.5 text-xs text-zinc-500">
                   {y.docker > 0 && (rest > 0 ? `${rest} can be installed without restarting your apps. The other ${y.docker === 1 ? 'one updates' : `${y.docker} update`} Docker, which restarts them all, so you choose. ` : 'That restarts every app on this server, so pick a quiet moment. ')}
-                  {!n.connected ? 'You can install them once the server is back.' : y.automatic ? 'The system also installs security updates by itself.' : 'Slipway looks once a day and installs nothing by itself.'}
+                  {!n.connected ? 'You can install them once the server is back.' : y.automatic ? 'The system also installs security updates by itself.' : 'DokForge looks once a day and installs nothing by itself.'}
                 </p>
               </div>
               {safe > 0 && rest > safe && <Button disabled={!n.connected} onClick={() => setAsking('security')}>Install {plural(safe, 'security update')}</Button>}
@@ -262,7 +262,7 @@ function Runs({ here, nodes, warn, away }: { here: Service[]; nodes: Node[]; war
   const list = [...here].sort((a, b) => (b.in_use?.memory ?? 0) - (a.in_use?.memory ?? 0))
   return (
     <Panel title={away ? 'Runs here, or did' : 'Runs here'} more={<span className="text-xs text-zinc-500">{plural(here.length, 'app')}</span>}>
-      {list.length === 0 && <p className="px-5 py-6 text-center text-sm text-zinc-500">Nothing yet. Slipway puts new apps on the server with the most room.</p>}
+      {list.length === 0 && <p className="px-5 py-6 text-center text-sm text-zinc-500">Nothing yet. DokForge puts new apps on the server with the most room.</p>}
       <ul className="divide-y divide-line">
         {list.map((s) => {
           const h = healthOf(s, nodes)
@@ -349,10 +349,10 @@ export function ServerPage({ id }: { id: string }) {
         <Menu align="right" button={(open) => <Button aria-haspopup="menu" aria-expanded={open}>Actions <Icon name="chevron" className="size-3.5" /></Button>}>
               <MenuItem onClick={() => { setBuilding(true) }}>{n.builder ? 'Change how it builds apps' : 'Build apps here'}</MenuItem>
               {y && n.connected && <MenuItem onClick={() => { setRestarting(true) }}>Restart the server</MenuItem>}
-              <MenuItem onClick={() => { setRemoving(true) }}>Remove from Slipway</MenuItem>
+              <MenuItem onClick={() => { setRemoving(true) }}>Remove from DokForge</MenuItem>
         </Menu>
       )}>
-      {!n.connected && <ErrorNote>Slipway cannot reach this server. {here.length > 0 && 'Its apps may still be running, but they cannot be changed until it is back. '}Check that it is on and that its network works.</ErrorNote>}
+      {!n.connected && <ErrorNote>DokForge cannot reach this server. {here.length > 0 && 'Its apps may still be running, but they cannot be changed until it is back. '}Check that it is on and that its network works.</ErrorNote>}
       {n.proxy?.message && <ErrorNote>{n.proxy.message}</ErrorNote>}
       {c?.warning && <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{c.warning}</p>}
       <Tiles n={n} />
@@ -374,7 +374,7 @@ export function ServerPage({ id }: { id: string }) {
             {n.cloud?.ipv4 && <Fact name="Address"><span className="font-mono text-xs">{n.cloud.ipv4}</span></Fact>}
             {y?.kernel && <Fact name="Kernel"><span className="break-all font-mono text-xs">{y.kernel}</span></Fact>}
             <Fact name="Platform">{n.os}/{n.arch}</Fact>
-            <Fact name="Slipway’s agent"><span className="font-mono text-xs">{n.agent_version}</span></Fact>
+            <Fact name="DokForge’s agent"><span className="font-mono text-xs">{n.agent_version}</span></Fact>
             <Fact name="Web traffic">{n.proxy ? <Status tone={n.proxy.state === 'running' ? 'ok' : n.proxy.state === 'failed' ? 'bad' : 'busy'}>{n.proxy.state === 'running' ? 'Takes requests' : `Proxy ${n.proxy.state}`}</Status> : 'No proxy yet'}</Fact>
             <Fact name="Builds apps from git">{n.builder ? `With up to ${n.builder.cpu_millis ? plural(n.builder.cpu_millis / 1000, 'core') : 'half its cores'} and ${n.builder.memory_bytes ? size(n.builder.memory_bytes) : 'half its memory'}` : 'No'}</Fact>
             <Fact name="Joined"><Time iso={n.enrolled_at} /></Fact>
@@ -420,11 +420,11 @@ function RemoveServer({ n, onClose }: { n: Node; onClose: () => void }) {
       disabled={!data || (files.length > 0 && agreed !== asked)}
       body={
         <div className="space-y-3">
-          <p>{files.length ? 'Apps without files' : 'Its apps'} move to other servers, and {n.hostname} can no longer connect to Slipway.{data && !data.destroys && ' The server itself keeps running until you cancel it where you rent it.'}</p>
+          <p>{files.length ? 'Apps without files' : 'Its apps'} move to other servers, and {n.hostname} can no longer connect to DokForge.{data && !data.destroys && ' The server itself keeps running until you cancel it where you rent it.'}</p>
           {error && <ErrorNote>{error}</ErrorNote>}
           {data?.destroys && (
             <>
-              {!keep && <p className="text-rose-200">Slipway made this server, so it then destroys it at {provider}, with its disk{files.length ? '' : ', once its services run elsewhere'}.</p>}
+              {!keep && <p className="text-rose-200">DokForge made this server, so it then destroys it at {provider}, with its disk{files.length ? '' : ', once its services run elsewhere'}.</p>}
               <label className="flex items-center gap-2 text-zinc-300">
                 <Switch checked={keep} onChange={(e) => setKeep(e.target.checked)} />
                 Keep it running at {provider}
@@ -446,7 +446,7 @@ function RemoveServer({ n, onClose }: { n: Node; onClose: () => void }) {
                 Without them, each starts empty on a server you choose, and you can restore its backup there{unsaved ? ' if it has one' : ''}. What was saved after that backup is gone.</p>
               <label className="flex items-start gap-2 text-zinc-200">
                 <Switch className="mt-0.5 shrink-0" checked={agreed === asked} onChange={(e) => setAgreed(e.target.checked ? asked : '')} />
-                <span>{destroys ? 'Delete these files for good' : `Remove it without these files. They stay on the disk of ${n.hostname}, where Slipway cannot reach them`}</span>
+                <span>{destroys ? 'Delete these files for good' : `Remove it without these files. They stay on the disk of ${n.hostname}, where DokForge cannot reach them`}</span>
               </label>
             </div>
           )}

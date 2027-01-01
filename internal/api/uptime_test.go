@@ -13,15 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/uptime"
 )
 
 // The fake control plane's uptime: one check (#1, in default), one page
 // (acme, at status.acme.test) and one probe token.
 
-const fakeProbeToken = "slpp_good"
+const fakeProbeToken = "dokp_good"
 
 func (f *fakeControlPlane) ListUptimeChecks(context.Context) ([]controlplane.UptimeCheckView, error) {
 	return []controlplane.UptimeCheckView{
@@ -158,7 +158,7 @@ func TestUptimeRoutes(t *testing.T) {
 		t.Fatalf("delete missing: %d", rec.Code)
 	}
 	rec = serve(t, f, http.MethodPost, "/api/v1/uptime/probes", `{"name":"fra-1"}`)
-	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"token":"slpp_good"`) {
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"token":"dokp_good"`) {
 		t.Fatalf("create probe: %d %s", rec.Code, rec.Body)
 	}
 	rec = serve(t, f, http.MethodPut, "/api/v1/status-pages/1", `{"slug":"acme","title":"Acme","groups":[{"name":"Core","components":[{"check_id":1}]}]}`)
@@ -195,7 +195,7 @@ func TestProbeExchange(t *testing.T) {
 	if rec := exchange("", `{"results":[]}`); rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") == "" {
 		t.Fatalf("no token: %d", rec.Code)
 	}
-	if rec := exchange("slpp_bad", `{"results":[]}`); rec.Code != http.StatusUnauthorized {
+	if rec := exchange("dokp_bad", `{"results":[]}`); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("bad token: %d", rec.Code)
 	}
 	// A dashboard token is not a probe token.
@@ -210,7 +210,7 @@ func TestProbeExchange(t *testing.T) {
 		t.Fatalf("results: %+v from %s", f.probeResults, f.probeAddress)
 	}
 
-	// No more at once than a probe keeps, and no fields slipd does not know.
+	// No more at once than a probe keeps, and no fields dokd does not know.
 	many := func(n int) string {
 		return `{"results":[` + strings.TrimSuffix(strings.Repeat("{},", n), ",") + `]}`
 	}
@@ -290,7 +290,7 @@ func TestStatusPagePublic(t *testing.T) {
 		return rec
 	}
 	// No sign-in is needed, on the dashboard's address or the page's own.
-	for _, c := range []struct{ host, path string }{{"slipway.example.com", "/status/acme"}, {"status.acme.test", "/"}, {"STATUS.ACME.TEST:443", "/"}} {
+	for _, c := range []struct{ host, path string }{{"dok.example.com", "/status/acme"}, {"status.acme.test", "/"}, {"STATUS.ACME.TEST:443", "/"}} {
 		rec := get(c.host, c.path)
 		body := rec.Body.String()
 		if rec.Code != http.StatusOK || !strings.Contains(body, "Acme &lt;Corp&gt;") || !strings.Contains(body, "Some systems are having problems") ||
@@ -310,10 +310,10 @@ func TestStatusPagePublic(t *testing.T) {
 			t.Fatalf("%s on the page's domain: %d", p, rec.Code)
 		}
 	}
-	if rec := get("slipway.example.com", "/status/nope"); rec.Code != http.StatusNotFound {
+	if rec := get("dok.example.com", "/status/nope"); rec.Code != http.StatusNotFound {
 		t.Fatalf("missing page: %d", rec.Code)
 	}
-	if rec := get("slipway.example.com", "/settings"); rec.Body.String() != "dashboard" {
+	if rec := get("dok.example.com", "/settings"); rec.Body.String() != "dashboard" {
 		t.Fatalf("dashboard: %s", rec.Body)
 	}
 }

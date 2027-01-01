@@ -10,7 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // MaxBrandLogo is the most a logo may weigh, in bytes.
@@ -40,7 +40,7 @@ func (cp *ControlPlane) SetBrand(ctx context.Context, b state.Brand) (state.Bran
 	case b.Look != "" && !lookName.MatchString(b.Look):
 		return state.Brand{}, fmt.Errorf("%w: %q is not a theme", ErrInvalidArgument, b.Look)
 	case b.Accent != "" && !accentName.MatchString(b.Accent):
-		return state.Brand{}, fmt.Errorf("%w: an accent is a color such as #14b8a6", ErrInvalidArgument)
+		return state.Brand{}, fmt.Errorf("%w: an accent is a color such as #3b82f6", ErrInvalidArgument)
 	}
 	if err := cp.store.SetBrand(ctx, b, cp.now()); err != nil {
 		return state.Brand{}, err

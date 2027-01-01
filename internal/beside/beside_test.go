@@ -28,7 +28,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 type fakeDocker struct {
@@ -207,7 +207,7 @@ func TestWhichDomainsPass(t *testing.T) {
 	d := &fakeDocker{list: []docker.Container{traefik()}}
 	m := newManager(t, d)
 	plan, err := m.Plan(ctx)
-	if err != nil || !plan.Beside || plan.Network != "dokploy-network" || plan.Alias != "slipway-edge-12345678" || plan.Step != Stay ||
+	if err != nil || !plan.Beside || plan.Network != "dokploy-network" || plan.Alias != "dokforge-edge-12345678" || plan.Step != Stay ||
 		!slices.Equal(plan.Gateways, []string{"10.0.1.1", "172.17.0.1"}) {
 		t.Fatalf("plan = %+v %v", plan, err)
 	}
@@ -218,7 +218,7 @@ func TestWhichDomainsPass(t *testing.T) {
 		t.Errorf("status = %v", st)
 	}
 	file := m.published(t)
-	for _, want := range []string{"rule: \"Host(`new.example.com`)\"", `url: "http://slipway-edge-12345678:8089"`, `entryPoints: ["websecure"]`, "certResolver: letsencrypt"} {
+	for _, want := range []string{"rule: \"Host(`new.example.com`)\"", `url: "http://dokforge-edge-12345678:8089"`, `entryPoints: ["websecure"]`, "certResolver: letsencrypt"} {
 		if !strings.Contains(file, want) {
 			t.Errorf("no %s in\n%s", want, file)
 		}
@@ -457,11 +457,11 @@ func TestAStoppedAppKeepsItsDomain(t *testing.T) {
 	}
 	d.set("shop", "exited")
 	if !there("stopped") {
-		t.Error("stopped, its domain went to Slipway")
+		t.Error("stopped, its domain went to DokForge")
 	}
 	d.list = d.list[:1]
 	if !there("removed") {
-		t.Error("removed, its domain went to Slipway")
+		t.Error("removed, its domain went to DokForge")
 	}
 	if m, err = New("dokploy", d, m.NodeID, m.File, m.Log); err != nil {
 		t.Fatal(err)
@@ -658,7 +658,7 @@ func TestReachesAndRemembersTheOldApp(t *testing.T) {
 	}
 	d := &fakeDocker{list: []docker.Container{traefik(), db}, details: map[string]docker.ContainerDetails{
 		"db":   details(t, `{"NetworkSettings":{"Networks":{"docker_gwbridge":{"IPAddress":"172.18.0.4"},"dokploy-network":{"IPAddress":"10.0.1.9"}}}}`),
-		"mine": details(t, `{"NetworkSettings":{"Networks":{"slipway":{"IPAddress":"172.20.0.4"}}}}`),
+		"mine": details(t, `{"NetworkSettings":{"Networks":{"dokforge":{"IPAddress":"172.20.0.4"}}}}`),
 	}}
 	m := newManager(t, d)
 	app := App{Name: "shop-db"}
@@ -669,8 +669,8 @@ func TestReachesAndRemembersTheOldApp(t *testing.T) {
 	if err := m.Leave(ctx, "mine", network); err != nil {
 		t.Error(err)
 	}
-	if err := m.Leave(ctx, "mine", "slipway"); err == nil {
-		t.Error("it left Slipway's own network")
+	if err := m.Leave(ctx, "mine", "dokforge"); err == nil {
+		t.Error("it left DokForge's own network")
 	}
 	for _, there := range []bool{true, false} {
 		if !there {
@@ -693,7 +693,7 @@ func TestReachesAndRemembersTheOldApp(t *testing.T) {
 	if _, err := m.Folders(ctx, App{Name: "never-seen"}); err == nil {
 		t.Error("folders of an app nobody saw")
 	}
-	// It was stopped before Slipway first asked, and its service says where
+	// It was stopped before DokForge first asked, and its service says where
 	// its files are.
 	var s docker.SwarmService
 	if err := json.Unmarshal([]byte(`{"ID":"s2","Spec":{"Name":"never-seen","TaskTemplate":{"ContainerSpec":{"Mounts":[

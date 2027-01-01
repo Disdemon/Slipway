@@ -2,7 +2,7 @@ package auth
 
 import "time"
 
-// Anyone can begin a sign-in, which slipd then remembers until it is
+// Anyone can begin a sign-in, which dokd then remembers until it is
 // finished. These bound how many.
 const (
 	maxOpen     = 10_000

@@ -1,8 +1,8 @@
 package proxy
 
 import (
-	"github.com/Disdemon/Slipway/internal/sites"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/sites"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Site is a website the proxy serves itself, from files the agent keeps. See

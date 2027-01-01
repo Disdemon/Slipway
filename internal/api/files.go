@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/files"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/files"
 )
 
 // The Files tab of a service. Developers and up may use it, as they may

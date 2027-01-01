@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 const shopFile = `[services.web]
@@ -67,8 +67,8 @@ func TestOwnTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	session, stripe := "9f8e7d6c5b4a39281706f5e4d3c2b1a0", "sk-live-abcdef123456"
-	if view, err := cp.applyStackWith(ctx, state.Stack{Project: "shop", Name: "shop", Kind: state.StackSlipway}, shopFile, "", "", map[string]map[string]string{
-		"web":    {"SESSION_SECRET": session, "STRIPE_KEY": stripe, "DATABASE_URL": "postgres://${{shop-db.POSTGRES_USER}}:${{shop-db.POSTGRES_PASSWORD}}@${{shop-db.SLIPWAY_PRIVATE_HOST}}:5432/app"},
+	if view, err := cp.applyStackWith(ctx, state.Stack{Project: "shop", Name: "shop", Kind: state.StackDokForge}, shopFile, "", "", map[string]map[string]string{
+		"web":    {"SESSION_SECRET": session, "STRIPE_KEY": stripe, "DATABASE_URL": "postgres://${{shop-db.POSTGRES_USER}}:${{shop-db.POSTGRES_PASSWORD}}@${{shop-db.DOKFORGE_PRIVATE_HOST}}:5432/app"},
 		"worker": {"SESSION_SECRET": session},
 	}); err != nil || len(view.Warnings) > 0 {
 		t.Fatal(err, view.Warnings)
@@ -168,7 +168,7 @@ func TestOwnTemplate(t *testing.T) {
 
 	// Another project cannot take its name, and a secret typed into a plain
 	// setting stops it.
-	if _, err := cp.applyStackWith(ctx, state.Stack{Project: "other", Name: "app", Kind: state.StackSlipway},
+	if _, err := cp.applyStackWith(ctx, state.Stack{Project: "other", Name: "app", Kind: state.StackDokForge},
 		"[services.app]\nimage = \"acme/app:1\"\nsecrets = [\"TOKEN\"]\ncommand = [\"run\", \"--token=tok-123456789\"]\n", "", "", map[string]map[string]string{"app": {"TOKEN": "tok-123456789"}}); err != nil {
 		t.Fatal(err)
 	}

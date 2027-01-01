@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/traffic"
-	"github.com/Disdemon/Slipway/internal/version"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/traffic"
+	"github.com/Disdemon/DokForge/internal/version"
 )
 
 // Traffic: the requests visitors make to services. See
@@ -82,7 +82,7 @@ type Traffic struct {
 	// Off says that request logs are switched off, so nothing is counted.
 	Off bool `json:"off,omitempty"`
 	// Outdated names the service's servers whose agent is of another version
-	// than slipd, and may not count requests yet.
+	// than dokd, and may not count requests yet.
 	Outdated []string `json:"outdated,omitempty"`
 }
 
@@ -322,7 +322,7 @@ func (cp *ControlPlane) ServiceTrafficPages(ctx context.Context, project, env, n
 			case err != nil:
 				problems[i] = err.Error()
 			case rep.GetTrafficPages() == nil && n.AgentVersion != version.Version:
-				problems[i] = "its agent is of another version than Slipway: update the server to see its pages"
+				problems[i] = "its agent is of another version than DokForge: update the server to see its pages"
 			case rep.GetError() != "":
 				problems[i] = cleanMessage(rep.GetError())
 			default:

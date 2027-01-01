@@ -1,7 +1,7 @@
-// Package templates holds Slipway's app templates: each is a folder with a
-// slipway.toml and a template.toml describing it. The verified ones are
-// built into slipd and deploy-tested in CI; community ones come from
-// catalogues slipd fetches. See docs/adr/0021-templates.md and
+// Package templates holds DokForge's app templates: each is a folder with a
+// dokforge.toml and a template.toml describing it. The verified ones are
+// built into dokd and deploy-tested in CI; community ones come from
+// catalogues dokd fetches. See docs/adr/0021-templates.md and
 // docs/adr/0038-community-templates.md.
 package templates
 
@@ -21,18 +21,18 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/manifest"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/manifest"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-//go:embed */template.toml */slipway.toml */logo.svg */logo.png
+//go:embed */template.toml */dokforge.toml */logo.svg */logo.png
 var files embed.FS
 
 // ErrNotFound means there is no template of that name.
 var ErrNotFound = errors.New("no such template")
 
-// Template is one app Slipway can deploy in a step.
+// Template is one app DokForge can deploy in a step.
 type Template struct {
 	// Name is the template's folder, and the default name of its stack.
 	Name        string `json:"name" toml:"-"`
@@ -48,7 +48,7 @@ type Template struct {
 	Generate map[string]map[string]string `json:"-" toml:"generate"`
 	// Show names the generated secrets the person deploying it needs,
 	// such as an admin password, as service.KEY: the deploy shows them
-	// once, since Slipway never shows a secret again.
+	// once, since DokForge never shows a secret again.
 	Show []string `json:"show,omitempty" toml:"show"`
 	// Notes say what to do once it is deployed, with {{input}} filled in.
 	Notes string `json:"notes" toml:"notes"`
@@ -78,13 +78,13 @@ type Template struct {
 	Digest string       `json:"digest,omitempty" toml:"-"`
 	Tried  *TrialResult `json:"tried,omitempty" toml:"-"`
 
-	// Needs is the first version of Slipway that can run it as it is, such as
+	// Needs is the first version of DokForge that can run it as it is, such as
 	// v0.6.0, where an older one would get it wrong without noticing.
 	Needs string `json:"-" toml:"needs"`
 	// Replaces are the digests a tested template had before.
 	Replaces []string `json:"-" toml:"-"`
 
-	// Services, Databases and Images are read from its slipway.toml.
+	// Services, Databases and Images are read from its dokforge.toml.
 	Services  []string `json:"services" toml:"-"`
 	Databases []string `json:"databases" toml:"-"`
 	Images    []string `json:"images" toml:"-"`
@@ -96,7 +96,7 @@ type Template struct {
 	// Parts are its services and databases, with what each runs, keeps and
 	// uses: what the marketplace draws.
 	Parts []Part `json:"parts,omitempty" toml:"-"`
-	// File is its slipway.toml as written, with {{input}} placeholders.
+	// File is its dokforge.toml as written, with {{input}} placeholders.
 	File string `json:"file" toml:"-"`
 
 	// LogoID is the start of its logo's hash, or empty without one: the
@@ -165,7 +165,7 @@ const KindSecret = "secret"
 // DomainInput is the input every template has: the domain its main
 // service answers at.
 var DomainInput = Input{Key: "domain", Label: "Domain", Kind: "domain",
-	Hint: "Point its DNS record at your servers; Slipway gets the certificate."}
+	Hint: "Point its DNS record at your servers; DokForge gets the certificate."}
 
 var (
 	loadOnce sync.Once
@@ -200,7 +200,7 @@ func Get(name string) (Template, error) {
 }
 
 // Load reads the templates in a folder of template folders, each with a
-// template.toml and a slipway.toml, and checks each the same way. It
+// template.toml and a dokforge.toml, and checks each the same way. It
 // returns those that load, sorted by name, and an error for each that
 // does not.
 func Load(fsys fs.FS) ([]Template, error) {
@@ -259,7 +259,7 @@ func loadOne(fsys fs.FS, name string, own bool) (Template, error) {
 	if err := t.validate(own); err != nil {
 		return Template{}, err
 	}
-	// It must render, with example inputs, into a slipway.toml Slipway
+	// It must render, with example inputs, into a dokforge.toml DokForge
 	// runs as it is: no warnings, and every secret it names made.
 	example := map[string]string{}
 	for _, in := range t.Inputs {
@@ -481,7 +481,7 @@ func (t Template) validate(own bool) error {
 	case !strings.HasPrefix(t.Check.Path, "/") && !(own && t.Check.Path == ""):
 		return errors.New("template.toml needs [check] with a path to test it at")
 	case t.Needs != "" && !needsRe.MatchString(t.Needs):
-		return errors.New("template.toml: needs is a version of Slipway, such as v0.6.0")
+		return errors.New("template.toml: needs is a version of DokForge, such as v0.6.0")
 	case len(t.Title) > 60 || len(t.Description) > 400 || len(t.Category) > 30 || len(t.Source) > 200 || len(t.Tags) > 12:
 		return errors.New("template.toml: title, description, category, source or tags are too long")
 	}
@@ -582,7 +582,7 @@ func cmpOr(a, b string) string {
 
 // Rendered is a template made ready to deploy.
 type Rendered struct {
-	// Content is its slipway.toml with the inputs filled in.
+	// Content is its dokforge.toml with the inputs filled in.
 	Content string
 	// Secrets are the secrets made for it, by service; they are set when
 	// the services are made, and are not in Content.

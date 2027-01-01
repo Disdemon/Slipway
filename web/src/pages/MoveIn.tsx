@@ -23,7 +23,7 @@ const platforms: { id: Platform; title: string; address?: string; key: ReactNode
   { id: 'coolify', title: 'Coolify', address: 'https://coolify.example.com',
     key: <>In Coolify, turn on <b className="font-medium text-zinc-200">API access</b> in the settings, then make an API token that may <Mono>read</Mono> and <Mono>read:sensitive</Mono>. A token reads one team.</> },
   { id: 'railway', title: 'Railway',
-    key: <>Make one on <a href="https://railway.com/account/tokens" target="_blank" rel="noreferrer" className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">the Tokens page</a> of your Railway account. Choose <b className="font-medium text-zinc-200">No workspace</b> there, so that Slipway sees all your projects. A project token is not enough.</> },
+    key: <>Make one on <a href="https://railway.com/account/tokens" target="_blank" rel="noreferrer" className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">the Tokens page</a> of your Railway account. Choose <b className="font-medium text-zinc-200">No workspace</b> there, so that DokForge sees all your projects. A project token is not enough.</> },
 ]
 // hosted says whether what was read is a service rather than a server.
 const hosted = (platform: string) => !platforms.find((p) => p.id === platform)?.address
@@ -38,7 +38,7 @@ const titleOf = (old: Old) => platforms.find((p) => p.id === old.platform)?.titl
 
 // What was read, and what became of it, stays until another server is read: a
 // move takes days. There is nothing secret in it.
-export const MOVE_KEY = 'slipway.movein'
+export const MOVE_KEY = 'dokforge.movein'
 function kept(): Work | null {
   try {
     const w: unknown = JSON.parse(localStorage.getItem(MOVE_KEY) ?? 'null')
@@ -76,7 +76,7 @@ export function MoveInPage() {
   const title = work && platforms.find((p) => p.id === work.survey.platform)?.title
   return (
     <Page title={work ? `Move in from ${title}` : 'Move in'}
-      about={`Slipway reads ${work && hosted(work.survey.platform) ? `your projects at ${title}` : 'what you use now'} and recreates the projects, apps, variables and domains here. It only reads: nothing changes there, and everything keeps running until you switch.`}
+      about={`DokForge reads ${work && hosted(work.survey.platform) ? `your projects at ${title}` : 'what you use now'} and recreates the projects, apps, variables and domains here. It only reads: nothing changes there, and everything keeps running until you switch.`}
       actions={work && <Button onClick={() => setWork(null)}><Icon name="refresh" /> Read again, or somewhere else</Button>}>
       {work ? <Chooser work={work} setWork={setWork} /> : <Connect onRead={start} />}
     </Page>
@@ -95,7 +95,7 @@ function Connect({ onRead }: { onRead: (s: MoveInSurvey) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const cur = platforms.find((p) => p.id === platform)!
-  // Slipway finds the one on the dashboard's own server by itself.
+  // DokForge finds the one on the dashboard's own server by itself.
   const asks = !!cur.address && !same?.system?.control_plane
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -125,9 +125,9 @@ function Connect({ onRead }: { onRead: (s: MoveInSurvey) => void }) {
             </div>
           </fieldset>
           {these.length > 0 && (
-            <Field label={`Which ${cur.title}`} hint={same ? 'It shares this server with Slipway, so data and files are copied right here, and each domain is switched with a click.' : undefined}>
+            <Field label={`Which ${cur.title}`} hint={same ? 'It shares this server with DokForge, so data and files are copied right here, and each domain is switched with a click.' : undefined}>
               <select value={node} onChange={(e) => { setPicked({ platform, node: e.target.value }); setError('') }} className="h-9 w-full rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-200 focus:border-accent focus:outline-none">
-                {these.map((n) => <option key={n.id} value={n.id}>The one on {n.hostname}, beside Slipway</option>)}
+                {these.map((n) => <option key={n.id} value={n.id}>The one on {n.hostname}, beside DokForge</option>)}
                 <option value="">One on another server</option>
               </select>
             </Field>
@@ -149,11 +149,11 @@ function Connect({ onRead }: { onRead: (s: MoveInSurvey) => void }) {
         <ol className="space-y-4 p-5 text-sm">
           {([
             ['You see what is there', 'And, for each app, what would be different here.'],
-            ['You choose what comes along', same ? 'Slipway recreates it beside the old one, with its variables and domains.' : 'Slipway recreates it with its variables and domains, and starts it. The databases start empty.'],
+            ['You choose what comes along', same ? 'DokForge recreates it beside the old one, with its variables and domains.' : 'DokForge recreates it with its variables and domains, and starts it. The databases start empty.'],
             ...(same ? [
               ['You copy the data and try it', `One press copies a database or an app’s files. Visitors still reach ${cur.title}.`],
               ['You switch, one app at a time', 'It takes a few seconds, with no change to your DNS, and you can switch back.'],
-              ['Slipway lets visitors in itself', `Once everything has moved. ${cur.title}’s proxy, which does it until then, stops.`],
+              ['DokForge lets visitors in itself', `Once everything has moved. ${cur.title}’s proxy, which does it until then, stops.`],
             ] as const : [
             ['You try it here', cur.address ? 'At a temporary address, while visitors still reach the old server.' : `At a temporary address, while visitors still reach ${cur.title}.`],
             ['You bring the data over, then switch', 'Stop the old apps, copy the databases once more, bring over any files yourself, and point your domains here, one at a time if you like.'],
@@ -445,7 +445,7 @@ function Note({ children }: { children: string }) {
 }
 
 function Guide({ at, children }: { at: string; children: string }) {
-  return <a href={`https://disdemon.github.io/Slipway/guides/moving-in/#${at}`} target="_blank" rel="noreferrer" className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">{children}</a>
+  return <a href={`https://disdemon.github.io/DokForge/guides/moving-in/#${at}`} target="_blank" rel="noreferrer" className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">{children}</a>
 }
 
 // Next is what is left to do, which only the person can.
@@ -472,7 +472,7 @@ function Next({ old, made, left, leads }: { old: Old; made: (Moved & { r: MoveIn
     ...(databases.length ? [['Set up backups', <>Those of {there} did not come along. Choose a schedule in each database’s <B>Database</B> tab.</>] as [string, ReactNode]] : []),
     ['Move one app over after the other', <>Press <B>Move over</B> in a quiet moment. {databases.length || files.length ? <>It stops the app at {there}, copies what is new, and switches its domains. Apps that use the same database go together. </> : <>It switches its domains, and then stops the app at {there}. </>}If anything fails, the old one runs again. <Link to={`/servers/${old.node}`} className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">The server’s page</Link> lists all of them, and <Guide at="on-the-same-server">the guide</Guide> says more. {hosts.length > 0 && <>{here === hosts.length ? 'All domains come here now.' : here ? `${here} of ${hosts.length} domains come here now.` : 'No domain comes here yet.'}</>}</>],
     ...(crons.length ? [['Turn on the cron jobs', <><B>Move over</B> offers that for {names(crons)}. If you leave it out, turn them on later in the app’s <B>Cron jobs</B> tab.</>] as [string, ReactNode]] : []),
-    ['Let Slipway take the ports', <>Once all domains come here, open <Link to={`/servers/${old.node}`} className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">this server’s page</Link> and take over ports 80 and 443. {left.length ? <span className="text-amber-200">Keep {there}: {names(left)} {left.length === 1 ? 'is' : 'are'} only there.</span> : <>Remove {there} only when nothing you need is left there.</>}</>],
+    ['Let DokForge take the ports', <>Once all domains come here, open <Link to={`/servers/${old.node}`} className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">this server’s page</Link> and take over ports 80 and 443. {left.length ? <span className="text-amber-200">Keep {there}: {names(left)} {left.length === 1 ? 'is' : 'are'} only there.</span> : <>Remove {there} only when nothing you need is left there.</>}</>],
   ] : [
     ['Try each one', <>The list below says what runs. They have your real keys, so a test order can charge a real card and mail a real customer. {made.some((x) => x.r.try) ? <>Press <B>Try it</B> beside those that visitors reach.</> : null}</>],
   ]
@@ -482,7 +482,7 @@ function Next({ old, made, left, leads }: { old: Old; made: (Moved & { r: MoveIn
   if (files.length) steps.push(['Bring the files over', <>{names(files)} {files.length === 1 ? 'starts' : 'start'} without {files.length === 1 ? 'its' : 'their'} files. Download them from {there}, then upload them in the <B>Files</B> tab of {files.length === 1 ? 'the app' : 'each app'}, folders as one archive. <Guide at="5-bring-the-files-over">How to</Guide></>])
   if (databases.length) steps.push(['Set up backups', <>Those of {there} did not come along. Choose a schedule in each database’s <B>Database</B> tab.</>])
   steps.push(['Stop the old apps, then copy once more', <>Stop the apps {hosted(old.platform) ? `at ${there}` : 'on the old server'} that save something, so that nothing is lost. From here until the next step has taken effect, they are offline: pick a quiet hour.{databases.length ? <> Press <B>Copy again</B> one last time for each database.</> : null}{files.length ? <> Bring the files of {names(files)} over again if they changed.</> : null} Never do this after you have switched: it would replace what is new.</>])
-  if (domains) steps.push(['Point the domains here', <>Where you manage each domain, {hosted(old.platform) ? 'replace its CNAME record with an A record that leads' : 'change its DNS record'} {addresses.length === 1 ? <>to <Mono>{addresses[0]}</Mono>, the address of this server</> : addresses.length ? <>to the address beside each one below</> : 'to the address of your Slipway server'}. {hosts.length > 0 && <>{here === hosts.length ? 'All of them lead here now.' : here ? `${here} of ${hosts.length} lead here now.` : 'None of them lead here yet.'}</>}</>])
+  if (domains) steps.push(['Point the domains here', <>Where you manage each domain, {hosted(old.platform) ? 'replace its CNAME record with an A record that leads' : 'change its DNS record'} {addresses.length === 1 ? <>to <Mono>{addresses[0]}</Mono>, the address of this server</> : addresses.length ? <>to the address beside each one below</> : 'to the address of your DokForge server'}. {hosts.length > 0 && <>{here === hosts.length ? 'All of them lead here now.' : here ? `${here} of ${hosts.length} lead here now.` : 'None of them lead here yet.'}</>}</>])
   if (crons.length) steps.push(['Turn on the cron jobs', <>First turn off the schedule of {names(crons)} {hosted(old.platform) ? `at ${there}` : 'on the old server'}, or it runs in two places. Then turn it on here, in the app’s <B>Cron jobs</B> tab.</>])
   steps.push([`Keep ${there} for a while`, <>{left.length ? <>{names(left)} {left.length === 1 ? 'is' : 'are'} still only there, so bring {left.length === 1 ? 'it' : 'them'} over before you close it. {left.some((x) => x.it.kind === 'bucket') && <><Guide at="storage-buckets">Move a bucket</Guide>. </>}</> : null}You can point a domain back, but what people saved here since then stays here.</>])
   }

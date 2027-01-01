@@ -28,7 +28,7 @@ CREATE INDEX audit_log_at ON audit_log (at);
 -- it says so for its own transaction.
 CREATE FUNCTION audit_log_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'DELETE' AND current_setting('slipway.audit_prune', true) = 'on' THEN
+    IF TG_OP = 'DELETE' AND current_setting('dokforge.audit_prune', true) = 'on' THEN
         RETURN OLD;
     END IF;
     RAISE EXCEPTION 'the audit log is append-only';

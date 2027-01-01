@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/dbcare"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/dbcare"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) care(words ...string) controlplane.ServiceView {

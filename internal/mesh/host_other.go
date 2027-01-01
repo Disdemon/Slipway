@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Supported reports whether this system can join the mesh.

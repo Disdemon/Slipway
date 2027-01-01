@@ -20,8 +20,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/imageauth"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // ErrNoImage is returned for an image its registry says it does not have.
@@ -44,14 +44,14 @@ func NewDigests(client *http.Client) *Digests {
 	c := *client
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != "https" || len(via) > 5 {
-			return errors.New("the registry redirects somewhere Slipway does not follow")
+			return errors.New("the registry redirects somewhere DokForge does not follow")
 		}
 		return nil
 	}
 	return &Digests{client: &c}
 }
 
-// refuseLocal keeps an image's name from reaching slipd's own machine, or
+// refuseLocal keeps an image's name from reaching dokd's own machine, or
 // the address where a cloud keeps a server's credentials.
 func refuseLocal(_, address string, _ syscall.RawConn) error {
 	ap, err := netip.ParseAddrPort(address)

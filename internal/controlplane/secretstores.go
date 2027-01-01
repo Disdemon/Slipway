@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/secretstore"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/secretstore"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Outside secret stores: see docs/adr/0108-outside-secret-stores.md.
@@ -132,7 +132,7 @@ func (cp *ControlPlane) syncSecretStore(ctx context.Context, t state.StoreToSync
 		}
 		if err != nil && !errors.Is(err, state.ErrInvalid) {
 			cp.log.Error("save a secret store's secrets", "project", t.Project, "environment", t.Environment, "err", err)
-			err = errors.New("Slipway could not save the secrets")
+			err = errors.New("DokForge could not save the secrets")
 		}
 	}
 	if err != nil {

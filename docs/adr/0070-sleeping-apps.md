@@ -19,7 +19,7 @@ not part of the spec: changing it deploys nothing and waits for no review, as
 with maintenance mode.
 
 **The server decides by itself.** The agent stops and starts the container. It
-keeps working while slipd is down, as serving visitors must.
+keeps working while dokd is down, as serving visitors must.
 
 **Requests go through the agent.** Caddy sends the domains of an app that may
 sleep to a Unix socket of the agent, in the folder it already shares with
@@ -36,11 +36,11 @@ says the app is waking up and loads again by itself; other clients keep
 waiting, for as long as the health check allows.
 
 **What counts as a visit.** Any request to its domains, and it stays awake
-while one is open, such as a WebSocket. Slipway's own uptime checks do not
+while one is open, such as a WebSocket. DokForge's own uptime checks do not
 count and do not wake it: the agent answers them itself, with a header, and
 they count as up. An open shell or file browser keeps it awake.
 
-**Only where Slipway sees every visitor.** Databases, services without a
+**Only where DokForge sees every visitor.** Databases, services without a
 domain, with published ports, or with several replicas do not sleep. Requests
 from other services over the private network are not seen: they neither wake an
 app nor keep it awake, and the dashboard says so, as it does for apps that work

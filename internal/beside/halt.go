@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/proxy"
 )
 
 // Stopping one app of the other platform's while it moves here, and starting it
@@ -32,7 +32,7 @@ type halted struct {
 	// the clean-up of the platform.
 	Images  []string `json:"images,omitempty"`
 	Volumes []string `json:"volumes,omitempty"`
-	// Until is when it starts again by itself: slipd, which asked for the
+	// Until is when it starts again by itself: dokd, which asked for the
 	// stop, has to say again and again that it goes on. Zero is that it stays
 	// stopped.
 	Until time.Time `json:"until,omitzero"`
@@ -218,7 +218,7 @@ func (m *Manager) Hold(ctx context.Context, a App, lease time.Duration) error {
 	case runs:
 		return fmt.Errorf("something started %s at %s again meanwhile, such as a push with Auto Deploy on", a, m.Title())
 	case i < 0 || m.state.Halted[i].starts:
-		return fmt.Errorf("%s was started at %s again, as Slipway said nothing for a while", a, m.Title())
+		return fmt.Errorf("%s was started at %s again, as DokForge said nothing for a while", a, m.Title())
 	case lease == 0:
 		m.state.Halted[i].Until = time.Time{}
 	default:
@@ -335,7 +335,7 @@ func (m *Manager) startAgain(ctx context.Context, was stopped, list []docker.Con
 	return m.Docker.StartContainer(ctx, id)
 }
 
-// Watch starts halted apps again whose lease ended: slipd, which moves them
+// Watch starts halted apps again whose lease ended: dokd, which moves them
 // here, is gone, and their visitors must not wait for it.
 func (m *Manager) Watch(ctx context.Context) {
 	t := time.NewTicker(watchEvery)
@@ -386,10 +386,10 @@ func (m *Manager) Halted() (images, volumes []string) {
 	return distinct(images), distinct(volumes)
 }
 
-// Seen is what a host of Slipway's answers through the proxy that has the ports.
+// Seen is what a host of DokForge's answers through the proxy that has the ports.
 type Seen struct {
 	Host string
-	// Arrives is that its requests reach Slipway.
+	// Arrives is that its requests reach DokForge.
 	Arrives bool
 	// Status is what its first page answers with; 0 for nothing.
 	Status int

@@ -1,5 +1,5 @@
 // Package compose reads Docker Compose files and turns their services into
-// Slipway services. It reads the parts of the Compose spec Slipway can run
+// DokForge services. It reads the parts of the Compose spec DokForge can run
 // and names every part it leaves out, so a file deploys with warnings rather
 // than failing. See docs/adr/0019-compose.md.
 package compose
@@ -16,7 +16,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // MaxFileSize bounds a Compose file and each file it reads.
@@ -35,7 +35,7 @@ type File struct {
 	Secrets map[string]bool
 	// Configs are the top-level configs.
 	Configs map[string]Config
-	// Warnings name what the file has that Slipway leaves out.
+	// Warnings name what the file has that DokForge leaves out.
 	Warnings []string
 }
 
@@ -63,7 +63,7 @@ type Service struct {
 	Replicas int
 	// Profiles, when set, keep the service from starting by default.
 	Profiles []string
-	// Unsupported are the keys Slipway leaves out, with why.
+	// Unsupported are the keys DokForge leaves out, with why.
 	Unsupported []string
 	// DependsOn are the services this one needs, and Retries is how many
 	// times one that fails is started again: 0 without a restart policy.
@@ -73,7 +73,7 @@ type Service struct {
 	Restart string
 	// Off is a service the file gives no replicas.
 	Off bool
-	// RunOnce is x-slipway-run-once: it does its work and stops.
+	// RunOnce is x-dokforge-run-once: it does its work and stops.
 	RunOnce bool
 	// UpdateOrder is deploy.update_config.order, StopFirst or StartFirst;
 	// empty when not set.
@@ -89,7 +89,7 @@ const (
 // Dependency is a service another needs, and what must be true of it first.
 type Dependency struct{ Service, Condition string }
 
-// Conditions of a dependency that Slipway waits for.
+// Conditions of a dependency that DokForge waits for.
 const (
 	Healthy   = "service_healthy"
 	Completed = "service_completed_successfully"
@@ -116,7 +116,7 @@ type EnvFile struct {
 }
 
 // Config is a top-level config: a file next to the Compose file, or its
-// content in the file. With neither, Slipway cannot read it.
+// content in the file. With neither, DokForge cannot read it.
 type Config struct {
 	File    string
 	Content *string
@@ -143,7 +143,7 @@ type Mount struct {
 }
 
 // Load parses a Compose file. Variables such as ${TAG:-1.0} take their
-// values from env; ${{service.KEY}}, Slipway's own references, are kept.
+// values from env; ${{service.KEY}}, DokForge's own references, are kept.
 func Load(content []byte, env map[string]string) (*File, error) {
 	if len(content) > MaxFileSize {
 		return nil, fmt.Errorf("the file is larger than %d bytes", MaxFileSize)
@@ -218,7 +218,7 @@ func Load(content []byte, env map[string]string) (*File, error) {
 	return f, nil
 }
 
-// quietKeys are service keys Slipway does without: it reaches every port
+// quietKeys are service keys DokForge does without: it reaches every port
 // over the environment's network, starts services together and restarts
 // them itself, and names their containers.
 var quietKeys = map[string]bool{
@@ -248,7 +248,7 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 			s.User = strings.TrimSpace(v.Value)
 		case "environment":
 			err = loadMap(v, s.Environment, func(key string) {
-				unsupported("environment "+key, "has no value: give one, since Slipway's servers are not your shell")
+				unsupported("environment "+key, "has no value: give one, since DokForge's servers are not your shell")
 			})
 		case "env_file":
 			s.EnvFiles, err = loadEnvFiles(v)
@@ -273,7 +273,7 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 		case "restart":
 			r, times, _ := strings.Cut(v.Value, ":")
 			s.restartPolicy(v.Value, r, times)
-		case "x-slipway-run-once":
+		case "x-dokforge-run-once":
 			s.RunOnce = v.Value == "true"
 		case "working_dir", "hostname", "extra_hosts", "ulimits", "security_opt", "cap_drop", "cap_add", "dns", "links":
 			if s.Container == nil {
@@ -284,7 +284,7 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 			s.DependsOn = loadDependsOn(v)
 		case "healthcheck":
 			if !healthDisabled(v) {
-				unsupported("healthcheck", "is not supported: Slipway checks that the service's port answers instead")
+				unsupported("healthcheck", "is not supported: DokForge checks that the service's port answers instead")
 			}
 		default:
 			switch {
@@ -301,7 +301,7 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 	case cleared && len(s.Command) > 0:
 		s.Entrypoint, s.Command = s.Command, nil
 	case cleared:
-		unsupported("entrypoint", "is empty, and there is no command: Slipway starts the image's own")
+		unsupported("entrypoint", "is empty, and there is no command: DokForge starts the image's own")
 	}
 	settleCapabilities(s.Container)
 	s.Container = s.Container.Clone()
@@ -433,7 +433,7 @@ func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) err
 			if policy == "no" || policy == "on-failure" {
 				s.restartPolicy(policy, policy, times)
 			}
-			// Slipway restarts services itself.
+			// DokForge restarts services itself.
 		default:
 			unsupported("deploy."+k, "is not supported")
 		}
@@ -888,7 +888,7 @@ func (in *interpolator) expand(s string) (string, error) {
 			b.WriteByte('$')
 			i += 2
 		case strings.HasPrefix(rest, "{{"):
-			// A Slipway reference, ${{service.KEY}}: kept whole.
+			// A DokForge reference, ${{service.KEY}}: kept whole.
 			end := strings.Index(rest, "}}")
 			if end < 0 {
 				return "", fmt.Errorf("%q has an unclosed ${{", s)

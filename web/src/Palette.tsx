@@ -48,7 +48,7 @@ type Pending =
   | { phase: 'done'; done: Done }
   | { phase: 'error'; message: string; step?: Step }
 
-const RECENT_KEY = 'slipway.palette.recent'
+const RECENT_KEY = 'dokforge.palette.recent'
 const RECENT_MAX = 6
 const noFilters: NonNullable<Prefs['saved']> = []
 
@@ -111,7 +111,7 @@ function serviceItems(s: Service, node: Node | undefined, data: Data, deploy: bo
   if (s.git) {
     action('b', 'Build', 'deploy push', () => ({
       title: `Build ${who}?`,
-      body: `Slipway builds the head of ${s.git?.branch || 'main'} and deploys it if the build succeeds. A build in progress is canceled.`,
+      body: `DokForge builds the head of ${s.git?.branch || 'main'} and deploys it if the build succeeds. A build in progress is canceled.`,
       confirm: 'Build and deploy',
       run: async () => {
         const b = await api.startBuild(project, env, name)
@@ -125,7 +125,7 @@ function serviceItems(s: Service, node: Node | undefined, data: Data, deploy: bo
       if (!to) throw new Error(`${who} has no earlier deploy that succeeded.`)
       return {
         title: `Roll back ${who} to deploy #${to.number}?`,
-        body: `Slipway runs the version of #${to.number}${to.spec.image ? ` (${to.spec.image})` : ''} again, as a new deploy, health-checked like any other.`,
+        body: `DokForge runs the version of #${to.number}${to.spec.image ? ` (${to.spec.image})` : ''} again, as a new deploy, health-checked like any other.`,
         confirm: `Roll back to #${to.number}`,
         danger: true,
         run: async () => {
@@ -141,10 +141,10 @@ function serviceItems(s: Service, node: Node | undefined, data: Data, deploy: bo
       if (!s.node_id) throw new Error(`${who} is not running on a server yet.`)
       return {
         title: `Back up ${who} now?`,
-        body: isStorage(s) ? `Slipway copies the files of ${who} to your backup bucket. It stops for a moment at the end.`
-          : s.database ? 'Slipway dumps the database and uploads it to your backup bucket. The database stays online.'
-          : s.volume_backup?.stop ? `Slipway stops ${who}, copies the files in its volumes, starts it again, and uploads them to your backup bucket.`
-          : `Slipway copies the files in its volumes, while it runs, to your backup bucket.`,
+        body: isStorage(s) ? `DokForge copies the files of ${who} to your backup bucket. It stops for a moment at the end.`
+          : s.database ? 'DokForge dumps the database and uploads it to your backup bucket. The database stays online.'
+          : s.volume_backup?.stop ? `DokForge stops ${who}, copies the files in its volumes, starts it again, and uploads them to your backup bucket.`
+          : `DokForge copies the files in its volumes, while it runs, to your backup bucket.`,
         confirm: 'Back up now',
         run: async () => {
           const b = await api.backupNow(project, env, name)
@@ -155,7 +155,7 @@ function serviceItems(s: Service, node: Node | undefined, data: Data, deploy: bo
   }
   if (!s.preview) {
     out.push({ id: `dup:${s.id}`, group: 'Actions', label: `Duplicate ${who}`, hint: '', keywords: `copy clone ${who}`, service: s.id,
-      go: () => window.dispatchEvent(new CustomEvent('slipway:duplicate', { detail: s })) })
+      go: () => window.dispatchEvent(new CustomEvent('dokforge:duplicate', { detail: s })) })
   }
   if (!isStorage(s)) out.push({ id: `sh:${s.id}`, group: 'Actions', label: `Shell into ${who}`, hint: s.database ? 'or its console' : '',
     keywords: `terminal exec ssh console bash ${who}`, service: s.id, go: () => navigate(tab('shell')) })
@@ -265,7 +265,7 @@ export function Palette({ text, onClose: close, onSignOut }: { text: string; onC
       ...places(who, project && env ? { project, env } : undefined).map((p): Item => ({ ...p, go: () => visit(p) })),
       ...saved.map((v) => ({ id: `f:${v.name}`, group: 'Go to', label: v.name, hint: 'saved filter', go: () => navigate(v.to) })),
       { id: 'p:inbox', group: 'Go to', label: 'Inbox', hint: 'what happened', keywords: 'notifications unread news', go: openInbox },
-      { id: 'a:shortcuts', group: 'Go to', label: 'Keyboard shortcuts', hint: '', keywords: 'keys help', go: () => window.dispatchEvent(new Event('slipway:shortcuts')) },
+      { id: 'a:shortcuts', group: 'Go to', label: 'Keyboard shortcuts', hint: '', keywords: 'keys help', go: () => window.dispatchEvent(new Event('dokforge:shortcuts')) },
       { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', keywords: 'log out logout leave', go: onSignOut },
     )
     return out

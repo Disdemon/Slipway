@@ -210,7 +210,7 @@ export function SharedList({ service, shared, values, taken, onAdd }: {
   return (
     <ul className="divide-y divide-line rounded-xl border border-line">
       {rowsOf(stagedShared(shared)).map((r) => {
-        // A secret's value is not known here, but slipd knows what it refers to.
+        // A secret's value is not known here, but dokd knows what it refers to.
         const has = (taken.includes(r.key) && !!shared.used_by?.[r.key]?.includes(service)) || values.some((v) => new RegExp(`\\$\\{\\{\\s*shared\\.${r.key}\\s*\\}\\}`).test(v))
         return (
           <li key={r.key} className="flex items-center gap-3 px-3.5 py-2">

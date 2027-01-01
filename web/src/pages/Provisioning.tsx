@@ -26,7 +26,7 @@ export function CloudCard() {
   return (
     <Card title={<span className="flex items-center gap-2"><Icon name="server" className="size-4 text-zinc-400" /> Cloud providers</span>}>
       <p className="border-b border-line px-5 py-3 text-sm text-zinc-400">
-        Make servers from the Servers page: Slipway creates them, they install the agent and join on their own, and removing one destroys it at the provider.
+        Make servers from the Servers page: DokForge creates them, they install the agent and join on their own, and removing one destroys it at the provider.
       </p>
       {res.error && <div className="p-4"><ErrorNote>{res.error}</ErrorNote></div>}
       <ul className="divide-y divide-line text-sm">
@@ -47,7 +47,7 @@ export function CloudCard() {
       </ul>
       {remove && (
         <Confirm title={`Remove the ${remove.title} token?`} danger confirm="Remove"
-          body="Servers made with it keep running and stay in the cluster, but Slipway can no longer make or destroy servers there."
+          body="Servers made with it keep running and stay in the cluster, but DokForge can no longer make or destroy servers there."
           onConfirm={async () => { await api.deleteCloudToken(remove.id); res.reload() }}
           onClose={() => setRemove(null)} />
       )}
@@ -84,7 +84,7 @@ function TokenForm({ label, help, save, onDone, onCancel }: {
         <Button type="submit" variant="primary" busy={busy}>Check and save</Button>
         {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
       </div>
-      {help && <p className="text-xs text-zinc-500">{help} Slipway keeps it encrypted.</p>}
+      {help && <p className="text-xs text-zinc-500">{help} DokForge keeps it encrypted.</p>}
       {error && <ErrorNote>{error}</ErrorNote>}
     </form>
   )
@@ -99,7 +99,7 @@ const permissions: { scope: string; name: string; level: string; why: string; ke
   { scope: 'Account', name: 'Cloudflare Tunnel', level: 'Edit', why: 'For servers without open ports', optional: true },
 ]
 export const cloudflareTokens = 'https://dash.cloudflare.com/profile/api-tokens'
-const filledIn = `${cloudflareTokens}?permissionGroupKeys=${encodeURIComponent(JSON.stringify(permissions.flatMap((p) => (p.key ? [{ key: p.key, type: p.level.toLowerCase() }] : []))))}&accountId=%2A&zoneId=all&name=Slipway`
+const filledIn = `${cloudflareTokens}?permissionGroupKeys=${encodeURIComponent(JSON.stringify(permissions.flatMap((p) => (p.key ? [{ key: p.key, type: p.level.toLowerCase() }] : []))))}&accountId=%2A&zoneId=all&name=DokForge`
 
 // CloudflareToken leads through making a token and saves it.
 function CloudflareToken({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
@@ -130,7 +130,7 @@ function CloudflareToken({ onDone, onCancel }: { onDone: () => void; onCancel?: 
         {number(2)}
         <div className="min-w-0 flex-1">
           <h3 className="pt-0.5 text-sm font-medium text-zinc-200">Paste it here</h3>
-          <TokenForm label="Cloudflare API token" help="Slipway checks first that it works." save={api.setDNSToken} onDone={onDone} onCancel={onCancel} />
+          <TokenForm label="Cloudflare API token" help="DokForge checks first that it works." save={api.setDNSToken} onDone={onDone} onCancel={onCancel} />
         </div>
       </li>
     </ol>
@@ -169,7 +169,7 @@ export const dnsLabel: Record<HostDNS['state'], string> = {
   managed: 'Managed', conflict: 'Record exists', no_zone: 'Not in Cloudflare', no_address: 'No address', waiting: 'Waiting', error: 'Error',
 }
 
-// DNSCard saves the Cloudflare token and shows what Slipway did about
+// DNSCard saves the Cloudflare token and shows what DokForge did about
 // each domain's records.
 export function DNSCard() {
   const res = useResource(['dns'], api.dns)
@@ -203,7 +203,7 @@ export function DNSCard() {
           <>
             <p className="text-sm text-zinc-400">
               With a Cloudflare API token, your domains there point at the right server by themselves, also when an app moves or scales. What Cloudflare stored of a domain is cleared after each deploy, and a server can let visitors in
-              without open ports. Slipway never changes a record it did not create.
+              without open ports. DokForge never changes a record it did not create.
             </p>
             <CloudflareToken onDone={() => { setEditing(false); res.reload() }} onCancel={st.configured ? () => setEditing(false) : undefined} />
           </>
@@ -239,7 +239,7 @@ export function DNSCard() {
       ))}
       {remove && (
         <Confirm title="Remove the Cloudflare token?" danger confirm="Remove"
-          body="The records Slipway made stay at Cloudflare, but it no longer changes them as services move. Wildcard certificates stop renewing."
+          body="The records DokForge made stay at Cloudflare, but it no longer changes them as services move. Wildcard certificates stop renewing."
           onConfirm={async () => { await api.deleteDNSToken(); res.reload() }}
           onClose={() => setRemove(false)} />
       )}
@@ -249,7 +249,7 @@ export function DNSCard() {
 
 const certTone = { pending: 'busy', issued: 'ok', failed: 'bad' } as const
 
-// CertificatesCard lists the wildcard certificates slipd issues.
+// CertificatesCard lists the wildcard certificates dokd issues.
 export function CertificatesCard() {
   const res = useResource(['certificates'], api.certificates)
   const [name, setName] = useState('')
@@ -283,7 +283,7 @@ export function CertificatesCard() {
     <Card title={<span className="flex items-center gap-2"><Icon name="lock" className="size-4 text-zinc-400" /> Wildcard certificates</span>}>
       <div className="space-y-2 border-b border-line px-5 py-4">
         <p className="text-sm text-zinc-400">
-          slipd gets these from Let’s Encrypt through Cloudflare’s DNS, renews them a month before they expire, and sends them to the servers that serve
+          dokd gets these from Let’s Encrypt through Cloudflare’s DNS, renews them a month before they expire, and sends them to the servers that serve
           names under them. Preview domains get theirs on their own; other domains keep a certificate each.
         </p>
         <form onSubmit={add} className="flex gap-2">
@@ -448,7 +448,7 @@ export function PendingServers({ admin }: { admin: boolean }) {
       ))}
       {remove && (
         <Confirm title={`Destroy ${remove.name}?`} danger confirm="Destroy"
-          body={`Slipway deletes it at ${remove.provider}, with its disk. It has not joined, so nothing runs on it.`}
+          body={`DokForge deletes it at ${remove.provider}, with its disk. It has not joined, so nothing runs on it.`}
           onConfirm={async () => { await api.removeCloudServer(remove.id); res.reload() }}
           onClose={() => setRemove(null)} />
       )}

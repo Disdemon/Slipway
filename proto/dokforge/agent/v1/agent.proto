@@ -1,0 +1,2181 @@
+syntax = "proto3";
+
+package dokforge.agent.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1;agentv1";
+
+// AgentService is what dok-agent calls on dokd. Agents always dial out; dokd
+// never connects to a node. See docs/adr/0002-agent-enrollment-and-desired-state.md.
+service AgentService {
+  // Enroll exchanges a join token and a certificate signing request for a node
+  // identity. It is the only call that works without a client certificate.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+
+  // RenewCertificate issues a new certificate for the calling node.
+  rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
+
+  // WatchDesiredState streams the calling node's signed desired state: the
+  // current document if it is newer than known_generation, then every change.
+  rpc WatchDesiredState(WatchDesiredStateRequest) returns (stream WatchDesiredStateResponse);
+
+  // ReportStatus tells dokd what is running on the calling node.
+  rpc ReportStatus(ReportStatusRequest) returns (ReportStatusResponse);
+
+  // GetBuildSecrets returns what a build assigned to the calling node needs
+  // but the desired state must not carry, such as a git token. See
+  // docs/adr/0007-builds-from-git.md.
+  rpc GetBuildSecrets(GetBuildSecretsRequest) returns (GetBuildSecretsResponse);
+
+  // GetBuildSource streams the source uploaded for a build assigned to the
+  // calling node, a gzipped tar archive. See docs/adr/0020-dokforge-toml.md.
+  rpc GetBuildSource(GetBuildSourceRequest) returns (stream GetBuildSourceResponse);
+
+  // GetBackupURL returns the presigned URL a backup assigned to the calling
+  // node uploads to, or a restore downloads from. See
+  // docs/adr/0012-databases.md. A large backup gets one URL for each of its
+  // parts: see docs/adr/0117-backups-in-parts.md.
+  rpc GetBackupURL(GetBackupURLRequest) returns (GetBackupURLResponse);
+
+  // WatchRequests streams what dokd asks of the node outside its desired
+  // state, such as a workload's recent logs. The node answers each request
+  // with Reply. See docs/adr/0013-ai-diagnosis.md.
+  rpc WatchRequests(WatchRequestsRequest) returns (stream WatchRequestsResponse);
+
+  // Reply answers a request from WatchRequests.
+  rpc Reply(ReplyRequest) returns (ReplyResponse);
+
+  // ReportMetrics sends the node's and its workloads' usage, one sample a
+  // minute. See docs/adr/0014-observability.md.
+  rpc ReportMetrics(ReportMetricsRequest) returns (ReportMetricsResponse);
+
+  // IssueRegistryCertificate issues the server certificate of the image
+  // registry on the calling node, a builder, for its mesh address. See
+  // docs/adr/0017-registry.md.
+  rpc IssueRegistryCertificate(IssueRegistryCertificateRequest) returns (IssueRegistryCertificateResponse);
+
+  // GetAgentBinary streams the dok-agent binary of dokd's own release for
+  // the calling node's architecture, for an upgrade dokd asked for. See
+  // docs/adr/0029-self-upgrade.md.
+  rpc GetAgentBinary(GetAgentBinaryRequest) returns (stream GetAgentBinaryResponse);
+
+  // Shell carries a terminal session dokd asked for with a StartShellRequest:
+  // the node opens it, names the session in its first message, and then
+  // sends the command's output while dokd sends its input. See
+  // docs/adr/0032-container-shell.md.
+  rpc Shell(stream ShellRequest) returns (stream ShellResponse);
+
+  // Uptime sends the results of the node's uptime checks since its last
+  // call, and returns the checks it should run from now on. Nodes call it
+  // every 15 seconds. See docs/adr/0041-uptime.md.
+  rpc Uptime(UptimeRequest) returns (UptimeResponse);
+
+  // ShipWAL ships a Postgres database's write-ahead log for point-in-time
+  // recovery: the node names the segments in the database's spool it wants
+  // to upload and gets a URL for each, and reports the ones it uploaded.
+  // See docs/adr/0042-restore-drills-and-pitr.md.
+  rpc ShipWAL(ShipWALRequest) returns (ShipWALResponse);
+
+  // ResticJob returns what a restic backup or restore of the calling node
+  // needs but the desired state must not carry, such as the repository's
+  // password. See docs/adr/0090-restic-volume-backups.md.
+  rpc ResticJob(ResticJobRequest) returns (ResticJobResponse);
+
+  // BackupObject is one request of a node's restic to its repository. The
+  // node never holds the storage's keys: dokd answers a read or an upload
+  // with a URL for that one object, and looks, lists and deletes itself.
+  rpc BackupObject(BackupObjectRequest) returns (BackupObjectResponse);
+
+  // SendDump carries the archive of a backup that a StartDumpRequest asked
+  // for, from the node to dokd.
+  rpc SendDump(stream SendDumpRequest) returns (SendDumpResponse);
+}
+
+message ResticJobRequest {
+  string workload = 1;
+  uint64 number = 2;
+}
+
+message ResticJobResponse {
+  // The repository's password.
+  string password = 1;
+  // The service's ID: it names the node's cache and the host in snapshots.
+  string repository = 2;
+  // For a restore: the snapshot to restore.
+  string snapshot = 3;
+  // For a backup: snapshots to forget once it has succeeded.
+  repeated string forget = 4;
+  // For a backup: check the repository too.
+  bool check = 5;
+}
+
+enum ObjectOp {
+  OBJECT_OP_UNSPECIFIED = 0;
+  OBJECT_OP_STAT = 1;
+  OBJECT_OP_GET = 2;
+  OBJECT_OP_PUT = 3;
+  OBJECT_OP_LIST = 4;
+  OBJECT_OP_DELETE = 5;
+}
+
+message BackupObjectRequest {
+  // The job that asks, or else the download session.
+  string workload = 1;
+  uint64 number = 2;
+  string session = 3;
+  ObjectOp op = 4;
+  // config, keys, locks, data, index or snapshots.
+  string type = 5;
+  // 64 hex digits; empty for config and for a list.
+  string name = 6;
+  // For a put: the object's size.
+  uint64 size = 7;
+}
+
+message BackupObjectResponse {
+  // For a get, and for a put of an object that is not there yet.
+  string url = 1;
+  // For a stat, and for a put: whether the object is there, and its size.
+  bool exists = 2;
+  uint64 size = 3;
+  // For a list.
+  repeated StoredObject objects = 4;
+}
+
+message StoredObject {
+  string name = 1;
+  uint64 size = 2;
+}
+
+// StartDumpRequest asks a node to send a backup as a gzipped tar archive.
+message StartDumpRequest {
+  string session = 1;
+  string password = 2;
+  string snapshot = 3;
+}
+
+message SendDumpRequest {
+  // In the first message.
+  string session = 1;
+  bytes chunk = 2;
+  // In the last message, why the archive is not whole.
+  string error = 3;
+}
+
+message SendDumpResponse {}
+
+message ShipWALRequest {
+  // The database's workload; it must be one of the node's pitr_workloads.
+  string workload = 1;
+  // Segments to upload, at most 50: names in the spool, such as
+  // 000000010000000000000003 or 00000002.history.
+  repeated string want = 2;
+  // Segments uploaded since the last call, at most 50.
+  repeated ShippedWAL shipped = 3;
+  // How many segments are still in the spool, and the oldest's time.
+  uint32 pending = 4;
+  google.protobuf.Timestamp oldest_pending = 5;
+  // Why the last round failed, if it did.
+  string error = 6;
+}
+
+// ShippedWAL is a segment the node uploaded.
+message ShippedWAL {
+  string name = 1;
+  // Bytes uploaded, gzipped.
+  uint64 size = 2;
+  // When Postgres put it in the spool: the end of what it holds.
+  google.protobuf.Timestamp archived_at = 3;
+}
+
+message ShipWALResponse {
+  // A URL to PUT each wanted segment to, gzipped.
+  repeated WALFile urls = 1;
+}
+
+// WALFile is one segment and a URL for it, which works for a short time.
+message WALFile {
+  string name = 1;
+  string url = 2;
+}
+
+message UptimeRequest {
+  // Oldest first, at most 1000.
+  repeated UptimeResult results = 1;
+}
+
+message UptimeResponse {
+  repeated UptimeCheck checks = 1;
+}
+
+// UptimeCheck is one check a node runs from outside the server it checks.
+message UptimeCheck {
+  int64 id = 1;
+  // "http", "keyword" or "tcp".
+  string kind = 2;
+  // The URL for http and keyword, host:port for tcp.
+  string target = 3;
+  // The status an http check expects; 0 accepts any below 400.
+  uint32 expected_status = 4;
+  // Text the body of a keyword check must contain.
+  string keyword = 5;
+  uint32 interval_seconds = 6;
+  uint32 timeout_seconds = 7;
+}
+
+// UptimeResult is the outcome of running one check once.
+message UptimeResult {
+  int64 check_id = 1;
+  // When it ran, in Unix seconds.
+  int64 time = 2;
+  bool ok = 3;
+  uint32 status_code = 4;
+  uint32 latency_ms = 5;
+  // Why it failed, in a sentence.
+  string error = 6;
+  // When the site's TLS certificate expires, in Unix seconds; 0 without TLS.
+  int64 cert_expires = 7;
+}
+
+// ShellRequest is a message from the node on a Shell stream.
+message ShellRequest {
+  // The session, in the first message only.
+  string session = 1;
+  // What the command wrote: stdout and stderr together, as a terminal
+  // shows them.
+  bytes output = 2;
+  // Set on the last message: the command ended, with this exit code, or
+  // could not run, for this reason.
+  bool exited = 3;
+  int32 exit_code = 4;
+  string error = 5;
+}
+
+// ShellResponse is a message from dokd on a Shell stream.
+message ShellResponse {
+  // What was typed.
+  bytes input = 1;
+  // The terminal's new size, when both are set.
+  uint32 rows = 2;
+  uint32 cols = 3;
+  // No more input: the command reads end of file.
+  bool close_input = 4;
+}
+
+// StartShellRequest asks the node to run a command in a workload's running
+// container and to connect it to dokd with Shell, naming session. The
+// reply comes once the stream is open, or says why it could not start.
+message StartShellRequest {
+  string session = 1;
+  string workload = 2;
+  repeated string command = 3;
+  // Attach a terminal of this size; without one, output is plain.
+  bool tty = 4;
+  uint32 rows = 5;
+  uint32 cols = 6;
+}
+
+// StartShellReply answers a StartShellRequest that started.
+message StartShellReply {}
+
+message GetAgentBinaryRequest {
+  string version = 1;
+  // As Go names it: amd64 or arm64.
+  string arch = 2;
+}
+
+message GetAgentBinaryResponse {
+  bytes chunk = 1;
+}
+
+message IssueRegistryCertificateRequest {
+  // DER-encoded certificate signing request for the registry's own key.
+  bytes csr_der = 1;
+}
+
+message IssueRegistryCertificateResponse {
+  bytes certificate_der = 1;
+}
+
+message WatchRequestsRequest {}
+
+// WatchRequestsResponse is one request; id matches it to its reply.
+message WatchRequestsResponse {
+  string id = 1;
+  oneof request {
+    LogsRequest logs = 2;
+    PruneRequest prune = 3;
+    UpgradeAgentRequest upgrade = 4;
+    FinishUpgradeRequest finish_upgrade = 5;
+    StartShellRequest shell = 6;
+    // Search the node's stored logs.
+    LogSearchRequest search = 7;
+    // Send one test line to a drain.
+    TestDrainRequest test_drain = 8;
+    // Wake a sleeping workload. Answered with no reply once it answers
+    // requests, or with an error.
+    WakeRequest wake = 9;
+    // Count the stored requests of a service by page.
+    TrafficPagesRequest traffic_pages = 10;
+    // Look for updates of the operating system now.
+    CheckSystemRequest check_system = 11;
+    // Install updates of the operating system. Answered once it started.
+    InstallUpdatesRequest install_updates = 12;
+    // Restart the machine. Answered just before it goes down.
+    RestartMachineRequest restart_machine = 13;
+    // Send a restic backup with SendDump. Answered with no reply once it
+    // started, or with an error.
+    StartDumpRequest dump = 14;
+    // Count the stored lines of a service over time.
+    LogCountsRequest log_counts = 15;
+    // Look for known holes in an image. Answered when that is done.
+    ScanImageRequest scan_image = 16;
+    // Take ports 80 and 443 over from the platform the node runs beside, or
+    // give them back. Answered with no reply once that is done.
+    TakePortsRequest take_ports = 17;
+    // Copy something of an app on the platform the node runs beside.
+    OldAppRequest old_app = 18;
+    // Look at all of that platform, turn it off or on, or delete it.
+    OldPlatformRequest old_platform = 20;
+    // Look through the recorded requests.
+    TraceSearchRequest traces = 19;
+  }
+}
+
+message TakePortsRequest {
+  bool back = 1;
+}
+
+// OldAppRequest is about an app or a database that runs on the platform the
+// node runs beside, and the workload here that was made of it.
+message OldAppRequest {
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    // Let the workload reach the old one, whose address is in the answer.
+    ACTION_REACH = 1;
+    // End that again.
+    ACTION_LEAVE = 2;
+    // Start replacing the files in the workload's volumes with the old one's.
+    ACTION_COPY = 3;
+    // Say how the last such copy does.
+    ACTION_PROGRESS = 4;
+    // Stop the old one, which starts again by itself when the lease ends.
+    ACTION_STOP = 5;
+    // Begin the lease anew, or end it with the old one stopped for good. An
+    // error if it runs again.
+    ACTION_HOLD = 6;
+    // Start the old one as it ran before a stop.
+    ACTION_START = 7;
+    // Look at hosts through the proxy that has the ports.
+    ACTION_ASK = 8;
+  }
+  Action action = 1;
+  // What the other platform calls it, and the service of its Compose file.
+  string name = 2;
+  string part = 3;
+  string workload = 4;
+  // For a copy: the volumes, each with its folder in both containers.
+  repeated OldFolder folders = 5;
+  // For a leave: the network the reach answered with.
+  string network = 6;
+  // For a stop and a hold; 0 for a hold that is for good.
+  int64 lease_seconds = 7;
+  repeated string hosts = 8;
+}
+
+// OldPlatformRequest is about all the other platform runs on the node.
+// Answered with what there is of it; what was asked for goes on after that. See
+// docs/adr/0124-removing-the-other-platform.md.
+message OldPlatformRequest {
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    ACTION_LOOK = 1;
+    // Stop everything, and delete nothing.
+    ACTION_OFF = 2;
+    // Start what ran before that.
+    ACTION_ON = 3;
+    // Delete it, which needs it off.
+    ACTION_DELETE = 4;
+  }
+  Action action = 1;
+  // For a delete: the volumes that go too, and whether the platform's folder
+  // does.
+  repeated string volumes = 2;
+  bool folder = 3;
+}
+
+message OldPlatformReply {
+  repeated OldThing things = 1;
+  // Swarm services that are not the platform's.
+  repeated string foreign = 2;
+  string folder = 3;
+  // Since when it is off, in Unix seconds; 0 while it is not.
+  int64 off_at = 4;
+  // off, on or delete while that is under way, and why the last one failed.
+  string doing = 5;
+  string failed = 6;
+  // It was deleted, except for what kept names.
+  bool gone = 7;
+  repeated string kept = 8;
+}
+
+// OldThing is an app of the other platform's, or a part of the platform.
+message OldThing {
+  string name = 1;
+  string part = 2;
+  bool core = 3;
+  bool running = 4;
+  repeated string volumes = 5;
+  repeated string folders = 6;
+}
+
+message OldFolder {
+  string path = 1;
+  string volume = 2;
+}
+
+message OldAppReply {
+  // For a reach.
+  string address = 1;
+  string network = 2;
+  // For a copy: running, succeeded or failed, and why it failed. For a stop
+  // and a hold stopped, for a start started, and for an ask asked.
+  string state = 3;
+  string message = 4;
+  // For an ask.
+  repeated OldHost hosts = 5;
+}
+
+// OldHost is what came back for a domain.
+message OldHost {
+  string host = 1;
+  // Its requests reach DokForge.
+  bool arrives = 2;
+  // What its first page answers with; 0 for nothing.
+  int32 status = 3;
+}
+
+message CheckSystemRequest {}
+
+// ScanImageRequest asks a node to look for known holes in an image it runs,
+// or is about to. See docs/adr/0107-image-scanning.md.
+message ScanImageRequest {
+  string image = 1;
+  // The registry that has it when DokForge built it on another server.
+  string source = 2;
+  // The image as it was at the last scan, if that was not long ago: the node
+  // does not look again when it is still the same.
+  string known_id = 3;
+}
+
+message ScanImageReply {
+  // Docker's ID of the image.
+  string image_id = 1;
+  // It is the image known_id names, so nothing below is set.
+  bool unchanged = 2;
+  // The worst holes first. A node leaves out the least of very many.
+  repeated ImageHole holes = 3;
+  // How many it found in all.
+  uint32 total = 4;
+  // When the list of known holes it looked in was made.
+  google.protobuf.Timestamp list_built_at = 5;
+}
+
+// ImageHole is one known hole and the packages in the image that have it.
+message ImageHole {
+  // Such as CVE-2024-1234.
+  string id = 1;
+  // critical, high, medium, low or unknown.
+  string severity = 2;
+  string url = 3;
+  // It is on the list of holes known to be used in attacks.
+  bool attacked = 4;
+  repeated HolePackage packages = 5;
+  // The start of its published description, as plain text.
+  string about = 6;
+}
+
+message HolePackage {
+  string name = 1;
+  string version = 2;
+  // The version without the hole; empty when there is none yet.
+  string fixed_in = 3;
+  // What installed it, such as deb, npm or go-module.
+  string kind = 4;
+}
+
+message InstallUpdatesRequest {
+  // Only the ones that fix security holes.
+  bool security_only = 1;
+  // Also Docker's own, which restart every container on the server.
+  bool docker = 2;
+}
+
+message RestartMachineRequest {}
+
+// SystemStatus is what a node says of its operating system. See
+// docs/adr/0075-server-updates.md.
+message SystemStatus {
+  // As the system calls itself, such as "Ubuntu 24.04.1 LTS".
+  string name = 1;
+  string kernel = 2;
+  google.protobuf.Timestamp booted_at = 3;
+  // Why DokForge cannot install updates on it; empty when it can.
+  string unsupported = 4;
+  // The last time it looked for updates, and why that failed, if it did.
+  google.protobuf.Timestamp checked_at = 5;
+  string check_error = 6;
+  repeated SystemUpdate updates = 7;
+  // Something that was installed works only after a restart.
+  bool restart_required = 8;
+  // The system installs security updates by itself.
+  bool automatic = 9;
+  // dokd runs on this machine too.
+  bool control_plane = 10;
+  // The installation that runs, or else the last one.
+  SystemInstall install = 11;
+}
+
+message SystemUpdate {
+  string name = 1;
+  string from = 2;
+  string to = 3;
+  bool security = 4;
+  // One of Docker's, which restart every container.
+  bool docker = 5;
+}
+
+message SystemInstall {
+  google.protobuf.Timestamp started_at = 1;
+  // Missing while it runs.
+  google.protobuf.Timestamp finished_at = 2;
+  // How many updates it set out to install.
+  uint32 count = 3;
+  bool security_only = 4;
+  bool docker = 5;
+  // Why it failed, if it did.
+  string error = 6;
+  // The end of what the package manager wrote.
+  string output = 7;
+}
+
+// WakeRequest asks the node to wake a workload it put to sleep.
+message WakeRequest {
+  string workload = 1;
+}
+
+// UpgradeAgentRequest asks the node to replace its agent with version's,
+// fetched with GetAgentBinary. The node arranges for the old agent to come
+// back unless FinishUpgradeRequest keeps the new one within
+// confirm_within_seconds, replies, and restarts.
+message UpgradeAgentRequest {
+  string version = 1;
+  // The binary's SHA-256 (hex) and size, which the node checks.
+  string sha256 = 2;
+  uint64 size = 3;
+  uint32 confirm_within_seconds = 4;
+}
+
+// FinishUpgradeRequest keeps the new agent, or puts the old one back now.
+message FinishUpgradeRequest {
+  bool keep = 1;
+}
+
+// UpgradeAgentReply answers both upgrade requests.
+message UpgradeAgentReply {}
+
+// PruneRequest asks the node to delete the images it may delete now.
+message PruneRequest {}
+
+// PruneReport is how an image cleanup went.
+message PruneReport {
+  google.protobuf.Timestamp time = 1;
+  // What started it: "daily", "disk" (the disk passed 80% full) or
+  // "request".
+  string trigger = 2;
+  uint32 images_removed = 3;
+  // Disk space the deleted images held alone.
+  uint64 bytes_freed = 4;
+  // Why some images could not be deleted, if any could not.
+  string error = 5;
+}
+
+// LogsRequest asks for the end of a workload's output.
+message LogsRequest {
+  string workload = 1;
+  // Lines from the end; the node caps it. With query, the most matches.
+  uint32 lines = 2;
+  // Only lines after this time (RFC 3339, as the lines start), to follow
+  // the output.
+  string since = 3;
+  // Only lines that contain this text, ignoring case. The node searches the
+  // container's last search_lines lines.
+  string query = 4;
+  uint32 search_lines = 5;
+}
+
+message ReplyRequest {
+  string id = 1;
+  // Why the request could not be met; empty when it was.
+  string error = 2;
+  oneof reply {
+    LogsReply logs = 3;
+    PruneReport prune = 4;
+    UpgradeAgentReply upgrade = 5;
+    StartShellReply shell = 6;
+    LogSearchReply search = 7;
+    TrafficPagesReply traffic_pages = 8;
+    // Answers check_system and install_updates.
+    SystemStatus system = 9;
+    LogCountsReply log_counts = 10;
+    ScanImageReply scan_image = 11;
+    OldAppReply old_app = 12;
+    TraceSearchReply traces = 13;
+    OldPlatformReply old_platform = 14;
+    // A test_drain request is answered with no reply, and error if the
+    // line did not arrive.
+  }
+}
+
+// LogSearchRequest asks a node for stored lines of some of its workloads,
+// newest first up to limit.
+message LogSearchRequest {
+  // The service whose lines to search: the ID, not the name, since two
+  // services of different projects can have workloads of one name (ADR-010).
+  string service_id = 1;
+  // Only lines at or after since and before until, in Unix nanoseconds; 0
+  // leaves that end open.
+  int64 since_nanos = 2;
+  int64 until_nanos = 3;
+  // Only lines containing this text, ignoring case.
+  string query = 4;
+  // Only lines with fields, as JSON or logfmt, that all match.
+  repeated LogFieldFilter fields = 5;
+  // "app", "http", or "" for both.
+  string source = 6;
+  uint32 limit = 7;
+  // The longest the node may spend searching.
+  uint32 budget_millis = 8;
+  // Only lines at least this bad: "error", "warn", or "" for every line.
+  string level = 9;
+}
+
+// LogCountsRequest asks a node how many lines a search has in each stretch
+// of time. The limit of the search is not used, and it has to have both its
+// ends.
+message LogCountsRequest {
+  LogSearchRequest search = 1;
+  int64 step_nanos = 2;
+}
+
+// LogCountsReply has a count for each step from the search's start on.
+message LogCountsReply {
+  repeated uint32 lines = 1;
+  repeated uint32 warnings = 2;
+  repeated uint32 errors = 3;
+  // Set when the node did not get through everything: there may be more
+  // before this time, in Unix nanoseconds.
+  int64 more_before_nanos = 4;
+}
+
+// TrafficPagesRequest asks a node for the pages of a service that were asked
+// for, counted from its stored request logs.
+message TrafficPagesRequest {
+  string service_id = 1;
+  int64 since_nanos = 2;
+  uint32 budget_millis = 3;
+}
+
+message TrafficPagesReply {
+  repeated TrafficPage pages = 1;
+  // Requests for pages past the most one answer has.
+  RequestCounts others = 2;
+  // Set when the node did not get through everything: there may be more
+  // before this time, in Unix nanoseconds.
+  int64 more_before_nanos = 3;
+}
+
+message TrafficPage {
+  string method = 1;
+  // The path, with :id for each part that is a number or an ID.
+  string path = 2;
+  RequestCounts counts = 3;
+}
+
+// LogFieldFilter matches one field of a JSON line.
+message LogFieldFilter {
+  // The field, with dots for nested ones, such as request.method.
+  string field = 1;
+  // One of = != > >= < <= and ~ (contains).
+  string op = 2;
+  string value = 3;
+}
+
+message LogSearchReply {
+  // Oldest first.
+  repeated LogEntry entries = 1;
+  // Set when the node did not look at everything older than the entries:
+  // there may be more before this time, in Unix nanoseconds.
+  int64 more_before_nanos = 2;
+  // Files of stored lines that could not be read through and were skipped.
+  uint32 damaged = 3;
+}
+
+message LogEntry {
+  int64 time_nanos = 1;
+  // "stdout", "stderr" or "http".
+  string stream = 2;
+  string workload = 3;
+  // The start of the container's ID; empty for HTTP request logs.
+  string container = 4;
+  string line = 5;
+}
+
+// TraceSearchRequest asks a node for recorded requests, or for everything it
+// has of one of them.
+message TraceSearchRequest {
+  // The services to look at, by ID.
+  repeated string service_ids = 1;
+  // Everything recorded of this request; the filters below do not count then.
+  string trace_id = 2;
+  // Only what began at or after since and before until, in Unix nanoseconds.
+  int64 since_nanos = 3;
+  int64 until_nanos = 4;
+  // Only requests that took this long, or failed, or whose name has this text.
+  uint32 min_millis = 5;
+  bool failed = 6;
+  string query = 7;
+  // The slowest ones rather than the newest.
+  bool slowest = 8;
+  uint32 limit = 9;
+  uint32 budget_millis = 10;
+}
+
+message TraceSearchReply {
+  repeated TraceSpan spans = 1;
+  // Set when the node did not get through everything: there may be more
+  // before this time, in Unix nanoseconds.
+  int64 more_before_nanos = 2;
+  uint32 damaged = 3;
+  // How the recording of the asked services goes on this node.
+  repeated TraceRecorder recorders = 4;
+}
+
+// TraceSpan is a piece of a request: what one app did for a while.
+message TraceSpan {
+  string service_id = 1;
+  string workload = 2;
+  string trace_id = 3;
+  string span_id = 4;
+  // The span that waited for this one; empty for the first.
+  string parent_id = 5;
+  int64 start_nanos = 6;
+  int64 duration_nanos = 7;
+  string name = 8;
+  // proxy, server, client, producer, consumer or internal.
+  string kind = 9;
+  bool failed = 10;
+  // Why it failed.
+  string message = 11;
+  map<string, string> attributes = 12;
+}
+
+message TraceRecorder {
+  string service_id = 1;
+  // What records it: node, python, java and dotnet, with commas between;
+  // own when the app has to do so itself.
+  string language = 2;
+  // When it last sent something, in Unix nanoseconds, and what was left out
+  // since the agent started because it was too much.
+  int64 last_nanos = 3;
+  uint64 dropped = 4;
+  // Why its requests are not recorded, if they are not.
+  string problem = 5;
+}
+
+message TestDrainRequest {
+  LogDrain drain = 1;
+}
+
+message LogsReply {
+  // The output of the workload's newest container, if it has one, and that
+  // container's state (running, exited and so on).
+  string logs = 1;
+  string container_state = 2;
+  // When the last rollout failed: its deploy, and the end of the output of
+  // its container, kept after the container was removed.
+  uint64 failed_deploy = 3;
+  string failed_logs = 4;
+}
+
+message ReplyResponse {}
+
+message ReportMetricsRequest {
+  // Oldest first. A node that was cut off sends what it kept, up to an hour.
+  repeated MetricsSample samples = 1;
+  // The node's clock as it sends this, by which dokd sees that it is wrong.
+  google.protobuf.Timestamp sent_at = 2;
+}
+
+message ReportMetricsResponse {}
+
+// MetricsSample is the average over one minute.
+message MetricsSample {
+  // The start of the minute, in Unix seconds.
+  int64 time = 1;
+  NodeMetrics node = 2;
+  repeated WorkloadMetrics workloads = 3;
+  // The requests of the workloads that got any.
+  repeated WorkloadTraffic traffic = 4;
+  // What workloads sent each other.
+  repeated WorkloadLink links = 5;
+  // Whether the node counts links. Agents that cannot yet leave it
+  // unspecified.
+  LinkCounting link_counting = 6;
+  // Why it does not, when link_counting says so.
+  string link_error = 7;
+}
+
+enum LinkCounting {
+  LINK_COUNTING_UNSPECIFIED = 0;
+  LINK_COUNTING_ON = 1;
+  LINK_COUNTING_FAILED = 2;
+}
+
+// WorkloadLink is what a workload on the node sent another one over their
+// private network in one minute. What came back is counted where the other
+// one runs.
+message WorkloadLink {
+  string from = 1;
+  // One of the two: a workload on this node, or the address of one on
+  // another.
+  string to = 2;
+  string to_address = 3;
+  uint64 bytes = 4;
+  // TCP connections it started.
+  uint64 opened = 5;
+}
+
+// WorkloadTraffic counts the requests a server's edge proxy took for a
+// workload in one minute.
+message WorkloadTraffic {
+  string name = 1;
+  RequestCounts counts = 2;
+}
+
+// RequestCounts counts requests by how they were answered.
+message RequestCounts {
+  // Status 1xx and 2xx.
+  uint64 ok = 1;
+  uint64 redirects = 2;
+  // 4xx, and those the visitor gave up on.
+  uint64 client_errors = 3;
+  uint64 server_errors = 4;
+  // Sent to visitors.
+  uint64 bytes = 5;
+  // How many took how long: one count for each of traffic.Bounds, and one
+  // for the longer ones. Trailing zeros may be left out. WebSockets, which
+  // last as long as a visit, are not in it.
+  repeated uint64 latency = 6 [packed = true];
+}
+
+message NodeMetrics {
+  // Of all cores together: 100 is every core busy.
+  double cpu_percent = 1;
+  uint64 memory_used = 2;
+  uint64 memory_total = 3;
+  // Of the file system Docker keeps its data on.
+  uint64 disk_used = 4;
+  uint64 disk_total = 5;
+  // Bytes a second, over every interface but loopback and Docker's own.
+  uint64 net_rx = 6;
+  uint64 net_tx = 7;
+  uint32 cpus = 8;
+}
+
+message WorkloadMetrics {
+  string name = 1;
+  // Of one core: 200 is two cores busy.
+  double cpu_percent = 2;
+  uint64 memory_used = 3;
+  // The container's memory limit; 0 when it has none.
+  uint64 memory_limit = 4;
+  // Bytes a second.
+  uint64 net_rx = 5;
+  uint64 net_tx = 6;
+  // How often Docker has restarted the serving container.
+  uint32 restarts = 7;
+}
+
+// NodeInfo describes the machine an agent runs on.
+message NodeInfo {
+  string hostname = 1;
+  // Operating system and architecture, as Go names them (linux, amd64).
+  string os = 2;
+  string arch = 3;
+  string agent_version = 4;
+  // The node's WireGuard public key (base64), for the mesh. Empty from agents
+  // that have no mesh. See docs/adr/0016-mesh.md.
+  string mesh_public_key = 5;
+  // Address other nodes reach the node's WireGuard port at (host:port), when
+  // the operator set one. Empty means the address dokd sees the agent
+  // connect from.
+  string mesh_endpoint = 6;
+}
+
+message EnrollRequest {
+  // The full join token, as printed by `dok token create`.
+  string token = 1;
+  // DER-encoded PKCS #10 certificate signing request for the node's key.
+  bytes csr_der = 2;
+  NodeInfo info = 3;
+}
+
+message EnrollResponse {
+  string node_id = 1;
+  // DER-encoded node certificate, for client authentication.
+  bytes certificate_der = 2;
+  // DER-encoded cluster CA certificate.
+  bytes ca_certificate_der = 3;
+  // Ed25519 public key that signs desired-state documents.
+  bytes state_signing_public_key = 4;
+}
+
+message RenewCertificateRequest {
+  // DER-encoded certificate signing request. It may use a new key.
+  bytes csr_der = 1;
+}
+
+message RenewCertificateResponse {
+  bytes certificate_der = 1;
+}
+
+message WatchDesiredStateRequest {
+  // Generation of the newest document the agent already holds, or 0.
+  uint64 known_generation = 1;
+  NodeInfo info = 2;
+  // The agent runs pre-deploy commands (Workload.pre_deploy_step). dokd
+  // gives no new version that has one to an agent that does not say so.
+  bool pre_deploy = 3;
+  // The agent holds cron runs back (CronRun.hold and serving). dokd leaves
+  // a run that must wait out of the state of an agent that does not say so.
+  bool cron_hold = 4;
+  // The agent's proxy applies Route's redirects, basic auth, headers and
+  // maintenance mode. dokd leaves out, for an agent without it, the routes
+  // it would serve open that should not be.
+  bool edge_rules = 5;
+  // The agent writes Workload.files. dokd gives no new version that has
+  // some to an agent that does not say so.
+  bool files = 6;
+  // The agent applies Workload.memory_reserved_bytes and
+  // cpu_reserved_millis. dokd gives no new version that has either to an
+  // agent that does not say so.
+  bool reservations = 7;
+  // The agent runs DesiredState.moves and keeps Workload.stopped. dokd
+  // moves no service from or to an agent that does not say so.
+  bool moves = 8;
+  // The agent puts idle workloads to sleep (Workload.sleep_after_seconds).
+  bool sleep = 9;
+  // The agent pulls with DesiredState.registry_logins and builds with
+  // GetBuildSecretsResponse.registry_logins. An agent without it pulls as
+  // anyone.
+  bool registry_logins = 10;
+  // The agent applies Workload.entrypoint and user. dokd gives no new
+  // version that has either to an agent that does not say so.
+  bool entrypoint = 11;
+  // The agent runs workloads that run once (Workload.once), and holds back
+  // those that wait (Workload.waiting). dokd gives no new version of either
+  // to an agent that does not say so.
+  bool once = 12;
+  // The agent serves a domain's paths from other workloads (Route.paths).
+  // dokd refuses such paths for a server whose agent does not say so.
+  bool paths = 13;
+  // The agent applies Workload.container. dokd gives no new version that has
+  // it to an agent that does not say so.
+  bool container = 14;
+  // The agent runs a tunnel (ProxySettings.tunnel). dokd gives none to an
+  // agent that does not say so.
+  bool tunnel = 15;
+  // The domain at which this node's proxy serves the dashboard, if it does.
+  string dashboard = 16;
+  // The agent backs volumes up with restic (Backup.restic). dokd keeps
+  // making whole archives on a node whose agent does not say so.
+  bool restic = 17;
+  // The agent makes the image of a database's copies and says how they do
+  // (Workload.copy). dokd gives no such database to an agent that does not
+  // say so.
+  bool database_copies = 18;
+  // The agent applies Workload.stop_first. dokd gives no new version that
+  // has it to an agent that does not say so, which would run two at once.
+  bool stop_first = 19;
+  // The agent serves Workload.site. dokd gives no such workload to an agent
+  // that does not say so, which would run its image instead.
+  bool sites = 20;
+  // The agent records requests for Workload.trace. Others run the workload
+  // without.
+  bool traces = 21;
+  // The largest SignedDesiredState the agent takes, in bytes. An agent that
+  // does not say takes 4 MiB.
+  uint32 max_state_bytes = 22;
+  // The agent makes new containers for another Workload.restarted. dokd gives
+  // no such version to an agent that does not say so, which would keep the ones
+  // it has.
+  bool restarts = 23;
+}
+
+message WatchDesiredStateResponse {
+  SignedDesiredState state = 1;
+}
+
+// SignedDesiredState is a DesiredState exactly as signed. Agents cache this
+// message and verify it again when they load it.
+message SignedDesiredState {
+  // Serialized DesiredState.
+  bytes payload = 1;
+  // Ed25519 signature over "dokforge.desired-state.v1\x00" followed by payload.
+  bytes signature = 2;
+}
+
+// DesiredState is everything one node should be running.
+message DesiredState {
+  string node_id = 1;
+  // Increases with every change. Agents refuse a lower generation than the one
+  // they hold.
+  uint64 generation = 2;
+  google.protobuf.Timestamp issued_at = 3;
+  // Containers the node should run.
+  repeated Workload workloads = 4;
+  // Domains the node's edge proxy serves.
+  repeated Route routes = 5;
+  ProxySettings proxy = 6;
+  // Builds the node should run, oldest first. Only builders get any.
+  repeated Build builds = 7;
+  // Set when the node is a builder.
+  BuilderSettings builder = 8;
+  // Database backups and restores the node should run, oldest first.
+  repeated Backup backups = 9;
+  // The WireGuard mesh and the private networks of the node's environments.
+  // Unset until the node has sent its mesh key. See docs/adr/0016-mesh.md.
+  Mesh mesh = 10;
+  // Which images the node may delete to free disk. Unset, the node deletes
+  // none. See docs/adr/0025-image-cleanup.md.
+  ImageSettings images = 11;
+  // Cron job runs the node should run, in the order they may start. See
+  // docs/adr/0033-cron-jobs.md.
+  repeated CronRun cron_runs = 12;
+  // Domains of public status pages, which dokd serves itself. Only the
+  // node whose edge proxy serves the dashboard routes them, to dokd's
+  // socket. See docs/adr/0041-uptime.md.
+  repeated string status_domains = 13;
+  // Postgres databases whose write-ahead log the node ships from their
+  // spool, for point-in-time recovery.
+  repeated string pitr_workloads = 14;
+  // How the node stores logs, and where it sends them. Unset, the node
+  // stores them with the defaults and sends them nowhere. See
+  // docs/adr/0051-stored-logs.md.
+  LogSettings logs = 15;
+  // The node's part in moving services between servers. See
+  // docs/adr/0060-moving-a-service.md.
+  repeated Move moves = 16;
+  // Sign-ins for the registries of the node's private images: only those its
+  // workloads and moves pull with. Not part of any workload's spec, so a new
+  // password deploys nothing. See docs/adr/0071-registry-sign-ins.md.
+  repeated RegistryLogin registry_logins = 17;
+}
+
+// Move is one node's part in moving a service, with the files in its
+// volumes, to another node.
+message Move {
+  string workload = 1;
+  // Numbered per service.
+  uint64 number = 2;
+  MoveStep step = 3;
+  // The service's volumes, each a directory of the copy.
+  repeated BackupVolume volumes = 4;
+  string service_id = 5;
+  // The other node: the one that may fetch the files, or that has them.
+  string peer = 6;
+  // For the new node: host:port of the old one on the mesh.
+  string address = 7;
+  // For the new node: the Docker volumes there that are an older copy of this
+  // service's files and may be replaced.
+  repeated string replace = 8;
+  // For the new node: the image to have ready before the service stops, and
+  // the registry it comes from, as for a workload.
+  string image = 9;
+  string image_source = 10;
+  // For a cleanup: remove only volumes this move made.
+  bool only_moved = 11;
+  // Random: two moves never share it, although their number may be the same
+  // after dokd was restored from a backup.
+  string id = 12;
+  // For the new node: it has the files already, and no others come.
+  bool use_copy = 13;
+}
+
+enum MoveStep {
+  MOVE_STEP_UNSPECIFIED = 0;
+  // On the old node: say how much there is to copy. The service runs.
+  MOVE_STEP_MEASURE = 1;
+  // On the old node: hand out the files, once the service has stopped, which
+  // is when the step is done.
+  MOVE_STEP_SEND = 2;
+  // On the new node: check that the copy can work, and get the image.
+  MOVE_STEP_PREPARE = 3;
+  // On the new node: fetch the files and check them.
+  MOVE_STEP_RECEIVE = 4;
+  // Remove a copy that is no longer needed.
+  MOVE_STEP_CLEANUP = 5;
+  // On the new node, for a service that goes back: done once nothing of it
+  // runs there any more, nor will.
+  MOVE_STEP_RELEASE = 6;
+}
+
+// RegistryLogin signs in to the registry of private images.
+message RegistryLogin {
+  // The images it is for: a registry such as ghcr.io, or a part of one such
+  // as ghcr.io/acme. The longest address that covers an image is used.
+  string address = 1;
+  string username = 2;
+  string password = 3;
+}
+
+// LogSettings tells a node how to keep and ship the logs of its workloads.
+message LogSettings {
+  // How long stored lines are kept; 0 means 7 days.
+  uint32 retention_days = 1;
+  // How much disk stored logs may take on the node; 0 means 1 GiB.
+  uint64 max_bytes = 2;
+  // The edge proxy records no HTTP request logs.
+  bool http_off = 3;
+  // The node's name, which drained lines carry.
+  string server_name = 4;
+  // What each workload on the node belongs to, which drained lines carry.
+  repeated LogSource sources = 5;
+  // The drains the node sends new lines to.
+  repeated LogDrain drains = 6;
+}
+
+message LogSource {
+  string workload = 1;
+  string project = 2;
+  string environment = 3;
+  string service = 4;
+  string service_id = 5;
+}
+
+// LogDrain is an HTTP endpoint new log lines are posted to.
+message LogDrain {
+  string id = 1;
+  string url = 2;
+  // Sent with every request, for authorization.
+  map<string, string> headers = 3;
+  // "ndjson", one JSON object a line, or "json", a JSON array.
+  string format = 4;
+  // Which lines it gets: the containers' output, HTTP request logs.
+  bool app = 5;
+  bool http = 6;
+  // Only lines of these projects; empty means every project.
+  repeated string projects = 7;
+}
+
+// ImageSettings tells a node which images are DokForge's to delete.
+message ImageSettings {
+  // Images of the last deploys of the node's services. They stay even when
+  // no container uses them, so a rollback starts at once.
+  repeated string keep = 1;
+  // Images any service has deployed, besides built ones (whose names say
+  // they are DokForge's). The node may delete one of these, or a built image,
+  // when no container uses it and keep does not list it.
+  repeated string known = 2;
+}
+
+// Mesh is a node's part of the WireGuard mesh between nodes.
+message Mesh {
+  // The whole mesh, such as 10.240.0.0/12; the node routes it over WireGuard.
+  string cidr = 1;
+  // The node's own block of it, such as 10.240.16.0/20.
+  string node_cidr = 2;
+  // The node's address in the mesh: its WireGuard interface's, and the DNS
+  // server's its containers use.
+  string node_address = 3;
+  uint32 listen_port = 4;
+  repeated MeshPeer peers = 5;
+  // A private network for each environment with workloads on the node.
+  repeated MeshNetwork networks = 6;
+  // The public ports of the databases on the node that only some addresses
+  // may reach.
+  repeated PublicPort public_ports = 7;
+}
+
+// PublicPort is a database's public TCP port, published on the node, and
+// the IPv4 networks allowed to connect to it; others are dropped.
+message PublicPort {
+  uint32 port = 1;
+  // CIDRs, such as 203.0.113.7/32.
+  repeated string allow = 2;
+}
+
+// MeshPeer is another node in the mesh.
+message MeshPeer {
+  string node_id = 1;
+  // WireGuard public key, base64.
+  string public_key = 2;
+  // host:port of its WireGuard port.
+  string endpoint = 3;
+  // Its block of the mesh.
+  string cidr = 4;
+}
+
+// MeshNetwork is the private network of one environment on the node. Only
+// that environment's workloads join it, and only the same environment's
+// networks on other nodes can reach it.
+message MeshNetwork {
+  // Docker network name.
+  string name = 1;
+  // Its subnet; the first address is its gateway.
+  string subnet = 2;
+  // Name of its Linux bridge, for the firewall.
+  string bridge = 3;
+  // DNS domain of the environment: <project>.internal, or
+  // <environment>.<project>.internal outside production.
+  string domain = 4;
+  // The same environment's subnets on other nodes.
+  repeated string peer_subnets = 5;
+  // The environment's services on other nodes and where they are served.
+  repeated MeshRecord records = 6;
+}
+
+// MeshRecord is a DNS name in an environment's domain.
+message MeshRecord {
+  // Service name, the first label of the name; or *. and that name, for any
+  // one label before it.
+  string name = 1;
+  string address = 2;
+}
+
+// Backup is one backup or restore of a database workload on the node.
+message Backup {
+  string workload = 1;
+  // Numbered per workload.
+  uint64 number = 2;
+  // postgres, mysql, mariadb, mongodb or redis; or volumes, for a copy of
+  // the files in a service's volumes (ADR-037).
+  string engine = 3;
+  BackupKind kind = 4;
+  // For volumes: the volumes, each a directory of the archive.
+  repeated BackupVolume volumes = 5;
+  // For volumes: stop the workload while its volumes are copied, and start
+  // it again after. A restore always stops it.
+  bool stop = 6;
+  // For a drill or a point-in-time restore: the database's image.
+  string image = 7;
+  // For a drill: the plain variables the throwaway database runs with, and
+  // the variables the node fills with passwords of its own.
+  map<string, string> env = 8;
+  repeated string secret_env = 9;
+  // For a drill: a check to run on the restored copy, which passes when it
+  // returns true or a number above 0.
+  string check = 10;
+  // For a drill: what the backup counted when it was made; unset when it
+  // did not count.
+  BackupCounts expect = 11;
+  // For a point-in-time restore: the time to recover to; unset recovers
+  // all of the log that was shipped.
+  google.protobuf.Timestamp target_time = 12;
+  // For a point-in-time restore: where the data directory is in the
+  // volume, such as 18/docker, and where the volume is in the database's
+  // container.
+  string data_dir = 13;
+  string mount_path = 14;
+  // For volumes: the backup is in the service's restic repository, rather
+  // than one archive.
+  bool restic = 15;
+}
+
+// BackupCounts is how much a database holds: its tables or collections,
+// and their rows, documents or keys. Each table counts at most 1000001
+// rows.
+message BackupCounts {
+  uint64 objects = 1;
+  uint64 rows = 2;
+}
+
+// BackupVolume is one of a workload's volumes in a volume backup.
+message BackupVolume {
+  // The directory it is in the archive: the service's name for it.
+  string name = 1;
+  // The Docker volume.
+  string volume = 2;
+}
+
+enum BackupKind {
+  BACKUP_KIND_UNSPECIFIED = 0;
+  // Dump the database and upload it.
+  BACKUP_KIND_BACKUP = 1;
+  // Download a dump and load it into the database.
+  BACKUP_KIND_RESTORE = 2;
+  // Restore a backup into a throwaway database and check it.
+  BACKUP_KIND_DRILL = 3;
+  // Upload a base backup of a Postgres database, for point-in-time
+  // recovery.
+  BACKUP_KIND_BASE = 4;
+  // Fill a new Postgres database's volume from a base backup and the
+  // write-ahead log, before it first starts.
+  BACKUP_KIND_PITR = 5;
+}
+
+// BuilderSettings caps the BuildKit daemon on a builder node.
+message BuilderSettings {
+  // Limits for all builds together; 0 means half of the node's cores or
+  // memory.
+  int64 cpu_millis = 1;
+  int64 memory_bytes = 2;
+  // Images in the node's registry that services use, so they are kept past
+  // the registry's retention.
+  repeated string keep_images = 3;
+  // The services there are. The images of others go, but for those to keep.
+  // Unset by a dokd from before it, which says nothing of who is gone.
+  ExistingWorkloads existing = 4;
+}
+
+// ExistingWorkloads names the workloads of every service.
+message ExistingWorkloads {
+  repeated string names = 1;
+}
+
+// Build is one image to build from a git repository.
+message Build {
+  // The workload the image is for.
+  string workload = 1;
+  // Numbered per workload.
+  uint64 number = 2;
+  // https URL of the repository, ending in .git; or "upload" for source
+  // uploaded with dok up, which the agent fetches with GetBuildSource.
+  string repository = 3;
+  // Full commit SHA; for uploaded source, the archive's hex SHA-256.
+  string commit = 4;
+  // Path of the Dockerfile inside the context directory.
+  string dockerfile = 5;
+  // Directory in the repository to build in; empty means the root.
+  string context = 6;
+  // Tag to give the image.
+  string image = 7;
+  // True when the repository needs a token; the agent fetches it with
+  // GetBuildSecrets.
+  bool private = 8;
+  // How to build: "dockerfile" builds the Dockerfile, "railpack" detects the
+  // language with Railpack, and empty uses the Dockerfile if the repository
+  // has one, Railpack if not.
+  string builder = 9;
+  // True when the build has variables; the agent fetches them with
+  // GetBuildSecrets.
+  bool variables = 10;
+  // True when there are registry sign-ins for the build to pull with; the
+  // agent fetches them with GetBuildSecrets.
+  bool registry_logins = 11;
+  // True when the service has a start command of its own: the build need not
+  // find one.
+  bool start_command = 12;
+  // How long the build may take before it is stopped; 0 from a dokd that
+  // does not say, which means an hour.
+  uint32 timeout_seconds = 13;
+}
+
+// Route sends HTTPS traffic for one domain to a workload on the node.
+message Route {
+  // Lowercase host name, without a port.
+  string domain = 1;
+  // Name of the workload that serves it.
+  string workload = 2;
+  // Container port the workload listens on.
+  uint32 port = 3;
+  // For a service with replicas, the other places it is served: its other
+  // workloads on this node, which listen on port too, and host:port of its
+  // replicas on other nodes, reached over the mesh. The proxy balances
+  // requests across all of them. See docs/adr/0034-replicas.md.
+  repeated string local_workloads = 4;
+  repeated string remote_upstreams = 5;
+  // The edge proxies of the other nodes that serve the domain, by their
+  // address on the environment's mesh network. DNS may send the
+  // certificate authority to any of them, so an ACME HTTP challenge this
+  // node's proxy cannot answer is passed on to them.
+  repeated string acme_peers = 6;
+  // What the proxy does for the domain beyond routing it. See
+  // docs/adr/0053-domain-rules-and-maintenance.md.
+  repeated Redirect redirects = 7;
+  repeated BasicAuthAccount basic_auth = 8;
+  // True when the domain asks for a password, even if no user has one yet:
+  // nobody gets in then.
+  bool protected = 9;
+  repeated HeaderRule headers = 10;
+  // Set while the service is in maintenance mode.
+  Maintenance maintenance = 11;
+  // The paths of the domain that lead elsewhere; the first that matches
+  // counts. See docs/adr/0079-domains-with-paths.md.
+  repeated PathRoute paths = 12;
+  // The domain goes through Cloudflare's proxy: the visitor's address that
+  // Cloudflare names counts for the request log and for what the workload is
+  // told, never for an allowlist. See docs/adr/0087-cloudflare.md.
+  bool proxied = 13;
+  // Cloudflare is asked to store none of the domain's answers.
+  bool no_cache = 14;
+  // One request in so many gets a number the workload records it under; 0 is
+  // none. See docs/adr/0122-following-a-request.md.
+  uint32 trace_every = 15;
+}
+
+// PathRoute is a path of a domain that another workload answers.
+message PathRoute {
+  // The start of the paths it takes, such as /api: that one and everything
+  // under it.
+  string path = 1;
+  // Whether path is removed from what the workload is asked for.
+  bool strip = 2;
+  // Who answers: only its workload, port, local_workloads, remote_upstreams,
+  // maintenance and trace_every count.
+  Route route = 3;
+}
+
+// Redirect sends requests for some of a domain's paths elsewhere.
+message Redirect {
+  // Exact path, a prefix ending in /*, or /* for every path.
+  string from = 1;
+  // A path on the domain or a URL; ending in /*, the rest of the path is
+  // carried over.
+  string to = 2;
+  uint32 status = 3;
+}
+
+// BasicAuthAccount may sign in to a domain.
+message BasicAuthAccount {
+  string username = 1;
+  // bcrypt hash of the password.
+  string password_hash = 2;
+}
+
+// HeaderRule changes a header of a domain's responses.
+message HeaderRule {
+  // set, add or remove.
+  string action = 1;
+  string name = 2;
+  string value = 3;
+}
+
+// Maintenance is the page a domain answers with instead of reaching its
+// service.
+message Maintenance {
+  string title = 1;
+  string message = 2;
+  uint32 retry_after_seconds = 3;
+  // Addresses and CIDR ranges that still reach the service.
+  repeated string allow = 4;
+}
+
+// ProxySettings are cluster-wide settings for the edge proxy.
+message ProxySettings {
+  // Contact address given to the ACME certificate authority. Optional.
+  string acme_email = 1;
+  // Wildcard certificates dokd issued that cover some of this node's
+  // routes. Those routes use them instead of getting their own. See
+  // docs/adr/0044-cloud-servers-dns-and-wildcards.md.
+  repeated ProxyCertificate certificates = 2;
+  // Domains the proxy gets no certificate for, as their visitors only come
+  // through a tunnel.
+  repeated string no_certificates = 3;
+  // The node's tunnel to Cloudflare; unset without one. See
+  // docs/adr/0087-cloudflare.md.
+  Tunnel tunnel = 4;
+  // On a server DokForge shares with another platform: the domains that lead
+  // to DokForge although the other one still has them too. See
+  // docs/adr/0120-beside-another-platform.md.
+  repeated string switched = 5;
+}
+
+// Tunnel is a connection the node opens to Cloudflare, which visitors come in
+// through. It leads to the edge proxy and nowhere else.
+message Tunnel {
+  string id = 1;
+  // What cloudflared signs in with.
+  string token = 2;
+}
+
+// ProxyCertificate is a certificate and its key, PEM-encoded.
+message ProxyCertificate {
+  // What it covers, such as *.apps.example.com.
+  repeated string names = 1;
+  string cert_pem = 2;
+  string key_pem = 3;
+}
+
+// Workload is one container the node should run.
+// See docs/adr/0003-running-workloads-with-docker.md.
+message Workload {
+  // DNS label, unique on the node.
+  string name = 1;
+  // Image reference. Without a tag or digest it means :latest.
+  string image = 2;
+  // Overrides the image's command when not empty.
+  repeated string command = 3;
+  map<string, string> env = 4;
+  repeated PortMapping ports = 5;
+  repeated VolumeMount volumes = 6;
+  // Limits; 0 means none.
+  int64 memory_bytes = 7;
+  int64 cpu_millis = 8;
+  // How the agent decides a new container is ready for traffic. Unset means
+  // the defaults in docs/adr/0006-health-gated-deploys-and-rollback.md.
+  HealthCheck health = 9;
+  // The deploy this spec comes from. It is not part of the spec: a new deploy
+  // of the same spec retries a rollout that failed.
+  uint64 deploy = 10;
+  // The workload's volumes are thrown away once no desired workload uses
+  // them, as a preview environment's are. Not part of the spec either. See
+  // docs/adr/0009-preview-environments.md.
+  bool discard_volumes = 11;
+  // The service's name and its environment's DNS domain: the workload is
+  // reachable as <service> and <service>.<domain> from its environment.
+  // Not part of the spec.
+  string service = 12;
+  string domain = 13;
+  // The mesh network the workload joins, from Mesh.networks; empty without
+  // a mesh. Not part of the spec.
+  string network = 14;
+  // For an image DokForge built on another server: the registry to pull it
+  // from, host:port, as <image_source>/<repository>:<tag>.
+  string image_source = 15;
+  // Keep a running container of an older spec rather than roll this one out
+  // yet: dokd rolls a deploy out to a service's replicas one at a time. A
+  // workload with nothing running starts anyway. Not part of the spec. See
+  // docs/adr/0034-replicas.md.
+  bool hold = 16;
+  // A command to run before this deploy rolls out, and what this node does
+  // about it. See docs/adr/0048-pre-deploy-command.md.
+  PreDeploy pre_deploy = 17;
+  // Not part of the spec.
+  PreDeployStep pre_deploy_step = 18;
+  // Files written into the container before it starts. See
+  // docs/adr/0056-config-files.md.
+  repeated ConfigFile files = 19;
+  // Kept for the workload when the server is short of either; 0 means none.
+  // See docs/adr/0059-sensible-limits.md.
+  int64 memory_reserved_bytes = 20;
+  int64 cpu_reserved_millis = 21;
+  // When not empty, keep the workload stopped, and say this about it: its
+  // files are being copied to another server. Not part of the spec.
+  string stopped = 22;
+  // When not 0, stop the workload once its domains had no visitor for this
+  // long, and start it again for the next one. Not part of the spec. See
+  // docs/adr/0070-sleeping-apps.md.
+  uint32 sleep_after_seconds = 23;
+  // Replaces the image's entrypoint, with command as its arguments; empty
+  // keeps it. See docs/adr/0077-entrypoint-user-and-shared-volumes.md.
+  repeated string entrypoint = 24;
+  // Who the container runs as, user[:group]; empty means the image's own.
+  string user = 25;
+  // Set for a workload that runs once per deploy and stops, rather than being
+  // kept running. See docs/adr/0078-services-that-run-once.md.
+  Once once = 26;
+  // The run of this deploy has ended: start none, even if its container is
+  // gone. Not part of the spec.
+  bool once_done = 27;
+  // When not empty, start nothing new yet, and say this about it: the deploy
+  // waits for that of another service. Not part of the spec.
+  string waiting = 28;
+  // What few images need of their container; unset means Docker's defaults.
+  // See docs/adr/0080-container-settings.md.
+  ContainerSettings container = 29;
+  // Names below the service's private one that lead to the workload too: the
+  // bucket of file storage. Not part of the spec. See
+  // docs/adr/0092-file-storage.md.
+  repeated string subdomains = 30;
+  // The workload is one of two copies of a database: say how it does in
+  // WorkloadStatus.copy. Not part of the spec. See
+  // docs/adr/0109-database-failover.md.
+  bool copy = 31;
+  // Stop the old container before the new one starts, so that two never run
+  // at once. Without it only a workload with host ports or volumes does so.
+  // See docs/adr/0116-stop-first-services.md.
+  bool stop_first = 32;
+  // Set for a website made of files only: the image is not run, and the edge
+  // proxy serves a folder of it. See
+  // docs/adr/0121-sites-without-a-container.md.
+  Site site = 33;
+  // Set for a workload whose requests are recorded. See
+  // docs/adr/0122-following-a-request.md.
+  Trace trace = 34;
+  // The name of one of its volumes that has to be on the server already: the
+  // workload is not started without it, as it would begin with no files. Not
+  // part of the spec. See
+  // docs/adr/0131-data-outlives-what-it-was-made-for.md.
+  string needs_volume = 36;
+  // The number of the deploy that last restarted it. It is part of the spec, so
+  // another number means new containers of the same version. See
+  // docs/adr/0134-a-restart-restarts.md.
+  uint32 restarted = 37;
+}
+
+// Trace is how a workload's requests are recorded.
+message Trace {
+  // What the app is written in: node, python, java or dotnet; own for one that
+  // records itself; empty to look at the image.
+  string language = 1;
+  // One request in so many is recorded; 0 is every one.
+  uint32 every = 2;
+}
+
+// Site is how a website made of files only is served.
+message Site {
+  // The folder in the image, from the root, or from the image's working
+  // directory.
+  string folder = 1;
+  // What an address without a file gets: index for index.html, not_found for
+  // 404.html or a plain message, either for 404.html or else index.html.
+  string fallback = 2;
+  // The folder, below that one, whose files never change under the same name;
+  // empty for none.
+  string assets = 3;
+}
+
+// FoundSite is a website a build found in what it made.
+message FoundSite {
+  // What made it, such as vite; empty for plain files.
+  string framework = 1;
+  // The folder in the image, from the root.
+  string folder = 2;
+  string assets = 3;
+  // index.html answers every address without a file.
+  bool index = 4;
+}
+
+// ContainerSettings are settings of a workload's container that give it no
+// more rights than Docker's defaults.
+message ContainerSettings {
+  // The folder the program starts in; empty means the image's.
+  string work_dir = 1;
+  // What the container calls itself.
+  string hostname = 2;
+  // Names only the container knows, with an IP address each, or
+  // "host-gateway" for its server's.
+  map<string, string> hosts = 3;
+  // Limits of a process by name, such as nofile.
+  map<string, ProcessLimit> limits = 4;
+  // Its programs gain no rights they did not start with.
+  bool no_new_privileges = 5;
+  // Capabilities taken from the container, or ALL, and those it keeps then.
+  repeated string drop_capabilities = 6;
+  repeated string keep_capabilities = 7;
+}
+
+// ProcessLimit is a limit of a process; -1 is none.
+message ProcessLimit {
+  int64 soft = 1;
+  int64 hard = 2;
+}
+
+// Once is how a workload that runs once per deploy does.
+message Once {
+  // How many times it is started again after it failed.
+  uint32 retries = 1;
+  // How long it may take, retries included; 0 means the default of an hour.
+  uint32 timeout_seconds = 2;
+}
+
+// ConfigFile is a file whose content is the value of one of the workload's
+// variables, which the container then does not get as a variable.
+message ConfigFile {
+  // Absolute path inside the container.
+  string path = 1;
+  // A key of Workload.env.
+  string variable = 2;
+}
+
+message PreDeploy {
+  // Run directly, or by a shell when it uses shell syntax.
+  string command = 1;
+  // 0 means the default of 10 minutes.
+  uint32 timeout_seconds = 2;
+}
+
+enum PreDeployStep {
+  // Nothing to run: roll out as usual.
+  PRE_DEPLOY_STEP_UNSPECIFIED = 0;
+  // Run the command, and roll the new version out once it succeeded.
+  PRE_DEPLOY_STEP_RUN = 1;
+  // Keep what runs until another server has run the command.
+  PRE_DEPLOY_STEP_WAIT = 2;
+  // The command failed: keep what runs.
+  PRE_DEPLOY_STEP_FAILED = 3;
+}
+
+message HealthCheck {
+  // HTTP path to GET; empty means a TCP connect.
+  string path = 1;
+  // Container port to probe; 0 means the route's port or the first
+  // published container port.
+  uint32 port = 2;
+  // How long a new container has to pass; 0 means 60 seconds.
+  uint32 timeout_seconds = 3;
+  // Leave a container that stops answering or keeps crashing alone. Not part
+  // of the spec hash: changing it replaces no container. dokd sets it for
+  // databases.
+  bool no_restart = 4;
+}
+
+message PortMapping {
+  uint32 host_port = 1;
+  uint32 container_port = 2;
+  Protocol protocol = 3;
+  // Host address to bind; empty means all addresses.
+  string host_ip = 4;
+}
+
+enum Protocol {
+  // Treated as TCP.
+  PROTOCOL_UNSPECIFIED = 0;
+  PROTOCOL_TCP = 1;
+  PROTOCOL_UDP = 2;
+}
+
+// VolumeMount mounts a named Docker volume. Volumes outlive the workload.
+message VolumeMount {
+  string name = 1;
+  // Absolute path inside the container.
+  string path = 2;
+  bool read_only = 3;
+}
+
+message ReportStatusRequest {
+  // Generation of the desired state this report was computed against.
+  uint64 generation = 1;
+  repeated WorkloadStatus workloads = 2;
+  ProxyStatus proxy = 3;
+  // Builds in the desired state, as far as the node has got with them.
+  repeated BuildStatus builds = 4;
+  // Backups in the desired state, as far as the node has got with them.
+  repeated BackupStatus backups = 5;
+  // The node's last image cleanup, if it has made one.
+  PruneReport last_prune = 6;
+  // The cron runs in the desired state the agent has started or finished.
+  repeated CronRunStatus cron_runs = 7;
+  // The node's stored logs and drains.
+  LogsStatus logs = 8;
+  // The node's moves in the desired state, as far as it has got with them.
+  repeated MoveStatus moves = 9;
+  // The node's operating system and its updates.
+  SystemStatus system = 10;
+}
+
+// MoveStatus is how far a node is with its part of a move.
+message MoveStatus {
+  string workload = 1;
+  uint64 number = 2;
+  MoveStep step = 3;
+  MoveState state = 4;
+  // Why it failed.
+  string message = 5;
+  // Bytes of the service's files copied so far.
+  uint64 bytes = 6;
+  // About how many bytes there are; 0 when not known yet.
+  uint64 total_bytes = 7;
+  // Files copied, once done.
+  uint64 files = 8;
+  // The move's id.
+  string id = 9;
+}
+
+enum MoveState {
+  MOVE_STATE_UNSPECIFIED = 0;
+  MOVE_STATE_RUNNING = 1;
+  // All files are there; they are being read back and compared.
+  MOVE_STATE_CHECKING = 2;
+  MOVE_STATE_DONE = 3;
+  MOVE_STATE_FAILED = 4;
+}
+
+// LogsStatus is what a node reports about its stored logs and drains.
+message LogsStatus {
+  // Disk the stored logs take.
+  uint64 bytes = 1;
+  // When the oldest stored line was written, in Unix seconds; 0 if none.
+  int64 oldest = 2;
+  // Lines not stored since the agent started, as when the disk was full.
+  uint64 dropped = 3;
+  // Why lines cannot be stored now, if they cannot.
+  string error = 4;
+  repeated DrainStatus drains = 5;
+}
+
+message DrainStatus {
+  string id = 1;
+  // When lines last arrived, in Unix seconds; 0 if none did.
+  int64 last_sent = 2;
+  // Why the last request failed; empty if it did not.
+  string error = 3;
+  // Lines delivered, and lines given up on, since the agent started.
+  uint64 sent = 4;
+  uint64 dropped = 5;
+}
+
+message BackupStatus {
+  string workload = 1;
+  uint64 number = 2;
+  BackupState state = 3;
+  // Why it failed, when state is BACKUP_STATE_FAILED; for one that
+  // succeeded, anything worth knowing about it.
+  string message = 4;
+  // Bytes uploaded, for a backup that succeeded.
+  uint64 size = 5;
+  // For a database backup: what the database held right after; for a
+  // drill: what the restored copy holds.
+  BackupCounts counts = 6;
+  // For a base backup: the first write-ahead log segment it needs.
+  string wal_start = 7;
+  // For a restic backup: its snapshot, and how many bytes it added to the
+  // repository. size is then what the volumes hold.
+  string snapshot = 8;
+  uint64 added = 9;
+  // The snapshots of ResticJobResponse.forget that are gone now.
+  repeated string forgotten = 10;
+  // The repository was checked and is sound.
+  bool checked = 11;
+  // For a PostgreSQL, MySQL or MariaDB backup: the databases in it. An agent
+  // that says none backed up only the app's.
+  repeated string databases = 12;
+}
+
+// CronRun is one run of a cron job: a fresh container from a workload's
+// image, with its variables, volumes and network, running a command.
+message CronRun {
+  string job_id = 1;
+  // The job's name, for the container's name and the agent's log.
+  string job = 2;
+  uint64 number = 3;
+  // The workload whose container the run copies.
+  string workload = 4;
+  // What the container runs.
+  repeated string command = 5;
+  // How long the run may take before it is stopped.
+  uint32 timeout_seconds = 6;
+  // The run waits until then, as a retry does.
+  google.protobuf.Timestamp not_before = 7;
+  // The run waits for its service's pre-deploy command: do not start it
+  // yet. One that has started goes on. See
+  // docs/adr/0048-pre-deploy-command.md.
+  bool hold = 8;
+  // Run the image of the container serving the workload, not the workload's:
+  // the new version's pre-deploy command failed, or has not ended in time.
+  bool serving = 9;
+}
+
+// CronRunStatus is how a cron run went.
+message CronRunStatus {
+  string job_id = 1;
+  uint64 number = 2;
+  CronRunState state = 3;
+  // The command's exit code, once it has finished.
+  int32 exit_code = 4;
+  // Why it failed without an exit code, or timed out.
+  string message = 5;
+  // The end of its output, once it has finished.
+  string output = 6;
+  google.protobuf.Timestamp started_at = 7;
+}
+
+enum CronRunState {
+  CRON_RUN_STATE_UNSPECIFIED = 0;
+  CRON_RUN_STATE_RUNNING = 1;
+  CRON_RUN_STATE_SUCCEEDED = 2;
+  // It exited with a code other than 0, or could not start.
+  CRON_RUN_STATE_FAILED = 3;
+  CRON_RUN_STATE_TIMED_OUT = 4;
+}
+
+enum BackupState {
+  BACKUP_STATE_UNSPECIFIED = 0;
+  // Waiting for an earlier backup on the node.
+  BACKUP_STATE_QUEUED = 1;
+  BACKUP_STATE_RUNNING = 2;
+  BACKUP_STATE_SUCCEEDED = 3;
+  BACKUP_STATE_FAILED = 4;
+}
+
+message BuildStatus {
+  string workload = 1;
+  uint64 number = 2;
+  BuildState state = 3;
+  // Why the build failed, when state is BUILD_STATE_FAILED.
+  string message = 4;
+  // The end of the build log, at most 64 KiB, and the size of the whole log.
+  string log_tail = 5;
+  uint64 log_size = 6;
+  // True when the build succeeded with its variables. An agent too old to
+  // know about them leaves it false, and dokd does not deploy its image of
+  // a build that has them.
+  bool variables = 7;
+  // The website made of files only that a successful build came to, if it
+  // did: the edge proxy could serve it without a container.
+  FoundSite site = 8;
+}
+
+enum BuildState {
+  BUILD_STATE_UNSPECIFIED = 0;
+  // Waiting for an earlier build on the node.
+  BUILD_STATE_QUEUED = 1;
+  BUILD_STATE_RUNNING = 2;
+  // The image is in the node's Docker.
+  BUILD_STATE_SUCCEEDED = 3;
+  BUILD_STATE_FAILED = 4;
+}
+
+message GetBuildSecretsRequest {
+  string workload = 1;
+  uint64 number = 2;
+}
+
+message GetBuildSecretsResponse {
+  // Token for the repository; empty for a public one.
+  string git_token = 1;
+  // The variables the build gets, sorted by name. See
+  // docs/adr/0049-build-variables.md.
+  repeated BuildVariable variables = 2;
+  // Change when any variable, or a secret one, does; empty without them.
+  // They reveal nothing about the values and go into the build's cache key.
+  string variables_key = 3;
+  string secrets_key = 4;
+  // Names marked for the build that have no value.
+  repeated string missing = 5;
+  // Secret values the variables are made of, such as the password in a
+  // database URL: the agent masks them in the build log, and the build is
+  // not given them by themselves.
+  repeated string mask = 6;
+  // Sign-ins for the registries of the images a build starts from, one for
+  // each registry. See docs/adr/0071-registry-sign-ins.md.
+  repeated RegistryLogin registry_logins = 7;
+}
+
+// One variable a build gets.
+message BuildVariable {
+  string name = 1;
+  string value = 2;
+  // True for a secret, or a variable that refers to one: the build gets it
+  // as a secret mount, and the agent masks it in the build log.
+  bool secret = 3;
+}
+
+message GetBuildSourceRequest {
+  string workload = 1;
+  uint64 number = 2;
+}
+
+message GetBuildSourceResponse {
+  // The next part of the archive.
+  bytes chunk = 1;
+}
+
+message GetBackupURLRequest {
+  string workload = 1;
+  uint64 number = 2;
+  // For an upload: how many bytes it has. An agent that says so also uploads
+  // in parts when it is given a MultipartUpload. 0 when it does not say.
+  uint64 size = 3;
+  // The agent restores and counts a backup of several databases. dokd gives
+  // no such backup to an agent that does not say so.
+  bool every_database = 4;
+}
+
+message GetBackupURLResponse {
+  // A URL to PUT the backup to, or GET the dump to restore from. It works
+  // for a short time and only for that object.
+  string url = 1;
+  // For a point-in-time restore: the write-ahead log segments to replay,
+  // oldest first, each with a URL to GET it from.
+  repeated WALFile wal = 2;
+  // Set instead of url for an upload too large for one request, or for one
+  // that is better not started over when the connection drops.
+  MultipartUpload multipart = 3;
+}
+
+// MultipartUpload is where the parts of one large object go. Its URLs work
+// for as long as a backup may take, and only for this upload.
+message MultipartUpload {
+  // Every part has this many bytes, but for the last, which has the rest.
+  uint64 part_size = 1;
+  // A URL to PUT each part to, in order. The answer's ETag names the part.
+  repeated string part_urls = 2;
+  // A URL to POST the list of parts to, which makes the object.
+  string complete_url = 3;
+  // A URL to DELETE the parts at, for an upload that is given up.
+  string abort_url = 4;
+}
+
+// ProxyStatus is the state of the node's edge proxy.
+message ProxyStatus {
+  // Uses the workload states: starting, running, stopped or failed.
+  WorkloadState state = 1;
+  // The last error, when state is WORKLOAD_STATE_FAILED.
+  string message = 2;
+  // Why the node's tunnel does not run; empty while it does, or without one.
+  string tunnel_message = 3;
+  // Set on a node that shares its server with another platform.
+  BesideStatus beside = 4;
+}
+
+// BesideStatus is how a node does that shares its server with another
+// platform, whose proxy has ports 80 and 443. See
+// docs/adr/0120-beside-another-platform.md.
+message BesideStatus {
+  // dokploy or coolify.
+  string platform = 1;
+  // DokForge has taken over the ports, and the other platform's proxy is
+  // stopped.
+  bool ports = 2;
+  // Domains of DokForge's that the other proxy hands on to it.
+  repeated string here = 3;
+  // Domains DokForge has too, that the other platform still answers.
+  repeated string there = 4;
+  // Domains only the other platform has.
+  repeated string others = 5;
+  // Of those in here, the ones without a certificate their visitors accept.
+  repeated string without_certificate = 6;
+  // Why requests do not reach DokForge; empty while they do.
+  string message = 7;
+  // Domains of DokForge's whose visitors come without HTTPS at the other
+  // platform. DokForge sends them on to HTTPS once it has the ports.
+  repeated string plain_http = 8;
+  // Paths of DokForge's domains that another app there answers, such as
+  // example.com/api, and none of DokForge's: they come with the domain.
+  repeated string lost_paths = 9;
+  // What else the other proxy does and DokForge's will not, in words.
+  repeated string also_lost = 10;
+  // Domains of DokForge's without a certificate there that can come along.
+  repeated string new_certificates = 11;
+  // The other platform is turned off.
+  bool off = 12;
+  // It was deleted, except for what kept names. Nothing else is set then.
+  bool gone = 13;
+  repeated string kept = 14;
+}
+
+message ReportStatusResponse {}
+
+message WorkloadStatus {
+  string name = 1;
+  WorkloadState state = 2;
+  string container_id = 3;
+  // The last error, when state is WORKLOAD_STATE_FAILED.
+  string message = 4;
+  // The spec of the container serving the workload, which may be older than
+  // the desired spec while a rollout is under way or after one failed.
+  string spec_hash = 5;
+  // Set when the rollout of the desired spec failed: its spec hash, deploy
+  // number and why. The serving container, if any, is the previous one.
+  string failed_spec_hash = 6;
+  uint64 failed_deploy = 7;
+  string failed_message = 8;
+  // The serving container's address on its mesh network.
+  string address = 9;
+  // How the pre-deploy command of the desired deploy goes, when this node
+  // runs it.
+  PreDeployStatus pre_deploy = 10;
+  // What has been wrong with the container, if anything has.
+  ContainerTrouble trouble = 11;
+  // Set for a workload that may sleep.
+  SleepStatus sleep = 12;
+  // The deploy whose run ended well, for a workload that runs once.
+  uint64 finished_deploy = 13;
+  // What Patroni in the container said, for one of two copies of a database.
+  DatabaseCopy copy = 14;
+  // The end of what the container of the failed rollout wrote, as the
+  // container is removed.
+  string failed_output = 15;
+}
+
+// DatabaseCopy is how one of two copies of a database does. See
+// docs/adr/0109-database-failover.md.
+message DatabaseCopy {
+  // Set when Patroni did not answer.
+  string error = 1;
+  // The copy's own state, such as running or starting, or streaming for one
+  // that follows, and whether it is the main one: it takes writes, and the
+  // keepers agree.
+  string state = 2;
+  bool main = 3;
+  // Counts the times another copy became the main one.
+  uint32 timeline = 4;
+  // Every copy the keepers know, as this one sees them.
+  repeated DatabaseMember members = 5;
+}
+
+// DatabaseMember is a copy, seen from another or from itself.
+message DatabaseMember {
+  string name = 1;
+  // leader, sync_standby or replica, and a state such as streaming.
+  string role = 2;
+  string state = 3;
+  // About how far it is behind the main one, in bytes; -1 when not known.
+  int64 behind_bytes = 4;
+}
+
+// SleepStatus is when a workload that may sleep did. Times are Unix seconds,
+// or 0.
+message SleepStatus {
+  // Since when it sleeps; 0 while it is awake.
+  int64 asleep_since = 1;
+  // When it last woke, and how long its first visitor waited for that.
+  int64 woken_at = 2;
+  uint32 wake_millis = 3;
+}
+
+// ContainerTrouble is what the agent saw go wrong with a container since it
+// was made. Times are Unix seconds, or 0. See docs/adr/0058-recovery.md.
+message ContainerTrouble {
+  // Its last exit nobody asked for, and whether it ran out of memory.
+  int64 exited_at = 1;
+  int32 exit_code = 2;
+  bool out_of_memory = 3;
+  // When a process in it was killed for memory while the container ran on.
+  int64 process_killed_at = 4;
+  // Since when it has not answered its health check, and what came instead.
+  int64 unanswered_since = 5;
+  string unanswered_error = 6;
+  // When the agent last restarted it for that, how many times it has since
+  // the container last answered, and whether it stopped trying.
+  int64 restarted_at = 7;
+  uint32 restarts = 8;
+  bool gave_up = 9;
+  // It keeps crashing, and is stopped until then. In the past: it was tried
+  // again then, and has not run for long enough since to have recovered.
+  int64 retry_at = 10;
+}
+
+message PreDeployStatus {
+  uint64 deploy = 1;
+  PreDeployState state = 2;
+  // Why it failed.
+  string message = 3;
+  // The end of the command's output, once it finished.
+  string output = 4;
+}
+
+enum PreDeployState {
+  PRE_DEPLOY_STATE_UNSPECIFIED = 0;
+  PRE_DEPLOY_STATE_RUNNING = 1;
+  PRE_DEPLOY_STATE_SUCCEEDED = 2;
+  PRE_DEPLOY_STATE_FAILED = 3;
+}
+
+enum WorkloadState {
+  WORKLOAD_STATE_UNSPECIFIED = 0;
+  // Pulling the image or creating the container.
+  WORKLOAD_STATE_STARTING = 1;
+  WORKLOAD_STATE_RUNNING = 2;
+  // The container exists but is not running.
+  WORKLOAD_STATE_STOPPED = 3;
+  WORKLOAD_STATE_FAILED = 4;
+  // Stopped because it had no visitors; the next one starts it.
+  WORKLOAD_STATE_ASLEEP = 5;
+  // It runs once per deploy, and has.
+  WORKLOAD_STATE_FINISHED = 6;
+}

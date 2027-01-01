@@ -2,14 +2,20 @@
 
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one. A release that fixes a security problem has a
-"### Security" section, and only such a release: Slipway's update message looks for it.
+"### Security" section, and only such a release: DokForge's update message looks for it.
 
 ## Unreleased
 
-### Before you upgrade
+### Slipway is called DokForge now
 
-After the upgrade **you cannot go back to v0.5.0**, because Slipway's own database has changed;
-your apps' databases are not touched, and none of your apps restart.
+- **The new name is DokForge, and the command is `dok`.** All names follow: `dokforge.toml`,
+  `DOKFORGE_PRIVATE_HOST` and the other variables, `dokd`, `dok-agent`, `/etc/dokforge`.
+  Nothing accepts the old ones.
+- **A server with v0.5.0 or older cannot be upgraded.** Install DokForge on it afresh: first remove
+  the old one with the installer of its own release and `--remove`.
+- **There is a new logo**, a D made of three stacked containers.
+- **The teal is gone.** The dashboard, the website and the status pages are black, gray and white, so
+  that what fails stands out. Pick a color for the buttons in Settings → Appearance if you want one.
 
 ### Security
 
@@ -18,7 +24,7 @@ that somebody typed into one.
 
 - **The audit log kept some secrets in clear.** What you type into a template was left out only if its
   name told that it is a secret, such as `api_key`. One called `smtp_login` was kept, where Admins can
-  read it. The names in Slipway's own marketplace all tell, so its apps are not affected. New entries
+  read it. The names in DokForge's own marketplace all tell, so its apps are not affected. New entries
   leave every one out. Old ones stay, as nobody can change the log: if yours has such a secret,
   change it where it is used. Rows, SQL and files in refused requests are left out now too.
 - **Nobody can hold up the dashboard without signing in.** A request that stopped half way stayed
@@ -29,10 +35,10 @@ that somebody typed into one.
 
 ### The dashboard at your own domain
 
-- **Give the dashboard a domain in Settings → Address**, or with `slip address add`. Until now
-  that meant editing a file on the server. Slipway shows the DNS record to add, or sets it itself
+- **Give the dashboard a domain in Settings → Address**, or with `dok address add`. Until now
+  that meant editing a file on the server. DokForge shows the DNS record to add, or sets it itself
   if the domain is at your Cloudflare, gets the certificate, and uses the domain for links,
-  webhooks and invitations once it works. The address you installed Slipway with always keeps
+  webhooks and invitations once it works. The address you installed DokForge with always keeps
   working, so a typing error locks nobody out.
 - **At a new address you sign in again**, and a passkey works only at the address it was made at.
   Somebody who tries one elsewhere is told where it works.
@@ -42,35 +48,35 @@ that somebody typed into one.
 - **Connecting takes two steps.** Settings opens the page at Cloudflare with the permissions
   filled in, and you paste the token. It says which permission to add by hand for tunnels.
 - **You see whether tunnels will work before you turn one on**, and each server's tunnel beside the
-  Cloudflare connection. After you changed the token, **Check again** or `slip dns check` looks
+  Cloudflare connection. After you changed the token, **Check again** or `dok dns check` looks
   at once.
 - **A new domain is suggested** from those you have at Cloudflare.
 
 ### Build and deploy
 
-- **See why a deploy failed.** Slipway keeps the end of what the new container wrote, and shows it
-  with the deploy. `slip up`, `slip run` and `slip deploy` print it, so a CI job shows the
+- **See why a deploy failed.** DokForge keeps the end of what the new container wrote, and shows it
+  with the deploy. `dok up`, `dok run` and `dok deploy` print it, so a CI job shows the
   reason. Before, it was gone once the deploy was rolled back.
 - **Change the repository, branch or folder of an app** in its settings, or go from an image to
   git. Everything else about the app stays.
-- **Restart really restarts.** Until now **Restart** and `slip redeploy` said that they were done
+- **Restart really restarts.** Until now **Restart** and `dok redeploy` said that they were done
   while the same containers ran on. It takes as long as a deploy now.
-- **Builds survive a restart** of Slipway or Docker on the server that builds, as in an upgrade.
+- **Builds survive a restart** of DokForge or Docker on the server that builds, as in an upgrade.
   They failed before, along with every build that waited.
 - **Two pushes at once build the newer commit.** The older one could win. Commits at GitHub and
   the other hosts no longer stay on "pending" when a newer push took over.
 - **Cleaning the built-in registry no longer fails builds**, and it deletes the images of
   apps you removed.
-- **Slipway goes back to the last working version once.** When that one failed too, it was deployed
+- **DokForge goes back to the last working version once.** When that one failed too, it was deployed
   again and again.
 
 ### Moving in from Dokploy and Coolify
 
-- **Move an app over with one press**, on a server you share with Dokploy or Coolify. Slipway stops the
+- **Move an app over with one press**, on a server you share with Dokploy or Coolify. DokForge stops the
   old app, copies its data once more, starts the new one with it, and then switches its domains. Apps
   that use the same database go together. If anything fails, the old app runs again by itself, and
   **Go back** undoes a move that is done. It is on the server's page, and in
-  `slip nodes beside --move`.
+  `dok nodes beside --move`.
 - **An app's own folders on the server become volumes**, in Compose files too. They were left out
   before, and what people saved there was lost at the next deploy. **Copy files** brings them over.
   Apps you have already stay as they are.
@@ -81,7 +87,7 @@ that somebody typed into one.
 - **You see what is stopped at Dokploy**, and it is not ticked, as it would start here. What runs
   on another server of Dokploy says so, and so do commands it runs on a schedule on the server.
 - **The switch says whether the old app still runs and how old the copy is.** Before you turn
-  Dokploy off, Slipway names what has no backups here.
+  Dokploy off, DokForge names what has no backups here.
 - **What a copy left out is shown on the Move in page**, and not only on the page of each app.
 - **Recreating goes on when you close the page.** Apps without their domains were left behind.
 
@@ -96,7 +102,7 @@ that somebody typed into one.
   deploy links to its commit and to what changed since the one before.
 - **Apps of the marketplace come with a free address** if you have one server, so they can be
   deployed as they are. With several, the address depends on the one an app goes to.
-- **The first time an app is online, Slipway says so**, with its address and what to do next.
+- **The first time an app is online, DokForge says so**, with its address and what to do next.
 - **The dashboard starts faster**: it downloads a fifth less, and a project's page a quarter less.
 - **The keyboard keeps its place** when a dialog or a service closes, and no screen is wider
   than a phone.
@@ -105,11 +111,12 @@ that somebody typed into one.
 
 - One alert rule that cannot be checked, such as when the database is slow, no longer keeps
   all others from being checked. Nobody was told about an app that was down.
-- A mistake in Slipway's own work on one app no longer stops it for all apps.
+- A mistake in DokForge's own work on one app no longer stops it for all apps.
 - A slow database no longer holds up the dashboard request by request.
+- File storage starts on a server that has IPv6 turned off.
 - Members limited to some projects see all alerts and AI changes of theirs. Those of other
   projects took up the list.
-- Undoing an AI change long after it was made no longer says that Slipway was restarted.
+- Undoing an AI change long after it was made no longer says that DokForge was restarted.
 - One of several copies of an app that keeps crashing now says so, instead of "starting".
 - Logs no longer show pieces of color codes such as `[31m`.
 - The dashboard's own domain uses a wildcard certificate that covers it.

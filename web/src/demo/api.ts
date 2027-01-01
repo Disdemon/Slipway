@@ -40,7 +40,7 @@ function records<T extends ReturnType<typeof recordOf> & { created_at: string; s
 // The demo's dashboard was given a domain some time ago.
 const addresses: PanelAddress[] = [
   { url: 'https://203-0-113-10.sslip.io', domain: '203-0-113-10.sslip.io', installed: true, main: false },
-  { url: 'https://slipway.example.com', domain: 'slipway.example.com', main: true, state: 'working', checked_at: ago(6 * MIN) },
+  { url: 'https://dok.example.com', domain: 'dok.example.com', main: true, state: 'working', checked_at: ago(6 * MIN) },
 ]
 const addressList = () => ({ addresses: clone(addresses), server: '203.0.113.10', node: 'fra-1' })
 const mainAddress = (main: PanelAddress) => { for (const a of addresses) a.main = a === main }
@@ -133,7 +133,7 @@ const template = (name: string, catalogue?: string) => file<Template>(`apps/${ca
 const tagOf = (image: string) => image.split(':').pop() ?? ''
 
 const stacks: Stack[] = [['blog', 'ghost', 'Ghost', 140], ['statistics', 'umami', 'Umami', 61]].map(([project, name, title, age]) => ({
-  id: `stk_${name}`, project: project as string, environment: PROD, name: name as string, kind: 'slipway', content: '', services: [name as string, `${name}-db`], warnings: [], removed: [], template: { name: name as string, title: title as string }, update: name === 'ghost', created_at: ago((age as number) * DAY), applied_at: ago((age as number) * DAY),
+  id: `stk_${name}`, project: project as string, environment: PROD, name: name as string, kind: 'dokforge', content: '', services: [name as string, `${name}-db`], warnings: [], removed: [], template: { name: name as string, title: title as string }, update: name === 'ghost', created_at: ago((age as number) * DAY), applied_at: ago((age as number) * DAY),
 }))
 const stackOf = (project: string, env: string, name: string) => stacks.find((x) => x.project === project && x.environment === (env || PROD) && x.name === name) ?? refuse('there is no such app here')
 
@@ -161,11 +161,11 @@ async function deployTemplate(project: string, env: string, name: string, body: 
       project, name: p.name, stack, secret_keys: [...made], domains: web ? [{ host: domain!, port: p.port }] : [],
       spec: { name: p.name, image: p.image ?? `demo/${p.name}`, volumes: p.volumes?.map((path, i) => ({ name: `${p.name}-${i + 1}`, path })), once: p.once ? {} : undefined, env: Object.fromEntries((p.uses ?? []).map((u) => {
         const e = parts.find((x) => x.name === u)?.engine
-        return [`${u.toUpperCase().replace(/\W/g, '_')}_URL`, `\${{${u}.${e ? (e === 'redis' ? 'REDIS_URL' : 'DATABASE_URL') : 'SLIPWAY_PRIVATE_HOST'}}}`]
+        return [`${u.toUpperCase().replace(/\W/g, '_')}_URL`, `\${{${u}.${e ? (e === 'redis' ? 'REDIS_URL' : 'DATABASE_URL') : 'DOKFORGE_PRIVATE_HOST'}}}`]
       })) },
     }, { env })
   }
-  const st: Stack = { id: `stk_${hex(8, project, stack, Date.now())}`, project, environment: env || PROD, name: stack, kind: 'slipway', content: fill(t.file), services: parts.map((p) => p.name), warnings: [], removed: [], template: { name: t.name, title: t.title, catalogue }, created_at: now(), applied_at: now() }
+  const st: Stack = { id: `stk_${hex(8, project, stack, Date.now())}`, project, environment: env || PROD, name: stack, kind: 'dokforge', content: fill(t.file), services: parts.map((p) => p.name), warnings: [], removed: [], template: { name: t.name, title: t.title, catalogue }, created_at: now(), applied_at: now() }
   stacks.push(st)
   wrote('template.deploy', project, env || PROD, t.name)
   return { stack: st, notes: fill(t.notes), credentials: [] }
@@ -284,17 +284,17 @@ export const demo: Demo = {
   resetMemberTOTP: (id) => { members.find((x) => x.id === id)!.totp = false },
   team: () => team,
   setTeam: (t) => Object.assign(team, t, { updated_at: now() }),
-  sso: () => ({ providers: [], callback_base: 'https://slipway.example.com', require_sso: false }),
+  sso: () => ({ providers: [], callback_base: 'https://dok.example.com', require_sso: false }),
   devices: () => devices,
   deviceKey: () => refuse('The demo sends no notifications. On your own server, this device gets them from here on.'),
   removeDevice: (id) => { devices.splice(devices.findIndex((d) => d.id === id), 1) },
-  passkeys: () => ({ passkeys: [{ id: 'pk_1', name: 'MacBook', created_at: ago(70 * DAY), last_used_at: ago(3 * HOUR) }], available: true, dashboard_url: 'https://slipway.example.com' }),
+  passkeys: () => ({ passkeys: [{ id: 'pk_1', name: 'MacBook', created_at: ago(70 * DAY), last_used_at: ago(3 * HOUR) }], available: true, dashboard_url: 'https://dok.example.com' }),
   totpStatus: () => ({ enabled: true, recovery_codes: 8 }),
   tokens: () => tokens,
   createToken: (name, scope = {}) => {
-    const t = { id: `tok_${hex(6, name, Date.now())}`, name, prefix: 'slip_demo', created_at: now(), read_only: scope.read_only, projects: scope.projects, expires_at: scope.expires_in_days ? iso(Date.now() + scope.expires_in_days * DAY) : undefined }
+    const t = { id: `tok_${hex(6, name, Date.now())}`, name, prefix: 'dok_demo', created_at: now(), read_only: scope.read_only, projects: scope.projects, expires_at: scope.expires_in_days ? iso(Date.now() + scope.expires_in_days * DAY) : undefined }
     tokens.unshift(t)
-    return { ...t, token: 'slip_demo_this_one_opens_nothing' }
+    return { ...t, token: 'dok_demo_this_one_opens_nothing' }
   },
   checkConnect: () => ({ tool: { name: 'Claude Code', site: 'claude.ai' } }),
   answerConnect: () => ({ redirect: '#' }),
@@ -325,7 +325,7 @@ export const demo: Demo = {
   pruneNode: (id) => { const c = { at: now(), bytes_freed: Math.round(0.6 * GiB), images_removed: 4, trigger: 'request' as const }; const n = nodeOf(id); n.last_cleanup = c; n.capacity!.disk_used -= c.bytes_freed; wrote('node.prune', undefined, undefined, id); return c },
   setBuilder: (id, l) => Object.assign(nodeOf(id), { builder: { cpu_millis: l.cpu_millis || 2000, memory_bytes: l.memory_bytes || 4 * GiB } }),
   unsetBuilder: (id) => { const n = nodeOf(id); delete n.builder; return n },
-  createJoinToken: () => refuse('The demo cannot take in a server. On your own Slipway this gives you one command to run on it.'),
+  createJoinToken: () => refuse('The demo cannot take in a server. On your own DokForge this gives you one command to run on it.'),
   nodeMetrics: (id, r) => load(nodeOf(id), r),
   nodeTimeline: (id, r) => event((x) => x.node === id, { range: r, limit: 200 }).events,
   cloud: () => ({ providers: [{ id: 'hetzner', title: 'Hetzner Cloud', configured: false }, { id: 'digitalocean', title: 'DigitalOcean', configured: false }], servers: [] }),
@@ -482,7 +482,7 @@ export const demo: Demo = {
     if (old) {
       if (fresh) throw new APIError(`${project}/${e || PROD} has a service named ${name} already: pick another name`, 409)
       hold(old, (w) => Object.assign(w.spec, spec))
-      // As slipd does: what is left out here is taken away.
+      // As dokd does: what is left out here is taken away.
       old.domains = (domains ?? []).map((d) => ({ ...d, rules: d.rules ?? old.domains.find((x) => x.host === d.host)?.rules }))
       old.pinned_node = pinned_node
       if (git) old.git = git
@@ -681,7 +681,7 @@ export const demo: Demo = {
   },
   setDbPool: (p, e, n, apps) => {
     const s = find(p, e, n), pool = `${n}-pool`
-    if (!services.some((x) => x.project === s.project && x.environment === s.environment && x.name === pool)) add({ project: p, name: pool, node_id: s.node_id, spec: { name: pool, image: 'edoburu/pgbouncer:v1.26.2-p0', health: { port: 5432 }, env: { DB_HOST: `\${{${n}.SLIPWAY_PRIVATE_HOST}}`, POOL_MODE: 'transaction', MAX_CLIENT_CONN: '1000', DEFAULT_POOL_SIZE: '20', POOL_URL: `postgresql://…@${pool}:5432/app` } } }, { env: e })
+    if (!services.some((x) => x.project === s.project && x.environment === s.environment && x.name === pool)) add({ project: p, name: pool, node_id: s.node_id, spec: { name: pool, image: 'edoburu/pgbouncer:v1.26.2-p0', health: { port: 5432 }, env: { DB_HOST: `\${{${n}.DOKFORGE_PRIVATE_HOST}}`, POOL_MODE: 'transaction', MAX_CLIENT_CONN: '1000', DEFAULT_POOL_SIZE: '20', POOL_URL: `postgresql://…@${pool}:5432/app` } } }, { env: e })
     for (const a of apps) turn(find(p, e, a), direct(n), pooled(n))
     return { pool, switched: apps }
   },
@@ -701,11 +701,11 @@ export const demo: Demo = {
   setBuildLimit: (p, e, n, timeout_seconds) => { const s = find(p, e, n); s.git = { ...s.git!, timeout_seconds }; return s },
   webhook: (p, e, n) => { const s = find(p, e, n); return { path: '/webhooks/github', secret: '', repository: s.git?.repository ?? '', branch: s.git?.branch ?? 'main', token_set: false, via_app: true, provider: 'github', via_connection: false } },
   deployLink: (p, e, n) => links.get(keyOf(p, e, n)) ?? {},
-  newDeployLink: (p, e, n) => { const l = { url: `https://slipway.example.com/deploy/${hex(24, p, e, n, Date.now())}`, path: '/deploy/…', created_at: now() }; links.set(keyOf(p, e, n), l); return l },
+  newDeployLink: (p, e, n) => { const l = { url: `https://dok.example.com/deploy/${hex(24, p, e, n, Date.now())}`, path: '/deploy/…', created_at: now() }; links.set(keyOf(p, e, n), l); return l },
   deleteDeployLink: (p, e, n) => { links.delete(keyOf(p, e, n)) },
 
   /* Where code and images come from */
-  github: () => ({ connected: true, app: { app_id: 1, created_at: ago(212 * DAY), html_url: 'https://github.com/apps/acme-slipway', name: 'acme-slipway', owner: 'acme', slug: 'acme-slipway' }, installations: [{ id: 1, account: 'acme', account_type: 'Organization', created_at: ago(212 * DAY), repository_selection: 'all' }], install_url: 'https://github.com/apps/acme-slipway/installations/new' }),
+  github: () => ({ connected: true, app: { app_id: 1, created_at: ago(212 * DAY), html_url: 'https://github.com/apps/acme-dokforge', name: 'acme-dokforge', owner: 'acme', slug: 'acme-dokforge' }, installations: [{ id: 1, account: 'acme', account_type: 'Organization', created_at: ago(212 * DAY), repository_selection: 'all' }], install_url: 'https://github.com/apps/acme-dokforge/installations/new' }),
   githubRepositories: () => repos,
   gitConnections: () => [],
   registries: () => ({ logins: registries }),
@@ -723,7 +723,7 @@ export const demo: Demo = {
 
   /* Databases and backups */
   backups: (p, e, n) => backups(find(p, e, n)),
-  backupNow: (p, e, n) => { const s = find(p, e, n); return newBackup(s, {}, 3200, (b) => { const last = backups(s).find((x) => x !== b && x.size); Object.assign(b, { size: last?.size ?? 3 * MiB, counts: last?.counts, format: last?.format, added: last?.added, key: `slipway/${p}/${n}/${now().slice(0, 10)}` }); happened({ kind: 'backup', project: p, environment: e || PROD, service: n, title: `Backup #${b.number}`, number: b.number }) }) },
+  backupNow: (p, e, n) => { const s = find(p, e, n); return newBackup(s, {}, 3200, (b) => { const last = backups(s).find((x) => x !== b && x.size); Object.assign(b, { size: last?.size ?? 3 * MiB, counts: last?.counts, format: last?.format, added: last?.added, key: `dokforge/${p}/${n}/${now().slice(0, 10)}` }); happened({ kind: 'backup', project: p, environment: e || PROD, service: n, title: `Backup #${b.number}`, number: b.number }) }) },
   drillNow: (p, e, n, backup) => {
     const s = find(p, e, n)
     const of = backup ?? backups(s).find((b) => b.kind === 'backup' && b.status === 'succeeded')?.number
@@ -795,7 +795,7 @@ export const demo: Demo = {
   backupArchive: () => '#',
   backupRepositories: () => repositories,
   repositoryPassword: () => refuse('The demo has no real backups, so there is no password for them.'),
-  backupStorage: () => ({ configured: true, endpoint: 'https://s3.example.net', region: 'eu-central-1', bucket: 'acme-backups', prefix: 'slipway', access_key: 'DEMO', secret_key_set: true, updated_at: ago(200 * DAY) }),
+  backupStorage: () => ({ configured: true, endpoint: 'https://s3.example.net', region: 'eu-central-1', bucket: 'acme-backups', prefix: 'dokforge', access_key: 'DEMO', secret_key_set: true, updated_at: ago(200 * DAY) }),
   pitr: (p, e, n) => { const s = find(p, e, n); return s.pitr ? { on: true, keep: s.pitr.keep, from: ago(7 * DAY), until: ago(40_000), pending: 0, reported_at: ago(20_000), segments: 1840, bytes: 2.1 * GiB, last_shipped: ago(40_000), last_base: { number: 208, kind: 'base', trigger: 'schedule', status: 'succeeded', engine: 'postgres', key: '', size: 118 * MiB, created_at: ago(2 * DAY), finished_at: ago(2 * DAY - 40_000) } } : { on: false, keep: 7, pending: 0, segments: 0, bytes: 0 } },
   setPITR: (p, e, n, on, keep) => { const s = find(p, e, n); s.pitr = on ? { keep: keep ?? 7 } : undefined; return s },
   restoreToTime: () => refuse('The demo leaves going back to a moment out. On your own server it fills a new database with how things were then, and you switch when you are happy with it.'),
@@ -919,7 +919,7 @@ export const demo: Demo = {
   setAlertChannelRules: (id, rules) => Object.assign(channels.find((c) => c.id === id)!, { rules }),
   deleteAlertChannel: (id) => { channels.splice(channels.findIndex((c) => c.id === id), 1) },
   testAlertChannel: () => refuse('The demo sends nothing. On your own server a message would arrive now.'),
-  smtp: () => ({ configured: true, host: 'mail.example.com', port: 587, security: 'starttls', username: 'slipway', from: 'Slipway <slipway@example.com>', password_set: true }),
+  smtp: () => ({ configured: true, host: 'mail.example.com', port: 587, security: 'starttls', username: 'dokforge', from: 'DokForge <dokforge@example.com>', password_set: true }),
   uptimeChecks: () => checks.map((c) => ({ ...c, last_checked_at: ago(9000), days: days(c) })),
   uptimeCheck: (_, id) => { const c = checks.find((c) => c.id === id); return c ? { ...c, last_checked_at: ago(9000), days: days(c) } : refuse('there is no such check') },
   addUptimeCheck: (project, c) => { const n = check(project, c.target ?? '', 40 + Math.round(60 * dice(c.target ?? '')), { ...c, name: c.name || (c.target ?? '').replace(/^https?:\/\//, ''), status_since: now(), created_at: now() }); checks.push(n); return n },
@@ -939,7 +939,7 @@ export const demo: Demo = {
   plans: (project, q = {}) => plans.filter((p) => (!project || p.project === project) && (!q.environment || p.environment === q.environment) && (!q.service || p.service === q.service) && (!q.diagnosis || p.diagnosis_number === q.diagnosis) && (!q.status?.length || q.status.includes(p.status))).slice(0, q.limit ?? 50),
   codeFixAccess: (p, e, n) => {
     const s = find(p, e, n)
-    return s.git ? { available: true } : { available: false, why: `${s.name} is not built from a repository, so Slipway does not have its code` }
+    return s.git ? { available: true } : { available: false, why: `${s.name} is not built from a repository, so DokForge does not have its code` }
   },
   writeFix: (p, e, n, number) => { wrote('ai.fix.write', p, e, n); return writeFix(find(p, e, n), number) },
   plan: (_, id) => plans.find((p) => p.id === id) ?? refuse('there is no such plan'),
@@ -947,7 +947,7 @@ export const demo: Demo = {
   aiTools: (project, env) => tools.map((t) => {
     if (!project) return t
     const p = policies.find((p) => (!p.project || p.project === project) && (!p.environment || p.environment === env) && (!p.tools?.length || p.tools.includes(t.name)))
-    return { ...t, decision: p ? { mode: p.mode, policy: p.id, reason: `Policy #${p.id}` } : { mode: 'approve' as const, reason: 'Slipway’s default policy' } }
+    return { ...t, decision: p ? { mode: p.mode, policy: p.id, reason: `Policy #${p.id}` } : { mode: 'approve' as const, reason: 'DokForge’s default policy' } }
   }),
   ask: (req, heard, signal) => answer(req, heard, signal),
   aiPolicies: () => policies,
@@ -979,11 +979,11 @@ export const demo: Demo = {
   },
   applyStack: (project, env, name) => Object.assign(stackOf(project, env, name), { applied_at: now() }),
   deleteStack: (project, env, name) => { const st = stackOf(project, env, name); for (const s of services.filter((s) => s.project === project && s.environment === (env || PROD) && st.services.includes(s.name))) remove(s); stacks.splice(stacks.indexOf(st), 1) },
-  catalogues: async () => [{ id: 'slipway-tested', title: 'Apps Slipway tests', url: 'https://raw.githubusercontent.com/Disdemon/Slipway/tested-templates/tested.json', token_set: false, enabled: true, builtin: true, fetched_at: ago(22 * MIN), checked_at: ago(22 * MIN), created_at: ago(212 * DAY), templates: 20 }, { id: 'slipway', title: 'Slipway community templates', url: 'https://raw.githubusercontent.com/Disdemon/Slipway/main/catalogue/index.json', token_set: false, enabled: true, builtin: true, fetched_at: ago(22 * MIN), checked_at: ago(22 * MIN), created_at: ago(212 * DAY), templates: (await file<Template[]>('list.json')).filter((t) => t.tier === 'community').length }],
+  catalogues: async () => [{ id: 'dokforge-tested', title: 'Apps DokForge tests', url: 'https://raw.githubusercontent.com/Disdemon/DokForge/tested-templates/tested.json', token_set: false, enabled: true, builtin: true, fetched_at: ago(22 * MIN), checked_at: ago(22 * MIN), created_at: ago(212 * DAY), templates: 20 }, { id: 'dokforge', title: 'DokForge community templates', url: 'https://raw.githubusercontent.com/Disdemon/DokForge/main/catalogue/index.json', token_set: false, enabled: true, builtin: true, fetched_at: ago(22 * MIN), checked_at: ago(22 * MIN), created_at: ago(212 * DAY), templates: (await file<Template[]>('list.json')).filter((t) => t.tier === 'community').length }],
 
-  /* Slipway itself */
+  /* DokForge itself */
   upgrade: () => ({ version: 'v0.5.0', latest: { version: 'v0.5.0' }, available: false, checked_at: ago(2 * HOUR), servers: nodes.map((n) => ({ node_id: n.id, hostname: n.hostname, version: n.agent_version, connected: true })) }),
-  controlPlaneBackup: () => ({ available: true, storage_configured: true, enabled: true, key_id: 'c41f', key_set_at: ago(200 * DAY), key_set_by: YOU, last_run: { trigger: 'nightly', ok: true, started_at: ago(8 * HOUR), finished_at: ago(8 * HOUR - 6000), size: 4.1 * MiB }, last_success_at: ago(8 * HOUR), next_at: iso(Date.now() + 16 * HOUR), folder: 'slipway/control-plane', backups: Array.from({ length: 7 }, (_, i) => ({ name: `${ago((8 + 24 * i) * HOUR).slice(0, 10)}.bundle`, size: Math.round((4.1 - i * 0.01) * MiB), time: ago((8 + 24 * i) * HOUR) })) }),
+  controlPlaneBackup: () => ({ available: true, storage_configured: true, enabled: true, key_id: 'c41f', key_set_at: ago(200 * DAY), key_set_by: YOU, last_run: { trigger: 'nightly', ok: true, started_at: ago(8 * HOUR), finished_at: ago(8 * HOUR - 6000), size: 4.1 * MiB }, last_success_at: ago(8 * HOUR), next_at: iso(Date.now() + 16 * HOUR), folder: 'dokforge/control-plane', backups: Array.from({ length: 7 }, (_, i) => ({ name: `${ago((8 + 24 * i) * HOUR).slice(0, 10)}.bundle`, size: Math.round((4.1 - i * 0.01) * MiB), time: ago((8 + 24 * i) * HOUR) })) }),
   runControlPlaneBackup: () => refuse('The demo has nothing of its own to back up.'),
   audit: (f) => {
     const since = f.since ? Date.parse(f.since) : 0

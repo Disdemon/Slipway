@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/logstore"
-	"github.com/Disdemon/Slipway/internal/tracing"
-	"github.com/Disdemon/Slipway/internal/traffic"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/logstore"
+	"github.com/Disdemon/DokForge/internal/tracing"
+	"github.com/Disdemon/DokForge/internal/traffic"
 )
 
 // Runtime is the part of Docker the shipper reads.

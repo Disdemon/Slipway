@@ -25,7 +25,7 @@ later record supersedes an earlier one instead.
 | [017](0017-registry.md) | Built-in image registry | Accepted |
 | [018](0018-zero-config-builds.md) | Zero-config builds with Railpack | Accepted |
 | [019](0019-compose.md) | Docker Compose files as stacks | Accepted |
-| [020](0020-slipway-toml.md) | slipway.toml, slip up and slip eject | Accepted |
+| [020](0020-dokforge-toml.md) | dokforge.toml, dok up and dok eject | Accepted |
 | [021](0021-templates.md) | Maintained templates | Accepted |
 | [022](0022-totp.md) | Two-factor sign-in | Accepted |
 | [023](0023-slack-and-email-alerts.md) | Slack and email alerts | Accepted |
@@ -52,7 +52,7 @@ later record supersedes an earlier one instead.
 | [044](0044-cloud-servers-dns-and-wildcards.md) | Cloud servers, DNS records and wildcard certificates | Accepted |
 | [045](0045-sso-and-passkeys.md) | Single sign-on and passkeys | Accepted |
 | [046](0046-website.md) | The website, the demo recording and the five-minute measurement | Accepted |
-| [047](0047-look.md) | Slipway's look: harbour teal, in dark and light | Accepted |
+| [047](0047-look.md) | DokForge's look: black, gray and white, in dark and light | Accepted |
 | [048](0048-pre-deploy-command.md) | Pre-deploy commands | Accepted |
 | [049](0049-build-variables.md) | Build variables and build secrets | Accepted |
 | [050](0050-watch-paths.md) | Watch paths and skip markers | Accepted |
@@ -118,9 +118,9 @@ later record supersedes an earlier one instead.
 | [110](0110-app-overview.md) | An app opens on how it is doing | Accepted |
 | [111](0111-metadata-and-registry-writes.md) | Apps do not reach the cloud's metadata, and only a builder writes to its registry | Accepted |
 | [112](0112-every-browser-and-everyone.md) | Every screen is checked for everyone, in three browser engines | Accepted |
-| [113](0113-update-messages.md) | The alert channels tell of a new version of Slipway | Accepted |
+| [113](0113-update-messages.md) | The alert channels tell of a new version of DokForge | Accepted |
 | [114](0114-moving-in-from-railway.md) | Moving in from Railway | Accepted |
-| [115](0115-on-your-phone.md) | Slipway on your phone | Accepted |
+| [115](0115-on-your-phone.md) | DokForge on your phone | Accepted |
 | [116](0116-stop-first-services.md) | A service can ask that two versions of it never run at once | Accepted |
 | [117](0117-backups-in-parts.md) | Large backups go to the bucket in parts | Accepted |
 | [118](0118-code-fixes.md) | Fixes of the code, as pull requests | Accepted |
@@ -143,6 +143,7 @@ later record supersedes an earlier one instead.
 | [135](0135-pushes-in-order.md) | Pushes take turns, and builds outlive a restart | Accepted |
 | [136](0136-folders-become-volumes.md) | An app's own folders on the server become volumes | Accepted |
 | [137](0137-moving-an-app-over.md) | Moving an app over with one press | Accepted |
+| [138](0138-dokforge.md) | The name DokForge | Accepted |
 
 ## Template
 

@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/guard"
-	"github.com/Disdemon/Slipway/internal/links"
-	"github.com/Disdemon/Slipway/internal/traffic"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/guard"
+	"github.com/Disdemon/DokForge/internal/links"
+	"github.com/Disdemon/DokForge/internal/traffic"
 )
 
 func TestHostRead(t *testing.T) {
@@ -83,7 +83,7 @@ func (d *fakeDocker) InspectContainer(_ context.Context, id string) (docker.Cont
 	if a := d.address[id]; a != "" {
 		out.NetworkSettings.Networks = map[string]struct {
 			IPAddress string `json:"IPAddress"`
-		}{"slipway-shop": {IPAddress: a}}
+		}{"dokforge-shop": {IPAddress: a}}
 	}
 	return out, nil
 }
@@ -146,7 +146,7 @@ func TestSampler(t *testing.T) {
 		t.Fatalf("workload = %v", w)
 	}
 
-	// While slipd is unreachable, minutes wait, up to MaxPending.
+	// While dokd is unreachable, minutes wait, up to MaxPending.
 	fail = true
 	for range 6 * (MaxPending + 5) {
 		tick()

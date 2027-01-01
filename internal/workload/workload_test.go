@@ -243,10 +243,10 @@ func TestStopFirst(t *testing.T) {
 }
 
 func TestNobodyGetsTheProxysVolume(t *testing.T) {
-	if got := DockerVolumeName("proxy-data"); got == ProxyVolume || got != "slipway-app.proxy-data" {
+	if got := DockerVolumeName("proxy-data"); got == ProxyVolume || got != "dokforge-app.proxy-data" {
 		t.Errorf("a service gets %s", got)
 	}
-	if got := DockerVolumeName("shop-data"); got != "slipway-shop-data" {
+	if got := DockerVolumeName("shop-data"); got != "dokforge-shop-data" {
 		t.Errorf("got %s", got)
 	}
 }

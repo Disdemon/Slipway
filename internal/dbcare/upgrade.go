@@ -94,7 +94,7 @@ const redisCLI = `REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli`
 // upgradeRead takes the old database's address from standard input. What
 // goes on inside is said on the standard output, where the last lines are
 // kept.
-const upgradeRead = `umask 077; f=/tmp/slipway-upgrade
+const upgradeRead = `umask 077; f=/tmp/dokforge-upgrade
 IFS= read -r H; IFS= read -r P
 clean() { rm -f $f $f.*; }; clean; trap clean EXIT; trap 'exit 1' HUP TERM INT
 exec 2>&1

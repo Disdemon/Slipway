@@ -11,9 +11,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // reports keeps the latest status report from each node, in memory: a fresh
@@ -22,7 +22,7 @@ type reports struct {
 	mu   sync.Mutex
 	byID map[string]report
 	// at which address each node's workloads were reached last, also before
-	// slipd started.
+	// dokd started.
 	addresses map[string]map[string]string
 }
 
@@ -407,7 +407,7 @@ func (cp *ControlPlane) buildCopies(ctx context.Context, services []state.Servic
 func (cp *ControlPlane) copyCommit(ctx context.Context, svc state.Service, upload string) (string, error) {
 	if upload != "" {
 		if !cp.sources.Has(upload) {
-			return "", errors.New("its uploaded source is gone: run slip up")
+			return "", errors.New("its uploaded source is gone: run dok up")
 		}
 		return upload, nil
 	}
@@ -447,7 +447,7 @@ type ServiceView struct {
 	// ReplicaStatus lists every replica of a service with more than one.
 	ReplicaStatus []ReplicaStatus `json:"replica_status,omitempty"`
 	// AutoscaleStatus is what automatic scaling makes of it now; nil until
-	// Slipway has looked.
+	// DokForge has looked.
 	AutoscaleStatus *AutoscaleStatus `json:"autoscale_status,omitempty"`
 	// FailoverStatus is how the second copy of a database does; nil without.
 	FailoverStatus *FailoverStatus `json:"failover_status,omitempty"`
@@ -602,11 +602,11 @@ func notRebuiltNotes(change state.Change) []string {
 		if svc.Environment != state.DefaultEnvironment {
 			where += " --environment " + svc.Environment
 		}
-		how := "slip up, with the code you want"
+		how := "dok up, with the code you want"
 		if svc.Git != nil && !svc.Git.Uploaded() {
-			how = "slip deploy" + where + " " + svc.Name
+			how = "dok deploy" + where + " " + svc.Name
 			if n.Commit != "" {
-				how = "slip deploy" + where + " --commit " + n.Commit + " " + svc.Name + ", for the commit it runs"
+				how = "dok deploy" + where + " --commit " + n.Commit + " " + svc.Name + ", for the commit it runs"
 			}
 		}
 		notes = append(notes, fmt.Sprintf("%s was not built with the new values, because %s. To build it with them: %s",

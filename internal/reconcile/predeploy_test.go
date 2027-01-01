@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // preDeployRuntime reads logs and entrypoints as Docker does.
@@ -82,14 +82,14 @@ func TestPreDeployRunsBeforeRollout(t *testing.T) {
 
 	h.asked(2, 2, migrating("app:2"), runStep)
 	st, pre := h.pre(t)
-	assertCalls(t, h.rt.takeCalls(), "create c02 slipway-web-pre-deploy-2", "start c02")
+	assertCalls(t, h.rt.takeCalls(), "create c02 dokforge-web-pre-deploy-2", "start c02")
 	cfg := h.rt.containers["c02"].cfg
 	if !slices.Equal(cfg.Cmd, []string{"npm", "run", "migrate"}) || cfg.HostConfig.RestartPolicy.Name != "no" ||
 		cfg.Labels[LabelWorkload] != "" || cfg.Labels[LabelManaged] != "" || cfg.ExposedPorts != nil {
 		t.Fatalf("pre-deploy container: %+v", cfg)
 	}
 	if pre.GetState() != agentv1.PreDeployState_PRE_DEPLOY_STATE_RUNNING || st.GetSpecHash() != web("app:1").Hash() ||
-		st.GetMessage() != "running the pre-deploy command" || h.w.Serving("web") != "slipway-web-"+web("app:1").Hash()[:8] {
+		st.GetMessage() != "running the pre-deploy command" || h.w.Serving("web") != "dokforge-web-"+web("app:1").Hash()[:8] {
 		t.Fatalf("status while running = %v", st)
 	}
 	// Still running: nothing more happens.
@@ -98,13 +98,13 @@ func TestPreDeployRunsBeforeRollout(t *testing.T) {
 
 	h.end(t, "c02", 0)
 	st, pre = h.pre(t)
-	newName := "slipway-web-" + migrating("app:2").Hash()[:8]
+	newName := "dokforge-web-" + migrating("app:2").Hash()[:8]
 	assertCalls(t, h.rt.takeCalls(), "create c03 "+newName, "start c03", "stop c01", "remove c01")
 	if pre.GetState() != agentv1.PreDeployState_PRE_DEPLOY_STATE_SUCCEEDED || pre.GetOutput() != "migrating\n" ||
 		pre.GetDeploy() != 2 || st.GetSpecHash() != migrating("app:2").Hash() {
 		t.Fatalf("status after success = %v", st)
 	}
-	// Until slipd has heard, the container stays and nothing runs again.
+	// Until dokd has heard, the container stays and nothing runs again.
 	_, pre = h.pre(t)
 	assertCalls(t, h.rt.takeCalls())
 	if pre.GetState() != agentv1.PreDeployState_PRE_DEPLOY_STATE_SUCCEEDED {
@@ -236,7 +236,7 @@ func TestPreDeployOutlivesItsWorkload(t *testing.T) {
 }
 
 // TestPreDeployStartFailureIsFinal checks a command reported as not started
-// is not started by a later pass, before slipd's answer arrives.
+// is not started by a later pass, before dokd's answer arrives.
 func TestPreDeployStartFailureIsFinal(t *testing.T) {
 	h := newHarness()
 	h.preDeploy()
@@ -279,7 +279,7 @@ func TestPreDeployChangeKeepsContainers(t *testing.T) {
 	h.pre(t)
 	h.end(t, "c02", 0)
 	st, _ := h.pre(t)
-	assertCalls(t, h.rt.takeCalls(), "create c02 slipway-web-pre-deploy-2", "start c02")
+	assertCalls(t, h.rt.takeCalls(), "create c02 dokforge-web-pre-deploy-2", "start c02")
 	if st.GetContainerId() != "c01" || st.GetSpecHash() != migrating("app:1").Hash() {
 		t.Fatalf("status = %v", st)
 	}

@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/templates"
 )
 
-// Templates: apps deployed in a step from a slipway.toml, built in or from
+// Templates: apps deployed in a step from a dokforge.toml, built in or from
 // a community catalogue. See docs/adr/0021-templates.md and
 // docs/adr/0038-community-templates.md.
 
@@ -87,7 +87,7 @@ func (cp *ControlPlane) Template(ctx context.Context, name, catalogue string) (t
 }
 
 // DeployTemplate deploys a template into an environment, as a stack of
-// its rendered slipway.toml whose services get the secrets it generates.
+// its rendered dokforge.toml whose services get the secrets it generates.
 // A template is deployed once per environment: its services have fixed
 // names.
 func (cp *ControlPlane) DeployTemplate(ctx context.Context, project, env, name string, req TemplateRequest) (TemplateDeploy, error) {
@@ -118,7 +118,7 @@ func (cp *ControlPlane) DeployTemplate(ctx context.Context, project, env, name s
 				envLabel(project, env), s.Name, t.Title)
 		}
 	}
-	st := state.Stack{Project: project, Environment: env, Name: stack, Kind: state.StackSlipway,
+	st := state.Stack{Project: project, Environment: env, Name: stack, Kind: state.StackDokForge,
 		Template: &state.StackTemplate{Name: t.Name, Title: t.Title, Catalogue: t.Catalogue, Inputs: map[string]string{}}}
 	for k, v := range req.Inputs {
 		secret := slices.ContainsFunc(t.Inputs, func(in templates.Input) bool { return in.Key == k && in.Kind == templates.KindSecret })

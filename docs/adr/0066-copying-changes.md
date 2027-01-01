@@ -12,14 +12,14 @@ differ.
 
 ## Decision
 
-**Slipway compares two environments of a project, and copies what is picked.**
+**DokForge compares two environments of a project, and copies what is picked.**
 The comparison lists, for each service and for the shared variables, what the
 target says now and what it would say. Nothing is picked beforehand, because
 environments differ on purpose: a log level, an address, a memory limit.
 
 **What is copied waits for review** ([ADR-065](0065-reviewing-changes.md)) when
 the dashboard copies it and the target has changes reviewed, as if it had been
-typed there. `slip` and the API deploy it at once unless they ask to wait. What
+typed there. `dok` and the API deploy it at once unless they ask to wait. What
 waits in the target already counts as made when comparing, and goes on waiting
 if a copy is deployed at once. What waits in the source is not compared.
 

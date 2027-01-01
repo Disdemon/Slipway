@@ -1,5 +1,5 @@
-// Package uptime runs Slipway's uptime checks: HTTP, keyword and TCP
-// checks of public addresses, from Slipway's servers and from probes that
+// Package uptime runs DokForge's uptime checks: HTTP, keyword and TCP
+// checks of public addresses, from DokForge's servers and from probes that
 // run elsewhere. See docs/adr/0041-uptime.md.
 package uptime
 
@@ -18,8 +18,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
-	"github.com/Disdemon/Slipway/internal/tracing"
+	"github.com/Disdemon/DokForge/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/tracing"
 )
 
 // Kinds of checks.
@@ -51,12 +51,12 @@ type Result struct {
 	CertExpires time.Time `json:"cert_expires,omitzero"`
 }
 
-// AgentPrefix starts the user agent of Slipway's own checks. An app that
+// AgentPrefix starts the user agent of DokForge's own checks. An app that
 // sleeps is not woken for them: the agent in front of it answers instead,
 // with AsleepHeader. See docs/adr/0070-sleeping-apps.md.
 const (
-	AgentPrefix  = "Slipway-Uptime/"
-	AsleepHeader = "X-Slipway-Asleep"
+	AgentPrefix  = "DokForge-Uptime/"
+	AsleepHeader = "X-Dokforge-Asleep"
 )
 
 // MaxBody is how much of a body a keyword check reads.
@@ -65,7 +65,7 @@ const MaxBody = 1 << 20
 // Checker runs checks.
 type Checker struct {
 	// AllowPrivate lets checks reach loopback and private addresses, for
-	// tests. Slipway's servers and probes never set it: a check must not
+	// tests. DokForge's servers and probes never set it: a check must not
 	// become a way into a server's own network.
 	AllowPrivate bool
 	// UserAgent is sent with HTTP checks.

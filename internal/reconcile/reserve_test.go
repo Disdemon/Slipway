@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/guard"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/guard"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestReservations(t *testing.T) {
@@ -22,7 +22,7 @@ func TestReservations(t *testing.T) {
 		t.Errorf("1 GiB and a core: %d %d %d", r, c, o)
 	}
 	// Reserving a little never makes an app worse off than reserving none,
-	// and no app is safer than Slipway.
+	// and no app is safer than DokForge.
 	if _, c, _ := host(workload.Spec{Name: "web", CPUReserved: 10}); c != 1024 {
 		t.Errorf("a hundredth of a core: %d", c)
 	}

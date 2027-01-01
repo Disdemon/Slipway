@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Ending builds that do not end, and leaving out webhook deliveries that come

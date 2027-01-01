@@ -13,18 +13,18 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // Running restic: in a container with no network, which reaches its
 // repository only through a socket the agent serves.
 
 // LabelRestic marks a restic container with what it is for: job or dump.
-const LabelRestic = "slipway.restic"
+const LabelRestic = "dokforge.restic"
 
 const (
-	socketDir  = "/run/slipway"
+	socketDir  = "/run/dokforge"
 	socketName = "s.sock"
 	cacheDir   = "/cache"
 	// resticRepo is the repository as restic in the container names it.
@@ -150,7 +150,7 @@ func (r *Runner) openContainer(ctx context.Context, spec ResticSpec) (_ ResticSh
 	if spec.Cache != "" {
 		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts, docker.Mount{Type: "bind", Source: spec.Cache, Target: cacheDir})
 	}
-	id, err := d.CreateContainer(ctx, fmt.Sprintf("slipway-restic-%s-%s-%s", spec.Role, spec.Workload, spec.ID), cfg)
+	id, err := d.CreateContainer(ctx, fmt.Sprintf("dokforge-restic-%s-%s-%s", spec.Role, spec.Workload, spec.ID), cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create the restic container: %w", err)
 	}

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 func (f *fakeControlPlane) SetSleep(_ context.Context, project, env, name string, minutes int) (controlplane.ServiceView, error) {

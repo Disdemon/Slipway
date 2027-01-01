@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/dbcare"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/dbcare"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // careRig has shop/db on n1, Postgres 17, and web on n4, which uses it. What
@@ -31,7 +31,7 @@ func newCareRig(t *testing.T) *careRig {
 	g.cp.care.run = func(_ context.Context, service string, c dbcare.Command) (string, int, error) {
 		script := strings.Join(c.Args, " ") + c.Input
 		what := "?"
-		for _, k := range [][2]string{{"ALTER SYSTEM SET", "pause"}, {"ALTER SYSTEM RESET", "resume"}, {"pg_dumpall", "copy"}, {"SLIPWAY_SQL", "count"},
+		for _, k := range [][2]string{{"ALTER SYSTEM SET", "pause"}, {"ALTER SYSTEM RESET", "resume"}, {"pg_dumpall", "copy"}, {"DOKFORGE_SQL", "count"},
 			{"CREATE ROLE", "add login"}, {"DROP ROLE", "remove login"}, {"rolcanlogin", "list logins"}, {"ALTER ROLE", "password"}, {"SELECT 'writes '", "writes"}} {
 			if strings.Contains(script, k[0]) {
 				what = k[1]
@@ -60,7 +60,7 @@ func newCareRig(t *testing.T) *careRig {
 	return g
 }
 
-// run has the servers do as they are told, and slipd look after databases.
+// run has the servers do as they are told, and dokd look after databases.
 func (g *careRig) run() {
 	g.t.Helper()
 	for range 12 {
@@ -294,7 +294,7 @@ func TestCancelDatabaseUpgrade(t *testing.T) {
 		t.Errorf("cancelled nothing: %v", err)
 	}
 
-	// slipd that starts again in the middle of a copy undoes it.
+	// dokd that starts again in the middle of a copy undoes it.
 	g.start("18", true)
 	g.run()
 	g.start("18", false)

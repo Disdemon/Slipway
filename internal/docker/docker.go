@@ -1,5 +1,5 @@
 // Package docker is a minimal client for the Docker Engine API, covering the
-// calls slip-agent needs. See docs/adr/0003-running-workloads-with-docker.md.
+// calls dok-agent needs. See docs/adr/0003-running-workloads-with-docker.md.
 package docker
 
 import (
@@ -222,7 +222,7 @@ func (c *Client) PullImageAs(ctx context.Context, ref, auth string) error {
 	return progressError(resp.Body, "pull "+ref)
 }
 
-// ContainerConfig is the body of a create request. Only the fields Slipway
+// ContainerConfig is the body of a create request. Only the fields DokForge
 // sets are listed.
 type ContainerConfig struct {
 	Image        string              `json:"Image"`
@@ -380,11 +380,11 @@ func (c *Client) CreateContainer(ctx context.Context, name string, cfg Container
 	return out.ID, nil
 }
 
-// ownLabelPrefix starts the labels Slipway knows its containers by.
-const ownLabelPrefix = "slipway."
+// ownLabelPrefix starts the labels DokForge knows its containers by.
+const ownLabelPrefix = "dokforge."
 
 // ownLabels are a new container's labels with those of its image that start
-// like Slipway's own emptied. Docker gives a container every label of its
+// like DokForge's own emptied. Docker gives a container every label of its
 // image that the request does not set, and an image is whatever somebody
 // built: one that says it is another project's database would be handed that
 // database's backup to restore.

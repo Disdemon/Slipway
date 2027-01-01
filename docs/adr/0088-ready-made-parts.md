@@ -5,7 +5,7 @@
 
 ## Context
 
-Slipway stands on Docker, Caddy, BuildKit, Railpack, WireGuard and
+DokForge stands on Docker, Caddy, BuildKit, Railpack, WireGuard and
 cloudflared. Around them, more and more was written by hand, also where a
 mature part exists: the dashboard's menus and dialogs, its data loading, and
 the backups of volumes. And the parts it does stand on were pinned once and
@@ -29,7 +29,7 @@ maintain.
 
 | Part | Decision |
 |---|---|
-| Menus, tabs, dialogs, data loading, editors, long lists in the dashboard | Libraries, in Slipway's look |
+| Menus, tabs, dialogs, data loading, editors, long lists in the dashboard | Libraries, in DokForge's look |
 | Volume backups | restic, if servers need not hold the storage's keys |
 | Object storage | An existing server, offered like a database |
 | A standby for a database | Patroni, if it is asked for; never our own |

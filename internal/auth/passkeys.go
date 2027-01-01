@@ -17,13 +17,13 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 var (
 	// ErrPasskeysUnavailable is returned when the dashboard is not at a
 	// name a passkey can belong to.
-	ErrPasskeysUnavailable = errors.New("passkeys need the dashboard at a domain name over HTTPS; set slipd's --public-url")
+	ErrPasskeysUnavailable = errors.New("passkeys need the dashboard at a domain name over HTTPS; set dokd's --public-url")
 	// ErrBadPasskey is returned when a passkey did not prove who it is.
 	ErrBadPasskey = errors.New("that passkey did not work; try again")
 	// ErrPasskeyElsewhere is returned to a member whose passkeys were all made
@@ -130,7 +130,7 @@ func relyingParty(base string) (*webauthn.WebAuthn, error) {
 	if net.ParseIP(host) != nil || !strings.Contains(host, ".") && !local || u.Scheme != "https" && !local {
 		return nil, ErrPasskeysUnavailable
 	}
-	return webauthn.New(&webauthn.Config{RPID: host, RPDisplayName: "Slipway", RPOrigins: []string{u.Scheme + "://" + u.Host}})
+	return webauthn.New(&webauthn.Config{RPID: host, RPDisplayName: "DokForge", RPOrigins: []string{u.Scheme + "://" + u.Host}})
 }
 
 // passkeyUser is a member as the WebAuthn library sees them.

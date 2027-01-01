@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/s3"
+	"github.com/Disdemon/DokForge/internal/s3"
 )
 
 // Folder is where control-plane backups go in the bucket, under the backup
 // storage's own prefix.
-const Folder = "slipway-control-plane/"
+const Folder = "dokforge-control-plane/"
 
 // Ext ends a backup's name.
 const Ext = ".swbk"

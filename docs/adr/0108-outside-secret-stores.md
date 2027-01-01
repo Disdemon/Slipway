@@ -5,7 +5,7 @@
 ## Context
 
 Teams that keep their passwords and keys in a secret store had to copy each one into
-Slipway by hand, and again whenever it changed. A key changed in the store and not here
+DokForge by hand, and again whenever it changed. A key changed in the store and not here
 breaks an app hours later, with no hint why.
 
 ## Decision
@@ -22,7 +22,7 @@ Marketplace. The table and the API have a kind, for others later.
 **Two plain HTTP calls, no SDK:** sign in as a machine identity, and list the secrets. The
 official Go SDK brings along those of three clouds, for ways to sign in we do not offer.
 
-**Read every five minutes, and on Sync now.** No webhook: it would need slipd reachable
+**Read every five minutes, and on Sync now.** No webhook: it would need dokd reachable
 from the store, and Infisical does not document what exactly it signs. After a failure
 the wait doubles, up to an hour.
 
@@ -40,7 +40,7 @@ shows which names have both and offers to use the store's.
 **A secret that is gone there but in use here stays,** with a warning, until nothing refers
 to it. Somebody who renames a secret should not take an app down.
 
-**Admins connect, developers sync.** slipd sends requests to the address, which may be
+**Admins connect, developers sync.** dokd sends requests to the address, which may be
 inside its network. No answer of the store appears in an error. The client secret is never
 shown again, and changing the address asks for it anew, so that it cannot be sent to
 someone else's server. Plain `http` is refused unless the address is in a private network.
@@ -52,7 +52,7 @@ someone else's server. Plain `http` is refused unless the address is in a privat
 - A copy of an environment and a preview do not get the store, as they do not get secrets.
   Connect them on their own, to the store's own environment for them.
 - A secret changed in the store is used up to five minutes later, or sooner with Sync now.
-- The store's secrets are in slipd's database, encrypted, and in its backups.
+- The store's secrets are in dokd's database, encrypted, and in its backups.
 - Folders inside the chosen one are not read. Imports are; where two have the same name
   the later import wins, as with Infisical's own command line.
 - A value may refer to a service, such as `${{db.DATABASE_URL}}`. One that refers to

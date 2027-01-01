@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeAuth) RegisterAITool(string, []string) (auth.AITool, error) { return auth.AITool{}, nil }
 
 func (f *fakeAuth) CheckAISignIn(_ context.Context, r auth.AIRequest, origin string) (auth.AISignIn, error) {
 	if r.ClientID == "bad" {
-		return auth.AISignIn{}, &auth.OAuthError{Code: "invalid_client", Reason: "Slipway does not know this client_id"}
+		return auth.AISignIn{}, &auth.OAuthError{Code: "invalid_client", Reason: "DokForge does not know this client_id"}
 	}
 	return auth.AISignIn{Tool: auth.AITool{Name: "Tool at " + origin}}, nil
 }
@@ -39,7 +39,7 @@ func TestConnectPage(t *testing.T) {
 	const check, answer = "/api/v1/auth/connect/check", "/api/v1/auth/connect"
 
 	rec := browser(t, h, http.MethodPost, check, `{"client_id":"ok","redirect_uri":"","response_type":"","code_challenge":"","code_challenge_method":""}`, testCookie, true)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "http://slip.example.com") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "http://dok.example.com") {
 		t.Fatalf("check: %d %s", rec.Code, rec.Body)
 	}
 	if rec := browser(t, h, http.MethodPost, check, `{"client_id":"bad"}`, testCookie, true); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "does not know") {

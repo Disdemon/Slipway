@@ -1,0 +1,21 @@
+# Nitropage with PostgreSQL: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.nitropage-with-postgresql]
+    image = "nitropage/nitropage:0.70.3"
+    domains = ["{{domain}}:3000"]
+    volumes = ["nitropage-with-postgresql-data:/app/.data"]
+    secrets = ["NP_AUTH_PASSWORD", "NP_AUTH_SALT"]
+    wait_for = ["nitropage-with-postgresql-db"]
+    [services.nitropage-with-postgresql.health]
+      timeout = "5m"
+    [services.nitropage-with-postgresql.env]
+      DATABASE_URL = "postgresql://postgresql:${{nitropage-with-postgresql-db.POSTGRES_PASSWORD}}@${{nitropage-with-postgresql-db.DOKFORGE_PRIVATE_HOST}}:5432/nitropage"
+
+[databases]
+  [databases.nitropage-with-postgresql-db]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.nitropage-with-postgresql-db.env]
+      POSTGRES_DB = "nitropage"
+      POSTGRES_USER = "postgresql"

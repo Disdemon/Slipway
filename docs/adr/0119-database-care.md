@@ -4,7 +4,7 @@
 
 ## Context
 
-Slipway made databases, backed them up and tested the backups, but four jobs that come up later
+DokForge made databases, backed them up and tested the backups, but four jobs that come up later
 were left to the owner and a console: a new password, a login for a colleague who should only
 look, a newer major version, and many apps on few connections. Each goes wrong easily by hand,
 and the version is the worst: PostgreSQL cannot read the files of an older major version, so
@@ -19,11 +19,11 @@ named before, since they would keep the old one. Redis and the MongoDB replica k
 inside: they read theirs when they start. A database restored to a time before the change gets
 the present password once it runs.
 
-**Look-only logins live in the database only.** Slipway makes `NAME_readonly`, shows its address
+**Look-only logins live in the database only.** DokForge makes `NAME_readonly`, shows its address
 once, and keeps nothing. The database itself lists who can sign in. PostgreSQL grants
 `pg_read_all_data`, which needs version 15 or newer, as before that anybody could make tables. MySQL
 and MariaDB grant reading on the app's database, MongoDB its `read` role. Redis forgets logins when
-it starts again, so it has none here. Slipway removes only logins it made.
+it starts again, so it has none here. DokForge removes only logins it made.
 
 **A newer version runs beside the old one** as a helper service with a volume of its own, on the
 same server. Its own tools read the old database: `pg_dump`, `mysqldump` or `mariadb-dump`, and for
@@ -31,14 +31,14 @@ Redis replication. The old data is never written to, except the switch that paus
 
 1. *Practice.* All of it is copied while the database runs as always, then counted and thrown away.
    A move needs one that worked in the last 7 days. It shows whether it works and how long it takes.
-2. *Move.* The database refuses writes, the data is copied and compared, and Slipway looks whether
+2. *Move.* The database refuses writes, the data is copied and compared, and DokForge looks whether
    anything was written after all. Only then the service takes the new version and the new volume.
 3. *Way back.* The old volume stays until somebody deletes it. Going back takes that volume again,
    without what was written since; the newer data then stays the same way.
 
 Anything that fails before the switch is undone and leaves the old version running. If the new one
 does not start after it, the old volume and version come back by themselves. Everything is in
-`database_upgrades`, so slipd may stop at any moment and go on after. Automatic rollback of deploys
+`database_upgrades`, so dokd may stop at any moment and go on after. Automatic rollback of deploys
 is off meanwhile, as it knows nothing of volumes. The move needs free disk for a second copy.
 Point-in-time recovery starts afresh, since a log cannot cross versions.
 

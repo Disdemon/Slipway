@@ -10,13 +10,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Path is where slipd serves MCP.
+// Path is where dokd serves MCP.
 const Path = "/mcp"
 
 // HTTPHandler serves MCP over Streamable HTTP at /mcp, for agents that
-// reach slipd over the network. Each request carries a token as
+// reach dokd over the network. Each request carries a token as
 // "Authorization: Bearer": one a tool got by signing in with a member's
-// account (ADR-106), or an API token. Its tools call api, slipd's own API handler, in
+// account (ADR-106), or an API token. Its tools call api, dokd's own API handler, in
 // process with that token, so the token's scope and the member's role apply
 // as they do anywhere else. Requests without a token get 401.
 //
@@ -35,7 +35,7 @@ func HTTPHandler(api http.Handler, log *slog.Logger, opts Options) http.Handler 
 		Logger:       log,
 		// The browser attacks this guards against (DNS rebinding) ride on
 		// a browser's own cookies; /mcp takes only a bearer token, and on an
-		// installed server the request reaches slipd from Caddy with the
+		// installed server the request reaches dokd from Caddy with the
 		// dashboard's host, which the check would refuse.
 		DisableLocalhostProtection: true,
 	})
@@ -43,11 +43,11 @@ func HTTPHandler(api http.Handler, log *slog.Logger, opts Options) http.Handler 
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		token = strings.TrimSpace(token)
 		if !ok || token == "" {
-			unauthorized(w, r, "", "sign in with your Slipway account, or send an API token as Authorization: Bearer <token>")
+			unauthorized(w, r, "", "sign in with your DokForge account, or send an API token as Authorization: Bearer <token>")
 			return
 		}
 		client := &API{
-			Base:      "http://slipd",
+			Base:      "http://dokd",
 			Token:     token,
 			UserAgent: "mcp/" + r.UserAgent(),
 			HTTP:      &http.Client{Transport: HandlerTransport{Handler: api, From: r.RemoteAddr}},
@@ -56,7 +56,7 @@ func HTTPHandler(api http.Handler, log *slog.Logger, opts Options) http.Handler 
 		if err != nil {
 			var apiErr *APIError
 			if errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized {
-				unauthorized(w, r, "invalid_token", "Slipway did not accept the token")
+				unauthorized(w, r, "invalid_token", "DokForge did not accept the token")
 				return
 			}
 			log.Error("mcp: who am I", "err", err)
@@ -74,7 +74,7 @@ func HTTPHandler(api http.Handler, log *slog.Logger, opts Options) http.Handler 
 	})
 }
 
-// Origin is the address a request came to, as https://slip.example.com.
+// Origin is the address a request came to, as https://dok.example.com.
 func Origin(r *http.Request) string {
 	scheme := "http"
 	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
@@ -86,7 +86,7 @@ func Origin(r *http.Request) string {
 // unauthorized answers 401, and says where a tool learns how to sign in
 // (RFC 9728, ADR-106).
 func unauthorized(w http.ResponseWriter, r *http.Request, code, msg string) {
-	challenge := `Bearer realm="slipway", resource_metadata="` + Origin(r) + "/.well-known/oauth-protected-resource" + Path + `"`
+	challenge := `Bearer realm="dokforge", resource_metadata="` + Origin(r) + "/.well-known/oauth-protected-resource" + Path + `"`
 	if code != "" {
 		challenge += `, error="` + code + `"`
 	}

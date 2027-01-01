@@ -13,11 +13,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/pathfilter"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/pathfilter"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // maxBuildsListed bounds one build history listing.
@@ -111,18 +111,18 @@ func (cp *ControlPlane) prepareUpload(existing *state.Service, git state.GitSour
 	wasUploaded := existing != nil && existing.Git != nil && existing.Git.Uploaded()
 	switch {
 	case digest == "" && !wasUploaded:
-		return "", invalidArg("%s is built from uploaded source: run slip up where its slipway.toml is", name)
+		return "", invalidArg("%s is built from uploaded source: run dok up where its dokforge.toml is", name)
 	case digest == "" && !needsBuild(existing, git):
 		return "", nil
 	case digest == "":
 		if digest = existing.Build.Commit; !state.ValidDigest(digest) {
-			return "", invalidArg("%s has no uploaded source to build: run slip up where its slipway.toml is", name)
+			return "", invalidArg("%s has no uploaded source to build: run dok up where its dokforge.toml is", name)
 		}
 	case !state.ValidDigest(digest):
 		return "", invalidArg("upload %q is not the SHA-256 of an uploaded source", digest)
 	}
 	if !cp.sources.Has(digest) {
-		return "", invalidArg("the source %s was not uploaded, or is gone: run slip up again", digest[:12])
+		return "", invalidArg("the source %s was not uploaded, or is gone: run dok up again", digest[:12])
 	}
 	if wasUploaded && existing.Build.Commit == digest && !needsBuild(existing, git) {
 		return "", nil
@@ -195,7 +195,7 @@ func (cp *ControlPlane) Build(ctx context.Context, project, env, name, commit st
 
 func (cp *ControlPlane) build(ctx context.Context, svc state.Service, commit, trigger string) (state.Build, error) {
 	if svc.Git == nil {
-		return state.Build{}, invalidArg("%s is not built from git; give it a repository with slip run --git", svc.Label())
+		return state.Build{}, invalidArg("%s is not built from git; give it a repository with dok run --git", svc.Label())
 	}
 	if svc.Git.Uploaded() {
 		// Built again from the source uploaded last.
@@ -203,7 +203,7 @@ func (cp *ControlPlane) build(ctx context.Context, svc state.Service, commit, tr
 			commit = svc.Build.Commit
 		}
 		if !state.ValidDigest(commit) || !cp.sources.Has(commit) {
-			return state.Build{}, invalidArg("%s is built from uploaded source, and that source is gone: run slip up again", svc.Label())
+			return state.Build{}, invalidArg("%s is built from uploaded source, and that source is gone: run dok up again", svc.Label())
 		}
 		return cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: trigger})
 	}
@@ -236,7 +236,7 @@ func (cp *ControlPlane) GetBuild(ctx context.Context, project, env, name string,
 
 // WebhookInfo is what an operator adds to a repository's webhooks.
 type WebhookInfo struct {
-	// URL is empty when slipd has no public URL configured; Path is then
+	// URL is empty when dokd has no public URL configured; Path is then
 	// what goes after it.
 	URL         string   `json:"url,omitempty"`
 	Path        string   `json:"path"`
@@ -252,11 +252,11 @@ type WebhookInfo struct {
 	// owner: pushes and pull requests arrive without this webhook, and the
 	// app reports commit statuses.
 	ViaApp bool `json:"via_app"`
-	// Provider is the repository's host, when Slipway knows it: github,
+	// Provider is the repository's host, when DokForge knows it: github,
 	// gitlab, gitea or bitbucket.
 	Provider string `json:"provider,omitempty"`
 	// Connection is the address of the git connection that covers the
-	// repository, and ViaConnection is true once Slipway added its webhook
+	// repository, and ViaConnection is true once DokForge added its webhook
 	// to the repository: then this one is not needed.
 	Connection    string `json:"connection,omitempty"`
 	ViaConnection bool   `json:"via_connection"`
@@ -628,7 +628,7 @@ func (cp *ControlPlane) reportBuild(svc state.Service, b state.Build, st, descri
 }
 
 // commitStatus sets a commit status in the background, for a service built
-// from a repository Slipway has a token for: on GitHub, its own or the GitHub
+// from a repository DokForge has a token for: on GitHub, its own or the GitHub
 // App's; elsewhere, its own or its git connection's. Those of one commit
 // arrive in order.
 func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description string) {

@@ -16,10 +16,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/cron"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/cron"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // fakeDocker runs no containers: a container "exits" when the test says.
@@ -513,7 +513,7 @@ func TestFinishedRunIsNotRunAgainAfterARestart(t *testing.T) {
 	first := h.wait(t, "cron_bill#1", agentv1.CronRunState_CRON_RUN_STATE_FAILED)
 	stop()
 
-	// slipd has not heard of it, and still lists the run.
+	// dokd has not heard of it, and still lists the run.
 	next := h.restarted(t)
 	next.r.Sync(context.Background())
 	got := next.wait(t, "cron_bill#1", agentv1.CronRunState_CRON_RUN_STATE_FAILED)
@@ -524,7 +524,7 @@ func TestFinishedRunIsNotRunAgainAfterARestart(t *testing.T) {
 		t.Fatalf("the command ran again: %v", h.d.created)
 	}
 
-	// Once slipd has it, the result goes, and the next run is its own.
+	// Once dokd has it, the result goes, and the next run is its own.
 	next.set(cronRun("bill", 2, "charge"))
 	next.r.Sync(context.Background())
 	next.wait(t, "cron_bill#2", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
@@ -550,16 +550,16 @@ func TestOutputIsTextAndBounded(t *testing.T) {
 	}
 }
 
-// slipd's clock decides when a run starts and what its start is, not this
+// dokd's clock decides when a run starts and what its start is, not this
 // server's, which is 20 minutes behind.
-func TestRunGoesBySlipdsClock(t *testing.T) {
+func TestRunGoesByDokdsClock(t *testing.T) {
 	h := newHarness(t)
 	h.r.MaxRunning = 4
-	slipd := time.Now().Add(20 * time.Minute)
-	h.r.Now = func() time.Time { return slipd }
+	dokd := time.Now().Add(20 * time.Minute)
+	h.r.Now = func() time.Time { return dokd }
 	due, later := cronRun("due", 1, "x"), cronRun("later", 1, "x")
-	due.NotBefore = timestamppb.New(slipd.Add(-time.Second))
-	later.NotBefore = timestamppb.New(slipd.Add(time.Minute))
+	due.NotBefore = timestamppb.New(dokd.Add(-time.Second))
+	later.NotBefore = timestamppb.New(dokd.Add(time.Minute))
 	// One the last agent started ten minutes ago, with 50 to go.
 	going := cronRun("going", 1, "x")
 	going.TimeoutSeconds = 3600
@@ -567,11 +567,11 @@ func TestRunGoesBySlipdsClock(t *testing.T) {
 		Created = time.Now().Add(-10 * time.Minute).Unix()
 	h.set(due, later, going)
 	h.r.Sync(context.Background())
-	if st := h.wait(t, "cron_due#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING); !st.GetStartedAt().AsTime().Equal(slipd) {
-		t.Fatalf("started at %s, want %s", st.GetStartedAt().AsTime(), slipd)
+	if st := h.wait(t, "cron_due#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING); !st.GetStartedAt().AsTime().Equal(dokd) {
+		t.Fatalf("started at %s, want %s", st.GetStartedAt().AsTime(), dokd)
 	}
 	st := h.wait(t, "cron_going#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
-	if d := slipd.Sub(st.GetStartedAt().AsTime()); d < 9*time.Minute || d > 11*time.Minute {
+	if d := dokd.Sub(st.GetStartedAt().AsTime()); d < 9*time.Minute || d > 11*time.Minute {
 		t.Fatalf("started %s ago", d)
 	}
 	h.mu.Lock()

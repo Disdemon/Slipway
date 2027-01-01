@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/version"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/version"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // Community template catalogues: see docs/adr/0038-community-templates.md.
@@ -37,7 +37,7 @@ type catalogueCache struct {
 	mu     sync.Mutex
 	loaded bool
 	byID   map[string]templates.CatalogueResult
-	// tested are the templates Slipway tests: the built-in ones, and those
+	// tested are the templates DokForge tests: the built-in ones, and those
 	// published since where they are newer.
 	tested []templates.Template
 	// trials are what trying a catalogue's templates gave. They are fetched
@@ -55,7 +55,7 @@ type CatalogueView struct {
 	Skipped   []string `json:"skipped,omitempty"`
 }
 
-// testedTemplates returns the templates Slipway tests.
+// testedTemplates returns the templates DokForge tests.
 func (cp *ControlPlane) testedTemplates(ctx context.Context) ([]templates.Template, error) {
 	if err := cp.loadCatalogues(ctx, false); err != nil {
 		return nil, err
@@ -134,7 +134,7 @@ func loadCatalogue(c state.TemplateCatalogue, index []byte) (templates.Catalogue
 }
 
 // TemplateCatalogues lists the catalogues: the community ones, and that of the
-// templates Slipway tests.
+// templates DokForge tests.
 func (cp *ControlPlane) TemplateCatalogues(ctx context.Context) ([]CatalogueView, error) {
 	list, err := cp.store.TemplateCatalogues(ctx)
 	if err != nil {
@@ -272,7 +272,7 @@ func (cp *ControlPlane) fetchCatalogue(ctx context.Context, c state.TemplateCata
 		return state.CatalogueFetch{Error: err.Error()}, false
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "Slipway/"+version.Version)
+	req.Header.Set("User-Agent", "DokForge/"+version.Version)
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
@@ -296,10 +296,10 @@ func (cp *ControlPlane) fetchCatalogue(ctx context.Context, c state.TemplateCata
 		return state.CatalogueFetch{Error: "could not read it: " + err.Error()}, false
 	}
 	if c.Tested() {
-		// It deploys without a warning, so it has to be Slipway's own.
+		// It deploys without a warning, so it has to be DokForge's own.
 		index, signature, err := templates.OpenPublished(body)
 		if err == nil && cp.verifyTested == nil {
-			err = errors.New("this Slipway cannot check who signed it")
+			err = errors.New("this DokForge cannot check who signed it")
 		}
 		if err == nil {
 			err = cp.verifyTested(ctx, index, signature)
@@ -362,7 +362,7 @@ func (cp *ControlPlane) getTrials(ctx context.Context, base, ref string) (templa
 		return none, err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "Slipway/"+version.Version)
+	req.Header.Set("User-Agent", "DokForge/"+version.Version)
 	resp, err := cp.catalogueHTTP.Do(req)
 	if err != nil {
 		return none, err
@@ -406,7 +406,7 @@ func (cp *ControlPlane) fetchCataloguesLoop(ctx context.Context) {
 	}
 }
 
-// noMetadata is how slipd reaches addresses an Admin sets.
+// noMetadata is how dokd reaches addresses an Admin sets.
 var noMetadata = netguard.Transport(netguard.NoMetadata)
 
 // httpsRedirectsOnly follows a catalogue's redirects only to https, and

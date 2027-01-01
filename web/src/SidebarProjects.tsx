@@ -88,4 +88,4 @@ function ProjectMenu({ name, at, onClose }: { name: string; at: { x: number; y: 
   )
 }
 
-const colorNames = ['Teal', 'Blue', 'Cyan', 'Green', 'Yellow', 'Orange', 'Red', 'Pink']
+const colorNames = ['Blue', 'Cyan', 'Green', 'Yellow', 'Orange', 'Red', 'Pink', 'Purple']

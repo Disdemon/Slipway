@@ -28,14 +28,14 @@ func CheckSleepAfter(minutes int) error {
 }
 
 // CannotSleep says why a service does not sleep whatever its setting, or
-// nothing: Slipway must see all who use it, to know when nobody does and to
+// nothing: DokForge must see all who use it, to know when nobody does and to
 // wake it when somebody comes.
 func (s Service) CannotSleep() string {
 	switch {
 	case s.Database != nil && s.Database.KeepsFiles():
-		return "file storage is used by other services, which Slipway does not see"
+		return "file storage is used by other services, which DokForge does not see"
 	case s.Database != nil:
-		return "a database is used by other services, which Slipway does not see"
+		return "a database is used by other services, which DokForge does not see"
 	case s.Spec.Site != nil:
 		return "it is a website without a container, so nothing of it runs"
 	case len(s.Domains) == 0:
@@ -51,7 +51,7 @@ func (s Service) CannotSleep() string {
 	case s.Replicas > 1:
 		return "it runs as several replicas"
 	case len(s.Spec.Ports) > 0:
-		return "it publishes a port, and Slipway does not see who uses that"
+		return "it publishes a port, and DokForge does not see who uses that"
 	}
 	return ""
 }

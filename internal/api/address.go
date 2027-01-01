@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // The dashboard's own addresses. See
@@ -51,7 +51,7 @@ func (s *server) addresses(w http.ResponseWriter, a controlplane.PanelAddresses,
 	writeJSON(w, http.StatusOK, a)
 }
 
-// addressCheck takes the request slipd makes to find out whether a domain
+// addressCheck takes the request dokd makes to find out whether a domain
 // leads here. It tells others nothing.
 func (s *server) addressCheck(w http.ResponseWriter, r *http.Request) {
 	if !s.cp.AddressCheckArrived(r.PathValue("word")) {

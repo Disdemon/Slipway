@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // HomeLayout is how Home is arranged, in the body and the answer of

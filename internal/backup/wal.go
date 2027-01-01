@@ -18,17 +18,17 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // WAL shipping: Postgres copies each segment it archives into a spool
-// volume; the shipper uploads them through URLs slipd signs, and removes
-// them from the spool once slipd has written down that it has them. See
+// volume; the shipper uploads them through URLs dokd signs, and removes
+// them from the spool once dokd has written down that it has them. See
 // docs/adr/0042-restore-drills-and-pitr.md.
 
 // Spool is where the spool volume is in a database's container.
-const Spool = "/slipway-wal"
+const Spool = "/dokforge-wal"
 
 // segmentName matches what the shipper takes from a spool.
 var segmentName = regexp.MustCompile(`^([0-9A-F]{24}(\.partial|\.[0-9A-F]{8}\.backup)?|[0-9A-F]{8}\.history)$`)
@@ -47,7 +47,7 @@ type Shipper struct {
 	Docker Docker
 	// Current returns the newest desired state, or nil before one arrives.
 	Current func() *agentv1.DesiredState
-	// Ship calls slipd's ShipWAL.
+	// Ship calls dokd's ShipWAL.
 	Ship func(ctx context.Context, req *agentv1.ShipWALRequest) (*agentv1.ShipWALResponse, error)
 	// HTTP reaches the storage; nil means one of its own.
 	HTTP *http.Client
@@ -219,9 +219,9 @@ func (s *Shipper) clear(ctx context.Context, id string, shipped []*agentv1.Shipp
 // upload copies one segment out of the container, gzipped, to url.
 func (s *Shipper) upload(ctx context.Context, id, name, url string) (int64, error) {
 	if url == "" {
-		return 0, errors.New("slipd gave no URL for it")
+		return 0, errors.New("dokd gave no URL for it")
 	}
-	f, err := os.CreateTemp(s.TempDir, "slipway-wal-*.gz")
+	f, err := os.CreateTemp(s.TempDir, "dokforge-wal-*.gz")
 	if err != nil {
 		return 0, err
 	}

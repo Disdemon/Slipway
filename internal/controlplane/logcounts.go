@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/version"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/version"
 )
 
 // How many lines a search has over time, for the bars above it. See
@@ -107,7 +107,7 @@ func (cp *ControlPlane) logCounts(ctx context.Context, list []state.Service, q L
 		for j, n := range nodes {
 			c := replies[i][j].GetLogCounts()
 			if c == nil && problems[i][j] == "" || problems[i][j] != "" && n.AgentVersion != version.Version && problems[i][j] != "not connected" {
-				problems[i][j] = "its agent is of another version than Slipway: update the server to count its lines"
+				problems[i][j] = "its agent is of another version than DokForge: update the server to count its lines"
 			}
 			if p := problems[i][j]; p != "" {
 				if !slices.ContainsFunc(out.Unavailable, func(d DrainTest) bool { return d.Server == serverName(n) }) {

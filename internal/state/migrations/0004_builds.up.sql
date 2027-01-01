@@ -26,7 +26,7 @@ CREATE TABLE builds (
     commit      text NOT NULL,
     branch      text NOT NULL,
     -- change: the service was created or its source changed; push: a
-    -- webhook; manual: slip deploy.
+    -- webhook; manual: dok deploy.
     trigger     text NOT NULL CHECK (trigger IN ('change', 'push', 'manual')),
     -- First line of the commit message, when known.
     title       text NOT NULL DEFAULT '',

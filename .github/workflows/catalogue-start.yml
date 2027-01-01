@@ -36,7 +36,7 @@ jobs:
       - name: Build the binaries
         run: |
           mkdir -p dist
-          for c in slipd slip-agent slip; do
+          for c in dokd dok-agent dok; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
       - name: Make room for images

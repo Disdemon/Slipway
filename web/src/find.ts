@@ -2,7 +2,7 @@ import type { Service } from './api'
 import type { PanelTab, ProjectTab } from './router'
 
 // What the search box can find besides the services and servers, and how well
-// it fits what was typed. Nothing here draws or asks slipd, so that the tests
+// it fits what was typed. Nothing here draws or asks dokd, so that the tests
 // can run it.
 
 export type Place = { id: string; label: string; hint: string; group: string; keywords?: string; to?: string; open?: Opens; project?: string; env?: string }
@@ -129,7 +129,7 @@ export const settingsPlaces: { id: string; label: string; keywords: string; admi
   { id: 'appearance', label: 'Appearance', keywords: 'theme dark light color accent text size spacing clock' },
   { id: 'devices', label: 'Your devices', keywords: 'phone install app notifications push mobile' },
   { id: 'tools', label: 'AI tools', keywords: 'mcp claude cursor codex connect agent' },
-  { id: 'tokens', label: 'API tokens', keywords: 'key ci script slip cli' },
+  { id: 'tokens', label: 'API tokens', keywords: 'key ci script dok cli' },
   { id: 'address', label: 'Address', keywords: 'dashboard domain url custom hostname dns certificate https panel', admin: true },
   { id: 'git', label: 'Git', keywords: 'github gitlab gitea bitbucket forgejo repository connect webhook', admin: true },
   { id: 'registries', label: 'Registries', keywords: 'docker hub ghcr private images login password', admin: true },
@@ -141,7 +141,7 @@ export const settingsPlaces: { id: string; label: string; keywords: string; admi
   { id: 'notifications', label: 'Alerts and email', keywords: 'smtp mail rules warn', admin: true },
   { id: 'logs', label: 'Logs and audit', keywords: 'retention drain forward who did what', admin: true },
   { id: 'ai', label: 'AI', keywords: 'anthropic key claude diagnosis fix without asking policy', admin: true },
-  { id: 'updates', label: 'Updates', keywords: 'version upgrade slipway release', admin: true },
+  { id: 'updates', label: 'Updates', keywords: 'version upgrade dokforge release', admin: true },
 ]
 
 export type Who = { deploy: boolean; admin: boolean; create: boolean; projects: { name: string; envs: string[] }[] }

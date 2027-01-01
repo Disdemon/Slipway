@@ -14,9 +14,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 const kumaTemplate = `title = "Kuma"
@@ -92,7 +92,7 @@ func TestTemplateCatalogues(t *testing.T) {
 	}
 	index, err := templates.BuildIndex(fstest.MapFS{
 		"kuma/template.toml": {Data: []byte(kumaTemplate)},
-		"kuma/slipway.toml":  {Data: []byte(kumaStack)},
+		"kuma/dokforge.toml": {Data: []byte(kumaStack)},
 	}, "Acme", "checks.json")
 	if err != nil {
 		t.Fatal(err)
@@ -102,17 +102,17 @@ func TestTemplateCatalogues(t *testing.T) {
 	defer ts.Close()
 	cp.catalogueHTTP = ts.Client()
 
-	// Slipway's own catalogue is there from the start, not yet fetched.
+	// DokForge's own catalogue is there from the start, not yet fetched.
 	list, err := cp.TemplateCatalogues(ctx)
 	if err != nil || len(list) != 2 || list[1].ID != state.DefaultCatalogue || !list[0].Tested() || !list[1].Builtin || !list[1].Enabled || list[1].Templates != 0 {
 		t.Fatalf("catalogues %+v, %v", list, err)
 	}
 	if err := cp.DeleteTemplateCatalogue(ctx, state.DefaultCatalogue); !errors.Is(err, ErrInvalidArgument) {
-		t.Fatalf("remove Slipway's: %v", err)
+		t.Fatalf("remove DokForge's: %v", err)
 	}
 	other := "https://example.com/index.json"
 	if _, err := cp.UpdateTemplateCatalogue(ctx, state.DefaultCatalogue, state.CatalogueUpdate{URL: &other}); !errors.Is(err, ErrInvalidArgument) {
-		t.Fatalf("retarget Slipway's: %v", err)
+		t.Fatalf("retarget DokForge's: %v", err)
 	}
 	off := false
 	for _, id := range []string{state.DefaultCatalogue, state.TestedCatalogue} {

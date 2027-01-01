@@ -1,7 +1,7 @@
 #!/bin/sh
-# Chaos tests, run by CI on a fresh Ubuntu runner: install Slipway from built
+# Chaos tests, run by CI on a fresh Ubuntu runner: install DokForge from built
 # binaries, run two apps behind the edge proxy and probe both several times a
-# second, then break things around them: kill slipd during a deploy, cut slipd
+# second, then break things around them: kill dokd during a deploy, cut dokd
 # off from the agent while a change is made, fill the disk, and run an app that
 # takes all the memory and one that never stops logging. Not one probe
 # may fail, and everything must come back on its own. Needs root, Docker, jq,
@@ -13,8 +13,8 @@ domain="chaos.localhost"
 jar="$(mktemp)"
 # Probe results live in memory, so they are written while the disk is full.
 shm="$(mktemp -d /dev/shm/chaos.XXXXXX)"
-fill_dir=/var/lib/slipway-chaos-fill
-# Both directions: to slipd's agent port, and slipd's pushes back.
+fill_dir=/var/lib/dokforge-chaos-fill
+# Both directions: to dokd's agent port, and dokd's pushes back.
 cut_to="INPUT -i lo -p tcp --dport 7443 -j DROP"
 cut_from="INPUT -i lo -p tcp --sport 7443 -j DROP"
 
@@ -34,14 +34,14 @@ log() { printf '%s %s\n' "$(date +%T)" "$*"; }
 fail() {
 	echo "FAIL: $*" >&2
 	report >&2 || true
-	journalctl -u slipd -u slip-agent --no-pager -n 120 >&2 || true
+	journalctl -u dokd -u dok-agent --no-pager -n 120 >&2 || true
 	df -h / >&2 || true
 	exit 1
 }
 # api METHOD PATH [BODY]: a request to the dashboard through the edge proxy.
 api() {
 	if ! api_answer="$(curl --fail-with-body -sS -k -m 10 --resolve "$domain:443:127.0.0.1" -b "$jar" -c "$jar" \
-			-H "X-Slipway-Request: 1" -H "Content-Type: application/json" \
+			-H "X-Dokforge-Request: 1" -H "Content-Type: application/json" \
 			-X "$1" "https://$domain$2" ${3:+--data "$3"})"; then
 		printf '%s\n' "$api_answer" >&2 # why
 		return 1
@@ -61,7 +61,7 @@ retry() { # TRIES DESCRIPTION COMMAND...
 serves() { # HOST TEXT
 	curl -fsS -k -m 2 --resolve "$1:443:127.0.0.1" "https://$1/" | grep -q "$2"
 }
-slipd_up() { curl -fsS -m 2 -o /dev/null http://127.0.0.1:7070/healthz; }
+dokd_up() { curl -fsS -m 2 -o /dev/null http://127.0.0.1:7070/healthz; }
 node_connected() { api GET /api/v1/nodes | jq -e '.nodes | length == 1 and .[0].connected'; }
 deployed() { [ "$(api GET /api/v1/projects/default/services/moving | jq -r .deploy.status)" = succeeded ]; }
 moving() { # IMAGE: deploy the moving app with another image
@@ -100,7 +100,7 @@ log "--- install"
 edge="$(sh deploy/test-address.sh)"
 # shellcheck disable=SC2086 # none, or two arguments
 sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" $edge
-code="$(cat /var/lib/slipd/setup-code)" || fail "no setup code file"
+code="$(cat /var/lib/dokd/setup-code)" || fail "no setup code file"
 api POST /api/v1/auth/setup "{\"code\":\"$code\",\"email\":\"ci@example.com\",\"password\":\"correct-horse-battery\"}" >/dev/null ||
 	fail "setup"
 retry 30 "the local node never connected" node_connected
@@ -115,7 +115,7 @@ retry 30 "moving's first deploy did not succeed" deployed
 # Every route change reloads Caddy, which closes its old listening socket:
 # the kernel must hand that socket's queued connections to the new one, or
 # a reload resets them (internal/reconcile/proxy.go, migrateSysctl).
-proxy_pid="$(docker inspect -f '{{.State.Pid}}' slipway-proxy)" || fail "no edge proxy container"
+proxy_pid="$(docker inspect -f '{{.State.Pid}}' dokforge-proxy)" || fail "no edge proxy container"
 [ "$(nsenter -t "$proxy_pid" -n cat /proc/sys/net/ipv4/tcp_migrate_req)" = 1 ] ||
 	fail "the edge proxy's network namespace does not migrate queued connections (net.ipv4.tcp_migrate_req)"
 probe steady steady.localhost &
@@ -123,27 +123,27 @@ probe moving moving.localhost &
 sleep 10
 probes_ok "before any fault"
 
-log "--- slipd is killed three times in the middle of a deploy"
+log "--- dokd is killed three times in the middle of a deploy"
 moving httpd:2.4-alpine || fail "deploy httpd to moving"
 for i in 1 2 3; do
-	systemctl kill -s KILL slipd
-	log "killed slipd ($i)"
+	systemctl kill -s KILL dokd
+	log "killed dokd ($i)"
 	sleep 1
-	retry 30 "slipd did not come back after kill $i" slipd_up
+	retry 30 "dokd did not come back after kill $i" dokd_up
 done
-retry 90 "moving never served httpd after slipd was killed" serves moving.localhost "It works"
-retry 60 "the deploy did not settle as succeeded after slipd was killed" deployed
-retry 30 "the node did not reconnect after slipd was killed" node_connected
-probes_ok "while slipd was killed"
+retry 90 "moving never served httpd after dokd was killed" serves moving.localhost "It works"
+retry 60 "the deploy did not settle as succeeded after dokd was killed" deployed
+retry 30 "the node did not reconnect after dokd was killed" node_connected
+probes_ok "while dokd was killed"
 
-log "--- slipd and the agent are cut off from each other for a minute"
+log "--- dokd and the agent are cut off from each other for a minute"
 # shellcheck disable=SC2086
 iptables -I $cut_to
 # shellcheck disable=SC2086
 iptables -I $cut_from
 moving nginx:1.27-alpine || fail "change moving while the agent is cut off"
 sleep 60
-serves moving.localhost "It works" || fail "moving changed while its agent was cut off from slipd"
+serves moving.localhost "It works" || fail "moving changed while its agent was cut off from dokd"
 probes_ok "while the agent was cut off"
 # shellcheck disable=SC2086
 iptables -D $cut_to
@@ -181,12 +181,12 @@ probes_ok "with the disk 95% full"
 fill_to 100 all
 # A deploy now cannot start its container, or its change cannot be saved;
 # either way what runs must keep serving.
-moving httpd:2.4-alpine || log "slipd refused a change with the disk full"
+moving httpd:2.4-alpine || log "dokd refused a change with the disk full"
 sleep 60
 probes_ok "with the disk full"
 rm -rf "$fill_dir"
 log "freed the disk: $(df -h --output=used,avail / | tail -n 1)"
-retry 60 "slipd did not recover after the disk was freed" slipd_up
+retry 60 "dokd did not recover after the disk was freed" dokd_up
 retry 60 "the API did not recover after the disk was freed" node_connected
 api PUT /api/v1/projects/default/services/moving/env '{"env":{"CHAOS":"recovered"}}' >/dev/null ||
 	fail "change moving after the disk was freed"
@@ -197,19 +197,19 @@ sleep 5
 probes_ok "after the disk was freed"
 
 log "--- one app takes all the memory, another never stops logging"
-kept="$(cat /sys/fs/cgroup/slipway.slice/memory.max)" || fail "apps do not run in slipway.slice"
+kept="$(cat /sys/fs/cgroup/dokforge.slice/memory.max)" || fail "apps do not run in dokforge.slice"
 [ "$kept" != max ] && [ "$kept" -lt "$(awk '/^MemTotal/ { printf "%d", $2 * 1024 }' /proc/meminfo)" ] ||
-	fail "slipway.slice may use all of the memory: $kept"
-app() { docker ps -aq --filter "label=slipway.workload=default-$1" | head -n 1; }
+	fail "dokforge.slice may use all of the memory: $kept"
+app() { docker ps -aq --filter "label=dokforge.workload=default-$1" | head -n 1; }
 [ "$(docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.OomScoreAdj}} {{index .HostConfig.LogConfig.Config "max-size"}}' "$(app steady)")" = "4096 500 10m" ] ||
 	fail "steady runs without its limits"
 api PUT /api/v1/projects/default/services/chatty '{"image":"busybox:1.37","command":["yes","a line of output that nobody asked for"],"cpu_millis":500}' >/dev/null ||
 	fail "deploy chatty"
-retry 60 "chatty never ran" sh -c 'docker ps -q --filter label=slipway.workload=default-chatty | grep -q .'
-before="$(systemctl show -p MainPID --value slipd) $(systemctl show -p MainPID --value slip-agent)"
+retry 60 "chatty never ran" sh -c 'docker ps -q --filter label=dokforge.workload=default-chatty | grep -q .'
+before="$(systemctl show -p MainPID --value dokd) $(systemctl show -p MainPID --value dok-agent)"
 # How often apps together reached the limit they share: then every app waits
 # for memory, not only the one that wants more.
-shared_limit() { awk '/^max / { print $2 }' /sys/fs/cgroup/slipway.slice/memory.events.local; }
+shared_limit() { awk '/^max / { print $2 }' /sys/fs/cgroup/dokforge.slice/memory.events.local; }
 reached="$(shared_limit)"
 # Forty processes that each fill 1 GiB and keep it: more than the runner has,
 # within seconds and without using its CPUs up.
@@ -217,11 +217,11 @@ reached="$(shared_limit)"
 hog='for i in $(seq 40); do dd if=/dev/zero bs=1G count=1 2>/dev/null | sleep 600 & done; wait'
 api PUT /api/v1/projects/default/services/hog "{\"image\":\"busybox:1.37\",\"command\":[\"sh\",\"-c\",\"$hog\"]}" >/dev/null ||
 	fail "deploy hog"
-oom_kills() { [ "$(awk '/^oom_kill / { print $2 }' /sys/fs/cgroup/slipway.slice/memory.events)" -gt 0 ]; }
+oom_kills() { [ "$(awk '/^oom_kill / { print $2 }' /sys/fs/cgroup/dokforge.slice/memory.events)" -gt 0 ]; }
 retry 60 "the hog was never killed" oom_kills
 sleep 20
-[ "$before" = "$(systemctl show -p MainPID --value slipd) $(systemctl show -p MainPID --value slip-agent)" ] ||
-	fail "slipd or the agent was killed for an app's memory"
+[ "$before" = "$(systemctl show -p MainPID --value dokd) $(systemctl show -p MainPID --value dok-agent)" ] ||
+	fail "dokd or the agent was killed for an app's memory"
 [ "$(shared_limit)" = "$reached" ] || fail "one app used up the memory all apps share: its own ceiling did not hold"
 logs="$(docker inspect -f '{{.LogPath}}' "$(app chatty)")"
 size="$(du -cm "$logs"* | tail -n 1 | cut -f 1)"

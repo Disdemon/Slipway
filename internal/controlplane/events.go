@@ -12,7 +12,7 @@ const (
 	EventService = "service"
 	EventDeploy  = "deploy"
 	EventBuild   = "build"
-	// EventSettings is a change to Slipway's settings, such as GitHub.
+	// EventSettings is a change to DokForge's settings, such as GitHub.
 	EventSettings = "settings"
 )
 

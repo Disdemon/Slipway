@@ -7,10 +7,10 @@ import (
 	"io"
 	"path"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/proxy"
-	"github.com/Disdemon/Slipway/internal/sites"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/sites"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Websites without a container: a version's image is made into a container
@@ -139,7 +139,7 @@ func (w *Workloads) rolloutSite(ctx context.Context, spec workload.Spec, hash st
 }
 
 // filesContainer names the container a website's files are copied from.
-func filesContainer(workload string) string { return "slipway-" + workload + "-files" }
+func filesContainer(workload string) string { return "dokforge-" + workload + "-files" }
 
 // unpackSite copies a website's folder out of its image.
 func (w *Workloads) unpackSite(ctx context.Context, spec workload.Spec, hash string, old []docker.Container) error {

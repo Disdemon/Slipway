@@ -261,7 +261,7 @@ const workerAlert = (id: number, at: number): Alert => ({
 export const alerts: Alert[] = [
   workerAlert(31, BROKE_AT + 6 * MIN),
   { id: 30, rule: 'cpu_high', subject: 'CPU high: storefront/web', project: 'storefront', environment: PROD, service: 'web', message: 'storefront/web uses 93% of its CPU limit.', firing: false, started_at: ago(4 * DAY + 5 * HOUR), resolved_at: ago(4 * DAY + 5 * HOUR - 11 * MIN) },
-  { id: 29, rule: 'deploy_failed', subject: 'Deploy failed: storefront/api', project: 'storefront', environment: PROD, service: 'api', message: 'Deploy #37 of storefront/api failed: GET /healthz answered 500 for 60 seconds. Slipway rolled back to deploy #36.', firing: false, started_at: deploys.get('storefront/production/api')!.find((d) => d.number === 37)!.finished_at!, resolved_at: iso(Date.parse(deploys.get('storefront/production/api')!.find((d) => d.number === 37)!.finished_at!) + 3 * HOUR) },
+  { id: 29, rule: 'deploy_failed', subject: 'Deploy failed: storefront/api', project: 'storefront', environment: PROD, service: 'api', message: 'Deploy #37 of storefront/api failed: GET /healthz answered 500 for 60 seconds. DokForge rolled back to deploy #36.', firing: false, started_at: deploys.get('storefront/production/api')!.find((d) => d.number === 37)!.finished_at!, resolved_at: iso(Date.parse(deploys.get('storefront/production/api')!.find((d) => d.number === 37)!.finished_at!) + 3 * HOUR) },
   { id: 28, rule: 'uptime_down', subject: 'Site down: blog.example.com', project: 'blog', environment: PROD, service: 'ghost', message: 'https://blog.example.com/ is down: 502 from 3 of 3 places.', firing: false, started_at: ago(19 * DAY), resolved_at: ago(19 * DAY - 7 * MIN) },
 ]
 
@@ -284,13 +284,13 @@ export const diagnoses = new Map<string, Diagnosis[]>([['storefront/production/w
 
 const mend = (id: number, diagnosis: number, at: number, alert?: number): Plan => ({
   id, project: 'storefront', environment: PROD, service: 'worker', diagnosis_number: diagnosis, alert_id: alert, code_fix: true, summary: `Put the batch size back to what worked, so that the worker stays within its memory.`, status: 'proposed', created_at: iso(at), requested_by: alert ? undefined : YOU,
-  steps: [{ tool: 'set_env_var', service: 'worker', key: BATCH, value: '50', description: `Set ${BATCH}=50 on worker`, why: 'The worker ran for days with 50. Deploy #19 raised it to 5000.', decision: 'approve', reason: 'Production needs approval, by Slipway’s default policy.' }],
+  steps: [{ tool: 'set_env_var', service: 'worker', key: BATCH, value: '50', description: `Set ${BATCH}=50 on worker`, why: 'The worker ran for days with 50. Deploy #19 raised it to 5000.', decision: 'approve', reason: 'Production needs approval, by DokForge’s default policy.' }],
 })
 export const plans: Plan[] = [
   mend(7, 1, BROKE_AT + 6 * MIN + 21_000, 31),
   {
-    id: 6, project: 'storefront', environment: 'staging', service: 'api', diagnosis_number: 2, summary: 'The new version of api could not reach its database, as the variable for it was misspelled. Going back to the version before it.', status: 'succeeded', auto: true, decided_by: 'Slipway’s default policy', created_at: ago(6 * DAY), decided_at: ago(6 * DAY), finished_at: ago(6 * DAY - 30_000),
-    steps: [{ tool: 'rollback_service', service: 'api', deploy: 58, description: 'Roll api back to deploy #58', why: 'It was the last one that answered.', decision: 'auto', reason: 'Staging may act without approval, by Slipway’s default policy.', status: 'done', deploy_number: 60 }],
+    id: 6, project: 'storefront', environment: 'staging', service: 'api', diagnosis_number: 2, summary: 'The new version of api could not reach its database, as the variable for it was misspelled. Going back to the version before it.', status: 'succeeded', auto: true, decided_by: 'DokForge’s default policy', created_at: ago(6 * DAY), decided_at: ago(6 * DAY), finished_at: ago(6 * DAY - 30_000),
+    steps: [{ tool: 'rollback_service', service: 'api', deploy: 58, description: 'Roll api back to deploy #58', why: 'It was the last one that answered.', decision: 'auto', reason: 'Staging may act without approval, by DokForge’s default policy.', status: 'done', deploy_number: 60 }],
     verification: 'api: running, deploy #60 succeeded',
   },
 ]
@@ -433,7 +433,7 @@ export function timeline(want: (s: { project: string; environment: string; servi
         commit: built?.commit, commit_title: built?.title,
         at: d.created_at, kind: d.rollback_of ? 'rollback' : 'deploy', project: s.project, environment: s.environment, service: s.name, node_id: s.node_id, number: d.number, until: d.finished_at,
         title: d.rollback_of ? `Rolled back to #${d.rollback_of}${d.automatic ? ' automatically' : ''}` : first ? 'Created' : again ? 'Redeployed' : `Deploy #${d.number}`,
-        changes: first ? undefined : d.changes, status: d.status === 'succeeded' ? 'ok' : d.status, message: again ? undefined : d.message, actor: d.automatic ? 'slipd' : actors.get(`${key(s)}#${d.number}`),
+        changes: first ? undefined : d.changes, status: d.status === 'succeeded' ? 'ok' : d.status, message: again ? undefined : d.message, actor: d.automatic ? 'dokd' : actors.get(`${key(s)}#${d.number}`),
       })
     }
   }

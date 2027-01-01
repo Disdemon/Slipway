@@ -14,7 +14,7 @@ export function PhoneBar({ unread, inbox, menu, onMenu }: { unread: number; inbo
     <nav aria-label="Main" className="flex shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden">
       <Link to="/" current={page === 'projects'} className={look(page === 'projects' && !over)}>{inside('home', 'Home')}</Link>
       <Link to="/everything" current={page === 'everything'} className={look(page === 'everything' && !over)}>{inside('list', 'Everything')}</Link>
-      <button type="button" onClick={() => window.dispatchEvent(new Event('slipway:palette'))} className={look(false)}>{inside('search', 'Search')}</button>
+      <button type="button" onClick={() => window.dispatchEvent(new Event('dokforge:palette'))} className={look(false)}>{inside('search', 'Search')}</button>
       <button type="button" data-inbox-button onClick={openInbox} aria-expanded={inbox} className={look(inbox)}>
         {inside('inbox', 'Inbox', unread > 0 && (
           <span className="absolute left-1/2 top-1.5 ml-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-2xs font-semibold leading-none tabular-nums text-accent-ink ring-2 ring-panel">

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func TestServicesShareADomainByPath(t *testing.T) {

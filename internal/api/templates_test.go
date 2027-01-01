@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 func (f *fakeControlPlane) Templates(context.Context) ([]templates.Template, error) {
 	return []templates.Template{{Name: "umami", Title: "Umami", Tier: templates.TierVerified, File: "[services.umami]"},
-		{Name: "ghost", Title: "Ghost", Tier: templates.TierCommunity, Catalogue: "slipway", File: "[services.ghost]"}}, nil
+		{Name: "ghost", Title: "Ghost", Tier: templates.TierCommunity, Catalogue: "dokforge", File: "[services.ghost]"}}, nil
 }
 
 func (f *fakeControlPlane) Template(_ context.Context, name, catalogue string) (templates.Template, error) {
@@ -22,8 +22,8 @@ func (f *fakeControlPlane) Template(_ context.Context, name, catalogue string) (
 	case name == "umami" && catalogue == "":
 		return templates.Template{Name: "umami", Title: "Umami", File: "[services.umami]",
 			LogoID: "abc123", Logo: templates.Logo{Type: "image/svg+xml", Data: []byte("<svg/>")}}, nil
-	case name == "ghost" && catalogue == "slipway":
-		return templates.Template{Name: "ghost", Title: "Ghost", Tier: templates.TierCommunity, Catalogue: "slipway", File: "[services.ghost]"}, nil
+	case name == "ghost" && catalogue == "dokforge":
+		return templates.Template{Name: "ghost", Title: "Ghost", Tier: templates.TierCommunity, Catalogue: "dokforge", File: "[services.ghost]"}, nil
 	}
 	return templates.Template{}, controlplane.ErrNotFound
 }
@@ -106,7 +106,7 @@ func TestTemplateRoutes(t *testing.T) {
 		// A community template's file comes only with the template itself.
 		t.Fatalf("list: %d %s", rec.Code, rec.Body)
 	}
-	if rec := serve(t, cp, http.MethodGet, "/api/v1/templates/ghost?catalogue=slipway", ""); rec.Code != http.StatusOK ||
+	if rec := serve(t, cp, http.MethodGet, "/api/v1/templates/ghost?catalogue=dokforge", ""); rec.Code != http.StatusOK ||
 		!strings.Contains(rec.Body.String(), `"tier":"community"`) || !strings.Contains(rec.Body.String(), "services.ghost") {
 		t.Fatalf("get community: %d %s", rec.Code, rec.Body)
 	}
@@ -154,7 +154,7 @@ func TestTemplateLogo(t *testing.T) {
 	if cc := get("/api/v1/templates/umami/logo?v=old").Header().Get("Cache-Control"); strings.Contains(cc, "immutable") {
 		t.Errorf("an old address is kept: %q", cc)
 	}
-	for _, path := range []string{"/api/v1/templates/ghost/logo?catalogue=slipway", "/api/v1/templates/nope/logo"} {
+	for _, path := range []string{"/api/v1/templates/ghost/logo?catalogue=dokforge", "/api/v1/templates/nope/logo"} {
 		if rec := get(path); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d", path, rec.Code)
 		}

@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestEdgeRulesValidation(t *testing.T) {
@@ -128,7 +128,7 @@ func TestPreviewsFollowTheirBasesRules(t *testing.T) {
 	if r := preview(); r != nil {
 		t.Fatalf("after the password went: %+v", r)
 	}
-	// Rules put with the service, as slipway.toml does, reach previews too.
+	// Rules put with the service, as dokforge.toml does, reach previews too.
 	domains[1].Rules = &EdgeRules{Headers: []HeaderRule{{Action: "set", Name: "X-Robots-Tag", Value: "noindex"}}}
 	if _, _, err := s.PutService(ctx, "shop", "", spec, ServiceOptions{Domains: domains}, t0); err != nil {
 		t.Fatal(err)

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // RFC 6238 appendix B, SHA-1, cut to six digits.
@@ -72,9 +72,9 @@ func TestTwoFactorSignIn(t *testing.T) {
 	}
 	c := Client{Address: "10.0.0.1"}
 
-	setup, err := s.NewTOTP(user(), "slipway.example.com")
-	if err != nil || len(setup.Secret) != 32 || !strings.HasPrefix(setup.URI, "otpauth://totp/Slipway:me@example.com%20%28slipway.example.com%29?") ||
-		!strings.Contains(setup.URI, "issuer=Slipway") || !strings.Contains(setup.URI, "secret="+setup.Secret) {
+	setup, err := s.NewTOTP(user(), "dok.example.com")
+	if err != nil || len(setup.Secret) != 32 || !strings.HasPrefix(setup.URI, "otpauth://totp/DokForge:me@example.com%20%28dok.example.com%29?") ||
+		!strings.Contains(setup.URI, "issuer=DokForge") || !strings.Contains(setup.URI, "secret="+setup.Secret) {
 		t.Fatalf("setup %q %q %v", setup.Secret, setup.URI, err)
 	}
 	if !strings.HasPrefix(setup.QR, "<svg") || !strings.HasSuffix(setup.QR, "</svg>") || len(setup.QR) > 30_000 {
@@ -133,7 +133,7 @@ func TestTwoFactorSignIn(t *testing.T) {
 		t.Fatalf("status %+v %v", st, err)
 	}
 
-	// slip login asks for the code too.
+	// dok login asks for the code too.
 	*now = now.Add(totpPeriod * time.Second)
 	if _, err := s.TokenForPassword(ctx, "me@example.com", pw, "", "cli", c); !errors.Is(err, ErrCodeRequired) {
 		t.Fatalf("token without code: %v", err)

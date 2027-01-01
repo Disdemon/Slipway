@@ -19,7 +19,7 @@ CREATE TABLE devices (
 );
 CREATE INDEX devices_user ON devices (user_id);
 
--- The key pair push services know this Slipway by. private_key is sealed.
+-- The key pair push services know this DokForge by. private_key is sealed.
 CREATE TABLE push_key (
     singleton   boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     public_key  text NOT NULL,

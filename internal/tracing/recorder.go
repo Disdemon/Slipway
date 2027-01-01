@@ -23,8 +23,8 @@ import (
 	tracev1 "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/logstore"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/logstore"
 )
 
 // How long recorded requests are kept, and how much room they get.
@@ -36,7 +36,7 @@ const (
 const (
 	// FromHeader is the address of the container that sent spans, as the edge
 	// proxy saw it.
-	FromHeader = "X-Slipway-From"
+	FromHeader = "X-Dokforge-From"
 	// MaxBody is the most one message may have, packed and unpacked.
 	MaxBody     = 4 << 20
 	maxUnpacked = 32 << 20
@@ -307,7 +307,7 @@ func ParseParent(h string) (trace, span string, recorded, ok bool) {
 	return m[1], m[2], flags&1 == 1, true
 }
 
-// Unrecorded marks a request that Slipway itself makes of an app, to see
+// Unrecorded marks a request that DokForge itself makes of an app, to see
 // that it runs, so that an app whose requests are recorded leaves it out.
 func Unrecorded(req *http.Request) {
 	var id [24]byte
@@ -345,7 +345,7 @@ func (r *Recorder) Proxied(q Request) {
 	r.keep(q.Owner, q.Workload, s)
 }
 
-// Search answers slipd's question for requests, or for all there is of one.
+// Search answers dokd's question for requests, or for all there is of one.
 func (r *Recorder) Search(ctx context.Context, req *agentv1.TraceSearchRequest) (*agentv1.TraceSearchReply, error) {
 	r.init()
 	if len(req.GetServiceIds()) > 100 || len(req.GetQuery()) > 200 {

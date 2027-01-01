@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Git hosts deliver at the same time what happened one after the other: two

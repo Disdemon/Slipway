@@ -4,7 +4,7 @@ category = "Communication"
 website = "https://discordtickets.app"
 tags = ["discord", "tickets", "support"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [[inputs]]
   key = "discord_secret"

@@ -9,7 +9,7 @@ CREATE TABLE deploys (
     message     text NOT NULL DEFAULT '',
     -- On a rollback, the deploy whose spec it restores.
     rollback_of integer,
-    -- True for a rollback slipd made because a deploy failed.
+    -- True for a rollback dokd made because a deploy failed.
     automatic   boolean NOT NULL DEFAULT false,
     created_at  timestamptz NOT NULL,
     finished_at timestamptz,

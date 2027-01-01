@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // After a move, the old server passes visitors on until the service's
@@ -33,14 +33,14 @@ type MoveHost struct {
 	// Free is a name with its server's address in it, which can never point
 	// at another one.
 	Free bool `json:"free,omitempty"`
-	// Managed is true when Slipway changes the domain's records itself.
+	// Managed is true when DokForge changes the domain's records itself.
 	Managed bool `json:"managed,omitempty"`
 }
 
 // MoveDNS is where a moved service's domains point.
 type MoveDNS struct {
 	// Address is the public address of the service's server, or empty when
-	// Slipway does not know one.
+	// DokForge does not know one.
 	Address string     `json:"address,omitempty"`
 	Hosts   []MoveHost `json:"hosts"`
 	// Keep is every reason not to delete yet what the moves left, for whoever
@@ -93,7 +93,7 @@ func (cp *ControlPlane) moveDNS(ctx context.Context, svc state.Service) (MoveDNS
 			ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 			defer cancel()
 			// Any name under a wildcard has the wildcard's records.
-			ips, err := cp.lookupHost(ctx, strings.Replace(d.Host, "*.", "slipway-check.", 1))
+			ips, err := cp.lookupHost(ctx, strings.Replace(d.Host, "*.", "dokforge-check.", 1))
 			var missing *net.DNSError
 			switch {
 			case errors.As(err, &missing) && missing.IsNotFound, err == nil && len(ips) == 0:

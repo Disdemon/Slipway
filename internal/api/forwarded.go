@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// BehindProxy wraps the handler slipd serves on its Unix socket, which only
+// BehindProxy wraps the handler dokd serves on its Unix socket, which only
 // the node's Caddy edge proxy reaches (docs/adr/0015-install.md). Every
 // request there comes from the same socket, so the client's address is taken
 // from X-Forwarded-For: Caddy puts the address it saw last. Rate limits on

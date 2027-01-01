@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/tracing"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/tracing"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Defaults for rollouts. See docs/adr/0006-health-gated-deploys-and-rollback.md.
@@ -138,7 +138,7 @@ func HTTPProbe(ctx context.Context, t ProbeTarget) error {
 	if t.Host != "" {
 		req.Host = t.Host
 	}
-	req.Header.Set("User-Agent", "slipway-health-check")
+	req.Header.Set("User-Agent", "dokforge-health-check")
 	client := &http.Client{
 		// A redirect is an answer; following it could leave the container.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -414,7 +414,7 @@ func (w *Workloads) capture(ctx context.Context, name, id string) {
 }
 
 func containerName(workloadName, hash, net string) string {
-	name := "slipway-" + workloadName + "-" + hash[:8]
+	name := "dokforge-" + workloadName + "-" + hash[:8]
 	if net != "" {
 		sum := sha256.Sum256([]byte(net))
 		name += "-" + hex.EncodeToString(sum[:2])

@@ -76,9 +76,9 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 }
 
 export function Button({ variant = 'secondary', size = 'md', busy, className = '', children, disabled, ...rest }: ButtonProps) {
-  // The one thing to do next is teal everywhere; primary and accent are the
-  // same button.
-  const main = 'bg-accent text-accent-ink hover:brightness-110 shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]'
+  // The one thing to do next is the filled button everywhere; primary and
+  // accent are the same button.
+  const main = 'bg-accent text-accent-ink hover:bg-accent/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]'
   const styles = {
     primary: main,
     accent: main,
@@ -332,7 +332,7 @@ export function duration(from?: string, to?: string): string {
   return text(Math.floor(s / 86400), 'd', Math.floor((s % 86400) / 3600), 'h')
 }
 
-// localTimes writes the times in one of slipd's messages, which are in UTC,
+// localTimes writes the times in one of dokd's messages, which are in UTC,
 // as this browser's.
 export const localTimes = (text: string) =>
   text.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g, (t) => dayClock(t))
@@ -406,7 +406,7 @@ export function Overlay({ children, onClose, focus, label, className }: {
 }
 
 // Modal is a dialog over the page. Escape or a click outside closes it, but
-// a slip of the mouse does not throw away what somebody typed. With keep it
+// a dok of the mouse does not throw away what somebody typed. With keep it
 // shows what is not shown again, and only its own button closes it. onBack goes
 // to the dialog before it.
 export function Modal({ title, children, onClose, onBack, wide, keep }: { title: ReactNode; children: ReactNode; onClose: () => void; onBack?: () => void; wide?: boolean; keep?: boolean }) {
@@ -513,7 +513,7 @@ export function Loading({ rows = 3, className = 'p-6' }: { rows?: number; classN
 }
 
 type Toast = { text: string; kind: 'done' | 'note' | 'failed' }
-const say = (detail: Toast) => void window.dispatchEvent(new CustomEvent('slipway:toast', { detail }))
+const say = (detail: Toast) => void window.dispatchEvent(new CustomEvent('dokforge:toast', { detail }))
 
 // toast says in the corner that something was done, for a few seconds.
 export const toast = (text: string) => say({ text, kind: 'done' })
@@ -533,8 +533,8 @@ export function Toaster() {
       setList((l) => [...l.filter((x) => x.text !== t.text).slice(-2), t])
       window.setTimeout(() => drop(t.id), t.kind === 'failed' ? 12_000 : 3500)
     }
-    window.addEventListener('slipway:toast', on)
-    return () => window.removeEventListener('slipway:toast', on)
+    window.addEventListener('dokforge:toast', on)
+    return () => window.removeEventListener('dokforge:toast', on)
   }, [])
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar)+1.25rem)] z-50 flex flex-col items-center gap-2 px-4">
@@ -551,19 +551,29 @@ export function Toaster() {
 
 export const shortCommit = (c?: string) => (c ? c.slice(0, 7) : '')
 
-// Mark is the Bow wave (site/public/favicon.svg).
+// Mark is the Stacked D (site/public/favicon.svg): three containers, the lowest
+// fresh from the forge.
 export function Mark() {
   return (
     <svg viewBox="0 0 64 64" className="size-7 shrink-0" aria-hidden>
       <defs>
-        <linearGradient id="slipway-mark" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2dd4bf" />
-          <stop offset="1" stopColor="#0f766e" />
+        <linearGradient id="mark-tile" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#2b2723" />
+          <stop offset="1" stopColor="#151210" />
         </linearGradient>
+        <linearGradient id="mark-hot" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fdba3b" />
+          <stop offset=".5" stopColor="#f9731a" />
+          <stop offset="1" stopColor="#dc2c1b" />
+        </linearGradient>
+        <clipPath id="mark-d"><path d="M17 12h14a20 20 0 0 1 0 40H17a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z" /></clipPath>
       </defs>
-      <rect width="64" height="64" rx="15" fill="url(#slipway-mark)" />
-      <path d="M10 44C27 45 42 36 53 12c3 25-10 38-33 39z" fill="#fff" />
-      <path d="M10 53.5h20M16 58.5h12" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".75" />
+      <rect width="64" height="64" rx="15" fill="url(#mark-tile)" />
+      <g clipPath="url(#mark-d)">
+        <path d="M14 12h38v11.3H14z" fill="#fff" />
+        <path d="M14 26.35h38v11.3H14z" fill="#a8a5a2" />
+        <path d="M14 40.7h38V52H14z" fill="url(#mark-hot)" />
+      </g>
     </svg>
   )
 }

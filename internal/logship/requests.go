@@ -8,12 +8,12 @@ import (
 	"slices"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/logstore"
-	"github.com/Disdemon/Slipway/internal/traffic"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/logstore"
+	"github.com/Disdemon/DokForge/internal/traffic"
 )
 
-// Search answers slipd's search of the node's stored lines.
+// Search answers dokd's search of the node's stored lines.
 func (s *Shipper) Search(ctx context.Context, req *agentv1.LogSearchRequest) (*agentv1.LogSearchReply, error) {
 	if len(req.GetQuery()) > 200 {
 		return nil, errors.New("search for at most 200 characters")
@@ -55,7 +55,7 @@ func queryOf(req *agentv1.LogSearchRequest) logstore.Query {
 	return q
 }
 
-// Counts answers slipd's question how many lines a search has over time.
+// Counts answers dokd's question how many lines a search has over time.
 func (s *Shipper) Counts(ctx context.Context, req *agentv1.LogCountsRequest) (*agentv1.LogCountsReply, error) {
 	from, step := req.GetSearch().GetSinceNanos(), req.GetStepNanos()
 	span := req.GetSearch().GetUntilNanos() - from
@@ -183,5 +183,5 @@ func (s *Shipper) TestDrain(ctx context.Context, d *agentv1.LogDrain) error {
 	ctx, cancel := context.WithTimeout(ctx, drainTimeout)
 	defer cancel()
 	return Post(ctx, s.drains.client, s.UserAgent, d, []Record{{Time: time.Now().UTC(), Stream: logstore.Stdout,
-		Message: "A test line from Slipway.", Server: server}})
+		Message: "A test line from DokForge.", Server: server}})
 }

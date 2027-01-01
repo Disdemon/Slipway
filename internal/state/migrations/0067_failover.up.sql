@@ -5,7 +5,7 @@ CREATE TABLE failovers (
     -- preparing, switching, copying, on, leaving or off, and since when.
     stage        text NOT NULL,
     since        timestamptz NOT NULL,
-    -- Why Slipway turned it off by itself.
+    -- Why DokForge turned it off by itself.
     message      text NOT NULL DEFAULT '',
     -- The Debian release both copies run on, by its code name.
     codename     text NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE failovers (
 );
 
 -- Where its copies and keepers are. node_id is null once that server was
--- removed from Slipway.
+-- removed from DokForge.
 CREATE TABLE failover_parts (
     service_id text NOT NULL REFERENCES failovers (service_id) ON DELETE CASCADE,
     kind       text NOT NULL CHECK (kind IN ('copy', 'keeper')),

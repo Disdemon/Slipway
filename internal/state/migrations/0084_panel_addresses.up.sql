@@ -3,7 +3,7 @@
 CREATE TABLE panel_addresses (
     domain     text PRIMARY KEY,
     -- Whether links, webhooks and sign-ins use it. With none, they use the
-    -- address Slipway was installed with.
+    -- address DokForge was installed with.
     main       boolean NOT NULL DEFAULT false,
     -- Whether it becomes that by itself, once it was seen to lead here.
     wants_main boolean NOT NULL DEFAULT true,

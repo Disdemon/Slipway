@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/imageauth"
 )
 
 func TestSplitImage(t *testing.T) {
@@ -117,7 +117,7 @@ func TestDigest(t *testing.T) {
 			t.Errorf("%s: %v", image, err)
 		}
 	}
-	// Outside tests a name never leads to slipd's own machine.
+	// Outside tests a name never leads to dokd's own machine.
 	if _, err := NewDigests(nil).Digest(ctx, host+"/acme/web:1", nil); err == nil || !strings.Contains(err.Error(), "not an address of a registry") {
 		t.Errorf("loopback: %v", err)
 	}

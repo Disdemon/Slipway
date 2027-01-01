@@ -9,7 +9,7 @@ coverage.*
 # Web
 web/node_modules/
 web/dist/
-# The built dashboard slipd embeds (make web)
+# The built dashboard dokd embeds (make web)
 internal/webui/dist/*
 !internal/webui/dist/.gitkeep
 

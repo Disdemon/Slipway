@@ -5,7 +5,7 @@ website = "https://libredb.org/"
 tags = ["database", "sql"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["libredb-studio.ADMIN_PASSWORD", "libredb-studio.USER_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.libredb-studio]

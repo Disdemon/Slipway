@@ -23,10 +23,10 @@ export function SearchBox({ onSignOut }: { onSignOut: () => void }) {
       }
     }
     window.addEventListener('keydown', onKey)
-    window.addEventListener('slipway:palette', show)
+    window.addEventListener('dokforge:palette', show)
     return () => {
       window.removeEventListener('keydown', onKey)
-      window.removeEventListener('slipway:palette', show)
+      window.removeEventListener('dokforge:palette', show)
     }
   }, [])
   if (!open) return null

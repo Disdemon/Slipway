@@ -22,8 +22,8 @@ export function Shortcuts() {
   const project = route.page === 'project' ? route : undefined
   useEffect(() => {
     const on = () => setHelp(true)
-    window.addEventListener('slipway:shortcuts', on)
-    return () => window.removeEventListener('slipway:shortcuts', on)
+    window.addEventListener('dokforge:shortcuts', on)
+    return () => window.removeEventListener('dokforge:shortcuts', on)
   }, [])
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -43,7 +43,7 @@ export function Shortcuts() {
       } else if (key === 'g') armed.current = Date.now() + 1500
       else if (key === 'c' && project) {
         e.preventDefault()
-        window.dispatchEvent(new Event('slipway:create'))
+        window.dispatchEvent(new Event('dokforge:create'))
       } else if (e.key === '?') setHelp(true)
     }
     window.addEventListener('keydown', on)

@@ -4,7 +4,7 @@
 # Run it as root on a new Ubuntu 22.04/24.04 or Debian 12 server with a
 # public address, nothing else installed:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/test/five-minutes/measure.sh | sudo sh
+#   curl -fsSL https://raw.githubusercontent.com/Disdemon/DokForge/main/test/five-minutes/measure.sh | sudo sh
 #
 # It runs the installer the way the docs say, makes the owner account,
 # signs the CLI in, deploys an app with a domain and waits until that domain
@@ -13,7 +13,7 @@
 # than --budget seconds (300 by default), and 2 if a stage failed.
 #
 # Options:
-#   --version vX.Y.Z   Slipway release to install (default: latest)
+#   --version vX.Y.Z   DokForge release to install (default: latest)
 #   --ref REF          git ref to take install.sh from (default: main)
 #   --domain NAME      dashboard domain; DNS must point here already
 #                      (default: <ip>.sslip.io, as the installer does)
@@ -29,7 +29,7 @@ REF=main
 DOMAIN=""
 IMAGE="nginx:1.27-alpine"
 BUDGET=300
-REPO="Disdemon/Slipway"
+REPO="Disdemon/DokForge"
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -58,7 +58,7 @@ fail() {
 START=$(now)
 
 # 1. Install, exactly as the docs say.
-say "Installing Slipway $VERSION"
+say "Installing DokForge $VERSION"
 args="--version $VERSION"
 [ -n "$DOMAIN" ] && args="$args --domain $DOMAIN"
 # shellcheck disable=SC2086
@@ -67,7 +67,7 @@ INSTALLED=$(now)
 
 # The installer's choice of domain, when none was given.
 if [ -z "$DOMAIN" ]; then
-	DOMAIN=$(sed -n 's|^SLIPD_PUBLIC_URL=https://||p' /etc/slipway/slipd.env)
+	DOMAIN=$(sed -n 's|^DOKD_PUBLIC_URL=https://||p' /etc/dokforge/dokd.env)
 fi
 [ -n "$DOMAIN" ] || fail "reading the dashboard domain"
 
@@ -78,18 +78,18 @@ PASSWORD=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)
 (
 	set -a
 	# shellcheck disable=SC1091 # written by the installer
-	. /etc/slipway/slipd.env
+	. /etc/dokforge/dokd.env
 	set +a
-	printf '%s\n' "$PASSWORD" | /usr/local/bin/slipd admin create --email "$EMAIL" >/dev/null
+	printf '%s\n' "$PASSWORD" | /usr/local/bin/dokd admin create --email "$EMAIL" >/dev/null
 ) || fail "making the owner account"
-printf '%s\n' "$PASSWORD" | slip --server "https://$DOMAIN" login --email "$EMAIL" --password-stdin >/dev/null || fail "signing in"
+printf '%s\n' "$PASSWORD" | dok --server "https://$DOMAIN" login --email "$EMAIL" --password-stdin >/dev/null || fail "signing in"
 SIGNED_IN=$(now)
 
-# 3. Deploy an app with a domain under the dashboard's. slip run returns
+# 3. Deploy an app with a domain under the dashboard's. dok run returns
 # once the new container passes its health check.
 APP="hello.$DOMAIN"
 say "Deploying $IMAGE at https://$APP"
-slip --server "https://$DOMAIN" run --name hello --image "$IMAGE" --domain "$APP" >/dev/null || fail deploy
+dok --server "https://$DOMAIN" run --name hello --image "$IMAGE" --domain "$APP" >/dev/null || fail deploy
 DEPLOYED=$(now)
 
 # 4. The app answers over HTTPS, with a certificate curl trusts.

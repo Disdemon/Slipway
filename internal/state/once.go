@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Services that run once per deploy, and services whose deploys wait for
@@ -31,7 +31,7 @@ type Wait struct {
 
 // waitsColumn lists what a service's pending deploy waits for: the services
 // it names, still there, whose latest deploy has not ended well or which are
-// being built. A rollback Slipway made waits for nothing: what it brings back
+// being built. A rollback DokForge made waits for nothing: what it brings back
 // ran before.
 const waitsColumn = `CASE WHEN s.spec ? 'wait_for' AND dl.status = 'pending' AND NOT dl.automatic THEN
 	(SELECT jsonb_agg(jsonb_build_object('service', o.name, 'state', CASE

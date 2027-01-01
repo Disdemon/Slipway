@@ -4,7 +4,7 @@ description: Find known security holes in the images your apps run, and stop a d
 sidebar: { order: 17 }
 ---
 
-Your app is built on software by others: a base image, its packages and your libraries. When a hole in one of them becomes known, Slipway can tell you, and can keep a new version with a serious one from going live.
+Your app is built on software by others: a base image, its packages and your libraries. When a hole in one of them becomes known, DokForge can tell you, and can keep a new version with a serious one from going live.
 
 ## Turn it on
 
@@ -19,9 +19,9 @@ Every app and database is scanned within the day, and again each day after, beca
 Open an app and choose **More → Security**, or run:
 
 ```sh
-slip scan --project shop web          # holes that have a fix
-slip scan --project shop --all web    # also those without one
-slip scan --project shop --now web    # look again first
+dok scan --project shop web          # holes that have a fix
+dok scan --project shop --all web    # also those without one
+dok scan --project shop --now web    # look again first
 ```
 
 - **Have a fix** lists what you can do something about, worst first: the package, the version you have, and the one that mends it.
@@ -57,8 +57,8 @@ Some holes do not matter for your app, for example one in a program it never sta
 For a stopped deployment, **Accept it and deploy** does both. From a terminal:
 
 ```sh
-slip scan accept --project shop --deploy 12 web CVE-2024-1234
-slip scan accept --project shop --undo web CVE-2024-1234
+dok scan accept --project shop --deploy 12 web CVE-2024-1234
+dok scan accept --project shop --undo web CVE-2024-1234
 ```
 
 It takes the Developer role, and is written in the [audit log](/guides/activity-and-audit/).

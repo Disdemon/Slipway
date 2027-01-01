@@ -65,7 +65,7 @@ func TestStepCheck(t *testing.T) {
 		{Tool: ToolScale, Service: "web", Replicas: 0},
 		{Tool: ToolScale, Service: "web", Replicas: MaxReplicas + 1},
 		{Tool: ToolSetEnv, Service: "web", Key: "1BAD"},
-		{Tool: ToolSetEnv, Service: "web", Key: "SLIPWAY_PRIVATE_HOST", Value: "x"},
+		{Tool: ToolSetEnv, Service: "web", Key: "DOKFORGE_PRIVATE_HOST", Value: "x"},
 		{Tool: ToolSetEnv, Service: "web", Key: "K", Value: strings.Repeat("x", 5000)},
 	}
 	for _, s := range bad {

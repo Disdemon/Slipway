@@ -23,8 +23,8 @@ everything else; a self-hosted PaaS that only knows GitHub misses them.
 
 **A connection per host.** An admin saves one access token per host:
 gitlab.com or any self-hosted GitLab, any Gitea or Forgejo server, or a
-Bitbucket Cloud workspace (Settings → Git hosts, or `slip git connect`).
-Slipway checks the token against the host's API before saving it, records
+Bitbucket Cloud workspace (Settings → Git hosts, or `dok git connect`).
+DokForge checks the token against the host's API before saving it, records
 who it acts as, and seals it like every other secret (ADR-027). Bitbucket
 Data Center is not supported: its API is a different product. Connecting
 and disconnecting are audited as `git.connect` and `git.disconnect`.
@@ -32,15 +32,15 @@ and disconnecting are audited as `git.connect` and `git.disconnect`.
 A connection covers the repositories under its address (and its workspace,
 on Bitbucket). For those it:
 
-- **lists repositories** in Create, beside GitHub's (`slip git repos`);
+- **lists repositories** in Create, beside GitHub's (`dok git repos`);
 - **clones private repositories**: builds, branch lookups and reading
-  Compose files and slipway.toml use its token when the service has none
+  Compose files and dokforge.toml use its token when the service has none
   of its own. A service's own token still comes first;
 - **adds its webhook** to each repository a service or stack is built
   from, once, when the service is saved or the host is connected (audited
   as `git.webhook.add`), and removes them when the connection goes. It
   needs `--public-url`, as the GitHub App does;
-- **marks each commit** with its build and deploy, as `slipway/<service>`,
+- **marks each commit** with its build and deploy, as `dokforge/<service>`,
   linking to the service in the dashboard;
 - **comments on merge and pull requests** with their preview links, one
   comment kept up to date (ADR-009).
@@ -67,7 +67,7 @@ takes any host's deliveries; `/hooks/github/<id>` keeps working.
 | Gitea, Forgejo | push | `synchronized` | `after` all zeros |
 | Bitbucket | repo:push, one change per branch | `pullrequest:updated` with a new head | `new` is null |
 
-Bitbucket names a request's head by a short hash, which Slipway expands
+Bitbucket names a request's head by a short hash, which DokForge expands
 through the API; and it sends `pullrequest:updated` for edits too, so an
 update at the commit already previewed changes nothing.
 
@@ -76,7 +76,7 @@ its author can write to the target repository, checked through the host:
 GitLab's effective membership (Developer or above), Gitea's collaborator
 permission (write, admin or owner), Bitbucket's effective repository
 permissions. Bitbucket answers that only to a token with admin rights on
-the repository; without one, fork requests get no preview, and Slipway
+the repository; without one, fork requests get no preview, and DokForge
 says why.
 
 **Builds.** BuildKit sends a `GIT_AUTH_TOKEN` as the password of the user
@@ -85,7 +85,7 @@ wants `x-token-auth`, so for bitbucket.org the builder passes a whole
 `GIT_AUTH_HEADER` instead, scoped to that host like the token.
 
 **Without a connection** a service can still have its own token and a
-webhook pasted by hand, now in any host's format; `slip webhook` and the
+webhook pasted by hand, now in any host's format; `dok webhook` and the
 dashboard name each host's fields. Statuses and comments then work for
 gitlab.com and bitbucket.org, whose APIs are at known addresses; a
 self-hosted GitLab or Gitea needs its connection for them.
@@ -105,7 +105,7 @@ self-hosted GitLab or Gitea needs its connection for them.
 ## Alternatives considered
 
 - **OAuth apps per host.** Every user would sign in to each host, and
-  slipd would need a client registered on each self-hosted server. A token
+  dokd would need a client registered on each self-hosted server. A token
   is one step and works the same everywhere.
 - **Deploy keys over SSH.** Clone only: no webhooks, statuses or comments,
   and BuildKit would need SSH agent forwarding on every builder.

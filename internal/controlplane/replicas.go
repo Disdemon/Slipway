@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Replicas: copies of a stateless service on several servers. Every server
@@ -19,7 +19,7 @@ import (
 // docs/adr/0034-replicas.md.
 
 const (
-	// ReplicaInterval is how often slipd checks where replicas run.
+	// ReplicaInterval is how often dokd checks where replicas run.
 	ReplicaInterval = 15 * time.Second
 	// ReplicaFailover is how long a server is offline before its replicas
 	// start on other servers.

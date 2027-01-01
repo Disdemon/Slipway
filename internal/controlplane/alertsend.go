@@ -10,12 +10,12 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Sending alerts until they arrive: see docs/adr/0130-alerts-that-arrive.md.
 
-// AlertSendInterval is how often slipd looks for messages to try again. New
+// AlertSendInterval is how often dokd looks for messages to try again. New
 // ones go at once.
 const AlertSendInterval = 10 * time.Second
 
@@ -186,7 +186,7 @@ func (cp *ControlPlane) sendInOrder(ctx context.Context, t state.AlertTarget, me
 		if ctx.Err() != nil {
 			return
 		}
-		// One that is on its way is finished when slipd stops: cut off, it
+		// One that is on its way is finished when dokd stops: cut off, it
 		// would not be known whether it arrived.
 		err := cp.sendOne(context.WithoutCancel(ctx), d, send)
 		if err != nil {
@@ -233,7 +233,7 @@ func (cp *ControlPlane) sendOne(ctx context.Context, d state.AlertDelivery, send
 func alertToTell(d state.AlertDelivery) state.Alert {
 	a := d.Alert
 	if a.Investigating {
-		a.Message += " Slipway's AI is investigating: its diagnosis, and any fix it proposes, will be on the service's Diagnosis tab."
+		a.Message += " DokForge's AI is investigating: its diagnosis, and any fix it proposes, will be on the service's Diagnosis tab."
 	}
 	if d.Unannounced {
 		a.Message += fmt.Sprintf(" This started at %s, but the message about it could not be delivered here.", a.StartedAt.UTC().Format(alertTimeFormat))

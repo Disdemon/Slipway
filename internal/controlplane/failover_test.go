@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/failover"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/failover"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // copyRig has the Postgres database shop/db on n1, an app on n4, and two
@@ -89,7 +89,7 @@ func (g *copyRig) lose(node string) {
 	delete(g.patroni, node)
 }
 
-// settle has every connected server run what it is told to, and slipd look
+// settle has every connected server run what it is told to, and dokd look
 // after second copies, until nothing changes.
 func (g *copyRig) settle() {
 	g.t.Helper()

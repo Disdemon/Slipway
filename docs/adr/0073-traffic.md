@@ -5,7 +5,7 @@
 
 ## Context
 
-Slipway showed what a service uses, not what its visitors get. How many
+DokForge showed what a service uses, not what its visitors get. How many
 requests came in, how many failed and how slow they were could only be worked
 out from single lines of the request logs (ADR-051). It is the first thing
 people look for when something feels wrong, and nothing alerted when a running
@@ -19,19 +19,19 @@ minute's counts for the workload: by status class, bytes sent, and a histogram
 of response times. The proxy, the visitor and the app notice nothing, and there
 is no script in anyone's pages.
 
-- Minutes go to slipd with the metrics (ADR-014), at the same moment, and are
+- Minutes go to dokd with the metrics (ADR-014), at the same moment, and are
   sent again until it takes them. A minute is stored once, so a repeat adds
   nothing. A line read after its minute was sent counts in the next one.
 - The histogram has fixed bounds, from 1 ms to 30 s. Counts of replicas, servers
   and minutes can then be added up, which percentiles cannot. A percentile is
   estimated within its bucket, and shown as such: "half were as fast as this".
   The bounds never change, since servers of different versions report to one
-  slipd.
+  dokd.
 - A request the visitor gave up on (status 0) counts as a 4xx. A WebSocket
   counts as answered but has no response time: it lasts as long as the visit.
 - The maintenance page's answers are not counted: they are not the service's.
 
-slipd keeps them 7 days in `workload_traffic`, a row for each minute that had
+dokd keeps them 7 days in `workload_traffic`, a row for each minute that had
 requests, and leaves them out of its own backups as it does metrics.
 
 **Pages are counted on request, on the servers.** Which pages are busy, slow or
@@ -57,7 +57,7 @@ requests together and each service's share.
 - Traffic needs request logs, which are on by default. Switched off, the
   dashboard says so.
 - Only requests through a domain are counted, not those between services. The
-  redirect from HTTP to HTTPS is not counted either. Slipway's own uptime
+  redirect from HTTP to HTTPS is not counted either. DokForge's own uptime
   checks are, like any visitor's.
 - Counts not sent yet are lost when the agent restarts, usually under a minute.
 - A server with an older agent sends none until it is upgraded.

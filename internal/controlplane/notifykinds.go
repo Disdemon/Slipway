@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // The alert channels of docs/adr/0082-more-alert-channels.md: chat services
@@ -88,9 +88,9 @@ func checkKeyed(req ChannelRequest) (address, secret string, err error) {
 func alertTitle(a state.Alert) string {
 	switch {
 	case a.Rule == "test":
-		return "Slipway alerts work"
+		return "DokForge alerts work"
 	case a.Rule == RuleUpdate:
-		return "Slipway " + a.Subject
+		return "DokForge " + a.Subject
 	case a.Firing:
 		return "🔴 " + ruleName(a.Rule) + ": " + a.Subject
 	default:
@@ -136,7 +136,7 @@ func (cp *ControlPlane) teamsMessage(a state.Alert) map[string]any {
 	body = append(body, line(map[string]any{"text": alertTime(a).Format(alertTimeFormat), "isSubtle": true, "size": "Small"}))
 	card := map[string]any{"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.2", "body": body}
 	if link := cp.alertLink(a); link != "" {
-		card["actions"] = []any{map[string]any{"type": "Action.OpenUrl", "title": "Open in Slipway", "url": link}}
+		card["actions"] = []any{map[string]any{"type": "Action.OpenUrl", "title": "Open in DokForge", "url": link}}
 	}
 	return map[string]any{"type": "message", "attachments": []any{map[string]any{
 		"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": nil, "content": card}}}
@@ -153,7 +153,7 @@ func (cp *ControlPlane) googleChatMessage(a state.Alert) map[string]any {
 	}
 	text += "\n_" + alertTime(a).Format(alertTimeFormat) + "_"
 	if link := cp.alertLink(a); link != "" {
-		text += "\n<" + link + "|Open in Slipway>"
+		text += "\n<" + link + "|Open in DokForge>"
 	}
 	return map[string]any{"text": text}
 }
@@ -165,12 +165,12 @@ func (cp *ControlPlane) mattermostMessage(a state.Alert) map[string]any {
 		return clipRunes(strings.NewReplacer("@", "@\u2060", "[", `\[`).Replace(s), n)
 	}
 	title := clipRunes(strings.ReplaceAll(alertTitle(a), "@", "@\u2060"), 250)
-	at := map[string]any{"fallback": title, "color": pick(a, "#14B8A6", "#E5484D", "#30A46C"), "title": title,
+	at := map[string]any{"fallback": title, "color": pick(a, "#71717A", "#E5484D", "#30A46C"), "title": title,
 		"text": strings.TrimSpace(plain(a.Message, 3000) + "\n\n" + alertTime(a).Format(alertTimeFormat))}
 	if link := cp.alertLink(a); link != "" {
 		at["title_link"] = link
 	}
-	return map[string]any{"username": "Slipway", "attachments": []any{at}}
+	return map[string]any{"username": "DokForge", "attachments": []any{at}}
 }
 
 // sendKeyed sends an alert to a channel of keyedKinds.
@@ -206,17 +206,17 @@ func (cp *ControlPlane) sendKeyed(ctx context.Context, c state.AlertChannel, a s
 		token, user, _ := strings.Cut(c.Secret, ":")
 		m := map[string]any{"token": token, "user": user, "title": title, "message": clipRunes(message, 1000), "timestamp": alertTime(a).Unix()}
 		if link != "" && len(link) <= 512 {
-			m["url"], m["url_title"] = link, "Open in Slipway"
+			m["url"], m["url_title"] = link, "Open in DokForge"
 		}
 		return cp.postAlert(ctx, "Pushover", cp.pushoverAPI, nil, m, token, user)
 	default: // PagerDuty
 		// The same key ends the incident that it began. An alert's number
-		// alone could be another Slipway's.
+		// alone could be another DokForge's.
 		event := map[string]any{"routing_key": c.Secret, "event_action": "trigger",
-			"dedup_key": "slipway-" + strconv.FormatInt(a.ID, 10) + "-" + strconv.FormatInt(a.StartedAt.Unix(), 10),
-			"client":    "Slipway",
+			"dedup_key": "dokforge-" + strconv.FormatInt(a.ID, 10) + "-" + strconv.FormatInt(a.StartedAt.Unix(), 10),
+			"client":    "DokForge",
 			"payload": map[string]any{
-				"summary":        clipRunes(cmp.Or(pick(a, "A test from Slipway", "", ""), ruleName(a.Rule)+": "+a.Subject), 1000),
+				"summary":        clipRunes(cmp.Or(pick(a, "A test from DokForge", "", ""), ruleName(a.Rule)+": "+a.Subject), 1000),
 				"source":         clipRunes(a.Subject, 250),
 				"severity":       pick(a, "info", "error", "error"),
 				"timestamp":      a.StartedAt.UTC().Format(time.RFC3339),
@@ -256,7 +256,7 @@ func (cp *ControlPlane) postAlert(ctx context.Context, service, address string, 
 		req.Header[k] = v
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Slipway-Alerts/1")
+	req.Header.Set("User-Agent", "DokForge-Alerts/1")
 	resp, err := cp.alertClient().Do(req)
 	if err != nil {
 		var uerr *url.Error

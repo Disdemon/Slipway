@@ -28,7 +28,7 @@ import (
 	"strings"
 )
 
-const module = "github.com/Disdemon/Slipway/"
+const module = "github.com/Disdemon/DokForge/"
 
 // source is the API's package, type-checked, and the comments of the module's.
 type source struct {

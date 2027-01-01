@@ -8,10 +8,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// build.args and build.secrets, as Slipway's build variables. See
+// build.args and build.secrets, as DokForge's build variables. See
 // docs/adr/0049-build-variables.md.
 
 // loadBuildArgs reads build.args, a mapping or a list of NAME=value; a name
@@ -94,7 +94,7 @@ func loadTopSecrets(n *yaml.Node, f *File) {
 
 // buildVars turns a built service's arguments and secrets into build
 // variables of p: arguments are plain variables only the build gets, and a
-// secret from the environment is one to set with slip env set --secret.
+// secret from the environment is one to set with dok env set --secret.
 func buildVars(f *File, s Service, p *Plan, env map[string]string, warn func(format string, args ...any)) {
 	vars := map[string]state.BuildScope{}
 	for _, name := range slices.Sorted(maps.Keys(s.Build.Args)) {
@@ -108,11 +108,11 @@ func buildVars(f *File, s Service, p *Plan, env map[string]string, warn func(for
 		case value == nil && set:
 			vars[name] = state.ScopeBuild
 		case value == nil:
-			warn("build.args %s has no value in the file: set it with slip env set --build-only %s %s=...", name, p.Name, name)
+			warn("build.args %s has no value in the file: set it with dok env set --build-only %s %s=...", name, p.Name, name)
 			vars[name] = state.ScopeBuildOnly
 		case set:
 			if current != *value {
-				warn("build.args %s differs from the environment's: Slipway has one value per variable, the environment's is used", name)
+				warn("build.args %s differs from the environment's: DokForge has one value per variable, the environment's is used", name)
 			}
 			vars[name] = state.ScopeBuild
 		default:
@@ -122,7 +122,7 @@ func buildVars(f *File, s Service, p *Plan, env map[string]string, warn func(for
 	}
 	for _, ref := range s.Build.Secrets {
 		if !f.Secrets[ref.Source] {
-			warn("build.secrets %s is left out: only secrets from an environment variable are imported; set it with slip env set --secret --build-only", ref.Source)
+			warn("build.secrets %s is left out: only secrets from an environment variable are imported; set it with dok env set --secret --build-only", ref.Source)
 			continue
 		}
 		if err := state.ValidBuildName(ref.ID); err != nil {

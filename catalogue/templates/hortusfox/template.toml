@@ -5,7 +5,7 @@ website = "https://www.hortusfox.com"
 tags = ["productivity", "photo", "task-management", "php", "mariadb"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["hortusfox.APP_ADMIN_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [[inputs]]
   key = "admin_email"

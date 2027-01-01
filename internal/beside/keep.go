@@ -11,15 +11,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // Other platforms clean up after themselves with Docker's own prune commands,
-// which know nothing of Slipway: "clean volumes" in Dokploy deletes every
+// which know nothing of DokForge: "clean volumes" in Dokploy deletes every
 // volume that no container has. A service that is stopped has none, nor has one
 // whose container is just being replaced, so its data would go. So each volume
-// of Slipway gets a tiny container that holds on to it, for as long as the other
-// platform is there. So do the volumes and the images of an old app that Slipway
+// of DokForge gets a tiny container that holds on to it, for as long as the other
+// platform is there. So do the volumes and the images of an old app that DokForge
 // stopped, or there would be no way back to it after a night.
 
 const (
@@ -27,14 +27,14 @@ const (
 	keepImage = "alpine:3.22"
 	// keepEvery is how often the volumes are looked at.
 	keepEvery = 20 * time.Second
-	// volumePrefix is how the names of Slipway's volumes begin.
-	volumePrefix = "slipway-"
+	// volumePrefix is how the names of DokForge's volumes begin.
+	volumePrefix = "dokforge-"
 	// keepsImage is before the ID of an image in the label of the container
 	// that holds on to it. No volume's name has a colon.
 	keepsImage = "image:"
 	// holdPath is where the agent's own program is in such a container, which
 	// may have no other that does nothing.
-	holdPath = "/slipway-hold"
+	holdPath = "/dokforge-hold"
 )
 
 // KeeperDocker is what a Keeper needs from Docker. *docker.Client implements
@@ -50,7 +50,7 @@ type KeeperDocker interface {
 	RemoveContainerVolumes(ctx context.Context, id string) error
 }
 
-// Keeper keeps the volumes of Slipway from being cleaned up by another platform
+// Keeper keeps the volumes of DokForge from being cleaned up by another platform
 // on the server.
 type Keeper struct {
 	Docker KeeperDocker
@@ -240,7 +240,7 @@ func (k *Keeper) start(ctx context.Context, keeps string, cfg docker.ContainerCo
 	cfg.HostConfig.NetworkMode = "none"
 	cfg.HostConfig.RestartPolicy = docker.RestartPolicy{Name: "unless-stopped"}
 	sum := sha256.Sum256([]byte(keeps))
-	id, err := k.Docker.CreateContainer(ctx, "slipway-keep-"+hex.EncodeToString(sum[:6]), cfg)
+	id, err := k.Docker.CreateContainer(ctx, "dokforge-keep-"+hex.EncodeToString(sum[:6]), cfg)
 	if err != nil {
 		return err
 	}

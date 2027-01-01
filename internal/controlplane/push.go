@@ -21,13 +21,13 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Notifications on members' own devices, over Web Push; see
 // docs/adr/0115-on-your-phone.md.
 
-// pushServices are the hosts browsers get their messages from. slipd sends
+// pushServices are the hosts browsers get their messages from. dokd sends
 // nowhere else, whatever address a member's browser claims to have.
 var pushServices = []string{
 	"fcm.googleapis.com",         // Chrome, Edge on Android, Brave, Opera, Samsung Internet
@@ -37,7 +37,7 @@ var pushServices = []string{
 }
 
 // pushSubject is who push services can turn to about the messages.
-const pushSubject = "https://github.com/Disdemon/Slipway"
+const pushSubject = "https://github.com/Disdemon/DokForge"
 
 // pushFor is how long a push service keeps a message for a device that is
 // off or has no connection.
@@ -103,7 +103,7 @@ func (cp *ControlPlane) AddDevice(ctx context.Context, userID string, req Device
 	}
 	u, err := url.Parse(req.URL)
 	if err != nil || len(req.URL) > 2000 || u.Scheme != "https" || u.User != nil || u.Port() != "" || !isPushService(u.Hostname()) {
-		return invalid("this browser gets its notifications from a service Slipway does not know")
+		return invalid("this browser gets its notifications from a service DokForge does not know")
 	}
 	point, err1 := decodeKey(req.Keys.P256dh)
 	secret, err2 := decodeKey(req.Keys.Auth)
@@ -178,7 +178,7 @@ func (cp *ControlPlane) TestDevice(ctx context.Context, userID, id string) error
 	if err != nil {
 		return err
 	}
-	if err := cp.push(ctx, key, devices[i], PushMessage{Title: "Notifications work", Body: "This is how Slipway tells you when something needs you.", Path: "/", Item: "test"}, webpush.UrgencyHigh); err != nil {
+	if err := cp.push(ctx, key, devices[i], PushMessage{Title: "Notifications work", Body: "This is how DokForge tells you when something needs you.", Path: "/", Item: "test"}, webpush.UrgencyHigh); err != nil {
 		return unavailableError{"the test did not arrive: " + err.Error()}
 	}
 	return nil

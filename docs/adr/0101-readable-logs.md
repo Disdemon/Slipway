@@ -51,7 +51,7 @@ last month.
 - 30 days of hours are 720 rows a container, next to 10,080 for its minutes.
 - Counting reads as much as the search that finds nothing. A month of a busy
   app is not counted in full; a shorter time or a filter is.
-- Agents of an older version answer searches, without levels, which slipd then
+- Agents of an older version answer searches, without levels, which dokd then
   looks at itself. They cannot count: the page says so and shows the lines.
 - Pages of an app are still counted from the request logs, so they go back as
   far as those are kept, and say so.

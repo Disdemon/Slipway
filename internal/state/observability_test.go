@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/traffic"
+	"github.com/Disdemon/DokForge/internal/traffic"
 )
 
 func TestMetrics(t *testing.T) {

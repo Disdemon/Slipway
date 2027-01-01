@@ -21,7 +21,7 @@ const (
 // MaxDevices is how many devices one member can have.
 const MaxDevices = 20
 
-// Device is a browser or an installed Slipway that gets notifications; see
+// Device is a browser or an installed DokForge that gets notifications; see
 // docs/adr/0115-on-your-phone.md.
 type Device struct {
 	ID     string `json:"id"`
@@ -48,7 +48,7 @@ type DeviceKeys struct {
 	Auth   string `json:"auth"`
 }
 
-// PushKey is the key pair push services know this Slipway by.
+// PushKey is the key pair push services know this DokForge by.
 type PushKey struct{ Public, Private string }
 
 const deviceCols = "id, user_id, name, endpoint, keys, wants, created_at, sent_at, error, gone"

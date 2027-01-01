@@ -36,9 +36,9 @@ func virtual(t *testing.T, repo string) (*Verifier, *ca.VirtualSigstore) {
 }
 
 func TestVerify(t *testing.T) {
-	const repo = "Disdemon/Slipway"
+	const repo = "Disdemon/DokForge"
 	v, vs := virtual(t, repo)
-	sums := []byte("abc  slipd-linux-amd64\n")
+	sums := []byte("abc  dokd-linux-amd64\n")
 	release := Identity(repo, "refs/tags/v1.2.3")
 	for _, tc := range []struct {
 		name     string
@@ -51,10 +51,10 @@ func TestVerify(t *testing.T) {
 	}{
 		{name: "the release's own tag", identity: release, issuer: Issuer, data: sums, version: "v1.2.3", tag: "v1.2.3"},
 		{name: "any release tag", identity: release, issuer: Issuer, data: sums, tag: "v1.2.3"},
-		{name: "a changed file", identity: release, issuer: Issuer, data: []byte("abd  slipd-linux-amd64\n"), version: "v1.2.3"},
+		{name: "a changed file", identity: release, issuer: Issuer, data: []byte("abd  dokd-linux-amd64\n"), version: "v1.2.3"},
 		{name: "an older release passed off as newer", identity: release, issuer: Issuer, data: sums, version: "v1.3.0"},
 		{name: "a tag that only starts the same", identity: release, issuer: Issuer, data: sums, version: "v1.2"},
-		{name: "another repository", identity: Identity("someone/Slipway", "refs/tags/v1.2.3"), issuer: Issuer, data: sums, version: "v1.2.3"},
+		{name: "another repository", identity: Identity("someone/DokForge", "refs/tags/v1.2.3"), issuer: Issuer, data: sums, version: "v1.2.3"},
 		{name: "another workflow", identity: "https://github.com/" + repo + "/.github/workflows/ci.yml@refs/tags/v1.2.3", issuer: Issuer, data: sums},
 		{name: "a branch", identity: Identity(repo, "refs/heads/main"), issuer: Issuer, data: sums},
 		{name: "a branch named like a tag", identity: Identity(repo, "refs/heads/refs/tags/v1.2.3"), issuer: Issuer, data: sums},
@@ -85,16 +85,16 @@ func TestVerify(t *testing.T) {
 // The templates published between releases are signed by their own workflow, on
 // the main branch only: a pull request runs it too.
 func TestVerifyTemplatesWorkflow(t *testing.T) {
-	const repo = "Disdemon/Slipway"
+	const repo = "Disdemon/DokForge"
 	v, vs := virtual(t, repo)
 	v.Workflow, v.Ref = TemplatesWorkflow, "refs/heads/main"
 	data := []byte("index")
 	for id, ok := range map[string]bool{
-		identity(repo, TemplatesWorkflow, "refs/heads/main"):              true,
-		identity(repo, TemplatesWorkflow, "refs/heads/other"):             false,
-		identity(repo, TemplatesWorkflow, "refs/pull/7/merge"):            false,
-		identity(repo, Workflow, "refs/heads/main"):                       false,
-		identity("someone/Slipway", TemplatesWorkflow, "refs/heads/main"): false,
+		identity(repo, TemplatesWorkflow, "refs/heads/main"):               true,
+		identity(repo, TemplatesWorkflow, "refs/heads/other"):              false,
+		identity(repo, TemplatesWorkflow, "refs/pull/7/merge"):             false,
+		identity(repo, Workflow, "refs/heads/main"):                        false,
+		identity("someone/DokForge", TemplatesWorkflow, "refs/heads/main"): false,
 	} {
 		entity, err := vs.Sign(id, Issuer, data)
 		if err != nil {
@@ -116,7 +116,7 @@ func TestVerifyTemplatesWorkflow(t *testing.T) {
 
 // A signature made with another certificate authority is not Sigstore's.
 func TestVerifyUntrustedAuthority(t *testing.T) {
-	const repo = "Disdemon/Slipway"
+	const repo = "Disdemon/DokForge"
 	v, _ := virtual(t, repo)
 	_, other := virtual(t, repo)
 	data := []byte("sums")
@@ -130,7 +130,7 @@ func TestVerifyUntrustedAuthority(t *testing.T) {
 }
 
 func TestVerifyNotABundle(t *testing.T) {
-	v, _ := virtual(t, "Disdemon/Slipway")
+	v, _ := virtual(t, "Disdemon/DokForge")
 	for _, b := range []string{"", "not json", "{}", `{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}`} {
 		_, err := v.Verify(context.Background(), []byte("sums"), []byte(b), "v1.2.3")
 		if err == nil || !strings.Contains(err.Error(), "signature") {
@@ -141,7 +141,7 @@ func TestVerifyNotABundle(t *testing.T) {
 
 // A real bundle from the public Sigstore, signed by a GitHub Actions workflow
 // (sigstore-js's own release), checked against the public trusted root as it
-// was: see testdata/README.md. It shows the options slipd uses accept what
+// was: see testdata/README.md. It shows the options dokd uses accept what
 // GitHub and Sigstore really issue, and that the identity is matched against
 // a real certificate.
 func TestVerifyRealBundle(t *testing.T) {
@@ -197,7 +197,7 @@ func TestVerifyRealBundle(t *testing.T) {
 		t.Errorf("ref = %q", ref)
 	}
 	// The same genuine signature is not a release of this repository.
-	v.Repo = "Disdemon/Slipway"
+	v.Repo = "Disdemon/DokForge"
 	if _, err := v.verifyEntity(context.Background(), b, subject, ""); err == nil {
 		t.Error("accepted another project's signature")
 	}

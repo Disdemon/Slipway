@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Slipway",
-  "short_name": "Slipway",
+  "name": "DokForge",
+  "short_name": "DokForge",
   "description": "Your apps, servers and databases.",
   "start_url": "/",
   "scope": "/",

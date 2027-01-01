@@ -15,7 +15,7 @@ func TestData(t *testing.T) {
 	call := func(cookie, method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/api/v1/projects/shop/services/db/"+strings.TrimPrefix("data/"+path, "data//"), strings.NewReader(body))
 		req.Header.Set("Cookie", SessionCookie+"="+cookie)
-		req.Header.Set("X-Slipway-Request", "1")
+		req.Header.Set("X-Dokforge-Request", "1")
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)

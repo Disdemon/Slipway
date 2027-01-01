@@ -13,12 +13,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/cloud"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/cloud"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// Servers Slipway makes at cloud providers. See
+// Servers DokForge makes at cloud providers. See
 // docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 
 const (
@@ -31,7 +31,7 @@ const (
 	// destroyed are checked.
 	cloudInterval = 15 * time.Second
 	// cloudAsking is how long a provider may still be making a server that
-	// it was asked for, before Slipway looks for it there.
+	// it was asked for, before DokForge looks for it there.
 	cloudAsking = 90 * time.Second
 	// cloudUnmade is when a server that its provider does not have was never
 	// made.
@@ -97,7 +97,7 @@ func (cp *ControlPlane) SaveCloudToken(ctx context.Context, provider, token stri
 }
 
 // DeleteCloudToken forgets a provider's token. Servers made with it stay;
-// Slipway can no longer destroy them.
+// DokForge can no longer destroy them.
 func (cp *ControlPlane) DeleteCloudToken(ctx context.Context, provider string) error {
 	return cp.store.DeleteCloudToken(ctx, provider)
 }
@@ -133,7 +133,7 @@ type CreateCloudServerRequest struct {
 	Image    string `json:"image"`
 }
 
-// CloudServers lists the servers Slipway made.
+// CloudServers lists the servers DokForge made.
 func (cp *ControlPlane) CloudServers(ctx context.Context) ([]state.CloudServer, error) {
 	return cp.store.CloudServers(ctx)
 }
@@ -146,14 +146,14 @@ func reachableEndpoint(endpoint string) error {
 		host = endpoint
 	}
 	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
-		return fmt.Errorf("agents dial slipd at %s, which a server elsewhere cannot reach; give slipd a public address or domain", endpoint)
+		return fmt.Errorf("agents dial dokd at %s, which a server elsewhere cannot reach; give dokd a public address or domain", endpoint)
 	}
 	ip, err := netip.ParseAddr(host)
 	if err == nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()) {
-		return fmt.Errorf("agents dial slipd at %s, a private address a cloud server cannot reach; give slipd a public address or domain", endpoint)
+		return fmt.Errorf("agents dial dokd at %s, a private address a cloud server cannot reach; give dokd a public address or domain", endpoint)
 	}
 	if err != nil && !strings.Contains(host, ".") {
-		return fmt.Errorf("agents dial slipd at %s, a local host name a cloud server cannot resolve; give slipd a public address or domain", endpoint)
+		return fmt.Errorf("agents dial dokd at %s, a local host name a cloud server cannot resolve; give dokd a public address or domain", endpoint)
 	}
 	return nil
 }
@@ -189,7 +189,7 @@ func (cp *ControlPlane) CreateCloudServer(ctx context.Context, req CreateCloudSe
 		req.Image = o.Images[0].ID
 	}
 	if !slices.ContainsFunc(o.Images, func(im cloud.Image) bool { return im.ID == req.Image }) {
-		return state.CloudServer{}, &invalidArgError{fmt.Errorf("image %q is not one Slipway installs on", req.Image)}
+		return state.CloudServer{}, &invalidArgError{fmt.Errorf("image %q is not one DokForge installs on", req.Image)}
 	}
 	price := size.Monthly
 	if p, ok := size.Prices[req.Region]; ok {
@@ -229,7 +229,7 @@ func (cp *ControlPlane) CreateCloudServer(ctx context.Context, req CreateCloudSe
 	case err != nil:
 		// It may have been made all the same. cloudPass looks.
 		cp.log.Warn("cloud: no clear answer about a new server", "provider", req.Provider, "name", c.Name, "err", err)
-		c.Message = fmt.Sprintf("%s did not say whether it made the server. Slipway looks for it there in a minute or two.", cloud.Title(c.Provider))
+		c.Message = fmt.Sprintf("%s did not say whether it made the server. DokForge looks for it there in a minute or two.", cloud.Title(c.Provider))
 	default:
 		c = made(c, srv)
 	}
@@ -251,7 +251,7 @@ func (cp *ControlPlane) CreateCloudServer(ctx context.Context, req CreateCloudSe
 func made(c state.CloudServer, srv cloud.Server) state.CloudServer {
 	c.ProviderID, c.IPv4, c.IPv6 = srv.ID, srv.IPv4, srv.IPv6
 	if c.Status == state.CloudCreating {
-		c.Status, c.Message = state.CloudBooting, "Installing Docker and slip-agent; it joins in a few minutes."
+		c.Status, c.Message = state.CloudBooting, "Installing Docker and dok-agent; it joins in a few minutes."
 	}
 	return c
 }

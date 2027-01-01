@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) Brand(context.Context) (state.Brand, error) { return f.brand, nil }

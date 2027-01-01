@@ -1,4 +1,4 @@
--- One GitHub App per Slipway, made from a manifest; see ADR-011.
+-- One GitHub App per DokForge, made from a manifest; see ADR-011.
 CREATE TABLE github_app (
     singleton      boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     app_id         bigint NOT NULL,

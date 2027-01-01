@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestPlanCron(t *testing.T) {
@@ -25,7 +25,7 @@ func TestPlanCron(t *testing.T) {
 		next   time.Time
 	}{
 		{"on time", every, at.Add(5 * time.Second), true, 0, at.Add(time.Minute)},
-		// slipd was down for ten minutes: the newest time runs, the nine
+		// dokd was down for ten minutes: the newest time runs, the nine
 		// before it are missed.
 		{"late", every, at.Add(9*time.Minute + 30*time.Second), true, 9, at.Add(10 * time.Minute)},
 		{"daily, hours late", state.CronJob{Schedule: "0 10 * * *", Timezone: "UTC", NextAt: &at}, at.Add(3 * time.Hour), false, 1,

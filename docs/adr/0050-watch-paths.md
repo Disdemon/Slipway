@@ -22,9 +22,9 @@ should not deploy anything at all.
 - An empty list builds on every push, as before.
 
 **Skip markers are read from the head commit message**, anywhere in it and in
-any case: `[skip deploy]`, `[deploy skip]`, `[skip slipway]`, `[skip ci]`,
+any case: `[skip deploy]`, `[deploy skip]`, `[skip dokforge]`, `[skip ci]`,
 `[ci skip]` and `[no ci]`. They skip every service the push would build, and
-the stacks (`slipway.toml`, Compose) it would apply.
+the stacks (`dokforge.toml`, Compose) it would apply.
 
 **A push is compared with what each service was last built from,** not with
 the push before it. That one may have been skipped by its marker, lost on the
@@ -43,7 +43,7 @@ Manual builds ignore both filters.
 **Where the changed files come from.** The delivery's own commit list is used
 only when the push starts at the commit the service was built from, and the
 host says enough to know the list is whole. Otherwise, and always for
-Bitbucket, which sends no file names, Slipway compares the two commits through
+Bitbucket, which sends no file names, DokForge compares the two commits through
 the host's API with the token it already has for the repository. It asks once
 for each commit compared from, only when a service has watch paths.
 
@@ -53,7 +53,7 @@ under the ten that hosts commonly wait; what is unanswered by then is built.
 
 **A skip is visible.** The delivery's answer names each skipped service and
 why, and the service's timeline records it. A skip by watch paths also gets a
-successful `slipway/<service>` commit status reading `Skipped: ...`, so a
+successful `dokforge/<service>` commit status reading `Skipped: ...`, so a
 required check does not wait for a build that will never come. A skip marker
 gets no status: anyone who can write a commit message could otherwise turn a
 required check green for code that was never built.
@@ -76,10 +76,10 @@ does not touch, so the preview is whole without building it.
   service that built them, and remembers where an image was built after that
   service is removed.
 
-**Declared like the rest of the source.** `watch` in `slipway.toml`,
-`slip run --watch`, `slip watch-paths`, the dashboard's service panel and
+**Declared like the rest of the source.** `watch` in `dokforge.toml`,
+`dok run --watch`, `dok watch-paths`, the dashboard's service panel and
 `PUT /api/v1/projects/{project}/services/{name}/watch`. Changing only the
-watch paths builds nothing. In `slipway.toml`, leaving `watch` out keeps what
+watch paths builds nothing. In `dokforge.toml`, leaving `watch` out keeps what
 the service has, and `watch = []` clears it.
 
 ## Consequences
@@ -89,7 +89,7 @@ the service has, and `watch = []` clears it.
 - A skipped service stays on an older commit than the branch head. Its
   timeline says so, but its current build does not.
 - GitLab and Gitea push deliveries do not say whether a push was forced.
-  Without a token, Slipway reads the delivery's file list, so a force push that
+  Without a token, DokForge reads the delivery's file list, so a force push that
   drops the commit a service was built from can miss what it changed. Build by
   hand after one.
 - A change to a build variable is not a push: it builds the running commit

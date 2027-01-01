@@ -15,7 +15,7 @@ import (
 	"github.com/fxamacker/cbor/v2"
 	"github.com/go-webauthn/webauthn/protocol"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // authenticator is a software passkey for one site.
@@ -95,7 +95,7 @@ func TestPasskeys(t *testing.T) {
 	if _, err := s.CreateUser(ctx, "me@example.com", pw, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, base := range []string{"https://203.0.113.5", "http://slip.example.com", "https://slip"} {
+	for _, base := range []string{"https://203.0.113.5", "http://dok.example.com", "https://dok"} {
 		if PasskeysAvailable(base) {
 			t.Errorf("passkeys at %s", base)
 		}

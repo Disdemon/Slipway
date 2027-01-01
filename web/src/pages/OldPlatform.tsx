@@ -11,7 +11,7 @@ import { Panel } from './Server'
 // which can be undone, and then deleted. See
 // docs/adr/0124-removing-the-other-platform.md.
 
-// here is where an app is in Slipway. Two projects may each have a "db".
+// here is where an app is in DokForge. Two projects may each have a "db".
 const here = (a: OldPlatformApp) => [a.project, a.environment !== 'production' && a.environment, a.service].filter(Boolean).join(' / ')
 const nameOf = (a: OldPlatformApp) => a.part ? `${a.name} / ${a.part}` : a.name
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
@@ -83,7 +83,7 @@ function Delete({ n, p, onClose, onDone }: { n: Node; p: OldPlatform; onClose: (
     <Confirm title={`Delete ${p.title}?`} danger confirm={`Delete ${p.title}`} disabled={!sure}
       onConfirm={async () => { await api.changeOldPlatform(n.id, { do: 'delete', volumes: [...gone], folder }); onDone() }} onClose={onClose}
       body={<div className="space-y-4">
-        <p>{p.title}, all it runs here and the programs it downloaded are deleted for good. Slipway and your apps in it stay as they are{p.others.length > 0 && <>, and so does what is not {p.title}’s: {p.others.join(', ')}</>}.</p>
+        <p>{p.title}, all it runs here and the programs it downloaded are deleted for good. DokForge and your apps in it stay as they are{p.others.length > 0 && <>, and so does what is not {p.title}’s: {p.others.join(', ')}</>}.</p>
         <fieldset className="space-y-2">
           <legend className="text-zinc-200"><b className="font-medium">{gone.size + Number(folder)} ticked {gone.size + Number(folder) === 1 ? 'is' : 'are'} deleted for good</b>, {volumes.length + 1 - gone.size - Number(folder)} unticked stay on the server.</legend>
           <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-xl border border-line">
@@ -112,7 +112,7 @@ function Delete({ n, p, onClose, onDone }: { n: Node; p: OldPlatform; onClose: (
 }
 
 // OldPlatformSteps is the part of the panel about the other platform itself,
-// once Slipway has the ports.
+// once DokForge has the ports.
 export function OldPlatformSteps({ n }: { n: Node }) {
   const [asking, setAsking] = useState<'' | 'off' | 'delete'>('')
   const [error, setError] = useState('')
@@ -148,7 +148,7 @@ export function OldPlatformSteps({ n }: { n: Node }) {
       {error && <ErrorNote>{error}</ErrorNote>}
       {busy ? <p role="status" className="flex items-center gap-2 text-zinc-300"><StatusDot tone="busy" />{working} This can take a few minutes.</p> : p.off ? (
         <>
-          <p className="max-w-3xl text-zinc-400">Nothing of it runs, and nothing was deleted. Give it a few days. If nothing is missing by then, delete it, and this server has only Slipway.</p>
+          <p className="max-w-3xl text-zinc-400">Nothing of it runs, and nothing was deleted. Give it a few days. If nothing is missing by then, delete it, and this server has only DokForge.</p>
           {only.length > 0 && <><p className="text-xs text-amber-200">These ran only there, and are off now</p><Apps apps={only} /></>}
           <div className="flex flex-wrap gap-2"><Button size="sm" disabled={!n.connected} onClick={() => void on()}>Turn it on again</Button><Button size="sm" variant="danger" disabled={!n.connected} onClick={() => setAsking('delete')}>Delete {title}</Button></div>
         </>
@@ -162,7 +162,7 @@ export function OldPlatformSteps({ n }: { n: Node }) {
       {asking === 'off' && <Confirm title={`Turn ${title} off?`} confirm="Turn it off" danger={only.some((a) => a.running)} onClose={() => setAsking('')}
         onConfirm={async () => { await api.changeOldPlatform(n.id, { do: 'off' }); reload() }}
         body={<div className="space-y-3">
-          <p>{title} and all it still runs on this server stop. Nothing is deleted, and you can turn it on again. Your apps in Slipway keep running.</p>
+          <p>{title} and all it still runs on this server stop. Nothing is deleted, and you can turn it on again. Your apps in DokForge keep running.</p>
           <p>Its scheduled jobs and backups stop too. {bare.length === 0 && <>See that your databases have <Link to="/everything/backups" className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">backups here</Link>.</>}</p>
           {bare.length > 0 && <NotCopied apps={bare} label="These have no backups here yet. Give them a schedule first:" />}
           {uncopied.length > 0 && <NotCopied apps={uncopied} bad label="Their data was never copied. You can only copy it while the old ones run." />}
@@ -173,7 +173,7 @@ export function OldPlatformSteps({ n }: { n: Node }) {
   )
 }
 
-const hidden = (n: Node) => `slipway.former.${n.id}`
+const hidden = (n: Node) => `dokforge.former.${n.id}`
 
 // FormerPanel says what was left of a platform that was deleted.
 export function FormerPanel({ n }: { n: Node }) {
@@ -184,7 +184,7 @@ export function FormerPanel({ n }: { n: Node }) {
   return (
     <Panel title={`${f.title} is gone`} more={<Button size="sm" variant="ghost" onClick={() => { localStorage.setItem(hidden(n), '1'); setHide(true) }}>Hide</Button>}>
       <div className="space-y-3 px-5 py-4 text-sm text-zinc-400">
-        <p>This server has only Slipway now.</p>
+        <p>This server has only DokForge now.</p>
         {f.kept.length > 0 && <><p className="text-xs">Left on the server, as you chose or because something else uses it:</p>
           <ul className="space-y-1">{f.kept.map((k) => <li key={k} className="break-all text-xs text-zinc-300">{k}</li>)}</ul></>}
       </div>

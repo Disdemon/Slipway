@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/certs"
-	"github.com/Disdemon/Slipway/internal/cloudflare"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/certs"
+	"github.com/Disdemon/DokForge/internal/cloudflare"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// Wildcard certificates: slipd gets them from Let's Encrypt through
+// Wildcard certificates: dokd gets them from Let's Encrypt through
 // Cloudflare's DNS, renews them, and sends them to the servers that serve
 // names under them. See docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 
@@ -258,7 +258,7 @@ func (cp *ControlPlane) certificateState(ctx context.Context, doc *agentv1.Desir
 		return err
 	}
 	// The server knows the dashboard's installed domain by itself, so it is in
-	// none of what slipd tells it.
+	// none of what dokd tells it.
 	domains := slices.Concat(doc.GetStatusDomains(), []string{dashboards[doc.GetNodeId()]})
 	for _, r := range doc.GetRoutes() {
 		domains = append(domains, r.GetDomain())

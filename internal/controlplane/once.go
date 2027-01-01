@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Services that wait for the deploys of others, such as an app for the
@@ -13,7 +13,7 @@ import (
 // docs/adr/0078-services-that-run-once.md.
 
 // releaseWaiting tells the servers of pending deploys that name others to
-// wait for, when what they wait for is not what this slipd last told them. It
+// wait for, when what they wait for is not what this dokd last told them. It
 // runs after each deploy and build, and every so often for whatever else ends
 // a wait, such as a service being deleted.
 func (cp *ControlPlane) releaseWaiting(ctx context.Context) {

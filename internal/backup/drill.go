@@ -16,16 +16,16 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // Restore drills, base backups and point-in-time restores. See
 // docs/adr/0042-restore-drills-and-pitr.md.
 
 // LabelDrill marks a drill's throwaway database with the workload it copies.
-const LabelDrill = "slipway.drill"
+const LabelDrill = "dokforge.drill"
 
 // A drill's database gets at most a core and a GiB, so it does not starve
 // the services beside it, and this long to start.
@@ -49,7 +49,7 @@ WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')
 const pgCount = pgDatabases + `all=$(dbs "` + pgConn + `" "AND datallowconn") || exit 1
 o=0 r=0
 while IFS= read -r d; do
-  n=$(ask "$d" "$SLIPWAY_SQL") || exit 1
+  n=$(ask "$d" "$DOKFORGE_SQL") || exit 1
   o=$((o + ${n%% *})) r=$((r + ${n##* }))
 done <<END
 $all
@@ -64,9 +64,9 @@ FROM information_schema.tables WHERE ` + mysqlOwn("table_schema") + ` AND table_
 
 // mysqlCount runs mysqlTables, then the queries it made.
 func mysqlCount(client, bin string) string {
-	return client + `ask() { ` + bin + ` --defaults-extra-file=/tmp/slipway.cnf --default-character-set=utf8mb4 -N -B -r; }
-trap 'rm -f /tmp/slipway.cnf' EXIT
-tables=$(printf '%s;\n' "$SLIPWAY_SQL" | ask) || exit 1
+	return client + `ask() { ` + bin + ` --defaults-extra-file=/tmp/dokforge.cnf --default-character-set=utf8mb4 -N -B -r; }
+trap 'rm -f /tmp/dokforge.cnf' EXIT
+tables=$(printf '%s;\n' "$DOKFORGE_SQL" | ask) || exit 1
 if [ -z "$tables" ]; then echo "0 0"; exit 0; fi
 rows=$(printf '%s\n' "$tables" | ask) || exit 1
 o=0 r=0
@@ -102,10 +102,10 @@ type drillEngine struct {
 	// ready exits 0 once the database takes connections for good, not
 	// while its image sets it up.
 	ready []string
-	// count prints "objects rows"; sql, if set, goes in SLIPWAY_SQL.
+	// count prints "objects rows"; sql, if set, goes in DOKFORGE_SQL.
 	count []string
 	sql   string
-	// check runs SLIPWAY_CHECK and prints what it returns.
+	// check runs DOKFORGE_CHECK and prints what it returns.
 	check []string
 	// What its objects and rows are called.
 	objects, rows string
@@ -116,21 +116,21 @@ var drillEngines = map[string]drillEngine{
 		ready:   []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc 'SELECT 1' >/dev/null`},
 		count:   []string{"sh", "-c", pgCount},
 		sql:     countSQL,
-		check:   []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$SLIPWAY_CHECK"`},
+		check:   []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$DOKFORGE_CHECK"`},
 		objects: "tables", rows: "rows",
 	},
 	"mysql": {
-		ready:   []string{"sh", "-c", mysqlClient + `mysqladmin --defaults-extra-file=/tmp/slipway.cnf -h 127.0.0.1 --protocol=TCP ping >/dev/null 2>&1; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
+		ready:   []string{"sh", "-c", mysqlClient + `mysqladmin --defaults-extra-file=/tmp/dokforge.cnf -h 127.0.0.1 --protocol=TCP ping >/dev/null 2>&1; s=$?; rm -f /tmp/dokforge.cnf; exit $s`},
 		count:   []string{"sh", "-c", mysqlCount(mysqlClient, "mysql")},
 		sql:     mysqlTables,
-		check:   []string{"sh", "-c", mysqlClient + `mysql --defaults-extra-file=/tmp/slipway.cnf -N -B -e "$SLIPWAY_CHECK" "$MYSQL_DATABASE"; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
+		check:   []string{"sh", "-c", mysqlClient + `mysql --defaults-extra-file=/tmp/dokforge.cnf -N -B -e "$DOKFORGE_CHECK" "$MYSQL_DATABASE"; s=$?; rm -f /tmp/dokforge.cnf; exit $s`},
 		objects: "tables", rows: "rows",
 	},
 	"mariadb": {
-		ready:   []string{"sh", "-c", mariadbClient + `mariadb-admin --defaults-extra-file=/tmp/slipway.cnf -h 127.0.0.1 --protocol=TCP ping >/dev/null 2>&1; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
+		ready:   []string{"sh", "-c", mariadbClient + `mariadb-admin --defaults-extra-file=/tmp/dokforge.cnf -h 127.0.0.1 --protocol=TCP ping >/dev/null 2>&1; s=$?; rm -f /tmp/dokforge.cnf; exit $s`},
 		count:   []string{"sh", "-c", mysqlCount(mariadbClient, "mariadb")},
 		sql:     mysqlTables,
-		check:   []string{"sh", "-c", mariadbClient + `mariadb --defaults-extra-file=/tmp/slipway.cnf -N -B -e "$SLIPWAY_CHECK" "$MARIADB_DATABASE"; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
+		check:   []string{"sh", "-c", mariadbClient + `mariadb --defaults-extra-file=/tmp/dokforge.cnf -N -B -e "$DOKFORGE_CHECK" "$MARIADB_DATABASE"; s=$?; rm -f /tmp/dokforge.cnf; exit $s`},
 		objects: "tables", rows: "rows",
 	},
 	// The copy runs the image's own command: one mongod, not a replica set,
@@ -141,7 +141,7 @@ var drillEngines = map[string]drillEngine{
 			mongoAuthJS + ` if (Number(db.serverStatus().pid) !== 1) quit(1);`},
 		count: []string{"mongosh", "--quiet", "--host", "127.0.0.1", "--eval", mongoCountJS},
 		check: []string{"mongosh", "--quiet", "--host", "127.0.0.1", "--eval",
-			mongoAuthJS + ` db = db.getSiblingDB(process.env.MONGO_INITDB_DATABASE || "app"); print(String(eval(process.env.SLIPWAY_CHECK)));`},
+			mongoAuthJS + ` db = db.getSiblingDB(process.env.MONGO_INITDB_DATABASE || "app"); print(String(eval(process.env.DOKFORGE_CHECK)));`},
 		objects: "collections", rows: "documents",
 	},
 	// The copy loads dump.rdb, which the drill puts in /data before it
@@ -150,7 +150,7 @@ var drillEngines = map[string]drillEngine{
 		cmd:     []string{"sh", "-c", `exec docker-entrypoint.sh redis-server --appendonly no --requirepass "$REDIS_PASSWORD"`},
 		ready:   []string{"sh", "-c", `REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping 2>/dev/null | grep -q PONG`},
 		count:   []string{"sh", "-c", `REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli info keyspace | tr -d '\r' | awk -F'[:=,]' '/^db[0-9]+:/ {o++; r += $3} END {print o + 0, r + 0}'`},
-		check:   []string{"sh", "-c", `set -f; REDISCLI_AUTH="$REDIS_PASSWORD" exec redis-cli $SLIPWAY_CHECK`},
+		check:   []string{"sh", "-c", `set -f; REDISCLI_AUTH="$REDIS_PASSWORD" exec redis-cli $DOKFORGE_CHECK`},
 		objects: "databases", rows: "keys",
 	},
 }
@@ -163,7 +163,7 @@ func (r *Runner) count(ctx context.Context, id, engineName string) (*agentv1.Bac
 	}
 	var env []string
 	if e.sql != "" {
-		env = []string{"SLIPWAY_SQL=" + e.sql}
+		env = []string{"DOKFORGE_SQL=" + e.sql}
 	}
 	var out bytes.Buffer
 	stderr := &tail{max: 2 << 10}
@@ -185,7 +185,7 @@ func CountCommand(engineName string) (command []string, input string, ok bool) {
 		return e.count, "", ok
 	}
 	// A terminal session takes no variables, so the query comes this way.
-	return []string{"sh", "-c", "SLIPWAY_SQL=$(cat); export SLIPWAY_SQL; " + e.count[2]}, e.sql, true
+	return []string{"sh", "-c", "DOKFORGE_SQL=$(cat); export DOKFORGE_SQL; " + e.count[2]}, e.sql, true
 }
 
 // SameCounts compares what a copy has with what it was made from. Exact is for
@@ -306,7 +306,7 @@ func pull(ctx context.Context, d VolumeDocker, image string) error {
 // gunzipped downloads a job's gzipped object and unzips it to a temporary
 // file, which the caller removes.
 func (r *Runner) gunzipped(ctx context.Context, job *agentv1.Backup) (*os.File, int64, error) {
-	gz, err := os.CreateTemp(r.TempDir, "slipway-drill-*.gz")
+	gz, err := os.CreateTemp(r.TempDir, "dokforge-drill-*.gz")
 	if err != nil {
 		return nil, 0, err
 	}
@@ -322,7 +322,7 @@ func (r *Runner) gunzipped(ctx context.Context, job *agentv1.Backup) (*os.File, 
 	if err != nil {
 		return nil, 0, fmt.Errorf("the backup is not gzipped: %w", err)
 	}
-	f, err := os.CreateTemp(r.TempDir, "slipway-drill-*")
+	f, err := os.CreateTemp(r.TempDir, "dokforge-drill-*")
 	if err != nil {
 		return nil, 0, err
 	}
@@ -393,7 +393,7 @@ func (r *Runner) drill(ctx context.Context, job *agentv1.Backup) (*agentv1.Backu
 			NanoCPUs:    drillCPU,
 		},
 	}
-	id, err := d.CreateContainer(ctx, fmt.Sprintf("slipway-drill-%s-%d", job.GetWorkload(), job.GetNumber()), cfg)
+	id, err := d.CreateContainer(ctx, fmt.Sprintf("dokforge-drill-%s-%d", job.GetWorkload(), job.GetNumber()), cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create the drill's database: %w", err)
 	}
@@ -431,7 +431,7 @@ func (r *Runner) drill(ctx context.Context, job *agentv1.Backup) (*agentv1.Backu
 	if check := job.GetCheck(); check != "" {
 		var out bytes.Buffer
 		stderr := &tail{max: 2 << 10}
-		code, err := r.Docker.Exec(ctx, id, de.check, []string{"SLIPWAY_CHECK=" + check}, &out, stderr)
+		code, err := r.Docker.Exec(ctx, id, de.check, []string{"DOKFORGE_CHECK=" + check}, &out, stderr)
 		if err != nil {
 			return counts, err
 		}
@@ -541,7 +541,7 @@ func (r *Runner) base(ctx context.Context, job *agentv1.Backup) (int64, string, 
 		case <-time.After(10 * time.Second):
 		}
 	}
-	f, err := os.CreateTemp(r.TempDir, "slipway-base-*")
+	f, err := os.CreateTemp(r.TempDir, "dokforge-base-*")
 	if err != nil {
 		return 0, "", err
 	}
@@ -576,16 +576,16 @@ func (r *Runner) base(ctx context.Context, job *agentv1.Backup) (int64, string, 
 // time and then take writes. Postgres replays the log when it first starts.
 const pitrFill = `set -e
 data=/volumes/data/$1
-wal="$data/slipway-restore-wal"
+wal="$data/dokforge-restore-wal"
 find /volumes/data -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 mkdir -p "$data"
-tar -xzf /tmp/slipway-base.tar.gz -C "$data"
-rm -f /tmp/slipway-base.tar.gz
+tar -xzf /tmp/dokforge-base.tar.gz -C "$data"
+rm -f /tmp/dokforge-base.tar.gz
 mkdir -p "$data/pg_wal" "$wal"
 for f in /tmp/*; do
   case "${f##*/}" in [0-9A-F]*) mv "$f" "$wal/" ;; esac
 done
-in="$2/$1"; in="${in%/}/slipway-restore-wal"
+in="$2/$1"; in="${in%/}/dokforge-restore-wal"
 touch "$data/recovery.signal"
 {
   echo "restore_command = 'cp $in/%f %p'"
@@ -613,7 +613,7 @@ func (r *Runner) pitr(ctx context.Context, job *agentv1.Backup) error {
 	if err != nil {
 		return fmt.Errorf("get the base backup and log: %w", err)
 	}
-	f, err := os.CreateTemp(r.TempDir, "slipway-pitr-*")
+	f, err := os.CreateTemp(r.TempDir, "dokforge-pitr-*")
 	if err != nil {
 		return err
 	}
@@ -644,7 +644,7 @@ func (r *Runner) pitr(ctx context.Context, job *agentv1.Backup) error {
 		return fmt.Errorf("create the helper container: %w", err)
 	}
 	defer r.removeHelper(d, id)
-	if err := r.Docker.CopyFile(ctx, id, "/tmp", "slipway-base.tar.gz", size, f); err != nil {
+	if err := r.Docker.CopyFile(ctx, id, "/tmp", "dokforge-base.tar.gz", size, f); err != nil {
 		return fmt.Errorf("copy the base backup into the helper container: %w", err)
 	}
 	for _, w := range wal {
@@ -673,7 +673,7 @@ func (r *Runner) copySegment(ctx context.Context, id string, w *agentv1.WALFile)
 	if !segmentName.MatchString(w.GetName()) {
 		return fmt.Errorf("%q is not a log segment", w.GetName())
 	}
-	gz, err := os.CreateTemp(r.TempDir, "slipway-wal-*.gz")
+	gz, err := os.CreateTemp(r.TempDir, "dokforge-wal-*.gz")
 	if err != nil {
 		return err
 	}

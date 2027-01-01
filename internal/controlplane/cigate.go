@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Deploying a pushed commit only once its CI passes: a service that asks for
@@ -140,7 +140,7 @@ func (cp *ControlPlane) ciLooked(key string, anonymous bool) {
 	cp.ciHolds[key] = now.Add(gap)
 }
 
-// ownStatuses tells Slipway's own commit statuses, which no gate counts, from
+// ownStatuses tells DokForge's own commit statuses, which no gate counts, from
 // everyone else's: those of the services it has, and of previews it had.
 func (cp *ControlPlane) ownStatuses(ctx context.Context) (func(string) bool, error) {
 	services, err := cp.store.ListServices(ctx, "", "")
@@ -160,7 +160,7 @@ func (cp *ControlPlane) ownStatuses(ctx context.Context) (func(string) bool, err
 	}, nil
 }
 
-// statusContext names the commit status Slipway sets for a service.
+// statusContext names the commit status DokForge sets for a service.
 func statusContext(svc state.Service) string { return gitsource.OwnStatusPrefix + svc.Label() }
 
 // previewStatus is the context of a preview's status, which may outlast the
@@ -370,7 +370,7 @@ func (cp *ControlPlane) commitChecks(ctx context.Context, svc state.Service, com
 	}
 	f, path := cp.forge(ctx, svc.ID, *svc.Git)
 	if f == nil {
-		return out, errors.New("Slipway has no token to ask the git host; connect the host in Settings")
+		return out, errors.New("DokForge has no token to ask the git host; connect the host in Settings")
 	}
 	out.checks, err = f.Checks(ctx, path, commit, own)
 	return out, err
@@ -424,7 +424,7 @@ func (cp *ControlPlane) buildHeld(svc state.Service, number int, commit string) 
 }
 
 // pushedKey marks the context of changes a push makes, such as applying a
-// slipway.toml of the repository: what they build is a pushed commit.
+// dokforge.toml of the repository: what they build is a pushed commit.
 type pushedKey struct{}
 
 func fromPush(ctx context.Context) context.Context { return context.WithValue(ctx, pushedKey{}, true) }

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestPathsLeadToOtherServices(t *testing.T) {
@@ -112,7 +112,7 @@ func TestAComposeFilesPathsKeepThePassword(t *testing.T) {
 services:
   web:
     image: web:1
-    labels: {slipway.domains: ` + host + `, slipway.port: "3000"}
+    labels: {dokforge.domains: ` + host + `, dokforge.port: "3000"}
   api:
     image: api:1
     labels:

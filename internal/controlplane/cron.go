@@ -9,9 +9,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/cron"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/cron"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Cron jobs: see docs/adr/0033-cron-jobs.md.
@@ -23,7 +23,7 @@ const (
 	// CronInterval is how often the scheduler looks for jobs that are due.
 	CronInterval = 15 * time.Second
 	// CronLate is how late a scheduled time may be handled and still run;
-	// later than that, slipd was not running, and the run is missed.
+	// later than that, dokd was not running, and the run is missed.
 	CronLate = 2 * time.Minute
 	// CronRetention is how long runs are kept.
 	CronRetention = 30 * 24 * time.Hour

@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { dropDrafts, lostAt } from './drafts'
 
-// A small router over the History API: slipd serves index.html for any path.
+// A small router over the History API: dokd serves index.html for any path.
 //
 //   /                                         projects
 //   /projects/<project>[/<environment>]       the environment's canvas
@@ -41,7 +41,7 @@ export type Route =
 
 const PRODUCTION = 'production'
 
-// base is the path the dashboard is served under: none, as slipd serves it at
+// base is the path the dashboard is served under: none, as dokd serves it at
 // the root of its own domain. The demo on the website has one (ADR-093).
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 
@@ -120,7 +120,7 @@ export const label = (s: { project: string; environment?: string; name: string }
 export function leave(path: string, go: () => void) {
   const lost = lostAt(path)
   if (!lost.length) return go()
-  window.dispatchEvent(new CustomEvent('slipway:leaving', { detail: { lost, go: () => { dropDrafts(path); go() } } }))
+  window.dispatchEvent(new CustomEvent('dokforge:leaving', { detail: { lost, go: () => { dropDrafts(path); go() } } }))
 }
 
 export function navigate(to: string, { replace = false, keepScroll = false } = {}) {

@@ -52,6 +52,6 @@ func TestUndoOfAnOldPlanIsNotStale(t *testing.T) {
 	if p, err := s.GetPlan(ctx, p.ID); err != nil || p.DecidedAt == nil || !p.DecidedAt.Equal(approved) {
 		t.Errorf("approved at %v, %v; want %v", p.DecidedAt, err, approved)
 	}
-	// slipd was stopped in the middle of it.
+	// dokd was stopped in the middle of it.
 	sweep(undone.Add(stale+time.Minute), PlanFailed)
 }

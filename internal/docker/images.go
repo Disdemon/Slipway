@@ -173,7 +173,7 @@ func (c *Client) SaveImage(ctx context.Context, ref string, w io.Writer) error {
 }
 
 // ListAllContainers lists every container on the node, running or not,
-// Slipway's or not.
+// DokForge's or not.
 func (c *Client) ListAllContainers(ctx context.Context) ([]Container, error) {
 	var out []Container
 	if err := c.do(ctx, http.MethodGet, "/containers/json", url.Values{"all": {"1"}}, nil, &out); err != nil {

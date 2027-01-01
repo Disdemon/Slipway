@@ -6,11 +6,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // site writes a domain's block of the Caddyfile: its redirects, basic auth
-// and headers as Slipway's edge applied them (ADR-053), then the services of
+// and headers as DokForge's edge applied them (ADR-053), then the services of
 // its paths (ADR-079) and its own.
 func (e *ejector) site(b *strings.Builder, name string, d state.Domain, port int) {
 	fmt.Fprintf(b, "%s {\n", d.Host)
@@ -44,7 +44,7 @@ func (e *ejector) site(b *strings.Builder, name string, d state.Domain, port int
 	if len(r.BasicAuth) > 0 {
 		b.WriteString("\t\tbasic_auth {\n")
 		for _, u := range r.BasicAuth {
-			variable := fmt.Sprintf("SLIPWAY_BASIC_AUTH_%d", len(e.passwords)+1)
+			variable := fmt.Sprintf("DOKFORGE_BASIC_AUTH_%d", len(e.passwords)+1)
 			e.passwords = append(e.passwords, variable)
 			fmt.Fprintf(b, "\t\t\t# %s: set %s in .env\n\t\t\t%s {$%s}\n", u.Username, variable, caddyQuote(u.Username), variable)
 			e.note("%s: set the password of basic auth user %s: %s in .env", d.Host, u.Username, variable)

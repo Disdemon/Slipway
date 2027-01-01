@@ -270,7 +270,7 @@ func scanAlert(row pgx.Row) (Alert, error) {
 
 // FireAlert implements Store. If the rule already fires for the key, it
 // returns that alert and created is false. The messages are queued with it,
-// so that none is lost when slipd stops right after.
+// so that none is lost when dokd stops right after.
 func (s *PostgresStore) FireAlert(ctx context.Context, a Alert, now time.Time, to ...AlertTarget) (Alert, bool, error) {
 	a.Message = clip(a.Message, 2000)
 	var out Alert

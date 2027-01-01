@@ -12,7 +12,7 @@ import (
 	"unicode"
 )
 
-// Trace is slipd's answer to GET /projects/{project}/traces/{id}.
+// Trace is dokd's answer to GET /projects/{project}/traces/{id}.
 type Trace struct {
 	ID       string    `json:"id"`
 	Service  string    `json:"service"`

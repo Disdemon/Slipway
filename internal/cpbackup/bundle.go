@@ -21,15 +21,15 @@ type Manifest struct {
 	ID        string    `json:"id"`
 	CreatedAt time.Time `json:"created_at"`
 	// Trigger is nightly, manual or upgrade.
-	Trigger      string `json:"trigger"`
-	SlipdVersion string `json:"slipd_version"`
+	Trigger     string `json:"trigger"`
+	DokdVersion string `json:"dokd_version"`
 	// Hostname is the control plane's server.
 	Hostname string `json:"hostname"`
-	// PublicURL is the dashboard's address, such as https://slip.example.com.
+	// PublicURL is the dashboard's address, such as https://dok.example.com.
 	PublicURL string `json:"public_url,omitempty"`
 	// PanelDomains are the domains it has besides, which are in the database.
 	PanelDomains []string `json:"panel_domains,omitempty"`
-	// AgentAddress is where the other servers reach slipd, host:port.
+	// AgentAddress is where the other servers reach dokd, host:port.
 	AgentAddress string `json:"agent_address,omitempty"`
 	Nodes        []Node `json:"nodes,omitempty"`
 	// Files are the data directory's files in the bundle, under data/.
@@ -45,19 +45,19 @@ type Node struct {
 const (
 	format       = 1
 	manifestName = "manifest.json"
-	dumpName     = "slipd.dump"
+	dumpName     = "dokd.dump"
 	masterName   = "master.key"
 	dataPrefix   = "data/"
 )
 
-// DataFiles are the files of slipd's data directory a backup holds: the
+// DataFiles are the files of dokd's data directory a backup holds: the
 // cluster CA, which every server's certificate chains to, and the key that
 // signs each server's desired state. Folders hold the code uploaded by
-// slip up.
+// dok up.
 var DataFiles = []string{"ca.crt", "ca.key", "state-signing.key", "sources"}
 
 // SkipTableData are tables whose rows a backup leaves out: metrics and counts
-// of requests, which slipd keeps for a week and which come back as the
+// of requests, which dokd keeps for a week and which come back as the
 // servers report.
 var SkipTableData = []string{"node_metrics", "workload_metrics", "workload_traffic", "workload_links"}
 
@@ -66,7 +66,7 @@ type Source struct {
 	DataDir       string
 	MasterKeyFile string
 	DatabaseURL   string
-	// PostgresImage has pg_dump and pg_restore for slipd's database.
+	// PostgresImage has pg_dump and pg_restore for dokd's database.
 	PostgresImage string
 	// Run runs a command with extra environment; nil runs it on this server.
 	Run func(ctx context.Context, env []string, name string, args ...string) error
@@ -104,7 +104,7 @@ func Write(ctx context.Context, src Source, m Manifest, public []byte, out io.Wr
 	}
 	script += ` --dbname="$DATABASE_URL"`
 	if err := src.postgres(ctx, work, script); err != nil {
-		return fmt.Errorf("dump slipd's database: %w", err)
+		return fmt.Errorf("dump dokd's database: %w", err)
 	}
 	master, err := os.ReadFile(src.MasterKeyFile)
 	if err != nil {
@@ -221,7 +221,7 @@ func Extract(r io.Reader, k RecoveryKey, dir string) (Manifest, error) {
 				return m, fmt.Errorf("the backup's manifest: %w", err)
 			}
 			if m.Format != format {
-				return m, fmt.Errorf("the backup is in format %d; this slipd reads format %d: install the release that made it (%s)", m.Format, format, m.SlipdVersion)
+				return m, fmt.Errorf("the backup is in format %d; this dokd reads format %d: install the release that made it (%s)", m.Format, format, m.DokdVersion)
 			}
 			continue
 		}

@@ -1,4 +1,4 @@
-# Looks for known holes in what Slipway is built from, and for mistakes that
+# Looks for known holes in what DokForge is built from, and for mistakes that
 # programs can find: on every pull request, and every night, because holes are
 # found in code that did not change. A night that fails opens an issue.
 #
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # Fails only on a hole in something Slipway's code really calls. One in
+      # Fails only on a hole in something DokForge's code really calls. One in
       # Go itself is mended by the toolchain line in go.mod.
       - name: Known holes in the libraries and in Go
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
@@ -75,7 +75,7 @@ jobs:
         with:
           script: |
             const title = 'The nightly security checks failed'
-            const body = `Something Slipway is built from has a known hole, or a check broke: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            const body = `Something DokForge is built from has a known hole, or a check broke: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
             const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'security' })
             // One issue says it; not one each night.
             if (!open.some((i) => i.title === title)) {

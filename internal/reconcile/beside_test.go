@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/beside"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/beside"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // besideDocker has another platform's proxy among the fake containers.
@@ -98,7 +98,7 @@ func TestBesideAnotherPlatform(t *testing.T) {
 	if len(edge.cfg.HostConfig.PortBindings) != 0 {
 		t.Errorf("it wants the other one's ports: %v", edge.cfg.HostConfig.PortBindings)
 	}
-	if calls := h.rt.takeCalls(); !slices.Contains(calls, "connect "+edge.ID+" dokploy-network as slipway-edge-node-1") {
+	if calls := h.rt.takeCalls(); !slices.Contains(calls, "connect "+edge.ID+" dokploy-network as dokforge-edge-node-1") {
 		t.Errorf("calls = %v", calls)
 	}
 	// It serves once it knows whose requests to believe.
@@ -123,7 +123,7 @@ func TestBesideAnotherPlatform(t *testing.T) {
 		t.Errorf("a pass with nothing to do: %v", calls)
 	}
 
-	// The ports: the old one stops first, and Slipway's has them after.
+	// The ports: the old one stops first, and DokForge's has them after.
 	if err := h.change(t, m, false); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func (h *proxyHarness) again(t *testing.T, m *beside.Manager) *beside.Manager {
 	return next
 }
 
-// Killed while the old proxy is stopped and Slipway's does not have the ports
+// Killed while the old proxy is stopped and DokForge's does not have the ports
 // yet, nobody would serve: the other platform gets them back.
 func TestAnAgentKilledWhileItTakesThePorts(t *testing.T) {
 	h, m := besideHarness(t)

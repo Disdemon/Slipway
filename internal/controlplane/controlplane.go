@@ -1,4 +1,4 @@
-// Package controlplane is slipd's side of the agent protocol: enrollment, the
+// Package controlplane is dokd's side of the agent protocol: enrollment, the
 // cluster CA, and the signed desired-state stream. See
 // docs/adr/0002-agent-enrollment-and-desired-state.md.
 package controlplane
@@ -24,18 +24,18 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/desiredstate"
-	"github.com/Disdemon/Slipway/internal/discover"
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/imageauth"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/mesh"
-	"github.com/Disdemon/Slipway/internal/pki"
-	"github.com/Disdemon/Slipway/internal/registry"
-	"github.com/Disdemon/Slipway/internal/secretstore"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/version"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/desiredstate"
+	"github.com/Disdemon/DokForge/internal/discover"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/mesh"
+	"github.com/Disdemon/DokForge/internal/pki"
+	"github.com/Disdemon/DokForge/internal/registry"
+	"github.com/Disdemon/DokForge/internal/secretstore"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/version"
 )
 
 const (
@@ -57,7 +57,7 @@ const (
 type Config struct {
 	// DataDir holds the CA, the state signing key and other secrets.
 	DataDir string
-	// Hosts are the names and IP addresses agents use to reach slipd. They go
+	// Hosts are the names and IP addresses agents use to reach dokd. They go
 	// into the server certificate.
 	Hosts []string
 	// AgentEndpoint is the host:port agents dial, as shown in join commands.
@@ -71,7 +71,7 @@ type Config struct {
 	// MeshPort is the UDP port WireGuard listens on, on every node; 0 means
 	// mesh.DefaultPort.
 	MeshPort int
-	// PublicURL is the base URL GitHub reaches slipd's webhook listener at,
+	// PublicURL is the base URL GitHub reaches dokd's webhook listener at,
 	// shown in webhook settings. Optional.
 	PublicURL string
 	// GitHTTP reaches git hosts; nil means gitsource.DefaultClient.
@@ -112,9 +112,9 @@ type Config struct {
 	// ReadRepoFile reads a file of a repository at a commit; tests replace
 	// it. Nil means gitsource.ReadFile over GitHTTP.
 	ReadRepoFile func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
-	// Upgrades is how slipd upgrades itself and the servers' agents.
+	// Upgrades is how dokd upgrades itself and the servers' agents.
 	Upgrades UpgradeConfig
-	// Backups is how slipd backs itself up.
+	// Backups is how dokd backs itself up.
 	Backups ControlPlaneBackupConfig
 	// CloudAPIs replaces cloud providers' API addresses, by provider, and
 	// CloudflareAPI Cloudflare's; tests set them.
@@ -145,7 +145,7 @@ type ControlPlane struct {
 	acmeEmail  string
 	log        *slog.Logger
 	now        func() time.Time
-	// started is when this slipd started: a node not seen since is
+	// started is when this dokd started: a node not seen since is
 	// counted as offline from then.
 	started  time.Time
 	hub      *hub
@@ -171,7 +171,7 @@ type ControlPlane struct {
 	waits    map[string]string
 	mesh     mesh.Plan
 	meshPort int
-	// publicURL is the dashboard's address as Slipway was installed; PublicURL
+	// publicURL is the dashboard's address as DokForge was installed; PublicURL
 	// gives the one in use.
 	publicURL string
 	address   addressState
@@ -185,7 +185,7 @@ type ControlPlane struct {
 	// imagePorts reads the ports an image names; tests replace it.
 	imagePorts   func(ctx context.Context, image string, login *imageauth.Login) ([]string, error)
 	readRepoFile func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
-	// sources keeps the source slip up uploads.
+	// sources keeps the source dok up uploads.
 	sources   sourceStore
 	github    *gitsource.StatusClient
 	discover  *discover.Finder
@@ -453,7 +453,7 @@ type IssuedToken struct {
 	ExpiresAt   time.Time `json:"expires_at"`
 	Uses        int       `json:"uses"`
 	JoinCommand string    `json:"join_command"`
-	// InstallCommand installs Docker and slip-agent on a fresh Ubuntu or
+	// InstallCommand installs Docker and dok-agent on a fresh Ubuntu or
 	// Debian server and joins it (docs/adr/0015-install.md).
 	InstallCommand string `json:"install_command"`
 }
@@ -463,9 +463,9 @@ type IssuedToken struct {
 func installScript() (url, versionFlag string) {
 	v := version.Version
 	if strings.HasPrefix(v, "v") && !strings.Contains(v, "-") {
-		return "https://raw.githubusercontent.com/Disdemon/Slipway/" + v + "/deploy/install.sh", " --version " + v
+		return "https://raw.githubusercontent.com/Disdemon/DokForge/" + v + "/deploy/install.sh", " --version " + v
 	}
-	return "https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh", ""
+	return "https://raw.githubusercontent.com/Disdemon/DokForge/main/deploy/install.sh", ""
 }
 
 // CreateJoinToken creates a join token that lasts ttl and can enroll uses
@@ -504,7 +504,7 @@ func (cp *ControlPlane) CreateJoinToken(ctx context.Context, ttl time.Duration, 
 		Token:       tok.String(),
 		ExpiresAt:   stored.ExpiresAt,
 		Uses:        uses,
-		JoinCommand: fmt.Sprintf("slip-agent join --server %s --token %s", cp.agentEndpoint, tok.String()),
+		JoinCommand: fmt.Sprintf("dok-agent join --server %s --token %s", cp.agentEndpoint, tok.String()),
 		InstallCommand: func() string {
 			script, v := installScript()
 			return fmt.Sprintf("curl -fsSL %s | sudo sh -s -- join --server %s --token %s%s", script, cp.agentEndpoint, tok.String(), v)
@@ -548,7 +548,7 @@ type forbiddenError struct{ err error }
 func (e *forbiddenError) Error() string        { return e.err.Error() }
 func (e *forbiddenError) Is(target error) bool { return target == ErrForbidden }
 
-// ErrUnavailable means something slipd depends on, such as a node or the
+// ErrUnavailable means something dokd depends on, such as a node or the
 // AI provider, could not be reached or did not answer.
 var ErrUnavailable = errors.New("unavailable")
 
@@ -561,7 +561,7 @@ func (e unavailableError) Is(target error) bool { return target == ErrUnavailabl
 // NodeStatus is a node as the API shows it.
 type NodeStatus struct {
 	state.Node
-	// Cloud is set when Slipway made the server at a provider; removing
+	// Cloud is set when DokForge made the server at a provider; removing
 	// the node destroys it there.
 	Cloud     *NodeCloud `json:"cloud,omitempty"`
 	Connected bool       `json:"connected"`
@@ -580,7 +580,7 @@ type NodeStatus struct {
 	Beside *NodeBeside `json:"beside,omitempty"`
 	// Former is the one that was there and was deleted.
 	Former *NodeFormer `json:"former,omitempty"`
-	// ClockAheadSeconds is how far the node's clock is ahead of slipd's,
+	// ClockAheadSeconds is how far the node's clock is ahead of dokd's,
 	// negative when it is behind; absent when it is right, or not known.
 	ClockAheadSeconds int64 `json:"clock_ahead_seconds,omitempty"`
 	// StateTooLarge is the size in bytes of all its settings, when they are
@@ -588,7 +588,7 @@ type NodeStatus struct {
 	StateTooLarge int64 `json:"state_too_large,omitempty"`
 }
 
-// nodeStatus adds what slipd knows of a node's connection and reports.
+// nodeStatus adds what dokd knows of a node's connection and reports.
 func (cp *ControlPlane) nodeStatus(n state.Node) NodeStatus {
 	connected, lastSeen := cp.hub.status(n.ID)
 	return NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID), LastCleanup: cleanupFrom(cp.reports.lastPrune(n.ID)),
@@ -654,7 +654,7 @@ type NodeCloud struct {
 
 // RemoveNode deletes a node. Its open stream ends and its certificate is
 // refused from then on.
-// A server Slipway made at a cloud provider is destroyed there once its
+// A server DokForge made at a cloud provider is destroyed there once its
 // services run elsewhere. Those with files on it do not move: it is refused
 // unless losing names each of them.
 func (cp *ControlPlane) RemoveNode(ctx context.Context, id string, losing []string) error {
@@ -662,7 +662,7 @@ func (cp *ControlPlane) RemoveNode(ctx context.Context, id string, losing []stri
 }
 
 // DetachNode removes a node like RemoveNode, but keeps a cloud server
-// running at its provider: Slipway forgets it.
+// running at its provider: DokForge forgets it.
 func (cp *ControlPlane) DetachNode(ctx context.Context, id string, losing []string) error {
 	return cp.removeNode(ctx, id, losing, true)
 }

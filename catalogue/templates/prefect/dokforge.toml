@@ -1,0 +1,36 @@
+# Prefect: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.prefect]
+    image = "prefecthq/prefect:3-latest@sha256:cb6874b745d3c61b0bcfd6a1d65c6bf7bd1427aaceea203625ce5923ce8a61f8"
+    command = ["prefect", "server", "start", "--host", "0.0.0.0", "--port", "4200"]
+    domains = ["{{domain}}:4200"]
+    secrets = ["PREFECT_API_KEY"]
+    wait_for = ["prefect-postgresql"]
+    [services.prefect.health]
+      timeout = "5m"
+    [services.prefect.env]
+      PREFECT_API_DATABASE_CONNECTION_URL = "postgresql+asyncpg://postgres:${{prefect-postgresql.POSTGRES_PASSWORD}}@${{prefect-postgresql.DOKFORGE_PRIVATE_HOST}}:5432/prefect"
+      PREFECT_API_URL = "https://{{domain}}/api"
+      PREFECT_DEFAULT_WORK_POOL_NAME = "default"
+      PREFECT_EXPERIMENTAL_ENABLE_SCHEDULE_CONCURRENCY = "false"
+      PREFECT_EXPERIMENTAL_WARN = "false"
+      PREFECT_RUNNER_SERVER_ENABLE = "false"
+  [services.prefect-agent]
+    image = "prefecthq/prefect:3-python3.12"
+    entrypoint = ["/opt/prefect/entrypoint.sh", "prefect", "worker", "start", "--pool=default", "--with-healthcheck", "--name=worker1", "--limit=1"]
+    wait_for = ["prefect"]
+    [services.prefect-agent.env]
+      DEFAULT_POOL_LIMIT = "1"
+      DEFAULT_POOL_NAME = "default"
+      DEFAULT_WORKER_NAME = "worker1"
+      PREFECT_API_KEY = "${{prefect.PREFECT_API_KEY}}"
+      PREFECT_API_URL = "http://prefect:4200/api"
+
+[databases]
+  [databases.prefect-postgresql]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.prefect-postgresql.env]
+      POSTGRES_DB = "prefect"
+      POSTGRES_USER = "postgres"

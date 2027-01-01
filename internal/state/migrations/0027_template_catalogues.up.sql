@@ -1,4 +1,4 @@
--- Community template catalogues slipd fetches, with the last good copy of
+-- Community template catalogues dokd fetches, with the last good copy of
 -- each. See docs/adr/0038-community-templates.md.
 CREATE TABLE template_catalogues (
     id         text PRIMARY KEY,
@@ -7,7 +7,7 @@ CREATE TABLE template_catalogues (
     -- Sent as a bearer token, for a private catalogue; sealed.
     token      text NOT NULL DEFAULT '',
     enabled    boolean NOT NULL DEFAULT true,
-    -- Slipway's own catalogue, which can be turned off but not removed.
+    -- DokForge's own catalogue, which can be turned off but not removed.
     builtin    boolean NOT NULL DEFAULT false,
     -- The last index.json that loaded, its ETag, and when it was fetched.
     body       bytea,
@@ -20,5 +20,5 @@ CREATE TABLE template_catalogues (
 );
 
 INSERT INTO template_catalogues (id, title, url, builtin, created_at)
-VALUES ('slipway', 'Slipway community templates',
-        'https://raw.githubusercontent.com/Disdemon/Slipway/main/catalogue/index.json', true, now());
+VALUES ('dokforge', 'DokForge community templates',
+        'https://raw.githubusercontent.com/Disdemon/DokForge/main/catalogue/index.json', true, now());

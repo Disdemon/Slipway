@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Disdemon/Slipway/internal/api/apidoc"
+	"github.com/Disdemon/DokForge/internal/api/apidoc"
 )
 
 func main() {

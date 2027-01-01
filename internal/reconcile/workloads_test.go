@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // fakeRuntime is an in-memory Docker that records the calls made to it.
@@ -320,7 +320,7 @@ func (f *fakeRuntime) InspectContainer(_ context.Context, id string) (docker.Con
 	ip := "10.0.0." + strings.TrimPrefix(c.ID, "c")
 	d.NetworkSettings.Networks = map[string]struct {
 		IPAddress string `json:"IPAddress"`
-	}{"slipway": {IPAddress: ip}}
+	}{"dokforge": {IPAddress: ip}}
 	if n := c.cfg.HostConfig.NetworkMode; n != "" {
 		d.NetworkSettings.Networks[n] = struct {
 			IPAddress string `json:"IPAddress"`
@@ -443,7 +443,7 @@ func TestCreatesPullsAndIsIdempotent(t *testing.T) {
 	}
 	calls := h.rt.takeCalls()
 	hash := web("nginx").Hash()
-	assertCalls(t, calls, "pull nginx:latest", "create c01 slipway-web-"+hash[:8], "start c01")
+	assertCalls(t, calls, "pull nginx:latest", "create c01 dokforge-web-"+hash[:8], "start c01")
 
 	cfg := h.rt.containers["c01"].cfg
 	if cfg.Labels[LabelSpecHash] != hash || cfg.Labels[LabelNode] != "node-1" || cfg.HostConfig.RestartPolicy.Name != "unless-stopped" {
@@ -485,7 +485,7 @@ func TestRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := h.rt.takeCalls()
-	for _, want := range []string{"create c02 slipway-web-" + again.Hash()[:8], "start c02", "remove c01"} {
+	for _, want := range []string{"create c02 dokforge-web-" + again.Hash()[:8], "start c02", "remove c01"} {
 		if !slices.Contains(calls, want) {
 			t.Errorf("no %q in %q", want, calls)
 		}
@@ -541,7 +541,7 @@ func TestChangedSpecStartsNewBeforeRemovingOld(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := web("nginx:1.27").Hash()
-	assertCalls(t, h.rt.takeCalls(), "create c02 slipway-web-"+hash[:8], "start c02", "stop c01", "remove c01")
+	assertCalls(t, h.rt.takeCalls(), "create c02 dokforge-web-"+hash[:8], "start c02", "stop c01", "remove c01")
 	if h.status.GetGeneration() != 2 {
 		t.Fatalf("status generation = %d", h.status.GetGeneration())
 	}
@@ -564,7 +564,7 @@ func TestChangedSpecWithHostPortsStopsOldFirst(t *testing.T) {
 	calls := h.rt.takeCalls()
 	// The old container is only stopped until the new one passes, in case
 	// it has to come back.
-	assertCalls(t, calls, "stop c01", "create c02 slipway-web-"+spec.Hash()[:8], "start c02", "remove c01")
+	assertCalls(t, calls, "stop c01", "create c02 dokforge-web-"+spec.Hash()[:8], "start c02", "remove c01")
 
 	cfg := h.rt.containers["c02"].cfg
 	if b := cfg.HostConfig.PortBindings["80/tcp"]; len(b) != 1 || b[0].HostPort != "8080" {
@@ -589,7 +589,7 @@ func TestRestartsStoppedContainer(t *testing.T) {
 func TestRemovesUndesiredButNotOtherContainers(t *testing.T) {
 	h := newHarness()
 	h.rt.images["nginx:latest"] = true
-	// Not managed by Slipway, and managed by another node on the same host.
+	// Not managed by DokForge, and managed by another node on the same host.
 	h.rt.containers["user"] = &fakeContainer{Container: docker.Container{ID: "user", State: "running"}}
 	h.rt.containers["other"] = &fakeContainer{Container: docker.Container{ID: "other", State: "running",
 		Labels: map[string]string{LabelManaged: "true", LabelNode: "node-2", LabelWorkload: "web"}}}
@@ -689,7 +689,7 @@ func TestContainerConfig(t *testing.T) {
 	if _, ok := cfg.ExposedPorts["53/udp"]; !ok {
 		t.Errorf("ExposedPorts = %v", cfg.ExposedPorts)
 	}
-	if m := cfg.HostConfig.Mounts; len(m) != 1 || m[0].Source != "slipway-pg" || m[0].Type != "volume" {
+	if m := cfg.HostConfig.Mounts; len(m) != 1 || m[0].Source != "dokforge-pg" || m[0].Type != "volume" {
 		t.Errorf("Mounts = %+v", m)
 	}
 	if cfg.HostConfig.NanoCPUs != 1_500_000_000 || cfg.HostConfig.Memory != 512<<20 {
@@ -707,10 +707,10 @@ func TestPreviewVolumesAreThrownAway(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	if v := h.rt.volumes["slipway-shop-pr12-pg"]; v.Labels[LabelDiscard] != "true" || v.Labels[LabelWorkload] != "shop-pr12-db" || v.Labels[LabelNode] != "node-1" {
+	if v := h.rt.volumes["dokforge-shop-pr12-pg"]; v.Labels[LabelDiscard] != "true" || v.Labels[LabelWorkload] != "shop-pr12-db" || v.Labels[LabelNode] != "node-1" {
 		t.Fatalf("preview volume labels = %v", v.Labels)
 	}
-	if v := h.rt.volumes["slipway-shop-pg"]; v.Labels != nil {
+	if v := h.rt.volumes["dokforge-shop-pg"]; v.Labels != nil {
 		t.Fatalf("production volume labels = %v", v.Labels)
 	}
 	h.rt.takeCalls()
@@ -721,10 +721,10 @@ func TestPreviewVolumesAreThrownAway(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := h.rt.takeCalls()
-	if !slices.Contains(calls, "remove volume slipway-shop-pr12-pg") {
+	if !slices.Contains(calls, "remove volume dokforge-shop-pr12-pg") {
 		t.Fatalf("calls = %q", calls)
 	}
-	if _, ok := h.rt.volumes["slipway-shop-pg"]; !ok {
+	if _, ok := h.rt.volumes["dokforge-shop-pg"]; !ok {
 		t.Fatal("production volume removed")
 	}
 
@@ -733,7 +733,7 @@ func TestPreviewVolumesAreThrownAway(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := h.rt.volumes["slipway-shop-pg"]; !ok {
+	if _, ok := h.rt.volumes["dokforge-shop-pg"]; !ok {
 		t.Fatal("a volume not marked to be thrown away was removed")
 	}
 }
@@ -769,11 +769,11 @@ func TestWorkloadsJoinTheProxyNetwork(t *testing.T) {
 	}
 	h.rt.takeCalls()
 
-	h.w.Network = "slipway"
+	h.w.Network = "dokforge"
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	assertCalls(t, h.rt.takeCalls(), "create network slipway", "connect c01 slipway as web")
+	assertCalls(t, h.rt.takeCalls(), "create network dokforge", "connect c01 dokforge as web")
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
@@ -786,8 +786,8 @@ func TestWorkloadsJoinTheProxyNetwork(t *testing.T) {
 	}
 	for _, c := range h.rt.containers {
 		cfg := c.cfg
-		if cfg.HostConfig.NetworkMode != "slipway" || cfg.NetworkingConfig == nil ||
-			!slices.Equal(cfg.NetworkingConfig.EndpointsConfig["slipway"].Aliases, []string{"web"}) {
+		if cfg.HostConfig.NetworkMode != "dokforge" || cfg.NetworkingConfig == nil ||
+			!slices.Equal(cfg.NetworkingConfig.EndpointsConfig["dokforge"].Aliases, []string{"web"}) {
 			t.Fatalf("new container networking = %+v / %+v", cfg.HostConfig.NetworkMode, cfg.NetworkingConfig)
 		}
 	}
@@ -904,7 +904,7 @@ func TestHeldReplicaKeepsItsOldContainer(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := web("nginx:1.27").Hash()
-	assertCalls(t, h.rt.takeCalls(), "create c02 slipway-web-"+hash[:8], "start c02", "stop c01", "remove c01")
+	assertCalls(t, h.rt.takeCalls(), "create c02 dokforge-web-"+hash[:8], "start c02", "stop c01", "remove c01")
 }
 
 func TestHeldReplicaWithNothingRunningStarts(t *testing.T) {

@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-const origin = "https://slip.example.com"
+const origin = "https://dok.example.com"
 
 func aiOwner(t *testing.T, s *Service) state.User {
 	t.Helper()

@@ -26,7 +26,7 @@ services:
       bucket: {condition: service_started}
   stays: {image: "example/app:1", restart: "no", ports: ["80:80"]}
   seed: {image: "example/seed:1", restart: "no", depends_on: [app]}
-  fill: {image: "example/seed:1", deploy: {mode: replicated, restart_policy: {condition: on-failure, max_attempts: 7}}, x-slipway-run-once: true}
+  fill: {image: "example/seed:1", deploy: {mode: replicated, restart_policy: {condition: on-failure, max_attempts: 7}}, x-dokforge-run-once: true}
   off: {image: "example/seed:1", deploy: {replicas: 0}, restart: "no"}
 `), nil)
 	if err != nil {

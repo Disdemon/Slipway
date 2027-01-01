@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/proxy"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/proxy"
 )
 
 // fakeLoader stands in for Caddy's admin API.
@@ -145,9 +145,9 @@ func TestProxyStartsAndLoadsRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCalls(t, h.rt.takeCalls(),
-		"create network slipway",
+		"create network dokforge",
 		"pull "+DefaultProxyImage,
-		"create c01 slipway-proxy",
+		"create c01 dokforge-proxy",
 		"start c01",
 	)
 	if h.status.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING {
@@ -227,7 +227,7 @@ func TestProxyRestartedAndReplaced(t *testing.T) {
 	// certificates live on in the volume.
 	h.p.Image = "caddy:2.11.0"
 	h.untilProxy(t, "c02")
-	assertCalls(t, h.rt.takeCalls(), "pull caddy:2.11.0", "remove c01", "create c02 slipway-proxy", "start c02")
+	assertCalls(t, h.rt.takeCalls(), "pull caddy:2.11.0", "remove c01", "create c02 dokforge-proxy", "start c02")
 }
 
 // untilProxy passes until the proxy is the container id and no other.
@@ -290,7 +290,7 @@ func TestProxyStaysWhileItsUpdateCannotBeHad(t *testing.T) {
 	h.rt.mu.Unlock()
 	h.p.fetches[h.p.Image].ended = time.Now().Add(-2 * fetchAgain)
 	h.untilProxy(t, "c02")
-	assertCalls(t, h.rt.takeCalls(), "pull caddy:2.11.0", "remove c01", "create c02 slipway-proxy", "start c02")
+	assertCalls(t, h.rt.takeCalls(), "pull caddy:2.11.0", "remove c01", "create c02 dokforge-proxy", "start c02")
 	if h.status.GetMessage() != "" {
 		t.Errorf("message = %q after the update", h.status.GetMessage())
 	}
@@ -354,7 +354,7 @@ func TestProxyRoutesOnlyToServingContainers(t *testing.T) {
 	h := newProxyHarness(t)
 	serving := map[string]string{}
 	h.p.Serving = func(w string) string { return serving[w] }
-	h.workload("slipway-default-web-0123abcd", "slipway", "172.18.0.5")
+	h.workload("dokforge-default-web-0123abcd", "dokforge", "172.18.0.5")
 	h.route("www.example.com")
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
@@ -362,18 +362,18 @@ func TestProxyRoutesOnlyToServingContainers(t *testing.T) {
 	if strings.Contains(h.loader.last(), "www.example.com") {
 		t.Fatalf("a workload with no healthy container got a route:\n%s", h.loader.last())
 	}
-	name := "default-web.upstreams.slipway."
+	name := "default-web.upstreams.dokforge."
 	if a, ok := h.lookups.get(name); !ok || len(a) != 0 {
 		t.Fatalf("lookup %s = %v, %v; want it known without addresses", name, a, ok)
 	}
 
-	serving["default-web"] = "slipway-default-web-0123abcd"
+	serving["default-web"] = "dokforge-default-web-0123abcd"
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
 	conf := h.loader.last()
-	for _, want := range []string{`"name": "default-web.upstreams.slipway."`, `"port": "8080"`, `"refresh": "1s"`,
-		`"unix//run/slipway/dns.sock"`, `"dial": "default-web:8080"`} {
+	for _, want := range []string{`"name": "default-web.upstreams.dokforge."`, `"port": "8080"`, `"refresh": "1s"`,
+		`"unix//run/dokforge/dns.sock"`, `"dial": "default-web:8080"`} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("config lacks %s:\n%s", want, conf)
 		}
@@ -393,8 +393,8 @@ func TestProxySwitchNeedsNoReload(t *testing.T) {
 	h := newProxyHarness(t)
 	serving := map[string]string{"default-web": "blue"}
 	h.p.Serving = func(w string) string { return serving[w] }
-	h.workload("blue", "slipway", "172.18.0.5")
-	h.workload("green", "slipway", "172.18.0.6")
+	h.workload("blue", "dokforge", "172.18.0.5")
+	h.workload("green", "dokforge", "172.18.0.6")
 	h.route("www.example.com")
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
@@ -411,35 +411,35 @@ func TestProxySwitchNeedsNoReload(t *testing.T) {
 	if h.loader.loads() != loads {
 		t.Fatalf("the switch reloaded Caddy")
 	}
-	if a, _ := h.lookups.get("default-web.upstreams.slipway."); !slices.Equal(a, addrs("172.18.0.6")) {
+	if a, _ := h.lookups.get("default-web.upstreams.dokforge."); !slices.Equal(a, addrs("172.18.0.6")) {
 		t.Fatalf("lookup = %v, want green", a)
 	}
 }
 
 func TestProxyServesDashboard(t *testing.T) {
 	h := newProxyHarness(t)
-	sock := filepath.Join(t.TempDir(), "run", "slipd.sock")
-	h.p.Dashboard = &DashboardRoute{Domain: "slip.example.com", Socket: sock}
-	h.route("www.example.com", "SLIP.example.com") // a service cannot take the dashboard's domain
+	sock := filepath.Join(t.TempDir(), "run", "dokd.sock")
+	h.p.Dashboard = &DashboardRoute{Domain: "dok.example.com", Socket: sock}
+	h.route("www.example.com", "DOK.example.com") // a service cannot take the dashboard's domain
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
 	cfg := h.rt.containers["c01"].cfg
-	if m := cfg.HostConfig.Mounts; len(m) != 3 || m[2].Source != filepath.Dir(sock) || m[2].Target != "/run/slipd" {
+	if m := cfg.HostConfig.Mounts; len(m) != 3 || m[2].Source != filepath.Dir(sock) || m[2].Target != "/run/dokd" {
 		t.Fatalf("mounts = %+v", m)
 	}
 	if fi, err := os.Stat(filepath.Dir(sock)); err != nil || !fi.IsDir() {
 		t.Fatalf("socket directory not made: %v", err)
 	}
 	conf := h.loader.last()
-	if !strings.Contains(conf, `"dial": "unix//run/slipd/slipd.sock"`) || !strings.Contains(conf, `"slip.example.com"`) {
+	if !strings.Contains(conf, `"dial": "unix//run/dokd/dokd.sock"`) || !strings.Contains(conf, `"dok.example.com"`) {
 		t.Fatalf("config:\n%s", conf)
 	}
-	if strings.Contains(conf, "SLIP.example.com") {
+	if strings.Contains(conf, "DOK.example.com") {
 		t.Fatalf("a service took the dashboard's domain:\n%s", conf)
 	}
 
-	// Status pages go to slipd too, and a service cannot take their domain.
+	// Status pages go to dokd too, and a service cannot take their domain.
 	h.route("status.example.com")
 	h.desired.StatusDomains = []string{"Status.Example.com"}
 	h.desired.Generation = 2
@@ -447,7 +447,7 @@ func TestProxyServesDashboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	conf = h.loader.last()
-	if strings.Count(conf, `"dial": "unix//run/slipd/slipd.sock"`) != 2 || !strings.Contains(conf, `"status.example.com"`) {
+	if strings.Count(conf, `"dial": "unix//run/dokd/dokd.sock"`) != 2 || !strings.Contains(conf, `"status.example.com"`) {
 		t.Fatalf("config:\n%s", conf)
 	}
 	// Without the dashboard, the node does not serve them.
@@ -456,7 +456,7 @@ func TestProxyServesDashboard(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	if conf = h.loader.last(); strings.Contains(conf, "unix//run/slipd") {
+	if conf = h.loader.last(); strings.Contains(conf, "unix//run/dokd") {
 		t.Fatalf("served status page without the dashboard:\n%s", conf)
 	}
 }
@@ -465,8 +465,8 @@ func TestProxyBalancesReplicas(t *testing.T) {
 	h := newProxyHarness(t)
 	serving := map[string]string{"shop-web": "c-web", "shop-web-r3": "c-web-r3"}
 	h.p.Serving = func(w string) string { return serving[w] }
-	h.workload("c-web", "slipway-shop", "10.240.0.66")
-	h.workload("c-web-r3", "slipway-shop", "10.240.0.67")
+	h.workload("c-web", "dokforge-shop", "10.240.0.66")
+	h.workload("c-web-r3", "dokforge-shop", "10.240.0.67")
 	h.workload("c-other", "elsewhere", "10.9.9.9") // on no network of the proxy's
 	var routed []NetRoute
 	h.p.SetRoutes = func(_ context.Context, pid int, routes []NetRoute) error {
@@ -476,20 +476,20 @@ func TestProxyBalancesReplicas(t *testing.T) {
 	h.desired = Desired{Known: true, Generation: 1,
 		Routes: []*agentv1.Route{{Domain: "web.example.com", Workload: "shop-web", Port: 80,
 			LocalWorkloads: []string{"shop-web-r3"}, RemoteUpstreams: []string{"10.240.16.70:80"}, AcmePeers: []string{"10.240.16.126"}}},
-		Mesh: &agentv1.Mesh{Networks: []*agentv1.MeshNetwork{{Name: "slipway-shop", Subnet: "10.240.0.64/26",
+		Mesh: &agentv1.Mesh{Networks: []*agentv1.MeshNetwork{{Name: "dokforge-shop", Subnet: "10.240.0.64/26",
 			PeerSubnets: []string{"10.240.16.64/26"}}}},
 	}
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
 	cfg := h.loader.last()
-	for _, want := range []string{`"name": "shop-web.upstreams.slipway."`, `"dial": "shop-web:80"`, `"dial": "shop-web-r3:80"`,
+	for _, want := range []string{`"name": "shop-web.upstreams.dokforge."`, `"dial": "shop-web:80"`, `"dial": "shop-web-r3:80"`,
 		`"dial": "10.240.16.126:80"`, `"load_balancing"`, `"passive"`} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %s:\n%s", want, cfg)
 		}
 	}
-	if a, _ := h.lookups.get("shop-web.upstreams.slipway."); !slices.Equal(a, addrs("10.240.0.66", "10.240.0.67", "10.240.16.70")) {
+	if a, _ := h.lookups.get("shop-web.upstreams.dokforge."); !slices.Equal(a, addrs("10.240.0.66", "10.240.0.67", "10.240.16.70")) {
 		t.Errorf("lookup = %v", a)
 	}
 	// A replica on another node that moves needs no reload.
@@ -501,10 +501,10 @@ func TestProxyBalancesReplicas(t *testing.T) {
 	if h.loader.loads() != loads {
 		t.Error("a replica's new address reloaded Caddy")
 	}
-	if a, _ := h.lookups.get("shop-web.upstreams.slipway."); !slices.Contains(a, netip.MustParseAddr("10.240.16.71")) {
+	if a, _ := h.lookups.get("shop-web.upstreams.dokforge."); !slices.Contains(a, netip.MustParseAddr("10.240.16.71")) {
 		t.Errorf("lookup = %v", a)
 	}
-	if !slices.Contains(h.rt.takeCalls(), "connect c01 slipway-shop at 10.240.0.126") {
+	if !slices.Contains(h.rt.takeCalls(), "connect c01 dokforge-shop at 10.240.0.126") {
 		t.Error("the proxy did not take its fixed address")
 	}
 	if !slices.Equal(routed, []NetRoute{{Dest: "10.240.16.64/26", Via: "10.240.0.65"}}) {

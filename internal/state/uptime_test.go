@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestUptimeChecks(t *testing.T) {
@@ -142,7 +142,7 @@ func TestUptimeChecks(t *testing.T) {
 
 func TestProbesAndStatusPages(t *testing.T) {
 	s := openStore(t)
-	p, err := s.CreateProbe(ctx, Probe{ID: "probe_1", Name: "fra-1", Prefix: "slpp_abcde", Hash: []byte("h1"), CreatedAt: t0})
+	p, err := s.CreateProbe(ctx, Probe{ID: "probe_1", Name: "fra-1", Prefix: "dokp_abcde", Hash: []byte("h1"), CreatedAt: t0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestProbesAndStatusPages(t *testing.T) {
 
 	// An auto incident opens once per outage.
 	in, ok, err := s.OpenIncident(ctx, Incident{CheckID: c.ID, Title: "api is down", Status: IncidentInvestigating, Impact: ImpactMajor, Auto: true, StartedAt: t0},
-		IncidentUpdate{Message: "found down", By: "Slipway"})
+		IncidentUpdate{Message: "found down", By: "DokForge"})
 	if err != nil || !ok || len(in.Updates) != 1 {
 		t.Fatalf("open: %+v %v %v", in, ok, err)
 	}
@@ -206,7 +206,7 @@ func TestProbesAndStatusPages(t *testing.T) {
 		t.Fatalf("open auto: %+v %v", open, err)
 	}
 	t1 := t0.Add(10 * time.Minute)
-	in, err = s.UpdateIncident(ctx, in.ID, IncidentUpdate{Status: IncidentResolved, Message: "back", By: "Slipway", CreatedAt: t1})
+	in, err = s.UpdateIncident(ctx, in.ID, IncidentUpdate{Status: IncidentResolved, Message: "back", By: "DokForge", CreatedAt: t1})
 	if err != nil || in.ResolvedAt == nil || !in.ResolvedAt.Equal(t1) || len(in.Updates) != 2 || in.Updates[0].Message != "back" {
 		t.Fatalf("resolve: %+v %v", in, err)
 	}

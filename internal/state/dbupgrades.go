@@ -13,8 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/dbcare"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/dbcare"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Moving a database to a newer version. The new version runs beside it as a
@@ -140,7 +140,7 @@ func (u Upgrade) LeftVolume() string {
 	return u.NewVolume
 }
 
-// LeftVolumes are the volumes on the server, without Slipway's prefix, that
+// LeftVolumes are the volumes on the server, without DokForge's prefix, that
 // go with the data an upgrade left behind: the data, and the log waiting to be
 // shipped beside it.
 func (s Service) LeftVolumes(u Upgrade) []string {

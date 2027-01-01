@@ -22,10 +22,10 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
-	"github.com/Disdemon/Slipway/internal/s3"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
+	"github.com/Disdemon/DokForge/internal/s3"
 )
 
 // Docker is what the runner needs from the Docker daemon. *docker.Client
@@ -45,7 +45,7 @@ type Runner struct {
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
 	Changed func() <-chan struct{}
-	// Connected reports whether slipd can be asked, which every job needs: one
+	// Connected reports whether dokd can be asked, which every job needs: one
 	// waits until it can be. nil means always.
 	Connected func() bool
 	// URL returns where a restore downloads from.
@@ -57,7 +57,7 @@ type Runner struct {
 	// from, and the log segments it replays.
 	Files func(ctx context.Context, workload string, number uint64) (string, []*agentv1.WALFile, error)
 	// Restic returns what a restic backup or restore needs, and Object asks
-	// slipd about one object of its repository.
+	// dokd about one object of its repository.
 	Restic func(context.Context, *agentv1.ResticJobRequest) (*agentv1.ResticJobResponse, error)
 	Object func(context.Context, *agentv1.BackupObjectRequest) (*agentv1.BackupObjectResponse, error)
 	// ResticDir holds restic's caches and sockets.
@@ -120,7 +120,7 @@ func (r *Runner) Clean() {
 	if r.TempDir == "" {
 		return // not a folder of our own
 	}
-	left, _ := filepath.Glob(filepath.Join(r.TempDir, "slipway-*"))
+	left, _ := filepath.Glob(filepath.Join(r.TempDir, "dokforge-*"))
 	for _, name := range left {
 		if err := os.Remove(name); err != nil {
 			r.Log.Warn("remove what an interrupted backup left", "file", name, "err", err)
@@ -378,7 +378,7 @@ func (r *Runner) backup(ctx context.Context, job *agentv1.Backup) (*agentv1.Back
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.CreateTemp(r.TempDir, "slipway-backup-*")
+	f, err := os.CreateTemp(r.TempDir, "dokforge-backup-*")
 	if err != nil {
 		return nil, err
 	}
@@ -460,7 +460,7 @@ func (r *Runner) restore(ctx context.Context, job *agentv1.Backup) (string, erro
 	if err != nil {
 		return "", fmt.Errorf("the backup is not gzipped: %w", err)
 	}
-	f, err := os.CreateTemp(r.TempDir, "slipway-restore-*")
+	f, err := os.CreateTemp(r.TempDir, "dokforge-restore-*")
 	if err != nil {
 		return "", err
 	}

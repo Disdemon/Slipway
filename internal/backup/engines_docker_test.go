@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// TestEnginesInDocker runs each database the way Slipway does, in Docker,
+// TestEnginesInDocker runs each database the way DokForge does, in Docker,
 // and backs it up and restores it with the commands above. It needs
-// Docker, so it runs only with SLIPWAY_DOCKER_TESTS=1, as in CI.
+// Docker, so it runs only with DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestEnginesInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run databases in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run databases in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {
@@ -99,7 +99,7 @@ func TestEnginesInDocker(t *testing.T) {
 	}
 }
 
-// startEngine starts a database as Slipway does. sh runs a shell command in
+// startEngine starts a database as DokForge does. sh runs a shell command in
 // its container and returns its output.
 func startEngine(t *testing.T, ctx context.Context, dc *docker.Client, engine, ready string) (id string, sh func(string) (string, error), waitReady func()) {
 	t.Helper()
@@ -117,10 +117,10 @@ func startEngine(t *testing.T, ctx context.Context, dc *docker.Client, engine, r
 	for _, k := range db.Secrets() {
 		env = append(env, k+"=s3cretS3cretS3cretS3cretS3cret"+k[:2])
 	}
-	// Restarted when it exits, as Slipway's containers are: on its
+	// Restarted when it exits, as DokForge's containers are: on its
 	// first start MongoDB may find its port still taken by the
 	// temporary server its image makes the root user with.
-	id, err = dc.CreateContainer(ctx, "slipway-test-"+engine, docker.ContainerConfig{Image: db.Image(), Cmd: db.Command(), Env: env,
+	id, err = dc.CreateContainer(ctx, "dokforge-test-"+engine, docker.ContainerConfig{Image: db.Image(), Cmd: db.Command(), Env: env,
 		HostConfig: docker.HostConfig{RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -160,8 +160,8 @@ func startEngine(t *testing.T, ctx context.Context, dc *docker.Client, engine, r
 // TestEveryDatabaseInDocker backs up a server with three databases, one with a
 // name that needs care, loses them, and restores them.
 func TestEveryDatabaseInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run databases in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run databases in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {

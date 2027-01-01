@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 type keeperDocker struct {
@@ -51,8 +51,8 @@ func (k *keeperDocker) held() []string {
 
 func TestVolumesAreKept(t *testing.T) {
 	needed := true
-	d := &keeperDocker{volumes: []docker.Volume{{Name: "slipway-shop-db"}, {Name: "slipway-shop-web"}, {Name: "old-app-files"}, {Name: "slipway-shop-once"}}}
-	d.list = []docker.Container{container("web", "running", "slipway-shop-web", nil), container("once", "exited", "slipway-shop-once", nil)}
+	d := &keeperDocker{volumes: []docker.Volume{{Name: "dokforge-shop-db"}, {Name: "dokforge-shop-web"}, {Name: "old-app-files"}, {Name: "dokforge-shop-once"}}}
+	d.list = []docker.Container{container("web", "running", "dokforge-shop-web", nil), container("once", "exited", "dokforge-shop-once", nil)}
 	k := &Keeper{Docker: d, Needed: func() bool { return needed }, Log: slog.New(slog.DiscardHandler)}
 	pass := func(want ...string) {
 		t.Helper()
@@ -64,7 +64,7 @@ func TestVolumesAreKept(t *testing.T) {
 		}
 	}
 	// Also of what runs: a deploy may stop it first, and has no time to wait.
-	all := []string{"slipway-shop-db", "slipway-shop-once", "slipway-shop-web"}
+	all := []string{"dokforge-shop-db", "dokforge-shop-once", "dokforge-shop-web"}
 	pass(all...)
 	was := len(d.list)
 	pass(all...)
@@ -73,7 +73,7 @@ func TestVolumesAreKept(t *testing.T) {
 	}
 	// One that was stopped is made again, and one of a deleted volume goes.
 	for _, c := range d.list {
-		if c.Labels[docker.LabelKeeps] == "slipway-shop-db" {
+		if c.Labels[docker.LabelKeeps] == "dokforge-shop-db" {
 			d.set(c.ID, "exited")
 		}
 	}

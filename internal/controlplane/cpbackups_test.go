@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/cpbackup"
-	"github.com/Disdemon/Slipway/internal/seal"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/cpbackup"
+	"github.com/Disdemon/DokForge/internal/seal"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // memBucket is a bucket in memory, path style, that keeps what is put.
@@ -95,7 +95,7 @@ func TestControlPlaneBackups(t *testing.T) {
 			return errors.New("pg_dump: connection refused")
 		}
 		dir := strings.TrimSuffix(args[7], ":/backup")
-		return os.WriteFile(filepath.Join(dir, "slipd.dump"), []byte("db"), 0o600)
+		return os.WriteFile(filepath.Join(dir, "dokd.dump"), []byte("db"), 0o600)
 	}
 	bucket := &memBucket{objects: map[string][]byte{}}
 	srv := httptest.NewServer(bucket)
@@ -114,7 +114,7 @@ func TestControlPlaneBackups(t *testing.T) {
 	if err := cp.backupBeforeUpgrade(ctx); err != nil {
 		t.Fatalf("an upgrade with backups off: %v", err)
 	}
-	if _, err := cp.SetBackupStorage(ctx, state.BackupStorage{Endpoint: srv.URL, Bucket: "b", Prefix: "slip", PathStyle: true,
+	if _, err := cp.SetBackupStorage(ctx, state.BackupStorage{Endpoint: srv.URL, Bucket: "b", Prefix: "dok", PathStyle: true,
 		AccessKey: "AK", SecretKey: "SK"}); err != nil {
 		t.Fatal(err)
 	}
@@ -136,11 +136,11 @@ func TestControlPlaneBackups(t *testing.T) {
 	if err != nil || !v.Enabled || v.KeyID != rk.ID() || !v.LastRun.OK || v.LastRun.Trigger != CPBackupManual || len(v.Backups) != 1 {
 		t.Fatalf("after turning on: %+v %v", v, err)
 	}
-	if v.Folder != "slip/slipway-control-plane/" || v.NextAt == nil || !v.NextAt.Equal(time.Date(2026, 12, 10, 3, 0, 0, 0, time.UTC)) {
+	if v.Folder != "dok/dokforge-control-plane/" || v.NextAt == nil || !v.NextAt.Equal(time.Date(2026, 12, 10, 3, 0, 0, 0, time.UTC)) {
 		t.Errorf("folder %q, next %v", v.Folder, v.NextAt)
 	}
 	got := bucket.backups()
-	if len(got) != 1 || !strings.HasPrefix(got[0], "slip/slipway-control-plane/20261209T120000Z-") {
+	if len(got) != 1 || !strings.HasPrefix(got[0], "dok/dokforge-control-plane/20261209T120000Z-") {
 		t.Fatalf("in the bucket: %v", got)
 	}
 	m, err := cpbackup.Extract(bytes.NewReader(bucket.objects[got[0]]), rk, filepath.Join(t.TempDir(), "x"))

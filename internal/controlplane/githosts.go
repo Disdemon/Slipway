@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Git hosts besides GitHub: GitLab, Gitea and Forgejo, and Bitbucket Cloud.
@@ -25,7 +25,7 @@ import (
 // host, followed by the webhook's ID. HooksPath, GitHub's, still works.
 const GitHooksPath = "/hooks/git/"
 
-// ConnectionHooksPath is where the webhooks Slipway adds through a git
+// ConnectionHooksPath is where the webhooks DokForge adds through a git
 // connection deliver, followed by the connection's ID.
 const ConnectionHooksPath = "/hooks/git/connections/"
 
@@ -41,8 +41,8 @@ type GitConnectionRequest struct {
 // GitConnectionView is a git connection without its secrets.
 type GitConnectionView struct {
 	state.GitConnection
-	// HookURL is where its webhooks deliver; empty if slipd has no public
-	// URL, in which case Slipway adds none.
+	// HookURL is where its webhooks deliver; empty if dokd has no public
+	// URL, in which case DokForge adds none.
 	HookURL string `json:"hook_url,omitempty"`
 }
 
@@ -72,7 +72,7 @@ func (cp *ControlPlane) GitConnections(ctx context.Context) ([]GitConnectionView
 }
 
 // AddGitConnection checks a token against its host and saves it. Then it
-// adds Slipway's webhook to the repositories of the services the connection
+// adds DokForge's webhook to the repositories of the services the connection
 // covers, in the background.
 func (cp *ControlPlane) AddGitConnection(ctx context.Context, req GitConnectionRequest) (GitConnectionView, error) {
 	c, err := state.GitConnection{Provider: req.Provider, BaseURL: req.URL, Workspace: req.Workspace, Token: req.Token}.Normalized()
@@ -98,7 +98,7 @@ func (cp *ControlPlane) AddGitConnection(ctx context.Context, req GitConnectionR
 }
 
 // DeleteGitConnection forgets a connection and removes, in the background,
-// the webhooks Slipway added through it.
+// the webhooks DokForge added through it.
 func (cp *ControlPlane) DeleteGitConnection(ctx context.Context, id string) error {
 	c, err := cp.store.GitConnection(ctx, id)
 	if err != nil {
@@ -183,12 +183,12 @@ func (cp *ControlPlane) hookConnection(c state.GitConnection) {
 	})
 }
 
-// hookRepository adds Slipway's webhook, in the background, to a
+// hookRepository adds DokForge's webhook, in the background, to a
 // repository a connection covers, if it has none yet.
 func (cp *ControlPlane) hookRepository(repository string) { cp.hookRepo(repository, false) }
 
 // refreshHook is hookRepository, but also updates a webhook added before, so
-// that one from before Slipway read checks sends them too.
+// that one from before DokForge read checks sends them too.
 func (cp *ControlPlane) refreshHook(repository string) { cp.hookRepo(repository, true) }
 
 func (cp *ControlPlane) hookRepo(repository string, refresh bool) {
@@ -310,7 +310,7 @@ func (cp *ControlPlane) GitHook(ctx context.Context, webhookID string, h http.He
 	return cp.dispatchHook(ctx, svc.Project, svc.Git.Repository, &svc, hook)
 }
 
-// The kinds of webhooks Slipway takes deliveries to.
+// The kinds of webhooks DokForge takes deliveries to.
 const (
 	HookService    = "service"
 	HookConnection = "connection"
@@ -397,7 +397,7 @@ func (cp *ControlPlane) changeForAll(ctx context.Context, repository string, c *
 // forge returns a client for the API of the host a repository is on, other
 // than GitHub, and the repository's path there: through the connection that
 // covers it, or for gitlab.com and bitbucket.org through the service's own
-// token. Nil if Slipway has no token for it. The service's own token comes
+// token. Nil if DokForge has no token for it. The service's own token comes
 // first.
 func (cp *ControlPlane) forge(ctx context.Context, serviceID string, git state.GitSource) (*gitsource.Forge, string) {
 	if _, _, ok := git.GitHubRepo(); ok {

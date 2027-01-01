@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // retiring is a Docker that can forget things too.
@@ -95,7 +95,7 @@ func (r *retiring) running() []string {
 
 // theirServer is a server with a Dokploy whose proxy is stopped, an app, a
 // database and a Compose app of it, one of its apps that its owner stopped, a
-// container of somebody else's and one of Slipway's.
+// container of somebody else's and one of DokForge's.
 func theirServer(t *testing.T) (*Manager, *retiring) {
 	t.Helper()
 	r := &retiring{fakeDocker: &fakeDocker{details: map[string]docker.ContainerDetails{}}, servers: 1}
@@ -134,7 +134,7 @@ func theirServer(t *testing.T) (*Manager, *retiring) {
 	}
 	old := traefik()
 	old.State = "exited"
-	mine := docker.Container{ID: "mine", Names: []string{"/slipway-shop-web"}, State: "running", Labels: map[string]string{"slipway.managed": "true"}}
+	mine := docker.Container{ID: "mine", Names: []string{"/dokforge-shop-web"}, State: "running", Labels: map[string]string{"dokforge.managed": "true"}}
 	mine.NetworkSettings.Networks = old.NetworkSettings.Networks
 	r.list = append(r.list, old, mine,
 		compose("wiki-app-1", "wiki", "/etc/dokploy/compose/wiki/code", "running"),
@@ -176,7 +176,7 @@ func TestTurningThePlatformOffAndOn(t *testing.T) {
 	if old := m.finished(t); old.Off.IsZero() || old.Failed != "" || slices.ContainsFunc(old.Things, func(x Thing) bool { return x.Running }) {
 		t.Errorf("off: %+v", old)
 	}
-	if got := r.running(); !slices.Equal(got, []string{"slipway-shop-web", "theirs-app-1"}) {
+	if got := r.running(); !slices.Equal(got, []string{"dokforge-shop-web", "theirs-app-1"}) {
 		t.Errorf("still running: %v", got)
 	}
 	// Its proxy would reach nothing.
@@ -238,7 +238,7 @@ func TestDeletingThePlatform(t *testing.T) {
 	}
 	m.finished(t)
 	// Never a volume that is not its own.
-	if err := m.Delete(t.Context(), []string{"slipway-shop-db"}, false); err != nil {
+	if err := m.Delete(t.Context(), []string{"dokforge-shop-db"}, false); err != nil {
 		t.Fatal(err)
 	}
 	if old := m.finished(t); !strings.Contains(old.Failed, "not a volume of Dokploy") || len(old.Things) == 0 {
@@ -259,7 +259,7 @@ func TestDeletingThePlatform(t *testing.T) {
 		left = append(left, c.Name())
 	}
 	slices.Sort(left)
-	if !slices.Equal(left, []string{"slipway-shop-web", "theirs-app-1"}) || len(r.services) != 0 {
+	if !slices.Equal(left, []string{"dokforge-shop-web", "theirs-app-1"}) || len(r.services) != 0 {
 		t.Errorf("left: %v, %d services", left, len(r.services))
 	}
 	for _, want := range []string{"remove image dokploy:1", "remove image dokploy:1@sha256:abc"} {
@@ -280,7 +280,7 @@ func TestDeletingThePlatform(t *testing.T) {
 	if _, err := os.Stat(m.path("/etc/dokploy")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("its folder is still there: %v", err)
 	}
-	// From now on the server is Slipway's alone.
+	// From now on the server is DokForge's alone.
 	again, err := New("dokploy", r, m.NodeID, m.File, m.Log)
 	if err != nil {
 		t.Fatal(err)

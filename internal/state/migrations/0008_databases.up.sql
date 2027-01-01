@@ -1,4 +1,4 @@
--- A service can be a database Slipway runs; see ADR-012.
+-- A service can be a database DokForge runs; see ADR-012.
 ALTER TABLE services ADD COLUMN database jsonb;
 
 -- Where database backups go: one S3-compatible bucket.

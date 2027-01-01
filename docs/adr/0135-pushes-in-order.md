@@ -7,9 +7,9 @@
 
 ADR-128 ended the builds that never end. Some still ended wrongly:
 
-- A restart of Slipway or Docker on the builder, as in an upgrade, failed the build that ran and
+- A restart of DokForge or Docker on the builder, as in an upgrade, failed the build that ran and
   each one that waited.
-- Git hosts deliver at the same time what happened one after the other. Slipway asks the host
+- Git hosts deliver at the same time what happened one after the other. DokForge asks the host
   where a branch is and then acts on the answer. Between the two, another delivery could make the
   answer untrue, and the older of two commits was built last.
 - A commit's status at the git host was sent when it changed, several at once. "Pending" could
@@ -19,7 +19,7 @@ ADR-128 ended the builds that never end. Some still ended wrongly:
 
 ## Decision
 
-**A builder waits for who is away.** While Slipway or Docker does not answer, a build waits up
+**A builder waits for who is away.** While DokForge or Docker does not answer, a build waits up
 to ten minutes and then goes on. If Docker itself went away in the middle of a build, that build
 runs once more. What Docker refuses for another reason is tried three times.
 
@@ -37,7 +37,7 @@ waits for that. Images of services that are gone are deleted too.
 
 **What a failed container wrote is kept with its deploy**, up to 16 KiB of its end. The container
 is removed, and after a rollback the agent forgets it. The dashboard shows it with the deploy,
-and `slip` prints it when a deploy that it waits for fails.
+and `dok` prints it when a deploy that it waits for fails.
 
 ## Consequences
 

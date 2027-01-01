@@ -10,17 +10,17 @@ import (
 
 	"google.golang.org/grpc/peer"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/mesh"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/mesh"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // The WireGuard mesh between nodes. See docs/adr/0016-mesh.md.
 
 // meshInfo records what an agent said about its mesh: its key, and where
 // other nodes reach it. Without an endpoint of its own, that is the address
-// the agent connects from, or slipd's own address for an agent on slipd's
+// the agent connects from, or dokd's own address for an agent on dokd's
 // server.
 func (cp *ControlPlane) meshInfo(ctx context.Context, nodeID string, info *agentv1.NodeInfo) {
 	key := info.GetMeshPublicKey()
@@ -56,8 +56,8 @@ func (cp *ControlPlane) observedEndpoint(ctx context.Context) string {
 		}
 	}
 	if host == "" {
-		// The agent is on slipd's own server: others reach it where they
-		// reach slipd.
+		// The agent is on dokd's own server: others reach it where they
+		// reach dokd.
 		h, _, err := net.SplitHostPort(cp.agentEndpoint)
 		if err != nil || h == "" || h == "localhost" {
 			return ""
@@ -144,7 +144,7 @@ func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState
 	return cp.registryState(ctx, doc, view)
 }
 
-// registryState says where each image Slipway built is pulled from, and
+// registryState says where each image DokForge built is pulled from, and
 // which images a builder's registry keeps. See docs/adr/0017-registry.md.
 func (cp *ControlPlane) registryState(ctx context.Context, doc *agentv1.DesiredState, view state.MeshView) error {
 	index := map[string]int{doc.GetNodeId(): view.Self.Index}
@@ -225,10 +225,10 @@ func (cp *ControlPlane) meshAddressesChanged(ctx context.Context, nodeID string,
 	}
 }
 
-// refreshVariables deploys services whose variables Slipway changed with an
+// refreshVariables deploys services whose variables DokForge changed with an
 // upgrade, such as private host names moving to the mesh.
 func (cp *ControlPlane) refreshVariables(ctx context.Context) {
-	change, err := cp.store.RefreshResolved(ctx, "Slipway updated its variables", cp.now())
+	change, err := cp.store.RefreshResolved(ctx, "DokForge updated its variables", cp.now())
 	if err != nil {
 		cp.log.Error("refresh variables", "err", err)
 		return

@@ -1,7 +1,7 @@
-// Package beside lets Slipway share a server with another platform, whose
-// proxy has ports 80 and 443. That proxy hands the requests for Slipway's
-// domains on, because of one file Slipway writes into the folder it watches.
-// Nothing else of the other platform is changed until someone has Slipway take
+// Package beside lets DokForge share a server with another platform, whose
+// proxy has ports 80 and 443. That proxy hands the requests for DokForge's
+// domains on, because of one file DokForge writes into the folder it watches.
+// Nothing else of the other platform is changed until someone has DokForge take
 // the ports over. See docs/adr/0120-beside-another-platform.md.
 package beside
 
@@ -21,12 +21,12 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
 )
 
-// Platform is one Slipway can run beside.
+// Platform is one DokForge can run beside.
 type Platform struct {
 	ID, Title string
 	// Proxy is the name of its Traefik container.
@@ -55,7 +55,7 @@ type Platform struct {
 	Swarm bool
 }
 
-// Platforms are those Slipway can run beside.
+// Platforms are those DokForge can run beside.
 var Platforms = []Platform{
 	{ID: "dokploy", Title: "Dokploy", Proxy: "dokploy-traefik", Dir: "/etc/dokploy/traefik/dynamic", Certificates: "/etc/dokploy/traefik/dynamic/acme.json",
 		Networks: []string{"dokploy-network"}, HTTP: "web", HTTPS: "websecure", Resolver: "letsencrypt", Core: "dokploy",
@@ -68,12 +68,12 @@ var Platforms = []Platform{
 }
 
 const (
-	// fileName is the one file Slipway writes on the other platform's side.
-	fileName = "slipway.yml"
-	// goneAfter is how long the other proxy may be missing before Slipway
+	// fileName is the one file DokForge writes on the other platform's side.
+	fileName = "dokforge.yml"
+	// goneAfter is how long the other proxy may be missing before DokForge
 	// takes the ports by itself: by then the platform was removed.
 	goneAfter = 5 * time.Minute
-	// giveUp is how often the other proxy may fail to start before Slipway
+	// giveUp is how often the other proxy may fail to start before DokForge
 	// keeps the ports, so that at least someone has them.
 	giveUp = 10
 	// stopWait is how long a swarm may take to stop it.
@@ -127,7 +127,7 @@ type Plan struct {
 	// Beside is that the other proxy has the ports.
 	Beside bool
 	// Network is the one the other proxy is on, and Alias the name it finds
-	// Slipway's by there. Empty while the other one does not run.
+	// DokForge's by there. Empty while the other one does not run.
 	Network, Alias string
 	// Gateways are addresses of the server that a visitor may seem to come
 	// from: they are nobody's.
@@ -139,7 +139,7 @@ type Plan struct {
 type saved struct {
 	// Platform is the other one's ID.
 	Platform string `json:"platform,omitempty"`
-	// Ports is that Slipway has them.
+	// Ports is that DokForge has them.
 	Ports bool `json:"ports"`
 	// Changing is that the ports are changing hands. An agent that finds it
 	// when it starts was stopped halfway, when nobody may have them.
@@ -221,7 +221,7 @@ type Manager struct {
 func New(platform string, d Docker, nodeID, file string, log *slog.Logger) (*Manager, error) {
 	i := slices.IndexFunc(Platforms, func(p Platform) bool { return p.ID == platform })
 	if i < 0 {
-		return nil, fmt.Errorf("Slipway cannot run beside %q, only beside dokploy or coolify", platform)
+		return nil, fmt.Errorf("DokForge cannot run beside %q, only beside dokploy or coolify", platform)
 	}
 	m := &Manager{Platform: Platforms[i], Docker: d, NodeID: nodeID, File: file, Log: log, Now: time.Now, Steady: stopTimeout + 5*time.Second}
 	m.Probe = m.ask
@@ -267,7 +267,7 @@ func (m *Manager) path(p string) string { return filepath.Join(m.Root, filepath.
 // one swarm share that network, so it names the node.
 func (m *Manager) alias() string {
 	id := strings.ToLower(m.NodeID)
-	return "slipway-edge-" + id[max(0, len(id)-8):]
+	return "dokforge-edge-" + id[max(0, len(id)-8):]
 }
 
 // proxy finds the other platform's proxy among the containers: the one that
@@ -305,9 +305,9 @@ func (m *Manager) Plan(ctx context.Context) (Plan, error) {
 	if ports && step != Back {
 		// Something may have started it: the platform itself, which tries
 		// every minute, or Docker with the server. It would take the ports
-		// the next time Slipway's proxy is replaced, or has them already.
+		// the next time DokForge's proxy is replaced, or has them already.
 		if old != nil && old.Running() {
-			m.Log.Warn("the other platform's proxy started although Slipway has the ports: stopping it", "platform", m.Platform.ID)
+			m.Log.Warn("the other platform's proxy started although DokForge has the ports: stopping it", "platform", m.Platform.ID)
 			if err := m.StopOld(ctx); err != nil {
 				m.Log.Warn("the other platform's proxy still runs", "err", err)
 			}
@@ -352,7 +352,7 @@ func (m *Manager) platformThere(ctx context.Context, list []docker.Container) bo
 	return err != nil || slices.ContainsFunc(services, func(s docker.SwarmService) bool { return s.Spec.Name == m.Platform.Core })
 }
 
-// network is the one of the other proxy's networks that Slipway's joins.
+// network is the one of the other proxy's networks that DokForge's joins.
 func (m *Manager) network(old docker.Container) string {
 	var names []string
 	for n := range old.NetworkSettings.Networks {
@@ -447,13 +447,13 @@ func (m *Manager) begins(ctx context.Context, back bool, done chan error) error 
 	case back && (m.doing != "" || !m.state.OffAt.IsZero()):
 		return fmt.Errorf("%s is turned off, so its proxy would reach nothing. Turn it on again first", m.Title())
 	case m.state.Ports && !back:
-		return errors.New("Slipway has the ports already")
+		return errors.New("DokForge has the ports already")
 	case !m.state.Ports && back:
 		return fmt.Errorf("%s has the ports already", m.Title())
 	case back && old == nil && m.state.Proxy == nil && (svc == nil || m.state.Replicas == 0):
 		return fmt.Errorf("%s's proxy is not on this server any more, so nothing would take the ports", m.Title())
 	case !back && svc != nil && (svc.Spec.Mode.Replicated == nil || svc.Spec.Mode.Replicated.Replicas > 1):
-		return fmt.Errorf("%s runs its proxy on several servers at once, so Slipway cannot stop it on this one alone. Stop it first, on the server: docker service scale %s=0", m.Title(), svc.Spec.Name)
+		return fmt.Errorf("%s runs its proxy on several servers at once, so DokForge cannot stop it on this one alone. Stop it first, on the server: docker service scale %s=0", m.Title(), svc.Spec.Name)
 	}
 	// Before anything stops: should the agent, it knows what to put right.
 	m.state.Changing = true
@@ -645,8 +645,8 @@ func (m *Manager) Failed(take bool, err, undone error) {
 		return
 	}
 	if !take && (ports || !again) {
-		// Slipway had them and takes them again. Or the other proxy does not
-		// start at all: better Slipway than nobody.
+		// DokForge had them and takes them again. Or the other proxy does not
+		// start at all: better DokForge than nobody.
 		m.mu.Unlock()
 		m.Settled(true, err)
 		return
@@ -663,7 +663,7 @@ func (m *Manager) Failed(take bool, err, undone error) {
 	}
 }
 
-// Settled ends a step: Slipway has the ports, or does not. err is why the
+// Settled ends a step: DokForge has the ports, or does not. err is why the
 // step failed.
 func (m *Manager) Settled(ports bool, err error) {
 	m.mu.Lock()
@@ -680,9 +680,9 @@ func (m *Manager) Settled(ports bool, err error) {
 	}
 }
 
-// Publish has the other proxy hand on the requests for Slipway's domains:
+// Publish has the other proxy hand on the requests for DokForge's domains:
 // those it does not answer itself, and those that were switched although it
-// does. paths are those of a domain that Slipway has an app of its own for. It
+// does. paths are those of a domain that DokForge has an app of its own for. It
 // returns how the server does.
 func (m *Manager) Publish(ctx context.Context, plan Plan, domains []string, paths map[string][]string, switched []string) *agentv1.BesideStatus {
 	m.mu.Lock()
@@ -719,7 +719,7 @@ func (m *Manager) Publish(ctx context.Context, plan Plan, domains []string, path
 			st.PlainHttp = append(st.PlainHttp, d)
 		}
 	}
-	// What only the other platform has, nobody reaches once Slipway has the
+	// What only the other platform has, nobody reaches once DokForge has the
 	// ports.
 	for _, d := range old.hosts() {
 		if !slices.Contains(mine, d) {
@@ -746,7 +746,7 @@ func (m *Manager) Publish(ctx context.Context, plan Plan, domains []string, path
 	st.NewCertificates = m.withoutCertificate(mine)
 	st.NewCertificates = st.NewCertificates[:min(len(st.NewCertificates), maxListed)]
 	if plan.Network == "" {
-		st.Message = m.Title() + "'s proxy does not run, so nobody reaches Slipway"
+		st.Message = m.Title() + "'s proxy does not run, so nobody reaches DokForge"
 		return st
 	}
 	if err := m.write(render(m.Platform, plan.Alias, here, old.plain)); err != nil {
@@ -777,6 +777,6 @@ func (m *Manager) write(content []byte) error {
 
 func (m *Manager) drop() {
 	if err := os.Remove(filepath.Join(m.path(m.Platform.Dir), fileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		m.Log.Warn("Slipway's file is still in the other proxy's folder", "err", err)
+		m.Log.Warn("DokForge's file is still in the other proxy's folder", "err", err)
 	}
 }

@@ -12,17 +12,17 @@ import (
 	"path/filepath"
 	"strings"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
-// Builds of source uploaded with slip up rather than fetched from git. See
-// docs/adr/0020-slipway-toml.md.
+// Builds of source uploaded with dok up rather than fetched from git. See
+// docs/adr/0020-dokforge-toml.md.
 const (
 	// UploadRepository is a build's repository when its source was
 	// uploaded; its commit is then the archive's digest.
 	UploadRepository = "upload"
 	// sourceMount is where Runner.SourceDir is in the BuildKit container.
-	sourceMount = "/slipway-sources"
+	sourceMount = "/dokforge-sources"
 	// Limits on what an archive unpacks to. The control plane checks them
 	// too, as it takes the upload.
 	maxUnpacked = 2 << 30

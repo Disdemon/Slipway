@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/uptime"
 )
 
 // Uptime checks, probes, status pages and incidents (ADR-041).
@@ -200,7 +200,7 @@ func (s *server) probeExchange(w http.ResponseWriter, r *http.Request) {
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	probe, err := s.cp.ProbeByToken(r.Context(), strings.TrimSpace(token))
 	if errors.Is(err, controlplane.ErrUnauthenticated) {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="slipway-probe"`)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="dokforge-probe"`)
 		writeError(w, http.StatusUnauthorized, "send the probe's token as Authorization: Bearer <token>")
 		return
 	}

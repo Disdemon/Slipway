@@ -137,7 +137,7 @@ func copyRun(t *testing.T, sh, engine, database string, old map[string]string, f
 	if c.ProcessState == nil {
 		t.Fatal(err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(dir, "tmp", "*")); len(left) != 0 && files["tmp/slipway-copy.lock"] == "" {
+	if left, _ := filepath.Glob(filepath.Join(dir, "tmp", "*")); len(left) != 0 && files["tmp/dokforge-copy.lock"] == "" {
 		t.Errorf("left behind: %v", left)
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, "log")); err == nil {
@@ -206,7 +206,7 @@ func TestCopyEveryDatabase(t *testing.T) {
 				}
 			}
 			// Someone may have kept tables in the engine's own.
-			if code, out, log, _ := copyRun(t, sh, "postgres", "", map[string]string{"app": "one", "postgres": "x", "template_gis": "y"}, map[string]string{"new/postgres": "", "in_postgres": "3\n"}); code != 0 || !strings.Contains(out, "slipway-copy: templates template_gis\n") ||
+			if code, out, log, _ := copyRun(t, sh, "postgres", "", map[string]string{"app": "one", "postgres": "x", "template_gis": "y"}, map[string]string{"new/postgres": "", "in_postgres": "3\n"}); code != 0 || !strings.Contains(out, "dokforge-copy: templates template_gis\n") ||
 				!slices.Equal(log, []string{"loaded:app", "loaded:postgres"}) {
 				t.Errorf("exit %d, %v:\n%s", code, log, out)
 			}
@@ -214,7 +214,7 @@ func TestCopyEveryDatabase(t *testing.T) {
 		t.Run(sh+"/mysql only", func(t *testing.T) {
 			// Nobody named a main database there.
 			code, out, log, _ := copyRun(t, sh, "mysql", "", map[string]string{"stats": "three"}, map[string]string{"blind": "1"})
-			if code != 0 || !slices.Equal(log, []string{"made:stats", "loaded:stats"}) || !strings.Contains(out, "slipway-copy: blind") {
+			if code != 0 || !slices.Equal(log, []string{"made:stats", "loaded:stats"}) || !strings.Contains(out, "dokforge-copy: blind") {
 				t.Errorf("exit %d, %v:\n%s", code, log, out)
 			}
 			if code, out, log, _ := copyRun(t, sh, "mysql", "", nil, nil); code != CopyUnread || log != nil {
@@ -227,7 +227,7 @@ func TestCopyEveryDatabase(t *testing.T) {
 // A copy goes on when whoever started it is gone.
 func TestCopyOneAtATime(t *testing.T) {
 	for _, sh := range shells(t) {
-		other := exec.Command(sh, "-c", "echo $$; sleep 30; : slipway-copy")
+		other := exec.Command(sh, "-c", "echo $$; sleep 30; : dokforge-copy")
 		out, err := other.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -239,14 +239,14 @@ func TestCopyOneAtATime(t *testing.T) {
 		n, _ := out.Read(b)
 		pid := strings.TrimSpace(string(b[:n]))
 		old := map[string]string{"app": "one"}
-		code, said, log, _ := copyRun(t, sh, "postgres", "", old, map[string]string{"tmp/slipway-copy.lock": pid + "\n"})
+		code, said, log, _ := copyRun(t, sh, "postgres", "", old, map[string]string{"tmp/dokforge-copy.lock": pid + "\n"})
 		if code != CopyBusy || log != nil {
 			t.Errorf("%s beside another: exit %d, %v:\n%s", sh, code, log, said)
 		}
 		_ = other.Process.Kill()
 		_ = other.Wait()
 		// The lock of one that is gone holds nobody up.
-		if code, said, log, dir := copyRun(t, sh, "postgres", "", old, map[string]string{"tmp/slipway-copy.lock": "999999\n"}); code != 0 || !slices.Equal(log, []string{"loaded:app"}) {
+		if code, said, log, dir := copyRun(t, sh, "postgres", "", old, map[string]string{"tmp/dokforge-copy.lock": "999999\n"}); code != 0 || !slices.Equal(log, []string{"loaded:app"}) {
 			t.Errorf("%s after another: exit %d, %v:\n%s", sh, code, log, said)
 		} else if left, _ := filepath.Glob(filepath.Join(dir, "tmp", "*")); len(left) != 0 {
 			t.Errorf("left behind: %v", left)

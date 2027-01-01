@@ -35,12 +35,12 @@ func TestPresignMatchesAWSExample(t *testing.T) {
 
 func TestPathStyleAndEncoding(t *testing.T) {
 	c := &Client{Endpoint: "http://127.0.0.1:9000", Region: "eu", Bucket: "b", AccessKey: "a", SecretKey: "s", PathStyle: true}
-	got, err := c.Presign(http.MethodPut, "slipway/shop/db/1 a+b.dump.gz", time.Hour)
+	got, err := c.Presign(http.MethodPut, "dokforge/shop/db/1 a+b.dump.gz", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	u, _ := url.Parse(got)
-	if u.Host != "127.0.0.1:9000" || u.EscapedPath() != "/b/slipway/shop/db/1%20a%2Bb.dump.gz" || u.Query().Get("X-Amz-Expires") != "3600" {
+	if u.Host != "127.0.0.1:9000" || u.EscapedPath() != "/b/dokforge/shop/db/1%20a%2Bb.dump.gz" || u.Query().Get("X-Amz-Expires") != "3600" {
 		t.Fatalf("url %s", got)
 	}
 }
@@ -63,10 +63,10 @@ func TestSignedRequests(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := &Client{Endpoint: srv.URL, Region: "us-east-1", Bucket: "b", AccessKey: "a", SecretKey: "s", PathStyle: true}
-	if err := c.Check(context.Background(), "p/.slipway-check"); err != nil {
+	if err := c.Check(context.Background(), "p/.dokforge-check"); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(seen, "|") != "PUT /b/p/.slipway-check slipway\n|DELETE /b/p/.slipway-check " {
+	if strings.Join(seen, "|") != "PUT /b/p/.dokforge-check dokforge\n|DELETE /b/p/.dokforge-check " {
 		t.Fatalf("seen %q", seen)
 	}
 	c.AccessKey = "x"

@@ -4,18 +4,18 @@ import (
 	"fmt"
 	"strings"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
-// Slipway's own iptables chains. Each is jumped to from one of the host's
+// DokForge's own iptables chains. Each is jumped to from one of the host's
 // chains, and rewritten whole when the mesh changes.
 const (
-	chainForward = "SLIPWAY-FWD" // from DOCKER-USER: who may reach which network
-	chainInput   = "SLIPWAY-IN"  // from INPUT: WireGuard and the DNS server
-	chainNAT     = "SLIPWAY-NAT" // from nat POSTROUTING: masquerading
-	chainMSS     = "SLIPWAY-MSS" // from mangle FORWARD: MSS for the tunnel
-	mtu          = 1420          // WireGuard's usual, for a 1500-byte link
-	ifaceMatch   = "slw+"        // the tunnel and every mesh bridge
+	chainForward = "DOKFORGE-FWD" // from DOCKER-USER: who may reach which network
+	chainInput   = "DOKFORGE-IN"  // from INPUT: WireGuard and the DNS server
+	chainNAT     = "DOKFORGE-NAT" // from nat POSTROUTING: masquerading
+	chainMSS     = "DOKFORGE-MSS" // from mangle FORWARD: MSS for the tunnel
+	mtu          = 1420           // WireGuard's usual, for a 1500-byte link
+	ifaceMatch   = "dkf+"         // the tunnel and every mesh bridge
 	// defaultBridge is Docker's own network, which BuildKit is on.
 	defaultBridge = "docker0"
 	dnsPort       = 53
@@ -31,12 +31,12 @@ const (
 var metadataRanges = []string{"169.254.0.0/16", "100.100.100.200/32", "168.63.129.16/32"}
 
 // Jump is a rule in one of the host's chains that sends packets to one of
-// Slipway's.
+// DokForge's.
 type Jump struct {
 	Table, Chain, Target string
 }
 
-// Jumps are the rules Slipway puts first in the host's chains.
+// Jumps are the rules DokForge puts first in the host's chains.
 var Jumps = []Jump{
 	{"filter", "DOCKER-USER", chainForward},
 	{"filter", "INPUT", chainInput},
@@ -44,7 +44,7 @@ var Jumps = []Jump{
 	{"mangle", "FORWARD", chainMSS},
 }
 
-// Rules renders Slipway's chains for iptables-restore --noflush.
+// Rules renders DokForge's chains for iptables-restore --noflush.
 //
 // Traffic between containers of one environment is accepted, across nodes
 // through the tunnel; any other traffic into an environment's network from

@@ -10,7 +10,7 @@ our own, and lacked what a library gives for free: a menu could not be used
 with the arrow keys, tabs neither, and a click beside a dialog threw away what
 somebody had typed in it.
 
-The dashboard was also one file of 1,074 kB, which `slipd` sent as it was, not
+The dashboard was also one file of 1,074 kB, which `dokd` sent as it was, not
 compressed. Opening the sign-in page loaded all of it.
 
 ## Decision
@@ -30,7 +30,7 @@ used in `web/src/ui.tsx` only: the pages use the same `Menu`, `Tabs` and
 page is there, so that going to them does not wait. After an upgrade, an open
 dashboard that asks for a file that is gone loads itself again, once.
 
-**`slipd` compresses the scripts and styles**, each once, with Go's own gzip.
+**`dokd` compresses the scripts and styles**, each once, with Go's own gzip.
 
 ## Consequences
 

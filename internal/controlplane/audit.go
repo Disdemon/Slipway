@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // RecordAudit adds an entry to the audit log (ADR-028), at now if it has
@@ -21,10 +21,10 @@ func (cp *ControlPlane) RecordAudit(ctx context.Context, e state.AuditEntry) {
 	}
 }
 
-// auditSystem records something slipd did on its own.
+// auditSystem records something dokd did on its own.
 func (cp *ControlPlane) auditSystem(ctx context.Context, action, project, env, target string, details map[string]any) {
 	raw, _ := json.Marshal(details)
-	cp.RecordAudit(ctx, state.AuditEntry{ActorKind: state.ActorSystem, Actor: "slipd", Action: action,
+	cp.RecordAudit(ctx, state.AuditEntry{ActorKind: state.ActorSystem, Actor: "dokd", Action: action,
 		Project: project, Environment: env, Target: target, Details: raw})
 }
 

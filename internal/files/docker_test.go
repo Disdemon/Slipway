@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // TestInDocker does the same in containers with GNU's tools and with
 // BusyBox's, run the way a server does. It needs Docker, so it runs only
-// with SLIPWAY_DOCKER_TESTS=1, as in CI.
+// with DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to look at files in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to look at files in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {
@@ -29,7 +29,7 @@ func TestInDocker(t *testing.T) {
 		if err := dc.PullImage(ctx, image); err != nil {
 			t.Fatal(err)
 		}
-		id, err := dc.CreateContainer(ctx, "slipway-test-files-"+name, docker.ContainerConfig{Image: image, Cmd: cmd})
+		id, err := dc.CreateContainer(ctx, "dokforge-test-files-"+name, docker.ContainerConfig{Image: image, Cmd: cmd})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -95,7 +95,7 @@ async function walk(size, where, list) {
     const moved = await page.waitForFunction((old) => document.querySelector('main')?.innerText !== old, before, { timeout: 8000 }).catch(() => false)
     await settled(page)
     const wrong = await page.evaluate(() => [
-      ...[...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim()).filter((t) => t && /demo|slipd|undefined|NaN|cannot|there is no/i.test(t) && t !== 'This browser cannot use passkeys.'),
+      ...[...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim()).filter((t) => t && /demo|dokd|undefined|NaN|cannot|there is no/i.test(t) && t !== 'This browser cannot use passkeys.'),
       ...(/There is no such page|\bundefined\b|\bNaN\b|Invalid Date/.exec(document.body.innerText) ?? []),
       // <main> scrolls by itself, so the document does not grow with what is in it.
       ...([document.documentElement, document.querySelector('main')].some((e) => e && e.scrollWidth > e.clientWidth + 1) ? ['wider than the window'] : []),

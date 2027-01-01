@@ -29,9 +29,9 @@ export function AIToolsCards() {
   const at = `${window.location.origin}/mcp`
   const plain = window.location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(window.location.hostname)
   const steps: Record<Kind, ReactNode> = {
-    'claude-code': <><p>Run this once in a terminal:</p><Line text={`claude mcp add --transport http slipway ${at}`} /><p>Then type <Code>/mcp</Code> in Claude Code, choose <b className="font-medium text-zinc-200">slipway</b> and sign in.</p></>,
+    'claude-code': <><p>Run this once in a terminal:</p><Line text={`claude mcp add --transport http dokforge ${at}`} /><p>Then type <Code>/mcp</Code> in Claude Code, choose <b className="font-medium text-zinc-200">dokforge</b> and sign in.</p></>,
     claude: <><p>On claude.ai or in the Claude app, open <b className="font-medium text-zinc-200">Settings</b>, then <b className="font-medium text-zinc-200">Connectors</b>, add a custom connector and paste this address:</p><Line text={at} /><p>Claude reaches it from the internet, so the dashboard needs a public address.</p></>,
-    cursor: <><p>Add this to <Code>~/.cursor/mcp.json</Code>, then sign in from Cursor's MCP settings. If the file has <Code>mcpServers</Code> already, add only the <Code>slipway</Code> part inside it.</p><Line text={JSON.stringify({ mcpServers: { slipway: { url: at } } }, null, 2)} /></>,
+    cursor: <><p>Add this to <Code>~/.cursor/mcp.json</Code>, then sign in from Cursor's MCP settings. If the file has <Code>mcpServers</Code> already, add only the <Code>dokforge</Code> part inside it.</p><Line text={JSON.stringify({ mcpServers: { dokforge: { url: at } } }, null, 2)} /></>,
     vscode: <><p>Run <b className="font-medium text-zinc-200">MCP: Add Server</b> from the command palette, choose HTTP and paste this address:</p><Line text={at} /></>,
     other: <><p>Any tool that speaks MCP over HTTP and can sign in works. Give it this address:</p><Line text={at} /></>,
   }

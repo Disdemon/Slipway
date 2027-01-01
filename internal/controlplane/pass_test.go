@@ -14,9 +14,9 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/pki"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/pki"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // brokenStore is a database where some look-ups go wrong: ask says how, with an
@@ -61,9 +61,9 @@ func (b brokenStore) EnrollNode(ctx context.Context, tokenID, secret string, now
 	return b.Store.EnrollNode(ctx, tokenID, secret, now, n)
 }
 
-// A panic in one of the things slipd does by itself ends neither slipd nor the
+// A panic in one of the things dokd does by itself ends neither dokd nor the
 // others, and is tried again.
-func TestPanicDoesNotStopSlipd(t *testing.T) {
+func TestPanicDoesNotStopDokd(t *testing.T) {
 	defer func(d time.Duration) { afterPanic = d }(afterPanic)
 	afterPanic = 10 * time.Millisecond
 	cp := newControlPlane(t, nil)

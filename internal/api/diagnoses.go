@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // The AI diagnosis and logs routes; see docs/adr/0013-ai-diagnosis.md.

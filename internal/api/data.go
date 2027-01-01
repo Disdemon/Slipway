@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/Disdemon/Slipway/internal/dbdata"
+	"github.com/Disdemon/DokForge/internal/dbdata"
 )
 
 // The Data tab of a database. Developers and up may use it, as they may

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/dbdata"
+	"github.com/Disdemon/DokForge/internal/dbdata"
 )
 
 // What is in a service's database, for the dashboard's Data tab. Each
@@ -32,7 +32,7 @@ func (cp *ControlPlane) dataOf(ctx context.Context, project, env, name string) (
 		return "", nil, err
 	}
 	if svc.Database == nil {
-		return "", nil, &invalidArgError{fmt.Errorf("%s is not a database Slipway runs", name)}
+		return "", nil, &invalidArgError{fmt.Errorf("%s is not a database DokForge runs", name)}
 	}
 	if svc.Database.KeepsFiles() {
 		return "", nil, &invalidArgError{fmt.Errorf("%s keeps files, not tables", name)}

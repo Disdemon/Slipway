@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/cron"
+	"github.com/Disdemon/DokForge/internal/cron"
 )
 
 // Cron jobs: see docs/adr/0033-cron-jobs.md.
@@ -43,7 +43,7 @@ const (
 	CronTimedOut  CronRunStatus = "timed_out"
 	// CronSkipped is a run that was due while the last one still ran.
 	CronSkipped CronRunStatus = "skipped"
-	// CronMissed is a run that never started: slipd was not running when it
+	// CronMissed is a run that never started: dokd was not running when it
 	// was due, or its server did not start it.
 	CronMissed CronRunStatus = "missed"
 	// CronCancelled is a run a newer one replaced, or that was stopped.
@@ -632,9 +632,9 @@ func (s *PostgresStore) ScheduleCronJob(ctx context.Context, jobID string, plan 
 		if plan.Missed > 0 {
 			missed := CronRun{JobID: j.ID, Trigger: CronSchedule, Attempt: 1, Status: CronMissed, Command: j.Command,
 				TimeoutSeconds: j.TimeoutSeconds, ScheduledFor: &plan.MissedFrom, NotBefore: now, FinishedAt: &now, CreatedAt: now}
-			missed.Message = "slipd was not running when it was due"
+			missed.Message = "dokd was not running when it was due"
 			if plan.Missed > 1 {
-				missed.Message = fmt.Sprintf("slipd was not running for %d scheduled runs, from %s to %s", plan.Missed,
+				missed.Message = fmt.Sprintf("dokd was not running for %d scheduled runs, from %s to %s", plan.Missed,
 					plan.MissedFrom.UTC().Format(cronMissedMessageTime), plan.MissedTo.UTC().Format(cronMissedMessageTime))
 			}
 			if err := tx.QueryRow(ctx, "SELECT coalesce(max(number), 0) + 1 FROM cron_runs WHERE job_id = $1", j.ID).Scan(&missed.Number); err != nil {

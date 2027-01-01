@@ -22,11 +22,11 @@ fail() {
 	exit 1
 }
 
-# release NAME: a release of the built slip-agent, without a signature.
+# release NAME: a release of the built dok-agent, without a signature.
 release() {
 	mkdir -p "$site/releases/download/$1"
-	cp "$dist/slip-agent-linux-$arch" "$site/releases/download/$1/"
-	(cd "$site/releases/download/$1" && sha256sum -- "slip-agent-linux-$arch" >SHA256SUMS)
+	cp "$dist/dok-agent-linux-$arch" "$site/releases/download/$1/"
+	(cd "$site/releases/download/$1" && sha256sum -- "dok-agent-linux-$arch" >SHA256SUMS)
 }
 release v9.9.1
 release v9.9.2
@@ -48,19 +48,19 @@ refuses() {
 	# --beside and --address do not go together.
 	[ $# -gt 0 ] || set -- --address 127.0.0.1
 	echo "--- $version $*"
-	if SLIPWAY_RELEASES_URL=http://127.0.0.1:8099/releases sh deploy/install.sh join \
-		--server slip.invalid:7443 --token none --version "$version" "$@" >"$log" 2>&1; then
+	if DOKFORGE_RELEASES_URL=http://127.0.0.1:8099/releases sh deploy/install.sh join \
+		--server dok.invalid:7443 --token none --version "$version" "$@" >"$log" 2>&1; then
 		fail "install.sh installed $version"
 	fi
 	grep -q "$message" "$log" || fail "install.sh stopped on $version, but did not say: $message"
-	[ ! -e /usr/local/bin/slip-agent ] || fail "slip-agent was installed"
+	[ ! -e /usr/local/bin/dok-agent ] || fail "dok-agent was installed"
 }
 refuses v9.9.1 "has no signature"
 refuses v9.9.2 "does not check out"
 refuses latest "there is no release\|could not look up"
 refuses "../v1" "is not a release"
-# From before --beside, which would go for the other proxy's ports.
-refuses v0.4.1 "cannot run beside Dokploy yet" --beside dokploy
+# From when it was called Slipway: its programs have other names.
+refuses v0.5.0 "is from before DokForge"
 
 # A folder is no way around the check: without a signature it has to be asked
 # for, and with one it has to check out.
@@ -69,11 +69,11 @@ refuses_folder() {
 	folder="$1" message="$2"
 	shift 2
 	echo "--- --binaries $folder $*"
-	if sh deploy/install.sh join --server slip.invalid:7443 --token none --address 127.0.0.1 --binaries "$folder" "$@" >"$log" 2>&1; then
+	if sh deploy/install.sh join --server dok.invalid:7443 --token none --address 127.0.0.1 --binaries "$folder" "$@" >"$log" 2>&1; then
 		fail "install.sh installed $folder"
 	fi
 	grep -q -e "$message" "$log" || fail "install.sh stopped on $folder, but did not say: $message"
-	[ ! -e /usr/local/bin/slip-agent ] || fail "slip-agent was installed"
+	[ ! -e /usr/local/bin/dok-agent ] || fail "dok-agent was installed"
 }
 refuses_folder "$dist" "pass --unsigned"
 refuses_folder "$site/releases/download/v9.9.2" "with --version"

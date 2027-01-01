@@ -1,6 +1,6 @@
 // Package cloud creates and deletes servers at cloud providers: Hetzner Cloud
-// and DigitalOcean. A server Slipway creates boots with a cloud-init script
-// that installs slip-agent and joins it. See
+// and DigitalOcean. A server DokForge creates boots with a cloud-init script
+// that installs dok-agent and joins it. See
 // docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 package cloud
 

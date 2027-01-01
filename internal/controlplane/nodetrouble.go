@@ -6,16 +6,16 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// What is wrong between slipd and a server that still seems to work: a clock
+// What is wrong between dokd and a server that still seems to work: a clock
 // that is off, and a desired state too large to send. See
 // docs/adr/0126-servers-that-restart-run-long-or-run-busy.md.
 
 const (
-	// ClockOff is how far a server's clock may be from slipd's. Less than
+	// ClockOff is how far a server's clock may be from dokd's. Less than
 	// that does no harm, and is partly the time a message takes.
 	ClockOff = time.Minute
 	// clockFresh is how long a reading counts: servers send one a minute.
@@ -55,7 +55,7 @@ func (t *nodeTroubles) readClock(nodeID string, clock, now time.Time) (ahead tim
 	return ahead, (before == 0) != (ahead == 0)
 }
 
-// clockAhead is how far a node's clock is ahead of slipd's, negative if it is
+// clockAhead is how far a node's clock is ahead of dokd's, negative if it is
 // behind, or 0 if it is right or not known.
 func (t *nodeTroubles) clockAhead(nodeID string, now time.Time) time.Duration {
 	t.mu.Lock()
@@ -139,7 +139,7 @@ func (cp *ControlPlane) refuseTooLarge(ctx context.Context, nodeID string, servi
 	msg := fmt.Sprintf("the settings of all services on server %s come to %s with this, more than the %s it can take; "+
 		"make config files or variables smaller, or move a service to another server", cp.serverName(ctx, nodeID), sizeText(int64(size)), sizeText(int64(limit)))
 	if limit < defaultStateBytes {
-		msg += ". Once Slipway is upgraded on that server, it takes more"
+		msg += ". Once DokForge is upgraded on that server, it takes more"
 	}
 	if !cp.finishDeploy(ctx, *newest, state.DeployFailed, msg) {
 		return false

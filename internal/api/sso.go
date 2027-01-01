@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // SSOAuthenticator signs people in with single sign-on and passkeys
@@ -39,7 +39,7 @@ type SSOAuthenticator interface {
 // ssoCookie keeps which sign-in at a provider this browser began. It is
 // Lax, unlike the session cookie, because the provider sends the browser
 // back from another site.
-const ssoCookie = "slipway_sso"
+const ssoCookie = "dokforge_sso"
 
 // base is the dashboard's URL: the address this request came to, if it is one
 // of its own, or else the main one. Without any, it is this request's own scheme
@@ -165,14 +165,14 @@ func ssoMessage(err error) string {
 	case errors.Is(err, auth.ErrNotMember), errors.Is(err, auth.ErrRateLimited), errors.Is(err, state.ErrConflict):
 		return err.Error()
 	}
-	return "something went wrong; see slipd's log"
+	return "something went wrong; see dokd's log"
 }
 
 var ssoPageTemplate = template.Must(template.New("sso").Parse(`<!doctype html>
 <meta charset="utf-8"><meta name="referrer" content="no-referrer">
 <meta http-equiv="refresh" content="0;url={{.}}">
-<title>Slipway</title>
-<p>Continue to <a href="{{.}}">Slipway</a>.</p>`))
+<title>DokForge</title>
+<p>Continue to <a href="{{.}}">DokForge</a>.</p>`))
 
 // ssoPage moves the browser on to next, or to the sign-in page with a
 // message when msg is set.

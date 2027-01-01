@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Slipway serves its own fonts: the dashboard loads nothing from elsewhere.
+/* DokForge serves its own fonts: the dashboard loads nothing from elsewhere.
    Letters outside Latin fall back to the system's font. */
 @font-face {
   font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
@@ -11,7 +11,7 @@
   src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
 }
 
-/* Slipway's palette: harbour teal on black and dark gray, or on white
+/* DokForge's palette: white on black and dark gray, or black on white
    (docs/adr/0047-look.md). Dark is the default; public/theme.js sets
    data-theme="light" from the system or the switch before the first paint.
 
@@ -38,9 +38,9 @@
   --color-sunken: #060607;
   --color-line: #27272b;
   --color-line-strong: #3a3a40;
-  --color-accent: #14b8a6;
-  --color-accent-strong: #5eead4;
-  --color-accent-ink: #04201e;
+  --color-accent: #ededef;
+  --color-accent-strong: #ffffff;
+  --color-accent-ink: #0e0e10;
   --color-zinc-50: #fafafa;
   --color-zinc-100: #ededef;
   --color-zinc-200: #d6d6da;
@@ -52,7 +52,7 @@
   --color-zinc-800: #2a2a2e;
   --color-zinc-900: #1b1b1e;
   --color-zinc-950: #0e0e10;
-  /* "Running" is a leaf green, so it never reads as the teal accent. */
+  /* "Running" is a leaf green. Only states have a color. */
   --color-emerald-50: oklch(98.2% 0.018 155.826);
   --color-emerald-100: oklch(96.2% 0.044 156.743);
   --color-emerald-200: oklch(92.5% 0.084 155.995);
@@ -76,18 +76,18 @@
 
 :root {
   --dot: rgb(255 255 255 / 0.09);
-  --selection: rgb(45 212 191 / 0.3);
+  --selection: rgb(255 255 255 / 0.22);
   --panel-shadow: rgb(0 0 0 / 0.55);
   /* The light that falls on the top edge of a card. */
   --edge: rgb(255 255 255 / 0.035);
   /* Charts: the first and second line, states of requests, and the ink of
      deploys. Each pair is told apart by people who see fewer colours. */
-  --chart-1: #14a394;
+  --chart-1: #c9c9d1;
   --chart-2: #e76624;
-  --chart-calm: #6c747c;
+  --chart-calm: #6c6c76;
   --chart-warn: #c98500;
   --chart-bad: #dc4146;
-  --chart-ink: #8d9ea1;
+  --chart-ink: #9a9aa3;
   /* Apps, where lines of several are together. All six are told apart by
      people who see fewer colours too. */
   --app-1: #1fa1bb;
@@ -106,8 +106,8 @@
   --color-sunken: #f7f7f8;
   --color-line: #e5e5e8;
   --color-line-strong: #cfcfd5;
-  --color-accent: #0f766e;
-  --color-accent-strong: #115e59;
+  --color-accent: #1b1b1e;
+  --color-accent-strong: #000000;
   --color-accent-ink: #ffffff;
   --color-zinc-50: #0e0e10; --color-zinc-100: #1b1b1e; --color-zinc-200: #2a2a2e; --color-zinc-300: #404046; --color-zinc-400: #4e4e57; --color-zinc-500: #62626b; --color-zinc-600: #90909a; --color-zinc-700: #b7b7be; --color-zinc-800: #d6d6da; --color-zinc-900: #ededef; --color-zinc-950: #fafafa;
   --color-amber-50: oklch(27.9% 0.077 45.635); --color-amber-100: oklch(41.4% 0.112 45.904); --color-amber-200: oklch(47.3% 0.137 46.201); --color-amber-300: oklch(53% 0.156 48.998); --color-amber-400: oklch(66.6% 0.179 58.318); --color-amber-600: oklch(82.8% 0.189 84.429); --color-amber-700: oklch(87.9% 0.169 91.605); --color-amber-800: oklch(92.4% 0.12 95.746); --color-amber-900: oklch(96.2% 0.059 95.617); --color-amber-950: oklch(98.7% 0.022 95.277);
@@ -129,17 +129,17 @@
   --color-yellow-50: oklch(28.6% 0.066 53.813); --color-yellow-100: oklch(42.1% 0.095 57.708); --color-yellow-200: oklch(47.6% 0.114 61.907); --color-yellow-300: oklch(55.4% 0.135 66.442); --color-yellow-400: oklch(68.1% 0.162 75.834); --color-yellow-600: oklch(85.2% 0.199 91.936); --color-yellow-700: oklch(90.5% 0.182 98.111); --color-yellow-800: oklch(94.5% 0.129 101.54); --color-yellow-900: oklch(97.3% 0.071 103.193); --color-yellow-950: oklch(98.7% 0.026 102.212);
   --dot: rgb(14 14 16 / 0.12);
   --edge: transparent;
-  --chart-1: #0d9488;
+  --chart-1: #3f3f46;
   --chart-2: #c2570c;
-  --chart-calm: #8d959d;
-  --chart-ink: #6b7a7d;
+  --chart-calm: #90909a;
+  --chart-ink: #71717a;
   --app-1: #3a8ce0;
   --app-2: #9d882f;
   --app-3: #ba6c95;
   --app-4: #15761f;
   --app-5: #284ea7;
   --app-6: #8c2764;
-  --selection: rgb(15 118 110 / 0.2);
+  --selection: rgb(14 14 16 / 0.15);
   /* Shadows and modal backdrops use black: on light surfaces a softer,
      tinted black reads as depth rather than dirt. */
   --color-black: rgb(14 14 16 / 0.32);
@@ -236,7 +236,7 @@ input.switch::after {
   transform: translateY(-50%);
   transition: transform 140ms ease-out;
 }
-input.switch:checked::after { transform: translate(calc(2rem - 0.85rem - 6px), -50%); }
+input.switch:checked::after { transform: translate(calc(2rem - 0.85rem - 6px), -50%); background: var(--color-accent-ink); }
 
 /* A card: a surface with light on its top edge. */
 .card { box-shadow: inset 0 1px 0 var(--edge); }

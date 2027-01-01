@@ -109,8 +109,8 @@ export function HealthEditor({ s, onSaved }: { s: Service; onSaved: () => void }
           Recover it when it goes wrong
           <span className="block text-xs text-zinc-500">
             {p || h.path || (s.domains.length && !Number(port))
-              ? 'When on, Slipway restarts it after a minute without an answer. If it keeps crashing, Slipway waits 5 minutes before each new try.'
-              : 'When on, Slipway waits 5 minutes before each new try if it keeps crashing. It can also restart it when it stops answering, once you set a page to open.'}
+              ? 'When on, DokForge restarts it after a minute without an answer. If it keeps crashing, DokForge waits 5 minutes before each new try.'
+              : 'When on, DokForge waits 5 minutes before each new try if it keeps crashing. It can also restart it when it stops answering, once you set a page to open.'}
           </span>
         </span>
       </label>
@@ -167,7 +167,7 @@ export function OnceEditor({ s, onSaved }: { s: Service; onSaved: () => void }) 
     <SettingForm s={s} label="How it runs" changed={changed} valid={minutesOK && retriesOK} busy={busy} error={error} onReset={() => setV(had)}
       onSave={() => save(v.once ? { once: { retries: Number(v.retries), timeout_seconds: seconds } } : { keep_running: true })}>
       <div className="grid gap-2 sm:grid-cols-2">
-        {choice(false, 'All the time', 'For a website, an API or a worker. Slipway starts it again if it stops.')}
+        {choice(false, 'All the time', 'For a website, an API or a worker. DokForge starts it again if it stops.')}
         {choice(true, 'Once per deploy', 'For a job that sets something up, such as filling a database. It stops when it is done.', !had.once && inTheWay.length > 0)}
       </div>
       {!had.once && inTheWay.length > 0 && <p className="text-xs text-zinc-500">To run it once, first remove {listed(inTheWay)}.</p>}
@@ -188,7 +188,7 @@ export function OnceEditor({ s, onSaved }: { s: Service; onSaved: () => void }) 
 export const siteText = (s: Service) => (s.spec.site ? `Without a container. Unknown addresses show ${fallbackText(s)}` : 'In a container')
 
 // WebsiteEditor chooses whether the app runs in a container, or is only files
-// that Slipway serves itself (ADR-121).
+// that DokForge serves itself (ADR-121).
 export function WebsiteEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
   const found = foundIn(s)
   const had = { on: !!s.spec.site, folder: s.spec.site?.folder ?? '', fallback: s.spec.site?.fallback ?? '' }
@@ -209,7 +209,7 @@ export function WebsiteEditor({ s, onSaved }: { s: Service; onSaved: () => void 
       note={v.on && !had.on ? 'If the folder has no index.html, the deploy fails and the current version stays online.' : undefined}>
       <div className="grid gap-2 sm:grid-cols-2">
         {choice(false, 'In a container', 'For an app that runs a program, such as a server or an API.')}
-        {choice(true, 'Without a container', 'For a website that is only files. Slipway serves them itself, so there is no program that uses memory or crashes.', !had.on && inTheWay.length > 0)}
+        {choice(true, 'Without a container', 'For a website that is only files. DokForge serves them itself, so there is no program that uses memory or crashes.', !had.on && inTheWay.length > 0)}
       </div>
       {!had.on && inTheWay.length > 0 && <p className="text-xs text-zinc-500">To serve it without a container, first remove {listed(inTheWay)}.</p>}
       {v.on && (
@@ -258,7 +258,7 @@ export function TraceEditor({ s, onSaved }: { s: Service; onSaved: () => void })
       </label>
       {v.on && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Written in" hint={v.language === 'own' ? 'Slipway only tells it where to send its steps. Your code sets OpenTelemetry up.' : 'Slipway looks at the app when it starts. Choose one if that goes wrong.'}>
+          <Field label="Written in" hint={v.language === 'own' ? 'DokForge only tells it where to send its steps. Your code sets OpenTelemetry up.' : 'DokForge looks at the app when it starts. Choose one if that goes wrong.'}>
             <select value={v.language} onChange={(e) => setV((x) => ({ ...x, language: e.target.value }))} className={box}>
               <option value="">Detect automatically</option>
               {languages.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -406,7 +406,7 @@ export function LimitsEditor({ s, onSaved }: { s: Service; onSaved: () => void }
   )
 }
 
-// commandText is a container's command as it would be typed: slipd runs one
+// commandText is a container's command as it would be typed: dokd runs one
 // with shell syntax in /bin/sh.
 export function commandText(argv: string[] = []): string {
   if (argv.length === 3 && argv[0] === '/bin/sh' && argv[1] === '-c') return argv[2]

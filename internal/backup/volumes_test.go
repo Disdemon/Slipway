@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // fakeVolumeDocker adds what volume backups need to fakeDocker.
@@ -80,7 +80,7 @@ func (d *fakeVolumeDocker) ListContainers(ctx context.Context, labels map[string
 		return nil, nil
 	}
 	c2 := docker.Container{ID: "c2", State: "running", Labels: map[string]string{reconcile.LabelWorkload: "shop-worker"}}
-	json.Unmarshal([]byte(`[{"Type":"volume","Name":"slipway-shop-content"}]`), &c2.Mounts)
+	json.Unmarshal([]byte(`[{"Type":"volume","Name":"dokforge-shop-content"}]`), &c2.Mounts)
 	if d.sharing && labels[reconcile.LabelManaged] != "" {
 		return []docker.Container{c2, {ID: "c3", State: "running", Labels: map[string]string{reconcile.LabelWorkload: "shop-web"}}}, nil
 	}
@@ -145,7 +145,7 @@ func tarOf(t *testing.T, gzipped bool, entries ...entry) []byte {
 
 func volumeJob(number uint64, kind agentv1.BackupKind, stop bool) *agentv1.Backup {
 	return &agentv1.Backup{Workload: "shop-db", Number: number, Engine: EngineVolumes, Kind: kind, Stop: stop,
-		Volumes: []*agentv1.BackupVolume{{Name: "content", Volume: "slipway-shop-content"}, {Name: "uploads", Volume: "slipway-shop-uploads"}}}
+		Volumes: []*agentv1.BackupVolume{{Name: "content", Volume: "dokforge-shop-content"}, {Name: "uploads", Volume: "dokforge-shop-uploads"}}}
 }
 
 func newVolumeRunner(t *testing.T, jobs ...*agentv1.Backup) (*Runner, *fakeVolumeDocker, *map[string][]byte) {
@@ -192,7 +192,7 @@ func TestVolumeBackup(t *testing.T) {
 		// The helper mounts each volume read-only and is never started.
 		cfg := d.created[0]
 		if len(cfg.HostConfig.Mounts) != 2 || !cfg.HostConfig.Mounts[0].ReadOnly || cfg.HostConfig.Mounts[1].Target != "/volumes/uploads" ||
-			cfg.HostConfig.Mounts[0].Source != "slipway-shop-content" || cfg.HostConfig.NetworkMode != "none" || cfg.Image != HelperImage {
+			cfg.HostConfig.Mounts[0].Source != "dokforge-shop-content" || cfg.HostConfig.NetworkMode != "none" || cfg.Image != HelperImage {
 			t.Fatalf("helper %+v", cfg)
 		}
 		if !slices.Equal(d.removed, []string{"h1"}) || slices.Contains(d.started, "h1") {

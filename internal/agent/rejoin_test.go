@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/agent"
+	"github.com/Disdemon/DokForge/internal/agent"
 )
 
 // The installer can run again on a server that was removed: it joins as a new
@@ -68,9 +68,9 @@ func TestRejoin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A server of another Slipway is not taken from it.
+	// A server of another DokForge is not taken from it.
 	other := startCluster(t)
-	if _, _, err := agent.Rejoin(ctx(t), other.addr, other.token(t, 1), dir, info, nil); err == nil || !strings.Contains(err.Error(), "another Slipway") {
+	if _, _, err := agent.Rejoin(ctx(t), other.addr, other.token(t, 1), dir, info, nil); err == nil || !strings.Contains(err.Error(), "another DokForge") {
 		t.Fatalf("%v", err)
 	}
 }

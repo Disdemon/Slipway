@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestPreDeployFlow runs a replicated service with a pre-deploy command:
@@ -200,7 +200,7 @@ func TestPreDeployFlow(t *testing.T) {
 		t.Fatalf("worker = %+v, %v, %v", worker.Deploy, preDeployStep(worker), err)
 	}
 
-	// A database Slipway runs takes no command.
+	// A database DokForge runs takes no command.
 	_, err = cp.PutService(ctx, "shop", "", workload.Spec{Name: "db", PreDeploy: migrate},
 		state.ServiceOptions{Database: &state.Database{Engine: state.EnginePostgres}})
 	if err == nil {

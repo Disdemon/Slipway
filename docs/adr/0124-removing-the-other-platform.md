@@ -4,8 +4,8 @@
 
 ## Context
 
-Slipway runs beside Dokploy or Coolify while somebody moves over ([ADR-120](0120-beside-another-platform.md)).
-That was where it ended: once Slipway had the ports, the old platform went on running, used
+DokForge runs beside Dokploy or Coolify while somebody moves over ([ADR-120](0120-beside-another-platform.md)).
+That was where it ended: once DokForge had the ports, the old platform went on running, used
 memory, and cleaned up each night on a server it no longer had for itself. Nobody had written down
 how to remove it, and a hand-written list of `docker rm` is how data gets lost. People who move
 want to end with one platform.
@@ -15,7 +15,7 @@ clean-up removes stopped containers and unused volumes, and its own stopped prox
 
 ## Decision
 
-**Three steps, each with its own yes.** Slipway takes the ports, turns the platform off, and
+**Three steps, each with its own yes.** DokForge takes the ports, turns the platform off, and
 deletes it. Turning off can be undone with one press for as long as nothing was deleted. Deleting
 works only when it is off, so a server has run without it before anything is lost.
 
@@ -24,7 +24,7 @@ replicas, containers stop and no longer start with the server, and its systemd u
 The agent writes down each one before it touches it, so that an agent that dies halfway carries on,
 and turning on puts back what was written down.
 
-**Slipway lists what is only there.** The agent reports all the platform runs, with volumes and
+**DokForge lists what is only there.** The agent reports all the platform runs, with volumes and
 folders. The control plane matches that with what moved in (`service_origins`) and with when its
 data was last copied. Apps that are only there, and data that never came over or not all of it, are
 named before turning off and again before deleting.
@@ -37,16 +37,16 @@ and is named afterwards. A volume that anything else uses is never deleted.
 containers on the server are listed as staying. The swarm is left only if nothing else uses it and
 no other server is in it.
 
-**What is Slipway's is out of reach of the other's clean-ups.** A volume of a stopped app is held
+**What is DokForge's is out of reach of the other's clean-ups.** A volume of a stopped app is held
 by a small container that runs, so a prune does not take it. The definition of the other proxy is
-kept when Slipway stops it, so it can be made again if a clean-up removed it.
+kept when DokForge stops it, so it can be made again if a clean-up removed it.
 
 **A takeover can be cut off anywhere.** The agent writes down what it is about to do before it
-does it. After a crash or a restart it finishes or undoes that. `slip-agent ports back` on the
+does it. After a crash or a restart it finishes or undoes that. `dok-agent ports back` on the
 server gives the ports back without the dashboard, which is itself reached through them.
 
 **A look before installing, and a way out.** `install.sh --check` names what would be in the way,
-and changes nothing. `install.sh --remove` gives the ports back first and then removes Slipway,
+and changes nothing. `install.sh --remove` gives the ports back first and then removes DokForge,
 and only that. Data stays, unless `--delete-data` is there.
 
 **A real Dokploy is the test.** `deploy/test-dokploy.sh` installs one with its own installer, and
@@ -58,7 +58,7 @@ with its newest release.
 - A move ends with one platform, and every step before the last can be undone.
 - Turning off stops apps that were left there, also those without a domain, such as bots. They are
   listed before.
-- Slipway has to know how Dokploy and Coolify name their things. Something they add later may be
+- DokForge has to know how Dokploy and Coolify name their things. Something they add later may be
   left behind; the weekly test shows that for Dokploy. There is no such test for Coolify.
 - Backups the platform made on the server are in its folder, and go with it if the folder does.
 
@@ -68,4 +68,4 @@ with its newest release.
   somebody in a hurry.
 - **Deleting right after taking the ports.** What is missing shows after days: a monthly job, a
   worker without a domain.
-- **Running the platforms' own removal steps.** They delete everything in Docker, Slipway's too.
+- **Running the platforms' own removal steps.** They delete everything in Docker, DokForge's too.

@@ -5,7 +5,7 @@
 
 ## Context
 
-An app deployed from a template was on its own from then on. Slipway did not
+An app deployed from a template was on its own from then on. DokForge did not
 remember which template it came from, so nobody heard of a newer version, and
 updating meant finding the right image by hand, for each of the app's services.
 A new version often needs more than a new image: another variable, another
@@ -16,7 +16,7 @@ everything the person changed since.
 
 ## Decision
 
-**Slipway remembers the template** and the inputs an app was deployed with,
+**DokForge remembers the template** and the inputs an app was deployed with,
 beside the file it already kept. When the template, filled in with the same
 inputs, says something else than that file, there is an update.
 
@@ -60,7 +60,7 @@ template, and gets no updates.
   in a way that going back does not undo, and the dialog says so.
 - Apps deployed before this have no template on record. They go on as before.
 - A template whose catalogue was turned off or removed has no updates.
-- Slipway says that there is a newer version of the template. It does not look
+- DokForge says that there is a newer version of the template. It does not look
   for newer images than the template names.
 
 ## Alternatives considered

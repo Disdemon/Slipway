@@ -39,12 +39,12 @@ function apply() {
   for (const k of put) if (!(k in now)) root.style.removeProperty(k)
   for (const [k, v] of Object.entries(now)) root.style.setProperty(k, v)
   put = Object.keys(now)
-  // The bar over an installed Slipway takes the page's color.
+  // The bar over an installed DokForge takes the page's color.
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--color-canvas').trim())
   try {
-    localStorage.setItem('slipway.paint', JSON.stringify({ mode: p.mode, ...vars, sizes }))
+    localStorage.setItem('dokforge.paint', JSON.stringify({ mode: p.mode, ...vars, sizes }))
   } catch {
-    // Storage is off: the next page starts out in Slipway's own look.
+    // Storage is off: the next page starts out in DokForge's own look.
   }
 }
 

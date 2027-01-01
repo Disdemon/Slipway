@@ -13,7 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Shared variables: see docs/adr/0063-shared-variables.md. They belong to an
@@ -115,8 +115,8 @@ func validateShared(shared Service) error {
 		if !sharedNameRe.MatchString(k) {
 			return fmt.Errorf("%q cannot be a shared variable: its name is letters, digits and underscores, and does not start with a digit", k)
 		}
-		if strings.HasPrefix(k, "SLIPWAY_") {
-			return fmt.Errorf("%s: names starting with SLIPWAY_ are Slipway's", k)
+		if strings.HasPrefix(k, "DOKFORGE_") {
+			return fmt.Errorf("%s: names starting with DOKFORGE_ are DokForge's", k)
 		}
 		if strings.ContainsRune(shared.Spec.Env[k], 0) {
 			return fmt.Errorf("the value of %s is not text", k)
@@ -416,7 +416,7 @@ func (s *PostgresStore) DuplicateService(ctx context.Context, project, env, from
 			return err
 		}
 		if e.preview {
-			return kindError(ErrInvalid, fmt.Errorf("%s is a preview, which Slipway makes again from the environment it is of; duplicate the service there", env))
+			return kindError(ErrInvalid, fmt.Errorf("%s is a preview, which DokForge makes again from the environment it is of; duplicate the service there", env))
 		}
 		src, err := s.getService(ctx, tx, project, env, from, false)
 		if err != nil {
@@ -489,7 +489,7 @@ func (s *PostgresStore) DuplicateService(ctx context.Context, project, env, from
 			}
 		}
 		if unbuilt {
-			out.Notes = append(out.Notes, name+" has no code yet: run slip up to upload it")
+			out.Notes = append(out.Notes, name+" has no code yet: run dok up to upload it")
 		}
 		if src.Database != nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s is a new, empty %s with its own passwords", name, src.Database.Noun()))

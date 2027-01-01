@@ -16,7 +16,7 @@ CREATE OR REPLACE FUNCTION remember_deployed_image() RETURNS trigger LANGUAGE pl
 DECLARE
     img text := NEW.spec->>'image';
 BEGIN
-    IF coalesce(img, '') <> '' AND img NOT LIKE 'slipway.local/%' THEN
+    IF coalesce(img, '') <> '' AND img NOT LIKE 'dokforge.local/%' THEN
         IF coalesce(NEW.spec->>'digest', '') <> '' AND position('@' IN img) = 0 THEN
             img := img || '@' || (NEW.spec->>'digest');
         END IF;

@@ -9,9 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// GitHubApp is the GitHub App Slipway made from a manifest. See
+// GitHubApp is the GitHub App DokForge made from a manifest. See
 // docs/adr/0011-github-app.md. The client secret, private key and webhook
-// secret never leave slipd.
+// secret never leave dokd.
 type GitHubApp struct {
 	AppID         int64     `json:"app_id"`
 	Slug          string    `json:"slug"`
@@ -50,7 +50,7 @@ func (s *PostgresStore) GitHubApp(ctx context.Context) (GitHubApp, error) {
 		 FROM github_app`).Scan(&a.AppID, &a.Slug, &a.Name, &a.HTMLURL, &a.Owner, &a.ClientID, &a.ClientSecret,
 		&a.PrivateKey, &a.WebhookSecret, &a.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return a, kindError(ErrNotFound, errors.New("Slipway has no GitHub App"))
+		return a, kindError(ErrNotFound, errors.New("DokForge has no GitHub App"))
 	}
 	if err != nil {
 		return a, err
@@ -73,7 +73,7 @@ func (s *PostgresStore) SaveGitHubApp(ctx context.Context, a GitHubApp) error {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return kindError(ErrConflict, errors.New("Slipway already has a GitHub App; disconnect it first"))
+		return kindError(ErrConflict, errors.New("DokForge already has a GitHub App; disconnect it first"))
 	}
 	return nil
 }

@@ -4,12 +4,12 @@ CREATE TABLE service_moves (
     service_id  text NOT NULL REFERENCES services (id) ON DELETE CASCADE,
     number      integer NOT NULL CHECK (number > 0),
     -- Random, so that a server never takes this move for one with the same
-    -- number from before slipd was restored from a backup.
+    -- number from before dokd was restored from a backup.
     id          text NOT NULL,
     -- Not foreign keys: a move outlives the servers it names.
     from_node   text NOT NULL,
     to_node     text NOT NULL,
-    -- The Docker names, without Slipway's prefix, of the volumes that move.
+    -- The Docker names, without DokForge's prefix, of the volumes that move.
     volumes     jsonb NOT NULL DEFAULT '[]',
     status      text NOT NULL CHECK (status IN ('preparing', 'copying', 'starting', 'returning', 'succeeded', 'failed')),
     message     text NOT NULL DEFAULT '',

@@ -5,7 +5,7 @@
 
 ## Context
 
-Slipway runs apps across one or more servers. Existing self-hosted platforms
+DokForge runs apps across one or more servers. Existing self-hosted platforms
 pick one of two paths:
 
 - **Docker Swarm** for multi-node scheduling. Swarm mode ships with Docker
@@ -32,26 +32,26 @@ We want three properties together:
 1. Apps keep running, and keep converging to their desired state, if the
    control plane is down.
 2. Drift is detected and fixed automatically, not only at deploy time.
-3. When something breaks, the explanation is in Slipway's own terms (a deploy,
+3. When something breaks, the explanation is in DokForge's own terms (a deploy,
    a desired-state change, a failed health check), not an orchestrator's.
 
 ## Decision
 
 The core does not depend on Docker Swarm or Kubernetes. Instead:
 
-- Every node runs **`slip-agent`**, a single Go binary.
-- The agent **dials out** to `slipd` over mTLS gRPC. Nodes need no inbound
+- Every node runs **`dok-agent`**, a single Go binary.
+- The agent **dials out** to `dokd` over mTLS gRPC. Nodes need no inbound
   management ports.
-- `slipd` publishes a **signed desired-state document** per node. The agent
+- `dokd` publishes a **signed desired-state document** per node. The agent
   reconciles the node to it about every 10 seconds, driving the Docker Engine
   API, the Caddy admin API and the WireGuard mesh directly.
 - The agent keeps a **local cache** of the last valid desired state, so it keeps
   converging to it during a control-plane outage.
-- Placement (which node runs which service) is decided by `slipd` with simple,
+- Placement (which node runs which service) is decided by `dokd` with simple,
   explainable rules: pinned node, labels, then least-loaded. It is written into
   the desired state, so it is visible and auditable.
 
-Kubernetes may come later as an **optional deploy target** (v2), where Slipway
+Kubernetes may come later as an **optional deploy target** (v2), where DokForge
 renders manifests for a cluster the user already runs. It will never be
 required.
 
@@ -63,8 +63,8 @@ required.
 - Control-plane outages do not take apps down.
 - Desired state is data: it can be diffed, audited, rolled back, and explained
   by the AI assistant.
-- Scheduling, deployment, networking and reconciliation are Slipway's own
-  code, so their behaviour is Slipway's to choose, test and explain, rather
+- Scheduling, deployment, networking and reconciliation are DokForge's own
+  code, so their behaviour is DokForge's to choose, test and explain, rather
   than part of another orchestrator's operational model.
 
 **Costs**
@@ -75,16 +75,16 @@ required.
 - No automatic rescheduling onto another node when a node dies in the MVP.
   Failover for stateless services is a v1 feature built on the same desired
   state.
-- Users who already run Kubernetes get less out of Slipway until the v2 target
+- Users who already run Kubernetes get less out of DokForge until the v2 target
   exists.
 
 ## Alternatives considered
 
 - **Docker Swarm:** it provides multi-node scheduling, but adds another
   orchestration layer, distributed networking and service-management
-  semantics that Slipway would need to expose or abstract. We want direct
+  semantics that DokForge would need to expose or abstract. We want direct
   control over scheduling, deployment, networking and reconciliation rather
-  than making Swarm's behaviour part of Slipway's operational model.
+  than making Swarm's behaviour part of DokForge's operational model.
 - **Kubernetes (k3s) bundled in the core:** rejected for operational weight on
   small installs; kept as an optional target instead.
 - **Nomad:** capable, but adds a second system to operate and a license we do

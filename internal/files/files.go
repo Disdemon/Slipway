@@ -117,7 +117,7 @@ func Clean(p string) (string, error) {
 	case len(p) > maxPath:
 		return "", invalid("the path is too long")
 	case strings.ContainsRune(p, 0) || !utf8.ValidString(p):
-		return "", invalid("the path has characters Slipway cannot use")
+		return "", invalid("the path has characters DokForge cannot use")
 	}
 	return path.Clean(p), nil
 }
@@ -135,7 +135,7 @@ there() { [ -e "$1" ] || [ -L "$1" ]; }
 `
 
 func script(body string, args ...string) []string {
-	return append([]string{"/bin/sh", "-c", prelude + body, "slipway-files"}, args...)
+	return append([]string{"/bin/sh", "-c", prelude + body, "dokforge-files"}, args...)
 }
 
 // result splits what a script printed.
@@ -195,7 +195,7 @@ func do(ctx context.Context, run Run, in io.Reader, limit int, cmd []string) ([]
 // noShell says what to do about an image without a shell.
 func noShell(err error) error {
 	if m := err.Error(); strings.Contains(m, "/bin/sh") && (strings.Contains(m, "no such file") || strings.Contains(m, "not found")) {
-		return &Error{Code: CodeFailed, Message: "this app's image has no shell, so Slipway cannot look at its files"}
+		return &Error{Code: CodeFailed, Message: "this app's image has no shell, so DokForge cannot look at its files"}
 	}
 	return err
 }
@@ -208,7 +208,7 @@ cd -P "$d" 2>/dev/null || {
 	fail denied "the app's user may not open $d"
 }
 [ -r . ] || fail denied "the app's user may not look into $d"
-command -v stat >/dev/null 2>&1 && command -v xargs >/dev/null 2>&1 || fail failed "this app's image does not have the programs stat and xargs, which Slipway lists files with"
+command -v stat >/dev/null 2>&1 && command -v xargs >/dev/null 2>&1 || fail failed "this app's image does not have the programs stat and xargs, which DokForge lists files with"
 printf 'ok\n%s\0' "$(pwd -P)"
 set -- * .[!.]* ..?*
 printf '%s\0' "$@"
@@ -407,7 +407,7 @@ else
 	[ "$want" = any ] || [ "$(stat -L -c '%s %Y' -- "$f")" = "$want" ] || fail changed "$f was changed since you opened it"
 fi
 d=${f%/*}
-t=$(mktemp "$d/.slipway-XXXXXX" 2>/dev/null) || t=$(mktemp 2>/dev/null) || fail denied "there is no place the app's user may write to"
+t=$(mktemp "$d/.dokforge-XXXXXX" 2>/dev/null) || t=$(mktemp 2>/dev/null) || fail denied "there is no place the app's user may write to"
 trap 'rm -f "$t"' EXIT
 trap 'exit 1' HUP INT TERM
 e=$( { cat > "$t"; } 2>&1 ) || fail failed "the file did not arrive whole, and nothing was changed: $e"
@@ -567,7 +567,7 @@ func Delete(ctx context.Context, run Run, p string, volumes []string) error {
 
 const downloadScript = openFile + `
 if [ -d "$1" ]; then
-	command -v tar >/dev/null 2>&1 || fail failed "this app's image does not have tar, which Slipway packs folders with"
+	command -v tar >/dev/null 2>&1 || fail failed "this app's image does not have tar, which DokForge packs folders with"
 	cd -P "$1" 2>/dev/null && [ -r . ] || fail denied "the app's user may not open $1"
 	d=$(pwd -P)
 	printf 'ok\nfolder 0\n'

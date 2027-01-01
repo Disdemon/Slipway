@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Automatic scaling: services whose number of replicas follows how busy they
@@ -293,7 +293,7 @@ func decide(svc state.Service, minutes []state.LoadMinute, counted bool, now tim
 			d.Note = "Requests are not counted while request logs are off, so it does not scale. Turn them on in Settings, under Logs."
 		}
 	case a.CPUPercent == 0 && len(svc.Domains) == 0 && len(svc.PathOf) == 0:
-		d.Note = "It has no domain, so Slipway sees no requests to it."
+		d.Note = "It has no domain, so DokForge sees no requests to it."
 	}
 	var did string
 	byRequests := a.RequestsPerMinute > 0 && counted &&

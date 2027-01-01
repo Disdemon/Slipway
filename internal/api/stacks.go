@@ -3,22 +3,22 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// Stacks: Compose files and slipway.toml files. See
-// docs/adr/0019-compose.md and docs/adr/0020-slipway-toml.md.
+// Stacks: Compose files and dokforge.toml files. See
+// docs/adr/0019-compose.md and docs/adr/0020-dokforge-toml.md.
 
 // PutStackRequest is the body of PUT /api/v1/projects/{project}/stacks/{name}:
 // the file's place in a repository, or the file itself.
 type PutStackRequest struct {
-	// Kind is compose or slipway; empty is compose, unless git names a
+	// Kind is compose or dokforge; empty is compose, unless git names a
 	// .toml file.
 	Kind    string          `json:"kind,omitempty"`
 	Git     *state.StackGit `json:"git,omitempty"`
 	Content string          `json:"content,omitempty"`
-	// Uploads, for a pasted slipway.toml, are the digests of the source
+	// Uploads, for a pasted dokforge.toml, are the digests of the source
 	// uploaded for its services built from folders.
 	Uploads map[string]string `json:"uploads,omitempty"`
 	// Variables are the values a Compose file takes as ${NAME}, as its .env

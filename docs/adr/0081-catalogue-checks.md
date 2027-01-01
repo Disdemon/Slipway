@@ -18,7 +18,7 @@ for every failure, is not possible for 670 apps that other people write.
 **A machine starts every community app every week, and the Marketplace says what
 happened.**
 
-- An app is deployed on a fresh server through Slipway's API, as a person would
+- An app is deployed on a fresh server through DokForge's API, as a person would
   with only a domain and an email address. It **starts** if every deploy goes
   well within 8 minutes, its page answers with anything but a server error, and
   its services are still up 15 seconds later. Otherwise it **did not start**, with
@@ -36,7 +36,7 @@ happened.**
 
 **Results are a file on a branch of their own.** CI writes `checks.json` to the
 branch `catalogue-checks`, with one commit and nothing else, and `index.json`
-says where it is. slipd fetches it with the catalogue every hour and keeps it in
+says where it is. dokd fetches it with the catalogue every hour and keeps it in
 memory. Other catalogues can have one too: the page then says whose word it is.
 The address has to be on the catalogue's own server, and is not sent its token.
 
@@ -55,9 +55,9 @@ file has written out, the same for everybody, is made anew for each install.
 **What the first full run changed** (2026-12-26: 616 of 668 started). What an
 app's file leaves out or gets wrong is laid over it from
 `catalogue/internal/convert/fixes.yaml`, like a Compose override file, so that
-the next import keeps it. A MongoDB older than 5 becomes 7.0, as Slipway sets a
+the next import keeps it. A MongoDB older than 5 becomes 7.0, as DokForge sets a
 database up with a program those do not have. A Postgres that has to stream its
-changes runs as the file has it, not as one of Slipway's databases, which do
+changes runs as the file has it, not as one of DokForge's databases, which do
 not. A migration that becomes the app's own first step waits for what the
 migration waited for. The page opened is the one at the app's own part of a
 domain, as `dashboard.example.com`, where it has no other.
@@ -66,7 +66,7 @@ domain, as `dashboard.example.com`, where it has no other.
 
 - A weekly run is about 23 jobs, at most 10 at a time. GitHub does not charge for
   them in a public repository.
-- slipd makes one more request an hour, to where the catalogue already is.
+- dokd makes one more request an hour, to where the catalogue already is.
 - An app that asks for something only its user has, such as a key from another
   company, is tried with a made-up one. If it does not start, it gets no
   result, since that says nothing about the app.
@@ -78,5 +78,5 @@ domain, as `dashboard.example.com`, where it has no other.
   that a person has to merge, and results that go stale in between.
 - **Leave out apps that do not start.** They would vanish because of one bad
   day of a registry, and some work with a setting.
-- **Count what people's servers report.** Real use says more, but Slipway sends
+- **Count what people's servers report.** Real use says more, but DokForge sends
   nothing home.

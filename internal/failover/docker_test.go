@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/failover"
-	"github.com/Disdemon/Slipway/internal/reconcile"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/failover"
+	"github.com/Disdemon/DokForge/internal/reconcile"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestInDocker takes a database with data in it through all that happens to
@@ -28,10 +28,10 @@ import (
 //
 // One Docker network stands for the private network between the servers, and
 // containers for the servers. It needs Docker and the docker command, so it
-// runs only with SLIPWAY_FAILOVER_TESTS=1, as in a CI job of its own.
+// runs only with DOKFORGE_FAILOVER_TESTS=1, as in a CI job of its own.
 func TestInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_FAILOVER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_FAILOVER_TESTS=1 to run databases in Docker")
+	if os.Getenv("DOKFORGE_FAILOVER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_FAILOVER_TESTS=1 to run databases in Docker")
 	}
 	for _, c := range []struct{ version, codename, volume string }{
 		{"15", "bookworm", "/var/lib/postgresql/data"},
@@ -51,7 +51,7 @@ func TestInDocker(t *testing.T) {
 				t.Fatal(err)
 			}
 			base, _ := failover.BaseImage(image)
-			r := &rig{t: t, ctx: ctx, id: "slipway-failover-" + c.version, inserted: map[int]bool{}}
+			r := &rig{t: t, ctx: ctx, id: "dokforge-failover-" + c.version, inserted: map[int]bool{}}
 			r.docker("network", "create", r.id)
 			t.Cleanup(r.clean)
 			c1 := failover.Cluster{Workload: "shop-db", Service: "db", Domain: "shop.internal", Image: image, KeeperImage: image,

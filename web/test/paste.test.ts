@@ -36,5 +36,5 @@ test('a list takes pasted lines once each, in place of empty ones', () => {
 
 test('names of credentials are secrets, references are not', () => {
   assert.ok(looksSecret('STRIPE_KEY') && looksSecret('db_password') && !looksSecret('NEXT_PUBLIC_KEY') && !looksSecret('KEYBOARD'))
-  assert.ok(harmless('${{shop-db.DATABASE_URL}}') && harmless('http://${{api.SLIPWAY_PRIVATE_HOST}}:4000') && !harmless('sk_live'))
+  assert.ok(harmless('${{shop-db.DATABASE_URL}}') && harmless('http://${{api.DOKFORGE_PRIVATE_HOST}}:4000') && !harmless('sk_live'))
 })

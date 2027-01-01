@@ -7,8 +7,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/fileutil"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/fileutil"
 )
 
 // lastLook is how long a run that the agent picks up again gets at least to
@@ -51,7 +51,7 @@ func (r *Runner) keepResult(k string, st *agentv1.CronRunStatus) {
 	r.saveResultsLocked()
 }
 
-// dropResultsLocked forgets the results of runs slipd no longer lists, as it
+// dropResultsLocked forgets the results of runs dokd no longer lists, as it
 // has them. r.mu is held.
 func (r *Runner) dropResultsLocked(want map[string]*agentv1.CronRun) {
 	before := len(r.kept)

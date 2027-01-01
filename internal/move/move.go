@@ -2,7 +2,7 @@
 // between their agents over the mesh. The old node hands out the files in
 // the service's volumes once nothing uses them; the new one unpacks them
 // into volumes of its own, reads them back and compares. Nothing on the old
-// node is changed. slipd says which node does what, and when. See
+// node is changed. dokd says which node does what, and when. See
 // docs/adr/0060-moving-a-service.md.
 package move
 
@@ -22,10 +22,10 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 const (
@@ -33,9 +33,9 @@ const (
 	volumesDir = "/volumes"
 	// LabelMove marks a volume a move made, with the service and the move:
 	// <service id>/<number>.
-	LabelMove = "slipway.move"
+	LabelMove = "dokforge.move"
 	// LabelHelper marks a move's helper container with its workload.
-	LabelHelper = "slipway.move-helper"
+	LabelHelper = "dokforge.move-helper"
 	// spare is the disk a move leaves free on the new node.
 	spare = 1 << 30
 )
@@ -271,7 +271,7 @@ func (m *Mover) helper(ctx context.Context, mv *agentv1.Move, readOnly bool, cmd
 		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts, docker.Mount{
 			Type: "volume", Source: v.GetVolume(), Target: volumesDir + "/" + v.GetName(), ReadOnly: readOnly})
 	}
-	name := fmt.Sprintf("slipway-move-%s-%d-%d", mv.GetWorkload(), mv.GetNumber(), time.Now().UnixNano())
+	name := fmt.Sprintf("dokforge-move-%s-%d-%d", mv.GetWorkload(), mv.GetNumber(), time.Now().UnixNano())
 	id, err := m.Docker.CreateContainer(ctx, name, cfg)
 	if err != nil {
 		return "", fmt.Errorf("create the helper container: %w", err)

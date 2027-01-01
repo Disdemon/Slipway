@@ -20,12 +20,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
-// Public access to a database: a TCP port Slipway picks on the database's
+// Public access to a database: a TCP port DokForge picks on the database's
 // server, an optional list of networks that may connect, and the database's
-// own TLS with a certificate Slipway makes. See
+// own TLS with a certificate DokForge makes. See
 // docs/adr/0036-public-databases.md.
 
 // PublicAccess is a database's public port.
@@ -62,18 +62,18 @@ const maxAllow = 32
 
 // Variables a public database's container gets its certificate in.
 const (
-	VarTLSCert = "SLIPWAY_TLS_CERT"
-	VarTLSKey  = "SLIPWAY_TLS_KEY"
+	VarTLSCert = "DOKFORGE_TLS_CERT"
+	VarTLSKey  = "DOKFORGE_TLS_KEY"
 )
 
 // tlsFiles writes the certificate and key from the environment to files
 // owner can read, when they are there, for the engine's TLS options.
-const tlsFiles = `if [ -n "$SLIPWAY_TLS_CERT" ]; then
+const tlsFiles = `if [ -n "$DOKFORGE_TLS_CERT" ]; then
   (umask 077
-  printf '%s\n' "$SLIPWAY_TLS_CERT" > /tmp/slipway-tls.crt
-  printf '%s\n' "$SLIPWAY_TLS_KEY" > /tmp/slipway-tls.key
-  cat /tmp/slipway-tls.crt /tmp/slipway-tls.key > /tmp/slipway-tls.pem
-  chown %OWNER%:%OWNER% /tmp/slipway-tls.crt /tmp/slipway-tls.key /tmp/slipway-tls.pem)
+  printf '%s\n' "$DOKFORGE_TLS_CERT" > /tmp/dokforge-tls.crt
+  printf '%s\n' "$DOKFORGE_TLS_KEY" > /tmp/dokforge-tls.key
+  cat /tmp/dokforge-tls.crt /tmp/dokforge-tls.key > /tmp/dokforge-tls.pem
+  chown %OWNER%:%OWNER% /tmp/dokforge-tls.crt /tmp/dokforge-tls.key /tmp/dokforge-tls.pem)
 fi
 `
 
@@ -218,7 +218,7 @@ func newDatabaseCert(name string, now time.Time) (certPEM, keyPEM string, err er
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: name, Organization: []string{"Slipway"}},
+		Subject:               pkix.Name{CommonName: name, Organization: []string{"DokForge"}},
 		DNSNames:              []string{name},
 		NotBefore:             now.Add(-time.Hour),
 		NotAfter:              now.AddDate(10, 0, 0),

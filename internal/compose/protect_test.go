@@ -34,7 +34,7 @@ func TestGuardedDomainsStayOut(t *testing.T) {
 		// The path would come with the rest of the domain.
 		"one path only": {[]string{"traefik.http.routers.admin.rule=Host(`app.example.com`) && PathPrefix(`/admin`)", "traefik.http.routers.admin.middlewares=x",
 			define + "basicauth.users=a:b"}, "a password"},
-		"said to be open": {[]string{"traefik.http.routers.r.middlewares=x", define + "basicauth.users=a:b", "slipway.domains=app.example.com"}, ""},
+		"said to be open": {[]string{"traefik.http.routers.r.middlewares=x", define + "basicauth.users=a:b", "dokforge.domains=app.example.com"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rule := "traefik.http.routers.r.rule=Host(`app.example.com`)"

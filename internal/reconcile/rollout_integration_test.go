@@ -13,18 +13,18 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestRolloutAgainstRealDocker deploys versions of a web server behind a
 // real Caddy, and checks that HTTPS traffic only ever reaches a version that
 // passed its health check: a good release takes over without errors, and a
-// broken one never gets a request. It runs when SLIPWAY_DOCKER_TESTS=1.
+// broken one never gets a request. It runs when DOKFORGE_DOCKER_TESTS=1.
 func TestRolloutAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -40,7 +40,7 @@ func TestRolloutAgainstRealDocker(t *testing.T) {
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
 	nodeID := "test-" + suffix
-	network := "slipway-test-" + suffix
+	network := "dokforge-test-" + suffix
 	dir := t.TempDir() // before the cleanup below, so it is removed after it
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -83,7 +83,7 @@ func TestRolloutAgainstRealDocker(t *testing.T) {
 	}
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
-		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: dir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: httpsPort, Serving: w.Serving,
 		Log: log, PullTimeout: 2 * time.Minute,
 	}

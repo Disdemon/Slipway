@@ -14,8 +14,8 @@ import (
 // system it runs on, so CI runs it in containers of old Debian and Ubuntu
 // images: see deploy/test-updates.sh.
 func TestRealSystem(t *testing.T) {
-	if os.Getenv("SLIPWAY_UPDATE_THIS_SYSTEM") != "yes" {
-		t.Skip("set SLIPWAY_UPDATE_THIS_SYSTEM=yes in a container that may change")
+	if os.Getenv("DOKFORGE_UPDATE_THIS_SYSTEM") != "yes" {
+		t.Skip("set DOKFORGE_UPDATE_THIS_SYSTEM=yes in a container that may change")
 	}
 	ctx := context.Background()
 	u := &Updater{Dir: t.TempDir(), Run: Exec, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)), Poll: 100 * time.Millisecond,

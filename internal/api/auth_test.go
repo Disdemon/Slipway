@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const (
-	testToken  = "slp_test"
+	testToken  = "dok_test"
 	testCookie = "cookie-1"
 	testPass   = "correct horse battery"
 )
@@ -111,7 +111,7 @@ func (f *fakeAuth) FromToken(_ context.Context, secret string) (state.User, stat
 func (f *fakeAuth) CreateToken(_ context.Context, u state.User, spec auth.TokenSpec) (auth.NewToken, error) {
 	f.created = append(f.created, spec.Name)
 	f.spec = spec
-	return auth.NewToken{APIToken: state.APIToken{ID: "tok_2", Name: spec.Name, ReadOnly: spec.ReadOnly, Projects: spec.Projects}, Secret: "slp_new"}, nil
+	return auth.NewToken{APIToken: state.APIToken{ID: "tok_2", Name: spec.Name, ReadOnly: spec.ReadOnly, Projects: spec.Projects}, Secret: "dok_new"}, nil
 }
 
 func (f *fakeAuth) TokenForPassword(ctx context.Context, email, password, code, name string, c auth.Client) (auth.NewToken, error) {
@@ -213,13 +213,13 @@ func (f *fakeAuth) ChangePassword(_ context.Context, u state.User, current, pass
 func browser(t *testing.T, h http.Handler, method, path, body, cookie string, csrf bool) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	req.Host = "slip.example.com"
+	req.Host = "dok.example.com"
 	if cookie != "" {
 		req.AddCookie(&http.Cookie{Name: SessionCookie, Value: cookie})
 	}
 	if csrf {
 		req.Header.Set(RequestHeader, "1")
-		req.Header.Set("Origin", "https://slip.example.com")
+		req.Header.Set("Origin", "https://dok.example.com")
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -241,7 +241,7 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 		"POST /api/v1/projects/shop/environments", "DELETE /api/v1/projects/shop/environments/staging",
 	} {
 		method, path, _ := strings.Cut(route, " ")
-		for _, authz := range []string{"", "Bearer slp_wrong", "Basic abc"} {
+		for _, authz := range []string{"", "Bearer dok_wrong", "Basic abc"} {
 			req := httptest.NewRequest(method, path, strings.NewReader("{}"))
 			if authz != "" {
 				req.Header.Set("Authorization", authz)
@@ -299,7 +299,7 @@ func TestSessionsAndForgery(t *testing.T) {
 		t.Fatalf("change without header: %d", rec.Code)
 	}
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/projects/default/services/web/env", strings.NewReader(body))
-	req.Host = "slip.example.com"
+	req.Host = "dok.example.com"
 	req.AddCookie(&http.Cookie{Name: SessionCookie, Value: "cookie-2"})
 	req.Header.Set(RequestHeader, "1")
 	req.Header.Set("Origin", "https://evil.example")
@@ -349,9 +349,9 @@ func TestSetupAndTokens(t *testing.T) {
 		t.Fatalf("second setup: %d", rec.Code)
 	}
 
-	// slip login swaps a password for a token; no session or header needed.
-	rec = browser(t, h, http.MethodPost, "/api/v1/auth/tokens", `{"email":"me@example.com","password":"`+testPass+`","name":"slip on laptop"}`, "", false)
-	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"token":"slp_new"`) {
+	// dok login swaps a password for a token; no session or header needed.
+	rec = browser(t, h, http.MethodPost, "/api/v1/auth/tokens", `{"email":"me@example.com","password":"`+testPass+`","name":"dok on laptop"}`, "", false)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"token":"dok_new"`) {
 		t.Fatalf("token for password: %d %s", rec.Code, rec.Body)
 	}
 	rec = serve(t, &fakeControlPlane{}, http.MethodGet, "/api/v1/tokens", "")

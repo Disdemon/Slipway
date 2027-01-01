@@ -13,15 +13,15 @@ const at = (name: string, tab?: PanelTab) => servicePath('storefront', 'producti
 const tries: { icon: IconName; title: string; text: string; to: string; at?: () => string; first?: () => void }[] = [
   { icon: 'sparkle', title: 'Fix an app that keeps crashing', text: 'The worker of the shop runs out of memory. Read what the AI found, and approve its fix.', to: at('worker', 'diagnosis') },
   { icon: 'code', title: 'Let the AI fix the code', text: 'Under what the AI found, choose “Write the fix”. Read the change, then approve it as a pull request.', to: at('worker', 'diagnosis') },
-  { icon: 'search', title: 'Ask, or ask for a change', text: 'Type “why is checkout slow” or “give the worker more memory” in the search box.', to: '/projects/storefront', first: () => { window.setTimeout(() => window.dispatchEvent(new Event('slipway:palette')), 350) } },
+  { icon: 'search', title: 'Ask, or ask for a change', text: 'Type “why is checkout slow” or “give the worker more memory” in the search box.', to: '/projects/storefront', first: () => { window.setTimeout(() => window.dispatchEvent(new Event('dokforge:palette')), 350) } },
   { icon: 'rocket', title: 'Watch a push go live', text: 'A colleague pushes to the shop’s repository. See it build and take over.', to: at('web'), first: () => { startBuild(find('storefront', 'production', 'web'), { trigger: 'push', actor: INES }); changed() } },
   { icon: 'layers', title: 'Install an app', text: 'Pick one from the marketplace and watch it start.', to: '/marketplace' },
-  { icon: 'clock', title: 'See what a slow request waited for', text: 'Slipway followed it through the shop, its API and the database. Read what it found, and look at each query.', to: '', at: () => { const t = slowOne(); return t ? tracePath('storefront', 'production', t) : tracesPath('storefront', 'production') } },
+  { icon: 'clock', title: 'See what a slow request waited for', text: 'DokForge followed it through the shop, its API and the database. Read what it found, and look at each query.', to: '', at: () => { const t = slowOne(); return t ? tracePath('storefront', 'production', t) : tracesPath('storefront', 'production') } },
   { icon: 'git', title: 'Change a setting, then deploy it', text: 'Edit a variable. It waits until you review it and deploy.', to: at('web', 'variables') },
   { icon: 'file', title: 'Serve a website without a container', text: 'The help pages are only files. Take the suggestion, then review and deploy it.', to: at('help') },
   { icon: 'refresh', title: 'Go back to an older version', text: 'Every deploy is kept, with what it changed.', to: at('api') },
   { icon: 'table', title: 'Look inside the database', text: 'Tables, filters and SQL, next to the app that uses them.', to: at('shop-db', 'data') },
-  { icon: 'server', title: 'Move away from Dokploy, on the same server', text: 'Slipway runs beside it. Copy apps and data over, switch one domain at a time, then turn Dokploy off. Type anything as the key.', to: '/move-in', first: () => { shareServer(); changed() } },
+  { icon: 'server', title: 'Move away from Dokploy, on the same server', text: 'DokForge runs beside it. Copy apps and data over, switch one domain at a time, then turn Dokploy off. Type anything as the key.', to: '/move-in', first: () => { shareServer(); changed() } },
   { icon: 'list', title: 'Read the logs of everything', text: 'Every service in one place, as lines come in.', to: '/projects/storefront/production/logs' },
 ]
 
@@ -44,7 +44,7 @@ export function Bar() {
       </p>
       <Button size="sm" variant="accent" onClick={() => setOpen(true)}>Things to try</Button>
       <a href={docs} className="inline-flex h-7 shrink-0 items-center rounded-lg border border-line bg-raised px-2.5 text-xs font-medium text-zinc-100 hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        <span className="max-sm:hidden">Install Slipway</span><span className="sm:hidden">Install</span>
+        <span className="max-sm:hidden">Install DokForge</span><span className="sm:hidden">Install</span>
       </a>
       {open && (
         <Modal title="Things to try" wide onClose={() => setOpen(false)}>

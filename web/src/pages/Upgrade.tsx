@@ -5,7 +5,7 @@ import { Button, Card, Code, Confirm, ErrorNote, Pill, Time, type Tone } from '.
 
 const stateText: Record<UpgradeStatus['state'], string> = {
   downloading: 'Downloading',
-  upgrading: 'Upgrading slipd',
+  upgrading: 'Upgrading dokd',
   rolling_back: 'Rolling back',
   rolled_back: 'Rolled back',
   failed: 'Failed',
@@ -21,7 +21,7 @@ const serverTone = (s: UpgradeServer['state']): Tone =>
   s === 'done' ? 'ok' : s === 'rolled_back' ? 'bad' : s === 'skipped' ? 'warn' : s === 'upgrading' ? 'busy' : 'idle'
 
 function Progress({ status }: { status: UpgradeStatus }) {
-  const what = status.from ? `slipd ${status.from} → ${status.to}` : `Servers → ${status.to}`
+  const what = status.from ? `dokd ${status.from} → ${status.to}` : `Servers → ${status.to}`
   return (
     <div className="space-y-2 rounded-lg border border-line bg-canvas/60 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -49,15 +49,15 @@ function Progress({ status }: { status: UpgradeStatus }) {
   )
 }
 
-// UpgradeCard is Slipway's version, and its upgrades, in Settings.
+// UpgradeCard is DokForge's version, and its upgrades, in Settings.
 export function UpgradeCard() {
   const info = useResource(['upgrade'], api.upgrade)
-  const [confirm, setConfirm] = useState<'slipd' | 'servers' | null>(null)
+  const [confirm, setConfirm] = useState<'dokd' | 'servers' | null>(null)
   const [error, setError] = useState('')
   const d = info.data
   const active = upgradeActive(d?.status)
 
-  // slipd restarts during an upgrade, and live updates with it: look again
+  // dokd restarts during an upgrade, and live updates with it: look again
   // every few seconds until it is over.
   const { reload } = info
   useEffect(() => {
@@ -79,7 +79,7 @@ export function UpgradeCard() {
   }
 
   return (
-    <Card title="Slipway version">
+    <Card title="DokForge version">
       <div className="space-y-3 px-5 py-4 text-sm">
         {info.error && !d && <ErrorNote>{info.error}</ErrorNote>}
         {d && (
@@ -91,7 +91,7 @@ export function UpgradeCard() {
                   <Pill tone="accent">{d.latest.version} is available</Pill>
                   {d.latest.security && <Pill tone="warn">Fixes a security problem</Pill>}
                   {d.latest.url && <a href={d.latest.url} target="_blank" rel="noreferrer" className="text-xs text-zinc-400 underline hover:text-zinc-100">What's new</a>}
-                  <Button variant="primary" className="ml-auto" disabled={active || !!d.blocked} onClick={() => setConfirm('slipd')}>
+                  <Button variant="primary" className="ml-auto" disabled={active || !!d.blocked} onClick={() => setConfirm('dokd')}>
                     Upgrade to {d.latest.version}
                   </Button>
                 </>
@@ -101,7 +101,7 @@ export function UpgradeCard() {
             </div>
             {d.available && d.latest?.summary && <p className="max-w-prose text-zinc-400">{d.latest.summary}</p>}
             {d.check_error && <p className="text-xs text-zinc-500">Could not look for a new release: {d.check_error}</p>}
-            {d.blocked && d.available && <p className="text-xs text-zinc-500">This slipd cannot upgrade itself: {d.blocked}.</p>}
+            {d.blocked && d.available && <p className="text-xs text-zinc-500">This dokd cannot upgrade itself: {d.blocked}.</p>}
             {behind.length > 0 && !active && (
               <div className="flex flex-wrap items-center gap-3">
                 <span className="text-zinc-400">
@@ -113,17 +113,17 @@ export function UpgradeCard() {
             {d.status && <Progress status={d.status} />}
             {error && <ErrorNote>{error}</ErrorNote>}
             <p className="text-xs text-zinc-500">
-              From the command line: <Code>slip upgrade</Code>, or <Code>sudo slipd upgrade</Code> on the server.
+              From the command line: <Code>dok upgrade</Code>, or <Code>sudo dokd upgrade</Code> on the server.
             </p>
           </>
         )}
       </div>
       {confirm && d && (
         <Confirm
-          title={confirm === 'servers' ? `Upgrade the servers to ${d.version}?` : `Upgrade Slipway to ${d.latest?.version}?`}
+          title={confirm === 'servers' ? `Upgrade the servers to ${d.version}?` : `Upgrade DokForge to ${d.latest?.version}?`}
           body={confirm === 'servers'
             ? 'One server goes first. If its new agent comes back with its apps running, the rest follow in waves. A server that does not goes back to its old agent, and the rest wait. Apps keep running throughout.'
-            : 'slipd saves its database and restarts on the new version, so the dashboard is away for a minute or two; apps keep running. If the new slipd is not healthy, the old one comes back on its database as it was. Then the servers upgrade: one first, then the rest in waves.'}
+            : 'dokd saves its database and restarts on the new version, so the dashboard is away for a minute or two; apps keep running. If the new dokd is not healthy, the old one comes back on its database as it was. Then the servers upgrade: one first, then the rest in waves.'}
           confirm="Upgrade"
           onConfirm={start}
           onClose={() => setConfirm(null)}

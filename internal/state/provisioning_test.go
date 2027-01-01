@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestCloudServers(t *testing.T) {
@@ -228,7 +228,7 @@ func TestWildcardCerts(t *testing.T) {
 func TestTunnels(t *testing.T) {
 	s := openStore(t)
 	enroll(t, s, "n1", t0)
-	tun := Tunnel{NodeID: "n1", AccountID: "a1", TunnelID: "t1", Name: "slipway-n1", Token: "tunnel-secret", CreatedAt: t0}
+	tun := Tunnel{NodeID: "n1", AccountID: "a1", TunnelID: "t1", Name: "dokforge-n1", Token: "tunnel-secret", CreatedAt: t0}
 	if err := s.AddTunnel(ctx, tun); err != nil {
 		t.Fatal(err)
 	}
@@ -259,10 +259,10 @@ func TestTunnels(t *testing.T) {
 	if list, _ := s.Tunnels(ctx); len(list) != 0 {
 		t.Errorf("deleted: %+v", list)
 	}
-	if err := s.SetNodeDashboard(ctx, "n1", "slip.example.com"); err != nil {
+	if err := s.SetNodeDashboard(ctx, "n1", "dok.example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := s.Dashboards(ctx); err != nil || len(d) != 1 || d["n1"] != "slip.example.com" {
+	if d, err := s.Dashboards(ctx); err != nil || len(d) != 1 || d["n1"] != "dok.example.com" {
 		t.Errorf("dashboards %v, %v", d, err)
 	}
 }

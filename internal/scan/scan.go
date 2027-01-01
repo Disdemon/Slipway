@@ -18,9 +18,9 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // Image is Grype's own image.
@@ -34,7 +34,7 @@ const Timeout = 10 * time.Minute
 const MaxHoles = 2000
 
 const (
-	label   = "slipway.scan"
+	label   = "dokforge.scan"
 	listDir = "/db"
 	workDir = "/work"
 	// maxMemory keeps a scan from taking what the apps need. Grype reads its
@@ -197,7 +197,7 @@ func (s *Scanner) run(ctx context.Context, name string, cfg docker.ContainerConf
 	h.CapDrop, h.SecurityOpt = []string{"ALL"}, []string{"no-new-privileges:true"}
 	// Last in line for the CPU, and first to go when memory runs out.
 	h.Memory, h.CPUShares, h.PidsLimit, h.OomScoreAdj = maxMemory, 128, 512, 1000
-	id, err := s.Docker.CreateContainer(ctx, "slipway-scan-"+name, cfg)
+	id, err := s.Docker.CreateContainer(ctx, "dokforge-scan-"+name, cfg)
 	if err != nil {
 		return err
 	}

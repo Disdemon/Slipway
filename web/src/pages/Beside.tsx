@@ -9,8 +9,8 @@ import { Doing, Ended, goesOn, groupOf, Groups, MoveOver, useOldGroups } from '.
 import { NotCopied, notCopied, OldPlatformSteps } from './OldPlatform'
 import { Panel } from './Server'
 
-// Sharing a server with another platform, whose proxy hands Slipway its
-// visitors until Slipway takes the ports. See
+// Sharing a server with another platform, whose proxy hands DokForge its
+// visitors until DokForge takes the ports. See
 // docs/adr/0120-beside-another-platform.md.
 
 const lookAgain = () => void queries.invalidateQueries({ queryKey: ['cluster'] })
@@ -35,7 +35,7 @@ export function besideOf(nodes: Node[] | undefined, host: string): { node: Node;
 const and = (all: string[]) => all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
 const together = (a: Service, b: Service) => a.project === b.project && a.environment === b.environment
 
-// appOf is the app here that answers a domain. Slipway's own dashboard and
+// appOf is the app here that answers a domain. DokForge's own dashboard and
 // status pages have none.
 const appOf = (services: Service[] | undefined, host: string) => services?.find((s) => s.domains.some((d) => d.host === host))
 
@@ -72,7 +72,7 @@ function SwitchAsk({ node, d, onConfirm, onClose }: { node: Node; d: BesideDomai
   return (
     <Confirm title={`Switch ${d.host} here?`} confirm="Switch here" danger={down || empty.length > 0 || runs && kept.length > 0} disabled={beside.length > 0 && copies.loading}
       body={<div className="space-y-3">
-        <p>Its visitors come to {app ? <b className="font-medium text-zinc-200">{app.name}</b> : 'Slipway'} here within seconds. You can switch it back, but the old app will not have what is saved here in the meantime.</p>
+        <p>Its visitors come to {app ? <b className="font-medium text-zinc-200">{app.name}</b> : 'DokForge'} here within seconds. You can switch it back, but the old app will not have what is saved here in the meantime.</p>
         {down && <p className="text-amber-200">{app!.name} is not running yet: {health.label}. Visitors would meet an error.</p>}
         {paths.length > 0 && <p className="text-amber-200">Another app at {there} answers {and(paths)}. The whole domain comes here, so nobody reaches that app any more. Move it in first, and give it that path of the domain.</p>}
         {empty.length > 0 && <p className="text-amber-200">Nothing was copied from {there} yet for {and(empty)}, so visitors may find {empty.length === 1 ? 'it' : 'them'} empty.</p>}
@@ -165,7 +165,7 @@ export function BesidePanel({ n }: { n: Node }) {
     lookAgain()
   }
   return (
-    <Panel title={`Beside ${b.title}`} more={<span className="flex items-center gap-2 text-xs text-zinc-400"><StatusDot tone={b.moving ? 'busy' : b.message ? 'bad' : 'ok'} />{b.moving ? 'Changing the ports…' : b.ports ? 'Slipway has ports 80 and 443' : `${b.title} has ports 80 and 443`}</span>}>
+    <Panel title={`Beside ${b.title}`} more={<span className="flex items-center gap-2 text-xs text-zinc-400"><StatusDot tone={b.moving ? 'busy' : b.message ? 'bad' : 'ok'} />{b.moving ? 'Changing the ports…' : b.ports ? 'DokForge has ports 80 and 443' : `${b.title} has ports 80 and 443`}</span>}>
       <div className="space-y-4 px-5 py-4 text-sm">
         {b.message && !b.moving && <ErrorNote>{b.message}</ErrorNote>}
         {b.failed && !b.moving && <ErrorNote>The ports stayed where they were. {b.failed}</ErrorNote>}
@@ -177,13 +177,13 @@ export function BesidePanel({ n }: { n: Node }) {
                 <p className="mt-2 max-w-3xl text-xs text-zinc-300">What people save goes into the new ones, which started empty. Copy the data now, in each one’s own page, or give the ports back first. A copy replaces what was saved here until then.</p>
               </div>
             )}
-            <p className="max-w-3xl text-zinc-400">Visitors reach Slipway directly, and it looks after the certificates. {b.title}’s proxy is stopped.{!b.off && ' Its apps still run, but nobody reaches them by a domain.'}</p>
+            <p className="max-w-3xl text-zinc-400">Visitors reach DokForge directly, and it looks after the certificates. {b.title}’s proxy is stopped.{!b.off && ' Its apps still run, but nobody reaches them by a domain.'}</p>
             {b.others.length > 0 && <Hosts label="Nobody reaches these, which are only there" hosts={b.others} tone="warn" />}
             <OldPlatformSteps n={n} />
           </>
         ) : (
           <>
-            <p className="max-w-3xl text-zinc-400">All visitors still arrive at {b.title}’s proxy, which passes them on to Slipway for the domains that lead here. {groups.length > 0 ? 'Try each app here first, then move it over: that stops the old one, copies its data and switches its domains. If anything fails, the old one runs again.' : 'Switch a domain when its app runs here and its data is copied. You can switch it back, but the old app will not have what was saved here in the meantime.'}</p>
+            <p className="max-w-3xl text-zinc-400">All visitors still arrive at {b.title}’s proxy, which passes them on to DokForge for the domains that lead here. {groups.length > 0 ? 'Try each app here first, then move it over: that stops the old one, copies its data and switches its domains. If anything fails, the old one runs again.' : 'Switch a domain when its app runs here and its data is copied. You can switch it back, but the old app will not have what was saved here in the meantime.'}</p>
             <Groups node={n} groups={groups} />
             {b.domains.length > 0 && (
               <Domains fold={groups.length > 0}><ul className="divide-y divide-line rounded-xl border border-line">
@@ -194,10 +194,10 @@ export function BesidePanel({ n }: { n: Node }) {
                   <li key={d.host} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2">
                     <span className="min-w-0 flex-1 basis-48 space-y-0.5">
                       <a href={`https://${d.host}`} target="_blank" rel="noreferrer" className="block break-all font-mono text-xs text-zinc-200 hover:underline">{d.host}</a>
-                      <span className="block text-xs text-zinc-500">{app ? <><Link to={servicePath(app.project, app.environment, app.name)} className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">{app.name}</Link> in {app.project}{health && health.tone !== 'ok' && <span className="text-amber-200">, {(health.short ?? health.label).toLowerCase()}</span>}{without.length > 0 && <span className="block text-amber-200">Not copied yet: {without.map((a) => a.service).join(', ')}</span>}</> : 'Slipway’s own'}</span>
+                      <span className="block text-xs text-zinc-500">{app ? <><Link to={servicePath(app.project, app.environment, app.name)} className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">{app.name}</Link> in {app.project}{health && health.tone !== 'ok' && <span className="text-amber-200">, {(health.short ?? health.label).toLowerCase()}</span>}{without.length > 0 && <span className="block text-amber-200">Not copied yet: {without.map((a) => a.service).join(', ')}</span>}</> : 'DokForge’s own'}</span>
                     </span>
                     {d.no_certificate && <span className="text-xs" title={`${b.title} has no certificate for it, so browsers warn. It gets one by itself once the domain leads to this server.`}><Pill tone="warn">No certificate yet</Pill></span>}
-                    <span className="flex items-center gap-1.5 text-xs text-zinc-400"><StatusDot tone={d.here ? 'ok' : 'idle'} />Goes to {d.here ? 'Slipway' : b.title}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-zinc-400"><StatusDot tone={d.here ? 'ok' : 'idle'} />Goes to {d.here ? 'DokForge' : b.title}</span>
                     <SwitchDomain node={n} d={d} />
                   </li>
                   )
@@ -211,8 +211,8 @@ export function BesidePanel({ n }: { n: Node }) {
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-3">
             <p className="min-w-0 flex-1 basis-60 text-xs text-zinc-500">
               {b.ports ? <>Something missing? {b.title}’s proxy can start again and get the ports back. Its apps will not have what was saved here in the meantime.</>
-                : lose.length ? <>{b.others.length > 0 && <><Link to="/move-in" className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">Move in</Link> what you still need from there. </>}When all your domains come here, Slipway can take the ports itself.</>
-                  : <>All domains come here now, so Slipway can take the ports. After that it can turn {b.title} off, and delete it.</>}
+                : lose.length ? <>{b.others.length > 0 && <><Link to="/move-in" className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">Move in</Link> what you still need from there. </>}When all your domains come here, DokForge can take the ports itself.</>
+                  : <>All domains come here now, so DokForge can take the ports. After that it can turn {b.title} off, and delete it.</>}
             </p>
             {b.ports ? <Button size="sm" disabled={!n.connected} onClick={() => setAsking('give')}>Give the ports back</Button>
               : <Button size="sm" variant={lose.length ? 'secondary' : 'accent'} disabled={!n.connected} onClick={() => { setSure(false); setAsking('take') }}>Take over ports 80 and 443</Button>}
@@ -222,7 +222,7 @@ export function BesidePanel({ n }: { n: Node }) {
       {asking === 'take' && (
         <Confirm title="Take over ports 80 and 443?" danger={lose.length > 0} confirm="Take them over" disabled={(there.length > 0 || empty.length > 0) && !sure}
           body={<div className="space-y-3">
-            <p>{b.title}’s proxy stops, and Slipway lets visitors in itself, with the certificates {b.title} has. All sites on this server are away for a few seconds. If Slipway cannot start on them, {b.title} gets the ports back by itself. Look at your sites yourself afterwards: you can give the ports back at any time.</p>
+            <p>{b.title}’s proxy stops, and DokForge lets visitors in itself, with the certificates {b.title} has. All sites on this server are away for a few seconds. If DokForge cannot start on them, {b.title} gets the ports back by itself. Look at your sites yourself afterwards: you can give the ports back at any time.</p>
             {there.length > 0 && <>
               <Hosts tone="warn" label={`You have not switched these. They go to ${b.title} now, and all at once will come here`} hosts={there.map((d) => d.host)} />
             </>}
@@ -231,11 +231,11 @@ export function BesidePanel({ n }: { n: Node }) {
             {(there.length > 0 || empty.length > 0) && <label className="flex cursor-pointer items-start gap-2 text-zinc-200"><input type="checkbox" className="mt-1" checked={sure} onChange={(e) => setSure(e.target.checked)} />{empty.length > 0 ? 'Go on without that data' : starting.length > 0 ? 'Go on although not all of them run' : 'I tried them here, and their newest data is copied'}</label>}
             {b.others.length > 0 && <Hosts tone="warn" label={`These are only at ${b.title}, and nobody will reach them`} hosts={b.others} />}
             {!!b.lost_paths?.length && <Hosts tone="warn" label="Other apps there answer these, and nobody will reach them" hosts={b.lost_paths} />}
-            {!!b.also_lost?.length && <Hosts tone="warn" label={`${b.title}’s proxy does this too, and Slipway’s will not`} hosts={b.also_lost} />}
-            {!!b.plain_http?.length && <Hosts tone="warn" label="These have no HTTPS there. Slipway sends their visitors on to HTTPS. If Cloudflare is in front, set its SSL mode to Full first, or they go round in circles" hosts={b.plain_http} />}
+            {!!b.also_lost?.length && <Hosts tone="warn" label={`${b.title}’s proxy does this too, and DokForge’s will not`} hosts={b.also_lost} />}
+            {!!b.plain_http?.length && <Hosts tone="warn" label="These have no HTTPS there. DokForge sends their visitors on to HTTPS. If Cloudflare is in front, set its SSL mode to Full first, or they go round in circles" hosts={b.plain_http} />}
             {!!b.new_certificates?.length && <Hosts label="These get a new certificate, which takes a minute and needs the domain to lead to this server" hosts={b.new_certificates} />}
             <p>{b.title}’s own dashboard then answers only at the server’s IP address, port {b.platform === 'coolify' ? 8000 : 3000}, without HTTPS. Look now whether it opens there: a firewall may be in the way.</p>
-            <p>Should this dashboard not come back, run <code className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-xs text-zinc-200">sudo slip-agent ports back</code> on the server.</p>
+            <p>Should this dashboard not come back, run <code className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-xs text-zinc-200">sudo dok-agent ports back</code> on the server.</p>
           </div>}
           onConfirm={async () => { await change(true) }} onClose={() => setAsking('')} />
       )}

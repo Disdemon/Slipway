@@ -14,18 +14,18 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // TestVolumesInDocker backs up a container's volumes and restores them the
 // way an agent does, in Docker, and checks that the files, their owners and
 // modes, and links come back and that files made since are gone. It runs
-// only with SLIPWAY_DOCKER_TESTS=1, as in CI.
+// only with DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestVolumesInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to back up volumes in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to back up volumes in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {
@@ -36,7 +36,7 @@ func TestVolumesInDocker(t *testing.T) {
 	if err := dc.PullImage(ctx, HelperImage); err != nil {
 		t.Fatal(err)
 	}
-	const wl = "slipway-test-volumes"
+	const wl = "dokforge-test-volumes"
 	vols := []*agentv1.BackupVolume{{Name: "data", Volume: wl + "-data"}, {Name: "uploads", Volume: wl + "-uploads"}}
 	id, err := dc.CreateContainer(ctx, wl, docker.ContainerConfig{
 		Image:  HelperImage,

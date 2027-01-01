@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Trace has what a workload does for each request recorded. See

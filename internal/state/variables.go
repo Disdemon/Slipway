@@ -11,13 +11,13 @@ import (
 // Variable references and secrets. See
 // docs/adr/0010-environments-and-variables.md.
 
-// The variables Slipway sets on every service.
+// The variables DokForge sets on every service.
 const (
-	VarProject     = "SLIPWAY_PROJECT"
-	VarEnvironment = "SLIPWAY_ENVIRONMENT"
-	VarService     = "SLIPWAY_SERVICE"
-	VarPrivateHost = "SLIPWAY_PRIVATE_HOST"
-	VarPublicURL   = "SLIPWAY_PUBLIC_URL"
+	VarProject     = "DOKFORGE_PROJECT"
+	VarEnvironment = "DOKFORGE_ENVIRONMENT"
+	VarService     = "DOKFORGE_SERVICE"
+	VarPrivateHost = "DOKFORGE_PRIVATE_HOST"
+	VarPublicURL   = "DOKFORGE_PUBLIC_URL"
 )
 
 // referenceRe matches ${{ service.VARIABLE }}.
@@ -26,7 +26,7 @@ var referenceRe = regexp.MustCompile(`\$\{\{\s*([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)
 // HasReference reports whether s refers to a variable.
 func HasReference(s string) bool { return referenceRe.MatchString(s) }
 
-// builtinVars are the variables Slipway sets on a service.
+// builtinVars are the variables DokForge sets on a service.
 func builtinVars(svc Service) map[string]string {
 	vars := map[string]string{
 		VarProject:     svc.Project,
@@ -41,7 +41,7 @@ func builtinVars(svc Service) map[string]string {
 }
 
 // rawVars are a service's variables before resolving: its own, its secrets,
-// and Slipway's, which win.
+// and DokForge's, which win.
 func rawVars(svc Service) map[string]string {
 	vars := make(map[string]string, len(svc.Spec.Env)+len(svc.Secrets)+5)
 	maps.Copy(vars, svc.Spec.Env)
@@ -177,8 +177,8 @@ func validateSecrets(secrets, env map[string]string) error {
 		if k == "" || strings.ContainsAny(k, "=\x00") || strings.ContainsRune(secrets[k], 0) {
 			return fmt.Errorf("secret %q is not a valid variable", k)
 		}
-		if strings.HasPrefix(k, "SLIPWAY_") {
-			return fmt.Errorf("secret %s: names starting with SLIPWAY_ are Slipway's", k)
+		if strings.HasPrefix(k, "DOKFORGE_") {
+			return fmt.Errorf("secret %s: names starting with DOKFORGE_ are DokForge's", k)
 		}
 		if _, ok := env[k]; ok {
 			return fmt.Errorf("%s is both a variable and a secret; a name is one or the other", k)

@@ -9,10 +9,10 @@ A push built and deployed at once (ADR-007), whatever the repository's own CI
 said about the commit a few minutes later. A health check catches a service
 that does not start, not one that starts and is wrong. The user chose:
 
-- Waiting for CI is opt-in per service, set in the dashboard, `slipway.toml`,
+- Waiting for CI is opt-in per service, set in the dashboard, `dokforge.toml`,
   the API and the CLI.
 - Every status and check the git host reports on the commit must succeed.
-  Slipway's own status does not count.
+  DokForge's own status does not count.
 - Webhooks say when to look, with polling as a fallback. A limit per service,
   1 hour by default.
 - A failure or a timeout deploys nothing, and is not a failed deploy. A newer
@@ -26,7 +26,7 @@ that does not start, not one that starts and is wrong. The user chose:
 
 A pushed or preview build of a gated service is queued in a new status,
 `waiting`, with no builder. It is given one only when the checks pass, so CI and
-Slipway do not build the same commit side by side on a server that also serves
+DokForge do not build the same commit side by side on a server that also serves
 traffic, and a commit that fails costs nothing. The price is that the build
 starts after CI, not alongside it.
 
@@ -54,16 +54,16 @@ What the host reports is read from its API:
   use it.
 - On GitLab, pipelines are read only when there are no job statuses, or to find
   one whose configuration was wrong. A pipeline's own status can include the
-  statuses Slipway sets.
+  statuses DokForge sets.
 - "Every check" is taken literally: a job with `allow_failure` that failed
   blocks the deploy.
-- Slipway's own statuses are left out: those named for a service it has
-  (`slipway/<project>/<service>`), or for a preview of one of its projects, as
-  such a status outlasts its preview. Any other context counts, `slipway/tests`
+- DokForge's own statuses are left out: those named for a service it has
+  (`dokforge/<project>/<service>`), or for a preview of one of its projects, as
+  such a status outlasts its preview. Any other context counts, `dokforge/tests`
   too.
 - A GitHub Actions suite that still has no run after 5 minutes is ignored:
   GitHub can leave one queued when no workflow matches the push.
-- A list longer than the 10 pages Slipway reads is an error, not a short list.
+- A list longer than the 10 pages DokForge reads is an error, not a short list.
 
 A commit goes on once every check has succeeded, none has been added for 30
 seconds, and the service's **minimum wait** since the push is over (2 minutes by
@@ -97,7 +97,7 @@ made before needs **Checks: read** and those events added on GitHub.
 
 ### What is gated
 
-Only commits that arrive by push or pull request. `slip deploy`, the build
+Only commits that arrive by push or pull request. `dok deploy`, the build
 button, redeploys, rollbacks and uploads are someone's decision and do not wait.
 A manual rollback cancels a waiting commit, which could otherwise pass hours
 later and undo it. An automatic rollback, after a failed deploy, leaves it: the
@@ -105,7 +105,7 @@ waiting commit may be the fix.
 A rebuild a variable change starts (ADR-049) builds the commit on its way if one
 passed and is still queued or running, and else the running one, never the held
 one, which stays waiting as the newest build. A service a
-pushed `slipway.toml` or Compose stack creates or changes is gated like a push.
+pushed `dokforge.toml` or Compose stack creates or changes is gated like a push.
 
 The setting is part of the service's git source (`wait_for_ci`,
 `ci_timeout_seconds`, 1 minute to 24 hours, and `ci_min_wait_seconds`). A
@@ -117,7 +117,7 @@ mention it keeps it. Turning it off lets a waiting build go.
 - A repository whose CI runs only on pull requests, or only for some paths, has
   commits on its branch with no checks. Those are not deployed. The setting is
   for CI that runs on every push to the branch.
-- Only the builds wait. A pushed `slipway.toml` or Compose file applies its
+- Only the builds wait. A pushed `dokforge.toml` or Compose file applies its
   other changes (variables, domains, a new image) at once.
 - A rollback does not cancel builds already queued or running (as before), so a
   commit that passed just before one can still deploy after it.
@@ -125,7 +125,7 @@ mention it keeps it. Turning it off lets a waiting build go.
   its CI. A check that first appears later than that is missed.
 - An Actions workflow that has made no job 5 minutes after the push, such as one
   held by a concurrency group, is not waited for if other checks passed.
-- Another Slipway building the same repository posts statuses this one counts,
+- Another DokForge building the same repository posts statuses this one counts,
   unless both name the service alike. Two that both wait, under different names,
   would wait for each other until the limit.
 - Anyone who can set a status on a commit can hold or release it. That is who

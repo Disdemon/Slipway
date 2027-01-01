@@ -1,6 +1,6 @@
 // Package certs gets wildcard certificates from an ACME certificate
 // authority, Let's Encrypt by default, answering its DNS challenge with a
-// TXT record. slipd issues them and sends them to the servers that serve
+// TXT record. dokd issues them and sends them to the servers that serve
 // names under them. See docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 package certs
 

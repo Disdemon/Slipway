@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/pgtest"
-	"github.com/Disdemon/Slipway/internal/seal"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/pgtest"
+	"github.com/Disdemon/DokForge/internal/seal"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Open returns a store on a fresh database with every migration applied.

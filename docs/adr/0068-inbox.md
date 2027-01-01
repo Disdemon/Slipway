@@ -21,13 +21,13 @@ how many items are new to them. It lists:
 - the alerts of the projects they can reach, and those about servers;
 - for those who may approve them, fixes the AI proposed, and what became of them,
   including ones a policy let it run by itself because of an alert;
-- for admins, a newer version of Slipway.
+- for admins, a newer version of DokForge.
 
 What still needs someone comes first, then the rest, newest first. Each item
 opens the page where the trouble is.
 
 **Nothing is copied.** As with the timeline (ADR-043), the inbox is a query over
-what Slipway keeps anyway. Only what someone has read is stored: a time everything
+what DokForge keeps anyway. Only what someone has read is stored: a time everything
 before was read, and the items read since. So the alert rules, their thresholds
 and their switches per project also decide what reaches the inbox, and there is
 no second list of settings to keep in step.

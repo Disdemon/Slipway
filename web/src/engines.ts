@@ -1,6 +1,6 @@
 import type { BackupSchedule, Engine } from './api'
 
-// What there is to know about the databases Slipway runs: see
+// What there is to know about the databases DokForge runs: see
 // docs/adr/0012-databases.md.
 
 export const engines: { id: Engine; label: string; blurb: string; version: string; name: string }[] = [

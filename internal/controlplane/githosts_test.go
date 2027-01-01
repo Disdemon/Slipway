@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
-// fakeGitLab is a GitLab API that records what Slipway asks of it.
+// fakeGitLab is a GitLab API that records what DokForge asks of it.
 type fakeGitLab struct {
 	mu    sync.Mutex
 	calls []string
@@ -42,7 +42,7 @@ func (g *fakeGitLab) serve(t *testing.T) *httptest.Server {
 		g.calls = append(g.calls, r.Method+" "+path)
 		switch {
 		case path == "/user":
-			fmt.Fprint(w, `{"username":"slipway-bot"}`)
+			fmt.Fprint(w, `{"username":"dokforge-bot"}`)
 		case r.Method == http.MethodGet && strings.HasSuffix(path, "/hooks"):
 			fmt.Fprint(w, `[]`)
 		case r.Method == http.MethodPost && strings.HasSuffix(path, "/hooks"):
@@ -88,7 +88,7 @@ func TestGitConnectionFlow(t *testing.T) {
 		DataDir:       t.TempDir(),
 		Hosts:         []string{"127.0.0.1"},
 		AgentEndpoint: "panel.example.com:7443",
-		PublicURL:     "https://slip.example.com",
+		PublicURL:     "https://dok.example.com",
 		ForgeAPI:      api.URL,
 		ResolveBranch: func(context.Context, string, string, string) (string, error) {
 			return "1111111111111111111111111111111111111111", nil
@@ -106,7 +106,7 @@ func TestGitConnectionFlow(t *testing.T) {
 		t.Fatalf("wrong token: %v", err)
 	}
 	c, err := cp.AddGitConnection(ctx, GitConnectionRequest{Provider: "gitlab", URL: "https://git.example.com/", Token: "glpat-x"})
-	if err != nil || c.Account != "slipway-bot" || c.BaseURL != "https://git.example.com" || c.HookURL != "https://slip.example.com/hooks/git/connections/"+c.ID {
+	if err != nil || c.Account != "dokforge-bot" || c.BaseURL != "https://git.example.com" || c.HookURL != "https://dok.example.com/hooks/git/connections/"+c.ID {
 		t.Fatalf("connect: %+v %v", c, err)
 	}
 	if _, err := cp.AddGitConnection(ctx, GitConnectionRequest{Provider: "gitlab", URL: "https://git.example.com", Token: "glpat-x"}); err == nil {
@@ -114,7 +114,7 @@ func TestGitConnectionFlow(t *testing.T) {
 	}
 
 	// A builder, and a shop whose web builds a private repository on the
-	// host: Slipway adds its webhook, and builds with the connection's
+	// host: DokForge adds its webhook, and builds with the connection's
 	// token.
 	if err := store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: now,
 		ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
@@ -211,7 +211,7 @@ func TestGitConnectionFlow(t *testing.T) {
 		t.Fatalf("merged: %+v", res)
 	}
 
-	// Disconnecting removes the webhooks Slipway added.
+	// Disconnecting removes the webhooks DokForge added.
 	gl.take()
 	if err := cp.DeleteGitConnection(ctx, c.ID); err != nil {
 		t.Fatal(err)

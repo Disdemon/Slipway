@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Asking and changing in the search box: see docs/adr/0103-ask-or-change.md.

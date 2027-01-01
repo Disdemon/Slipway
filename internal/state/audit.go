@@ -13,7 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/seal"
+	"github.com/Disdemon/DokForge/internal/seal"
 )
 
 // Who an audit entry's actor is.
@@ -21,7 +21,7 @@ const (
 	ActorUser      = "user"      // a person signed in to the dashboard
 	ActorToken     = "token"     // an API token
 	ActorAnonymous = "anonymous" // someone not signed in, such as a failed sign-in
-	ActorSystem    = "system"    // slipd itself
+	ActorSystem    = "system"    // dokd itself
 	ActorAI        = "ai"        // the AI, acting for the person named ai:<email>, or for a policy
 )
 
@@ -31,7 +31,7 @@ type AuditEntry struct {
 	At        time.Time `json:"at"`
 	ActorKind string    `json:"actor_kind"`
 	ActorID   string    `json:"actor_id,omitempty"`
-	// Actor is the user's email, or "slipd".
+	// Actor is the user's email, or "dokd".
 	Actor string `json:"actor"`
 	// Token is the name of the API token used.
 	Token     string `json:"token,omitempty"`
@@ -43,7 +43,7 @@ type AuditEntry struct {
 	Environment string `json:"environment,omitempty"`
 	// Target is what it was done to within the project, such as a service.
 	Target string `json:"target,omitempty"`
-	// Status is the HTTP status of the request; 0 for slipd's own actions.
+	// Status is the HTTP status of the request; 0 for dokd's own actions.
 	Status int `json:"status,omitempty"`
 	// Details are what changed, with secret values left out.
 	Details json.RawMessage `json:"details,omitempty"`
@@ -132,7 +132,7 @@ func (s *PostgresStore) appendAudit(ctx context.Context, tx pgx.Tx, e AuditEntry
 		return e, kindError(ErrInvalid, errors.New("an audit entry needs an action"))
 	}
 	if e.ActorKind == "" {
-		e.ActorKind, e.Actor = ActorSystem, "slipd"
+		e.ActorKind, e.Actor = ActorSystem, "dokd"
 	}
 	e.At = e.At.UTC().Truncate(time.Microsecond)
 	// One byte Postgres does not take, as in a User-Agent, would lose the whole
@@ -341,14 +341,14 @@ func (s *PostgresStore) PruneAudit(ctx context.Context, now time.Time) (int64, e
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "SELECT set_config('slipway.audit_prune', 'on', true)"); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT set_config('dokforge.audit_prune', 'on', true)"); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, "DELETE FROM audit_log WHERE seq <= $1", through)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "SELECT set_config('slipway.audit_prune', 'off', true)"); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT set_config('dokforge.audit_prune', 'off', true)"); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "UPDATE audit_chain SET start_seq = $1, start_hash = $2", through, hash); err != nil {

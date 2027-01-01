@@ -8,7 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // values are the texts of a list, or of one value.
@@ -32,9 +32,9 @@ func values(n *yaml.Node) []string {
 }
 
 // loadContainer reads one of the keys that become a service's container
-// settings, and says what of it Slipway leaves out.
+// settings, and says what of it DokForge leaves out.
 func loadContainer(key string, v *yaml.Node, c *workload.Container, unsupported func(key, why string)) {
-	// ok says whether Slipway takes a setting, and warns if not.
+	// ok says whether DokForge takes a setting, and warns if not.
 	ok := func(only workload.Container) bool {
 		err := only.Validate()
 		if err != nil {

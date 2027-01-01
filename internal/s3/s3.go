@@ -1,6 +1,6 @@
 // Package s3 signs requests to S3-compatible storage with AWS Signature
 // Version 4: presigned URLs for nodes to upload and download backups, and
-// the few requests slipd makes itself. See docs/adr/0012-databases.md.
+// the few requests dokd makes itself. See docs/adr/0012-databases.md.
 package s3
 
 import (
@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/netguard"
 )
 
 // Client reaches one bucket.
@@ -271,7 +271,7 @@ func (c *Client) Delete(ctx context.Context, key string) error {
 
 // Check writes and removes a small object, to show the bucket can be used.
 func (c *Client) Check(ctx context.Context, key string) error {
-	if err := c.Put(ctx, key, []byte("slipway\n")); err != nil {
+	if err := c.Put(ctx, key, []byte("dokforge\n")); err != nil {
 		return err
 	}
 	return c.Delete(ctx, key)

@@ -16,7 +16,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
       label: 'Waiting for a server',
       short: 'No server',
       detail: s.git
-        ? 'A service built from git runs only on builders. Mark a server as one with: slip nodes builder <server>'
+        ? 'A service built from git runs only on builders. Mark a server as one with: dok nodes builder <server>'
         : 'No server can run it now. A service with volumes whose server was removed waits until it is pinned to another one.',
     }
   }
@@ -25,7 +25,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
       tone: 'warn',
       label: `${node.hostname} is disconnected`,
       short: 'Server offline',
-      detail: `Slipway has not heard from ${node.id} since ${node.last_seen ? exact(node.last_seen) : 'it joined'}. The service may still be running there.`,
+      detail: `DokForge has not heard from ${node.id} since ${node.last_seen ? exact(node.last_seen) : 'it joined'}. The service may still be running there.`,
     }
   }
   const move = s.moves?.find((m) => !m.finished_at)
@@ -60,7 +60,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
     if (d.status === 'failed') return { tone: 'bad', label: 'Did not finish', detail: `${d.message ? `${capital(d.message)}. ` : ''}Look in its logs for the cause, put it right, then press Run again.` }
   }
   if (d.status === 'pending' && d.scan === 'waiting') {
-    return { tone: 'busy', label: 'Scanning its image', detail: `Slipway looks for known holes in the image of deploy #${d.number} before it goes live.` }
+    return { tone: 'busy', label: 'Scanning its image', detail: `DokForge looks for known holes in the image of deploy #${d.number} before it goes live.` }
   }
   if (d.status === 'pending') {
     return {
@@ -99,7 +99,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
     return {
       tone: 'warn',
       label: `${up} deploy #${d.rollback_of} again`,
-      detail: `Deploy #${d.number - 1} failed${failed?.message ? `: ${failed.message}` : ''}. Slipway rolled back; the earlier version kept serving.`,
+      detail: `Deploy #${d.number - 1} failed${failed?.message ? `: ${failed.message}` : ''}. DokForge rolled back; the earlier version kept serving.`,
     }
   }
   if (building) return { tone: 'busy', label: `${up}, building #${b.number}`, short: `Building #${b.number}` }

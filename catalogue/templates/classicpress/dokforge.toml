@@ -1,0 +1,23 @@
+# ClassicPress: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.classicpress]
+    image = "classicpress/classicpress:php8.3-apache"
+    domains = ["{{domain}}"]
+    volumes = ["classicpress-wordpress-data:/var/www/html"]
+    wait_for = ["classicpress-db"]
+    [services.classicpress.health]
+      timeout = "5m"
+    [services.classicpress.env]
+      WORDPRESS_DB_HOST = "${{classicpress-db.DOKFORGE_PRIVATE_HOST}}"
+      WORDPRESS_DB_NAME = "wordpress"
+      WORDPRESS_DB_PASSWORD = "${{classicpress-db.MARIADB_PASSWORD}}"
+      WORDPRESS_DB_USER = "wordpress"
+
+[databases]
+  [databases.classicpress-db]
+    engine = "mariadb"
+    version = "10.6"
+    [databases.classicpress-db.env]
+      MARIADB_DATABASE = "wordpress"
+      MARIADB_USER = "wordpress"

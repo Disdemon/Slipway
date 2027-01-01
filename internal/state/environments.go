@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Environments. See docs/adr/0010-environments-and-variables.md.
@@ -216,7 +216,7 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		}
 		for _, b := range base {
 			if own := ownSecrets(b); len(own) > 0 {
-				out.Notes = append(out.Notes, fmt.Sprintf("%s's secrets (%s) are not copied; set them with slip env set --secret",
+				out.Notes = append(out.Notes, fmt.Sprintf("%s's secrets (%s) are not copied; set them with dok env set --secret",
 					b.Name, joinKeys(own)))
 			}
 			out.Notes = append(out.Notes, leftBehind(b)...)
@@ -244,7 +244,7 @@ func copyItems(ctx context.Context, tx pgx.Tx, services []Service, names map[str
 			return nil, nil, nil, err
 		}
 		if none {
-			unbuilt = append(unbuilt, fmt.Sprintf("%s was not built: run slip up to build it with this environment's values", b.Name))
+			unbuilt = append(unbuilt, fmt.Sprintf("%s was not built: run dok up to build it with this environment's values", b.Name))
 		}
 		if upload != "" {
 			uploads[b.Name] = upload

@@ -18,20 +18,20 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/imageauth"
-	"github.com/Disdemon/Slipway/internal/registry"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/registry"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestRegistrySignInAgainstRealDocker pulls a private image with Docker and
 // builds on it with BuildKit, from a real registry that asks for a password:
 // without a sign-in, with a wrong one and with the right one. It runs when
-// SLIPWAY_DOCKER_TESTS=1 and needs the docker command.
+// DOKFORGE_DOCKER_TESTS=1 and needs the docker command.
 func TestRegistrySignInAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against a real Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against a real Docker")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -41,7 +41,7 @@ func TestRegistrySignInAgainstRealDocker(t *testing.T) {
 	defer cancel()
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	name := "slipway-signin-test-" + hex.EncodeToString(b)
+	name := "dokforge-signin-test-" + hex.EncodeToString(b)
 	run := func(args ...string) string {
 		t.Helper()
 		out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
@@ -195,7 +195,7 @@ func TestRegistrySignInAgainstRealDocker(t *testing.T) {
 	if st := build("right"); st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED {
 		t.Fatalf("build: %v %s\n%s", st.GetState(), st.GetMessage(), st.GetLogTail())
 	}
-	if out := run("exec", name, "sh", "-c", "ls /dev/shm/slipway-auth"); out != "" {
+	if out := run("exec", name, "sh", "-c", "ls /dev/shm/dokforge-auth"); out != "" {
 		t.Fatalf("sign-ins left behind: %s", out)
 	}
 }

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func commitOf(c string) string { return strings.Repeat(c, 40) }
@@ -134,7 +134,7 @@ func TestSamePushTwiceAtOnce(t *testing.T) {
 	}
 }
 
-// A pull request is closed, or pushed to, while Slipway handles the push
+// A pull request is closed, or pushed to, while DokForge handles the push
 // before that.
 func TestPullRequestInOrder(t *testing.T) {
 	for _, action := range []string{"closed", "synchronize"} {

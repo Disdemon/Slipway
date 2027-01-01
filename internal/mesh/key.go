@@ -8,7 +8,7 @@ import (
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/Disdemon/Slipway/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/fileutil"
 )
 
 // LoadOrCreateKey loads the node's WireGuard private key, or makes one. The

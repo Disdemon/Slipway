@@ -27,16 +27,16 @@ func TestOnlyFollowedRequestsAreNumbered(t *testing.T) {
 	if got := of(0, Options{}); strings.Contains(got, traceHeader) || strings.Contains(got, traceServer) {
 		t.Errorf("nobody asked: %s", got)
 	}
-	if got := of(16, Options{Traces: "unix//run/slipway/traces.sock", TracePort: 4318}); !strings.Contains(got, `^(0.)(.{6})`) || !strings.Contains(got, `":4318"`) {
+	if got := of(16, Options{Traces: "unix//run/dokforge/traces.sock", TracePort: 4318}); !strings.Contains(got, `^(0.)(.{6})`) || !strings.Contains(got, `":4318"`) {
 		t.Errorf("one in 16: %s", got)
 	}
 }
 
-// TestNumbersWithCaddy asks a real Caddy, whose program SLIPWAY_CADDY names.
+// TestNumbersWithCaddy asks a real Caddy, whose program DOKFORGE_CADDY names.
 func TestNumbersWithCaddy(t *testing.T) {
-	bin := os.Getenv("SLIPWAY_CADDY")
+	bin := os.Getenv("DOKFORGE_CADDY")
 	if bin == "" {
-		t.Skip("set SLIPWAY_CADDY to a caddy program")
+		t.Skip("set DOKFORGE_CADDY to a caddy program")
 	}
 	free := func() string {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -146,10 +146,10 @@ func TestNumbersWithCaddy(t *testing.T) {
 		t.Errorf("an app that is not followed: %q", got)
 	}
 	// An app cannot say it is another one.
-	if got := ask(http.MethodPost, receiver+"/v1/traces", "slipway-proxy", "steps", traceFrom, "10.9.9.9"); got != "127.0.0.1 sent steps" {
+	if got := ask(http.MethodPost, receiver+"/v1/traces", "dokforge-proxy", "steps", traceFrom, "10.9.9.9"); got != "127.0.0.1 sent steps" {
 		t.Errorf("what an app sent: %q", got)
 	}
-	if got := ask(http.MethodGet, receiver+"/v1/traces", "slipway-proxy", ""); !strings.HasPrefix(got, "Only traces") {
+	if got := ask(http.MethodGet, receiver+"/v1/traces", "dokforge-proxy", ""); !strings.HasPrefix(got, "Only traces") {
 		t.Errorf("reading: %q", got)
 	}
 }

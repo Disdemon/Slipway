@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/registry"
+	"github.com/Disdemon/DokForge/internal/registry"
 )
 
 // Pins gives images that name no version the one their tag has now, so that

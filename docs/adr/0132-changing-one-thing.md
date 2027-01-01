@@ -35,9 +35,9 @@ was typed, the Create box offers to go on with it, and only Cancel gives it up.
 
 ## Consequences
 
-- An older `slip` and scripts that send the whole list work as before.
-- `slip env set` still sends the whole list, because a newer `slip` may talk to an older
-  Slipway that does not know `change_env`.
+- An older `dok` and scripts that send the whole list work as before.
+- `dok env set` still sends the whole list, because a newer `dok` may talk to an older
+  DokForge that does not know `change_env`.
 - Two people who change the same variable still overwrite each other, but the second is told
   before saving.
 - Settings that only make sense together are still sent whole: the mail server, the DNS

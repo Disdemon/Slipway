@@ -1,5 +1,5 @@
 // Package cloudflare manages DNS records through Cloudflare's API: the
-// records of Slipway's domains, and the TXT records of ACME DNS challenges.
+// records of DokForge's domains, and the TXT records of ACME DNS challenges.
 // See docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 package cloudflare
 
@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// Comment marks the records Slipway creates.
-const Comment = "Managed by Slipway"
+// Comment marks the records DokForge creates.
+const Comment = "Managed by DokForge"
 
 // Client is Cloudflare's API with an API token.
 type Client struct {

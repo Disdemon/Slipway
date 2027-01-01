@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Coolify's API, read from its source at 4.7.
@@ -221,7 +221,7 @@ func readCoolify(ctx context.Context, c *client) (*Survey, error) {
 		}
 	}
 	if len(jobs) > maxItems {
-		return nil, errorf("There are %d apps there, more than Slipway reads at once.", len(jobs))
+		return nil, errorf("There are %d apps there, more than DokForge reads at once.", len(jobs))
 	}
 	if err := each(len(jobs), func(i int) error {
 		j := jobs[i]
@@ -428,7 +428,7 @@ func (a *coolifyApp) application(it *Item, vars []variable, st coolifyStorages) 
 		}
 	case a.Pasted != "":
 		it.What = "A pasted Dockerfile"
-		it.Problem = "Its Dockerfile was pasted there, and Slipway builds from a repository or a folder: put it in one."
+		it.Problem = "Its Dockerfile was pasted there, and DokForge builds from a repository or a folder: put it in one."
 		return
 	default:
 		repo, branch := a.git(it)
@@ -620,7 +620,7 @@ func (a *coolifyApp) database(it *Item, vars []variable) {
 		it.setDatabase(state.EngineRedis, a.DatabaseImage, spec, vars, nil, map[string]string{"REDIS_PASSWORD": pass})
 	default:
 		it.What = a.DatabaseImage
-		it.Problem = "Slipway runs no " + kind + " databases, so its data stays there. Copy it yourself before you delete Coolify."
+		it.Problem = "DokForge runs no " + kind + " databases, so its data stays there. Copy it yourself before you delete Coolify."
 	}
 	if it.Engine != "" && a.Public {
 		it.Port = a.PublicPort

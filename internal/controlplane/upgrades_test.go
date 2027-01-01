@@ -16,11 +16,11 @@ import (
 
 	"google.golang.org/grpc"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/version"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/version"
 )
 
 // fakeAgent answers upgrade requests as a node would.
@@ -109,7 +109,7 @@ func (a *fakeAgent) connect(t *testing.T, cp *ControlPlane, ctx context.Context)
 	}
 }
 
-// upgradeCluster makes a control plane on v1.1.0 with slip-agent v1.1.0
+// upgradeCluster makes a control plane on v1.1.0 with dok-agent v1.1.0
 // for amd64 in its data directory, and nodes on v1.0.0.
 func upgradeCluster(t *testing.T, nodes ...string) *ControlPlane {
 	t.Helper()
@@ -126,11 +126,11 @@ func upgradeCluster(t *testing.T, nodes ...string) *ControlPlane {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	agent := []byte("slip-agent v1.1.0")
-	if err := os.WriteFile(filepath.Join(dir, "slip-agent-linux-amd64"), agent, 0o755); err != nil {
+	agent := []byte("dok-agent v1.1.0")
+	if err := os.WriteFile(filepath.Join(dir, "dok-agent-linux-amd64"), agent, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, upgrade.SumsFile), []byte(sha(agent)+"  slip-agent-linux-amd64\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, upgrade.SumsFile), []byte(sha(agent)+"  dok-agent-linux-amd64\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -180,7 +180,7 @@ func TestUpgradeServers(t *testing.T) {
 		agents[id].connect(t, cp, ctx)
 	}
 
-	// slipd was upgraded: on start it records that and upgrades the servers,
+	// dokd was upgraded: on start it records that and upgrades the servers,
 	// the first alone, then waves of a quarter.
 	if err := upgrade.WriteStatus(cp.upgrades.dataDir, &upgrade.Status{ID: "u1", From: "v1.0.0", To: "v1.1.0", StartedBy: "owner@example.test",
 		StartedAt: time.Now(), State: upgrade.StateServers}); err != nil {
@@ -215,17 +215,17 @@ func TestUpgradeServers(t *testing.T) {
 			t.Errorf("old: %q", s.Message)
 		}
 	}
-	entries, err := cp.Audit(ctx, state.AuditFilter{Action: "slipd.upgrade"})
+	entries, err := cp.Audit(ctx, state.AuditFilter{Action: "dokd.upgrade"})
 	if err != nil || len(entries) != 1 || entries[0].ActorKind != state.ActorSystem || !strings.Contains(string(entries[0].Details), `"started_by":"owner@example.test"`) {
-		t.Errorf("slipd upgrade entries = %+v, %v", entries, err)
+		t.Errorf("dokd upgrade entries = %+v, %v", entries, err)
 	}
 	if entries, _ := cp.Audit(ctx, state.AuditFilter{Action: "server.upgrade"}); len(entries) != 5 {
 		t.Errorf("%d server upgrade entries", len(entries))
 	}
 	// Recorded once: picking the status up again adds nothing.
 	cp.resumeUpgrade(ctx)
-	if entries, _ := cp.Audit(ctx, state.AuditFilter{Action: "slipd.upgrade"}); len(entries) != 1 {
-		t.Errorf("%d slipd upgrade entries after a second start", len(entries))
+	if entries, _ := cp.Audit(ctx, state.AuditFilter{Action: "dokd.upgrade"}); len(entries) != 1 {
+		t.Errorf("%d dokd upgrade entries after a second start", len(entries))
 	}
 
 	info, err := cp.Upgrade(ctx)
@@ -244,7 +244,7 @@ func TestUpgradeServers(t *testing.T) {
 }
 
 // An upgrade that was cut off by a restart of the server, and that nothing takes
-// up again, ends with the slipd that runs. One that is at work is left alone.
+// up again, ends with the dokd that runs. One that is at work is left alone.
 func TestResumeUpgradeCutOff(t *testing.T) {
 	cp := upgradeCluster(t)
 	poll, left := upgradePoll, upgradeLeft
@@ -280,7 +280,7 @@ func TestResumeUpgradeCutOff(t *testing.T) {
 	}
 }
 
-// A server whose agent was upgraded just before slipd stopped is told to keep
+// A server whose agent was upgraded just before dokd stopped is told to keep
 // it. Otherwise it would put the old one back some minutes later.
 func TestRolloutResumesConfirm(t *testing.T) {
 	cp := upgradeCluster(t, "a", "b")
@@ -351,7 +351,7 @@ func TestUpgradeServersStops(t *testing.T) {
 	}
 }
 
-// A rollout right after slipd restarts waits for the servers whose agents
+// A rollout right after dokd restarts waits for the servers whose agents
 // lost it to connect again, and skips only those that stay away.
 func TestUpgradeServersWaitsForReconnect(t *testing.T) {
 	cp := upgradeCluster(t, "a", "late", "gone")
@@ -392,7 +392,7 @@ func TestUpgradeServersWaitsForReconnect(t *testing.T) {
 		t.Errorf("gone was skipped before the grace ended")
 	}
 
-	// Long after slipd started, a rollout does not wait.
+	// Long after dokd started, a rollout does not wait.
 	cp.started = time.Now().Add(-time.Hour)
 	began := time.Now()
 	if _, err := cp.UpgradeServers(ctx, "owner@example.test"); err != nil {
@@ -434,7 +434,7 @@ func TestStartUpgradeRefuses(t *testing.T) {
 		t.Errorf("under way: %v", err)
 	}
 
-	// A built-from-source slipd has no release for the servers.
+	// A built-from-source dokd has no release for the servers.
 	version.Version = "dev"
 	if _, err := cp.UpgradeServers(ctx, "me"); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("dev: %v", err)
@@ -461,7 +461,7 @@ func TestGetAgentBinary(t *testing.T) {
 	if err := svc.GetAgentBinary(&agentv1.GetAgentBinaryRequest{Version: "v1.1.0", Arch: "amd64"}, s); err != nil {
 		t.Fatal(err)
 	}
-	if s.buf.String() != "slip-agent v1.1.0" {
+	if s.buf.String() != "dok-agent v1.1.0" {
 		t.Errorf("sent %q", s.buf.String())
 	}
 	for _, req := range []*agentv1.GetAgentBinaryRequest{{Version: "v1.0.0", Arch: "amd64"}, {Version: "v1.1.0", Arch: "arm64"}} {

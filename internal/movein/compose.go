@@ -12,14 +12,14 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/internal/compose"
+	"github.com/Disdemon/DokForge/internal/compose"
 )
 
 // serviceURLRe matches Coolify's variables of a service's address, with the
 // port it answers at.
 var serviceURLRe = regexp.MustCompile(`^(SERVICE_(?:URL|FQDN)_[A-Z0-9_]+?)(?:_\d+)?$`)
 
-// prepare makes a pasted Compose file one that Slipway reads: files that the
+// prepare makes a pasted Compose file one that DokForge reads: files that the
 // old platform kept beside it, which filesOf finds by a mount's source and
 // target, move into the file, and variables without a value get theirs.
 func prepare(it *Item, content string, vars map[string]string, filesOf func(source, target string) map[string]string) (string, error) {

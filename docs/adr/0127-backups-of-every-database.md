@@ -6,7 +6,7 @@
 ## Context
 
 A database service is a whole database server, and apps make more databases on it than the
-one Slipway made for them. Moving in from another server copies all of them. But backups,
+one DokForge made for them. Moving in from another server copies all of them. But backups,
 restores and drills knew only the app's own database, and nothing said so: someone who
 moved in with five had a backup of one.
 
@@ -28,10 +28,10 @@ in. The backup records the names, and the list shows them.
 
 **Why not one dump of everything for PostgreSQL:** `pg_dumpall` writes plain SQL, which
 cannot be restored in one transaction per database, and would bring back users with their old
-passwords, the one Slipway signs in with among them.
+passwords, the one DokForge signs in with among them.
 
 **Old backups stay good.** The agent looks at what is in the file, not at its name or age.
-An agent from before this would load an archive of several wrongly, so slipd refuses to give
+An agent from before this would load an archive of several wrongly, so dokd refuses to give
 it one and says to upgrade the server. MySQL's and MariaDB's SQL it restores as it is.
 
 **A restore does each database by itself.** One that fails leaves the others restored, and
@@ -50,30 +50,30 @@ Upgrades to a new major version use the same count, and already copied every dat
 - A scheduled backup that failed is made again half an hour later, up to three times. Before, a
   fault of a second cost the whole day.
 - The **backup_failed** alert covers volume backups. A new one, **control_plane_backup**, covers
-  the backups of Slipway itself: the last one failed, or there was none for 48 hours.
+  the backups of DokForge itself: the last one failed, or there was none for 48 hours.
 - The six hours a backup may take count from when its server began it. Waiting for others on
   the same server was held against it.
 
 ### Point-in-time recovery knows what is missing
 
-The agent removed a log segment from the server once it was in the bucket, and then told slipd. If
+The agent removed a log segment from the server once it was in the bucket, and then told dokd. If
 that message was lost, nobody knew of the segment: restores stopped there, and the dashboard still
-promised every minute. Now the agent removes segments only after slipd has written them down.
+promised every minute. Now the agent removes segments only after dokd has written them down.
 
-slipd also checks that the names of the segments follow each other. Where one is missing, the times
+dokd also checks that the names of the segments follow each other. Where one is missing, the times
 up to the next base backup are shown as not restorable and are refused, and a new base backup is
 made at once. That holds for gaps from before this too, and for turning recovery off and on.
 
 ### A restore of files survives a restart
 
 A volume restore is written down before it touches the files. An agent that starts again in the
-middle keeps the service stopped and runs the restore again, once it has reached slipd. Before, it
+middle keeps the service stopped and runs the restore again, once it has reached dokd. Before, it
 started the service on half the files.
 
 ### Nothing is left behind
 
 Dumps, downloads and log segments that an agent was working on when it stopped are removed when it
-starts again. So are half-fetched agent binaries, and on slipd half-sent uploads over an hour old.
+starts again. So are half-fetched agent binaries, and on dokd half-sent uploads over an hour old.
 
 ## Consequences
 

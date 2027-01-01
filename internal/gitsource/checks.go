@@ -11,7 +11,7 @@ import (
 	"unicode"
 )
 
-// The checks a git host reports on a commit: what Slipway reads before it
+// The checks a git host reports on a commit: what DokForge reads before it
 // deploys a service that waits for CI. See docs/adr/0052-wait-for-ci.md.
 
 // CheckState is where one check has got to.
@@ -35,17 +35,17 @@ type Check struct {
 }
 
 // ErrNoCheckAccess is returned when the token may not read the checks of a
-// commit: a GitHub App made before Slipway asked for that permission.
+// commit: a GitHub App made before DokForge asked for that permission.
 var ErrNoCheckAccess = errors.New("the token may not read this commit's checks")
 
-// OwnStatusPrefix starts the name of every commit status Slipway sets.
-const OwnStatusPrefix = "slipway/"
+// OwnStatusPrefix starts the name of every commit status DokForge sets.
+const OwnStatusPrefix = "dokforge/"
 
 // maxCheckPages bounds the pages read of one list: hundreds of checks.
 const maxCheckPages = 10
 
 // errTooManyChecks is returned rather than leave checks unread.
-var errTooManyChecks = fmt.Errorf("the commit has more checks than the %d pages Slipway reads", maxCheckPages)
+var errTooManyChecks = fmt.Errorf("the commit has more checks than the %d pages DokForge reads", maxCheckPages)
 
 // pages reads page 1, 2 and so on of a list until read says it ended.
 func pages(read func(n int) (more bool, err error)) error {
@@ -84,7 +84,7 @@ func clean(checks []Check) []Check {
 
 // Checks returns every commit status, check run and unfinished or failed
 // check suite of a commit of owner/repo, leaving out the statuses own says
-// are Slipway's.
+// are DokForge's.
 func (c *StatusClient) Checks(ctx context.Context, token, owner, repo, sha string, own func(string) bool) ([]Check, error) {
 	out, err := c.checks(ctx, token, owner, repo, sha, own)
 	return clean(out), err
@@ -212,7 +212,7 @@ func checkAccess(err error) error {
 }
 
 // Checks returns every commit status of a commit of repo, and on GitLab the
-// jobs and pipelines too, leaving out the statuses own says are Slipway's.
+// jobs and pipelines too, leaving out the statuses own says are DokForge's.
 func (f *Forge) Checks(ctx context.Context, repo, sha string, own func(string) bool) ([]Check, error) {
 	out, err := f.checks(ctx, repo, sha, own)
 	return clean(out), err
@@ -260,7 +260,7 @@ func (f *Forge) gitlabChecks(ctx context.Context, repo, sha string, own func(str
 
 	// Jobs say how CI went. A pipeline adds what no job can: that its
 	// configuration was wrong, so none were made. Its own status is not used
-	// otherwise, as statuses Slipway sets can be counted into it.
+	// otherwise, as statuses DokForge sets can be counted into it.
 	type pipeline struct {
 		ID     int64  `json:"id"`
 		Status string `json:"status"`

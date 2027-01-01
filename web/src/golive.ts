@@ -3,7 +3,7 @@ import type { Deploy, Service } from './api'
 // The first time an app is online is worth a line of its own, with its address
 // and what to do next. It goes when somebody closes it, and after a day.
 
-const KEY = 'slipway.live.seen'
+const KEY = 'dokforge.live.seen'
 const DAY = 86_400_000
 const seen = (): string[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[] } catch { return [] } }
 

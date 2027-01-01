@@ -12,9 +12,9 @@ const EU = 'https://eu.infisical.com'
 // about says what is different about a secret of the store.
 function about({ name, why }: { name: string; why: string }, used: string[]): string {
   if (why === 'gone') return `is no longer in Infisical. ${list(used) || 'Your app'} still ${used.length > 1 ? 'use' : 'uses'} the last value. Add it there again, or take it out of the service’s variables.`
-  if (why === 'set_here') return 'is in Infisical too, but the value set in Slipway is the one in use.'
+  if (why === 'set_here') return 'is in Infisical too, but the value set in DokForge is the one in use.'
   if (why === 'value') return 'was left out: its value is not text.'
-  if (name.startsWith('SLIPWAY_')) return 'was left out: names that start with SLIPWAY_ are Slipway’s own.'
+  if (name.startsWith('DOKFORGE_')) return 'was left out: names that start with DOKFORGE_ are DokForge’s own.'
   const better = name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^(\d)/, '_$1').toUpperCase()
   return `was left out: a variable’s name has only letters, digits and underscores. Rename it in Infisical, to ${better} for example.`
 }
@@ -70,7 +70,7 @@ export function StoreStrip({ store, usedBy, project, env, sync, admin, onChange,
       </div>
       {store.error && (
         <p className="mt-2 border-t border-line pt-2 text-xs text-zinc-300">
-          Your services keep the values they have, and Slipway tries again by itself. <span className="text-zinc-500">The last try, <Time iso={store.tried_at} />: {store.error.replace(/\.$/, '')}.</span>
+          Your services keep the values they have, and DokForge tries again by itself. <span className="text-zinc-500">The last try, <Time iso={store.tried_at} />: {store.error.replace(/\.$/, '')}.</span>
         </p>
       )}
       {notes.length > 0 && (
@@ -83,7 +83,7 @@ export function StoreStrip({ store, usedBy, project, env, sync, admin, onChange,
       {idle && <p className="mt-2 border-t border-line pt-2 text-xs text-zinc-400">No service uses one yet. Open a service, then <b className="font-medium text-zinc-200">Variables</b>, and choose <b className="font-medium text-zinc-200">Use</b>.</p>}
       {leaving && (
         <Confirm title="Disconnect Infisical?" confirm="Disconnect"
-          body={`Nothing restarts. The ${plural(store.names.length, 'secret')} stay here with the values they have now, and from then on you change them in Slipway.`}
+          body={`Nothing restarts. The ${plural(store.names.length, 'secret')} stay here with the values they have now, and from then on you change them in DokForge.`}
           onConfirm={async () => { await api.removeSecretStore(project, env); toast('Disconnected. The secrets stay.'); onChange() }} onClose={() => setLeaving(false)} />
       )}
     </section>
@@ -122,7 +122,7 @@ export function ConnectStore({ project, env, store, onDone, onClose }: {
       <form onSubmit={submit} className="space-y-5">
         {!store && (
           <p className="text-sm text-zinc-400">
-            Keep your passwords and keys in Infisical, and Slipway fetches them for {env}. When one changes there, the services that use it get the new value within five minutes, without waiting for a review here. The old version runs until the new one answers. Connecting changes nothing that runs.
+            Keep your passwords and keys in Infisical, and DokForge fetches them for {env}. When one changes there, the services that use it get the new value within five minutes, without waiting for a review here. The old version runs until the new one answers. Connecting changes nothing that runs.
           </p>
         )}
         <fieldset>
@@ -154,7 +154,7 @@ export function ConnectStore({ project, env, store, onDone, onClose }: {
         </Part>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex items-center justify-end gap-2">
-          <span className="mr-auto text-xs text-zinc-500">Slipway only reads. It changes nothing in Infisical.</span>
+          <span className="mr-auto text-xs text-zinc-500">DokForge only reads. It changes nothing in Infisical.</span>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button variant="accent" type="submit" busy={busy}>{store ? 'Save' : 'Connect'}</Button>
         </div>

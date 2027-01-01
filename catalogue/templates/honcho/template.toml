@@ -4,7 +4,7 @@ category = "AI"
 website = "https://honcho.dev/docs/v3/contributing/self-hosting"
 tags = ["ai", "memory", "llm", "agents", "rag", "postgres", "pgvector", "redis"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: LLM_OPENAI_API_KEY."
+notes = "A community template converted from Coolify's catalogue; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: LLM_OPENAI_API_KEY."
 
 [generate]
   [generate.honcho-database]

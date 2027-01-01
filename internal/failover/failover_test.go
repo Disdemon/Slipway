@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func cluster() Cluster {
@@ -32,10 +32,10 @@ func TestCopy(t *testing.T) {
 	if err := w.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if w.Name != "shop-db" || w.Image != "slipway/postgres-failover:17-trixie-r1" || w.Digest != "" || !slices.Equal(w.Command, nil) {
+	if w.Name != "shop-db" || w.Image != "dokforge/postgres-failover:17-trixie-r1" || w.Digest != "" || !slices.Equal(w.Command, nil) {
 		t.Fatalf("%+v", w)
 	}
-	if _, ok := before.Env["SLIPWAY_PATRONI"]; ok {
+	if _, ok := before.Env["DOKFORGE_PATRONI"]; ok {
 		t.Fatal("the database's own variables were changed")
 	}
 	var conf struct {
@@ -48,7 +48,7 @@ func TestCopy(t *testing.T) {
 			Parameters map[string]string `json:"parameters"`
 		} `json:"postgresql"`
 	}
-	if err := json.Unmarshal([]byte(w.Env["SLIPWAY_PATRONI"]), &conf); err != nil {
+	if err := json.Unmarshal([]byte(w.Env["DOKFORGE_PATRONI"]), &conf); err != nil {
 		t.Fatal(err)
 	}
 	// With a bootstrap section, Patroni would make a new, empty database.
@@ -110,7 +110,7 @@ func TestNamesAndPlaces(t *testing.T) {
 	if base, ok := BaseImage(Image("18.1", "trixie")); !ok || base != "postgres:18.1-trixie" {
 		t.Fatal(base, ok)
 	}
-	for _, other := range []string{"postgres:17", "slipway/postgres-failover:17-trixie", "slipway/postgres-failover:latest", "x/slipway/postgres-failover:17-trixie-r1"} {
+	for _, other := range []string{"postgres:17", "dokforge/postgres-failover:17-trixie", "dokforge/postgres-failover:latest", "x/dokforge/postgres-failover:17-trixie-r1"} {
 		if base, ok := BaseImage(other); ok {
 			t.Errorf("%s from %s", other, base)
 		}
@@ -126,7 +126,7 @@ func TestNamesAndPlaces(t *testing.T) {
 	if err := off.Validate(); err != nil || !slices.Equal(off.Command, []string{"postgres"}) || off.Entrypoint[0] != "bash" {
 		t.Fatalf("%+v %v", off, err)
 	}
-	if sql := PrepareSQL("abc"); strings.Contains(sql, "%!") || strings.Count(sql, "slipway_copies") != 7 || !strings.Contains(sql, "PASSWORD 'abc'") {
+	if sql := PrepareSQL("abc"); strings.Contains(sql, "%!") || strings.Count(sql, "dokforge_copies") != 7 || !strings.Contains(sql, "PASSWORD 'abc'") {
 		t.Fatal(sql)
 	}
 }

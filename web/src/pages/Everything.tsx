@@ -362,7 +362,7 @@ function Deploys({ f, services, bar, nodes }: Props & { nodes: Node[] }) {
                   small(tone, text),
                   <Time iso={d.created_at} />,
                   tone !== 'busy' && duration(d.created_at, d.finished_at),
-                  ...(admin ? [d.automatic ? 'Slipway' : d.actor] : []),
+                  ...(admin ? [d.automatic ? 'DokForge' : d.actor] : []),
                 ],
               }
             })} />

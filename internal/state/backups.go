@@ -13,13 +13,13 @@ import (
 )
 
 // BackupStorage is the S3-compatible bucket database backups go to. See
-// docs/adr/0012-databases.md. The secret key never leaves slipd.
+// docs/adr/0012-databases.md. The secret key never leaves dokd.
 type BackupStorage struct {
 	// Endpoint is the bucket's service, such as https://s3.us-east-1.amazonaws.com.
 	Endpoint string `json:"endpoint"`
 	Region   string `json:"region"`
 	Bucket   string `json:"bucket"`
-	// Prefix goes before every object's key, such as slipway/.
+	// Prefix goes before every object's key, such as dokforge/.
 	Prefix string `json:"prefix,omitempty"`
 	// PathStyle puts the bucket in the path rather than the host name, as
 	// MinIO and some others need.
@@ -230,7 +230,7 @@ func (s *PostgresStore) BackupStorage(ctx context.Context) (BackupStorage, error
 		`SELECT endpoint, region, bucket, prefix, path_style, access_key, secret_key, updated_at FROM backup_storage`).
 		Scan(&b.Endpoint, &b.Region, &b.Bucket, &b.Prefix, &b.PathStyle, &b.AccessKey, &b.SecretKey, &b.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return b, kindError(ErrNotFound, errors.New("no backup storage is set; set it in Settings or with slip backups storage"))
+		return b, kindError(ErrNotFound, errors.New("no backup storage is set; set it in Settings or with dok backups storage"))
 	}
 	if err != nil {
 		return b, err
@@ -313,7 +313,7 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 		return b, change, err
 	}
 	if !storage {
-		return b, change, kindError(ErrInvalid, errors.New("no backup storage is set; set it in Settings or with slip backups storage"))
+		return b, change, kindError(ErrInvalid, errors.New("no backup storage is set; set it in Settings or with dok backups storage"))
 	}
 	var active int
 	err = tx.QueryRow(ctx,

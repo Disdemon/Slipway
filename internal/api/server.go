@@ -1,4 +1,4 @@
-// Package api serves the slipd HTTP API: the REST endpoints, the
+// Package api serves the dokd HTTP API: the REST endpoints, the
 // server-sent events stream the dashboard and CLI follow, and the dashboard
 // itself. Every /api/v1 route but a few needs a signed-in user: a session
 // cookie from the dashboard or an API token (ADR-008).
@@ -16,20 +16,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/cloud"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/dbdata"
-	"github.com/Disdemon/Slipway/internal/discover"
-	"github.com/Disdemon/Slipway/internal/eject"
-	"github.com/Disdemon/Slipway/internal/files"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/uptime"
-	"github.com/Disdemon/Slipway/internal/version"
-	"github.com/Disdemon/Slipway/internal/workload"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/cloud"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/dbdata"
+	"github.com/Disdemon/DokForge/internal/discover"
+	"github.com/Disdemon/DokForge/internal/eject"
+	"github.com/Disdemon/DokForge/internal/files"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/version"
+	"github.com/Disdemon/DokForge/internal/workload"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // ControlPlane is what the API needs from the control plane.
@@ -85,7 +85,7 @@ type ControlPlane interface {
 	// HookConnection or HookApp).
 	KnowsHook(ctx context.Context, kind, id string) bool
 	GitHook(ctx context.Context, webhookID string, h http.Header, body []byte) controlplane.HookResult
-	// GitConnectionHook handles a delivery to a webhook Slipway added
+	// GitConnectionHook handles a delivery to a webhook DokForge added
 	// through a git connection.
 	GitConnectionHook(ctx context.Context, id string, h http.Header, body []byte) controlplane.HookResult
 	RegistryLogins(ctx context.Context) (controlplane.RegistryLoginsView, error)
@@ -408,7 +408,7 @@ type Options struct {
 	PublicURL string
 }
 
-// NewHandler returns the HTTP handler for the slipd API and dashboard.
+// NewHandler returns the HTTP handler for the dokd API and dashboard.
 func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	if opts.Log == nil {
 		opts.Log = slog.New(slog.DiscardHandler)
@@ -521,7 +521,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/changes/copy", deploy(holdable(s.copyChanges)))
 	mux.HandleFunc("GET /api/v1/projects/{project}/shared", view(s.getShared))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/shared", deploy(holdable(s.setShared)))
-	// slipd sends requests to the address a store has, so an admin sets it.
+	// dokd sends requests to the address a store has, so an admin sets it.
 	mux.HandleFunc("PUT /api/v1/projects/{project}/secret-store", admin(s.setSecretStore))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/secret-store", admin(s.removeSecretStore))
 	mux.HandleFunc("POST /api/v1/projects/{project}/secret-store/sync", deploy(s.syncSecretStore))
@@ -828,7 +828,7 @@ type server struct {
 	// hooks are the slots for reading large webhook deliveries.
 	hooks    chan struct{}
 	refusals refusals
-	// self answers the requests slipd makes to its own API.
+	// self answers the requests dokd makes to its own API.
 	self http.Handler
 	// publicURL is Options.PublicURL.
 	publicURL   string
@@ -1014,7 +1014,7 @@ type PutServiceRequest struct {
 	// GitToken replaces the service's git token; "" removes it, and leaving
 	// it out keeps it.
 	GitToken *string `json:"git_token,omitempty"`
-	// Database makes the service a database Slipway runs; see
+	// Database makes the service a database DokForge runs; see
 	// docs/adr/0012-databases.md.
 	Database *state.Database `json:"database,omitempty"`
 	// BuildVars names the variables and secrets the builds get, each

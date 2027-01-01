@@ -21,7 +21,7 @@ import (
 // chunks and marks the last one, so chunks cannot be reordered, dropped or
 // cut off unnoticed.
 const (
-	magic     = "slipway-cpbk-v1\n"
+	magic     = "dokforge-cpbk-v1\n"
 	idLen     = 8
 	headerLen = len(magic) + idLen + 32
 	chunkSize = 64 << 10
@@ -37,7 +37,7 @@ func (e ErrWrongKey) Error() string {
 
 func streamKey(shared, ephemeral, recipient []byte) (cipher.AEAD, error) {
 	salt := append(append([]byte{}, ephemeral...), recipient...)
-	key, err := hkdf.Key(sha256.New, shared, salt, "slipway control-plane backup v1", 32)
+	key, err := hkdf.Key(sha256.New, shared, salt, "dokforge control-plane backup v1", 32)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func (e *encrypter) Close() error {
 func Decrypt(r io.Reader, k RecoveryKey) (io.Reader, error) {
 	header := make([]byte, headerLen)
 	if _, err := io.ReadFull(r, header); err != nil || !bytes.HasPrefix(header, []byte(magic)) {
-		return nil, errors.New("this is not a Slipway control-plane backup")
+		return nil, errors.New("this is not a DokForge control-plane backup")
 	}
 	if id := hex.EncodeToString(header[len(magic) : len(magic)+idLen]); id != k.ID() {
 		return nil, ErrWrongKey{Want: id, Have: k.ID()}

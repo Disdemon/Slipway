@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Kinds of inbox items.
@@ -58,7 +58,7 @@ type Inbox struct {
 }
 
 // Inbox returns a member's inbox: the alerts of what they can reach, the
-// fixes they may approve, and for admins a newer Slipway.
+// fixes they may approve, and for admins a newer DokForge.
 func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) {
 	read, err := cp.store.InboxRead(ctx, u.ID)
 	if err != nil {
@@ -86,7 +86,7 @@ func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) 
 		}
 		for _, p := range plans {
 			// One a policy approved never waited for anyone. It is news only
-			// if Slipway started it, about an alert.
+			// if DokForge started it, about an alert.
 			if p.Auto && p.AlertID == 0 {
 				continue
 			}
@@ -101,9 +101,9 @@ func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) 
 			return Inbox{}, err
 		}
 		if up.Available {
-			// Slipway hears of a release some time after it came out, so the
+			// DokForge hears of a release some time after it came out, so the
 			// time everything was read says nothing about it.
-			msg := fmt.Sprintf("Slipway %s is out. This is %s.", up.Latest.Version, up.Version)
+			msg := fmt.Sprintf("DokForge %s is out. This is %s.", up.Latest.Version, up.Version)
 			if up.Latest.Security {
 				msg += " It fixes a security problem."
 			}

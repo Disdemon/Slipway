@@ -5,7 +5,7 @@
 
 ## Context
 
-Slipway kept apps and itself up to date, and left the server below them to
+DokForge kept apps and itself up to date, and left the server below them to
 SSH. Nobody was told that a server had security updates waiting, or that an
 installed kernel needed a restart. The Servers page also showed everything
 about every server at once, in cards that grew with each feature.
@@ -17,15 +17,15 @@ what runs on it, its system's updates and its settings. The Servers page
 becomes a list to compare them by.
 
 **The agent looks once a day** (`internal/sysupdate`), on Debian and Ubuntu,
-which is where Slipway installs. It runs `apt-get update`, then simulates an
+which is where DokForge installs. It runs `apt-get update`, then simulates an
 upgrade and reports each package, whether it comes from a security archive,
 and whether it is one of Docker's. It also reports the system's name, its
 kernel, when it started, whether it installs security updates by itself, and
 whether it needs a restart: it says so in `/run/reboot-required`, or a newer
 kernel is installed than the one that runs.
 
-**Slipway installs nothing by itself.** An Admin does, from the dashboard or
-with `slip nodes updates --install`; it is in the audit log. What is installed
+**DokForge installs nothing by itself.** An Admin does, from the dashboard or
+with `dok nodes updates --install`; it is in the audit log. What is installed
 is what the last look found, by name:
 
 - All of it, or only the security fixes.
@@ -37,7 +37,7 @@ is what the last look found, by name:
 - Without needrestart, which could restart Docker. Programs that were running
   keep their old code until they restart, and the page says so.
 
-**It runs in a systemd unit of its own** (`slipway-system-updates`), started
+**It runs in a systemd unit of its own** (`dokforge-system-updates`), started
 with `systemd-run`, so it goes on when the agent restarts or is updated. Its
 result is in a file, which the agent reads and reports, with the end of apt's
 output. If the server went down in the middle of it, the agent says that it was
@@ -51,10 +51,10 @@ Agents that predate this report no system, and the page says to update them.
 
 ## Consequences
 
-- slipd can now make a server install packages and restart. Both are for
-  Admins. The agent already ran as root and controls Docker, so slipd could do
+- dokd can now make a server install packages and restart. Both are for
+  Admins. The agent already ran as root and controls Docker, so dokd could do
   as much before; package names are checked by the agent before they reach
-  apt's command line, and slipd cannot choose them.
+  apt's command line, and dokd cannot choose them.
 - A restart takes the apps on the server down until it is back. Nothing is
   moved away first; replicas on other servers keep answering. The offline alert
   can fire if it takes longer than its rule allows.

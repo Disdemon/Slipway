@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // A queued cron run waits while its service's pre-deploy command is due: see
@@ -52,7 +52,7 @@ func decideCronHold(svc state.Service, heldAt, releasedAt *time.Time, expired bo
 	case svc.PreDeployDidNotSucceed():
 		return cronHold{serving: true}
 	}
-	// The command failed and Slipway rolled back: a run that waited starts
+	// The command failed and DokForge rolled back: a run that waited starts
 	// on what kept serving, not on whatever the image's tag now names.
 	return cronHold{serving: heldAt != nil && svc.Deploy.Automatic}
 }

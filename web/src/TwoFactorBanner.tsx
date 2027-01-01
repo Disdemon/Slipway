@@ -3,7 +3,7 @@ import type { User } from './api'
 import { navigate } from './router'
 import { Button, Icon } from './ui'
 
-const nudgeKey = 'slipway.twoFactorNudgeHiddenUntil'
+const nudgeKey = 'dokforge.twoFactorNudgeHiddenUntil'
 
 // TwoFactorBanner asks the member to turn two-factor sign-in on, until they
 // do or hide it for a fortnight.

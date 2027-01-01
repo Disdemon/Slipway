@@ -26,7 +26,7 @@ export function share(part: number, whole: number): string {
   return `${v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2)}%`
 }
 
-// The colours are of states: teal for answered, gray for redirects, amber and
+// The colours are of states: light gray for answered, darker gray for redirects, amber and
 // red for what went wrong. The legend and tooltip name each.
 const partsOf = (points: TrafficPoint[]): BarPart[] => [
   { label: 'Answered', note: '2xx', color: 'var(--chart-1)', values: points.map((p) => p.ok) },

@@ -34,8 +34,8 @@ func TestThroughVariables(t *testing.T) {
 	}{
 		"nothing filled in": {[]string{"serve", "$X"}, []string{"serve", "$X"}, map[string]string{}},
 		"its own secret":    {[]string{"redis-server", "--requirepass", "${{app.REDIS_PASSWORD}}"}, []string{"sh", "-c", `exec 'redis-server' '--requirepass' "${REDIS_PASSWORD}"`}, map[string]string{}},
-		"another's": {[]string{"sh", "-c", "run --key ${{web.KEY}} --at {{domain}}"}, []string{"sh", "-c", "run --key ${KEY} --at ${SLIPWAY_INPUT_DOMAIN}"},
-			map[string]string{"KEY": "${{web.KEY}}", "SLIPWAY_INPUT_DOMAIN": "{{domain}}"}},
+		"another's": {[]string{"sh", "-c", "run --key ${{web.KEY}} --at {{domain}}"}, []string{"sh", "-c", "run --key ${KEY} --at ${DOKFORGE_INPUT_DOMAIN}"},
+			map[string]string{"KEY": "${{web.KEY}}", "DOKFORGE_INPUT_DOMAIN": "{{domain}}"}},
 	} {
 		env := map[string]string{}
 		if err := throughVariables(&c.args, env, "app"); err != nil || !slices.Equal(c.args, c.want) || !maps.Equal(env, c.env) {

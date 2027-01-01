@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // AI actions: the AI proposes a plan after a diagnosis, policies decide
-// which steps run without approval, people approve the rest, and Slipway
+// which steps run without approval, people approve the rest, and DokForge
 // checks the result and keeps an undo. See docs/adr/0039-ai-actions.md.
 
 // EventPlan is published when a plan is made or changes.
@@ -26,7 +26,7 @@ const EventPlan = "plan"
 const (
 	// PlanExpiry is how long a plan waits for approval.
 	PlanExpiry = 24 * time.Hour
-	// PlanStale is how long a plan may run before slipd counts it lost.
+	// PlanStale is how long a plan may run before dokd counts it lost.
 	PlanStale = 30 * time.Minute
 	// AutoPlansPerHour is how many plans policies may approve in one
 	// environment in an hour; past it, plans wait for a person.
@@ -34,7 +34,7 @@ const (
 	// InvestigationsPerHour is how many investigations alerts may start in
 	// an hour, to bound what the model costs.
 	InvestigationsPerHour = 10
-	// PlanVerifyTimeout is how long Slipway waits for a plan's deploys.
+	// PlanVerifyTimeout is how long DokForge waits for a plan's deploys.
 	PlanVerifyTimeout = 10 * time.Minute
 	// planPoll is how often verification looks at the deploys.
 	planPoll = 2 * time.Second
@@ -43,7 +43,7 @@ const (
 // Decision is what the policies say about one tool call.
 type Decision struct {
 	Mode string `json:"mode"`
-	// Policy is the policy that decided, or 0 for Slipway's default.
+	// Policy is the policy that decided, or 0 for DokForge's default.
 	Policy int64  `json:"policy,omitempty"`
 	Reason string `json:"reason"`
 }
@@ -225,7 +225,7 @@ func (cp *ControlPlane) proposePlan(ctx context.Context, settings state.AISettin
 		})
 	}
 	if len(left) > 0 {
-		plan.Message = "Left out, because Slipway could not check them: " + strings.Join(left, "; ") + "."
+		plan.Message = "Left out, because DokForge could not check them: " + strings.Join(left, "; ") + "."
 	}
 	auto := false
 	switch {
@@ -248,7 +248,7 @@ func (cp *ControlPlane) proposePlan(ctx context.Context, settings state.AISettin
 		cp.pushPlan(ctx, saved)
 	}
 	if auto {
-		by := "Slipway's default policy"
+		by := "DokForge's default policy"
 		if pol := saved.Steps[0].Policy; pol > 0 && !slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy != pol }) {
 			by = "policy #" + strconv.FormatInt(pol, 10)
 		} else if slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy > 0 }) {
@@ -308,7 +308,7 @@ func (cp *ControlPlane) checkStep(ctx context.Context, s ai.Step, services map[s
 		case svc.Git != nil:
 			return fmt.Errorf("%s is built from git: push to its branch to deploy a change", s.Service)
 		case svc.Database != nil:
-			return fmt.Errorf("%s is a database; Slipway picks its image", s.Service)
+			return fmt.Errorf("%s is a database; DokForge picks its image", s.Service)
 		case svc.Stack != "":
 			return fmt.Errorf("%s belongs to the Compose stack %s: change the image in the stack", s.Service, svc.Stack)
 		case svc.Spec.Image == s.Value:
@@ -351,7 +351,7 @@ func (cp *ControlPlane) ApprovePlan(ctx context.Context, project string, id int6
 		return p, err
 	}
 	if token != "" && token == p.RequestedToken {
-		return p, &forbiddenError{errors.New("this plan was proposed with the token you are using, so another sign-in must approve it: the dashboard, or slip with a different token")}
+		return p, &forbiddenError{errors.New("this plan was proposed with the token you are using, so another sign-in must approve it: the dashboard, or dok with a different token")}
 	}
 	switch p.Status {
 	case state.PlanProposed:
@@ -520,7 +520,7 @@ func (cp *ControlPlane) runAction(ctx context.Context, project, env string, a st
 		view, err = cp.SetEnv(ctx, project, env, a.Service, state.EnvChange{ChangeEnv: next})
 	case ai.ToolDeployImage:
 		if svc.Git != nil || svc.Database != nil || svc.Stack != "" {
-			return nil, 0, fmt.Errorf("%s does not run an image Slipway can swap", a.Service)
+			return nil, 0, fmt.Errorf("%s does not run an image DokForge can swap", a.Service)
 		}
 		undo = &state.PlanAction{Tool: ai.ToolRollback, Service: a.Service, Deploy: svc.Deploy.Number}
 		spec := svc.Spec
@@ -836,7 +836,7 @@ func (cp *ControlPlane) ProposePlan(ctx context.Context, project string, req Pro
 		}
 		return saved, nil
 	}
-	decided := "Slipway's default policy"
+	decided := "DokForge's default policy"
 	if pol := saved.Steps[0].Policy; pol > 0 && !slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy != pol }) {
 		decided = "policy #" + strconv.FormatInt(pol, 10)
 	} else if slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy > 0 }) {

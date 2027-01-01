@@ -75,7 +75,7 @@ export function AppPage({ name, catalogue }: { name: string; catalogue: string }
           <Section title="Its file">
             <details className="group rounded-xl border border-line bg-panel">
               <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm text-zinc-300 hover:text-zinc-100">
-                <Icon name="chevron" className="size-4 -rotate-90 text-zinc-500 transition-transform group-open:rotate-0" />slipway.toml
+                <Icon name="chevron" className="size-4 -rotate-90 text-zinc-500 transition-transform group-open:rotate-0" />dokforge.toml
                 <span className="text-zinc-500">everything it sets up, line by line</span>
               </summary>
               <div className="relative border-t border-line">
@@ -135,7 +135,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const engineNames: Record<string, string> = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongodb: 'MongoDB', redis: 'Redis', garage: 'File storage' }
 const what = (p: TemplatePart) => p.engine ? `${engineNames[p.engine] ?? p.engine} ${p.version ?? ''}`.trim() : (p.image ?? p.repository ?? '').replace(/@sha256:.*$/, '')
 
-// isStore is a database Slipway does not run as one: to it, any container.
+// isStore is a database DokForge does not run as one: to it, any container.
 const isStore = (p: TemplatePart) => !p.engine && !!p.volumes?.length && /(^|\/)(postgres|postgis|pgvector|timescaledb|mysql|mariadb|mongo|redis|valkey|clickhouse|elasticsearch|couchdb|influxdb)[^/]*$/.test(p.image ?? '')
 
 function PartTile({ p, t }: { p: TemplatePart; t: Template }) {
@@ -229,7 +229,7 @@ function PartsTable({ parts, t }: { parts: TemplatePart[]; t: Template }) {
         <li key={p.name} className="flex items-start gap-3 px-4 py-3 text-sm">
           <PartTile p={p} t={t} />
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-medium text-zinc-100">{p.name}</span>{p.engine && <span className="text-xs text-zinc-500">Database, run by Slipway</span>}{isStore(p) && <span className="text-xs text-zinc-500">Database in a container of its own</span>}</div>
+            <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-medium text-zinc-100">{p.name}</span>{p.engine && <span className="text-xs text-zinc-500">Database, run by DokForge</span>}{isStore(p) && <span className="text-xs text-zinc-500">Database in a container of its own</span>}</div>
             <div className="break-all font-mono text-xs leading-relaxed text-zinc-400">{what(p)}</div>
             {(p.volumes?.length || p.port) && (
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
@@ -241,14 +241,14 @@ function PartsTable({ parts, t }: { parts: TemplatePart[]; t: Template }) {
         </li>
       ))}
       {parts.some((p) => p.engine || p.volumes?.length) && (
-        <li className="px-4 py-3 text-xs leading-relaxed text-zinc-500">Backups are off until you turn them on: for a database run by Slipway in its <span className="text-zinc-400">Database</span> tab, for folders under <span className="text-zinc-400">More → Backups</span>.{parts.some(isStore) && ' A database in a container of its own is copied as a folder: have it stopped during the copy.'}</li>
+        <li className="px-4 py-3 text-xs leading-relaxed text-zinc-500">Backups are off until you turn them on: for a database run by DokForge in its <span className="text-zinc-400">Database</span> tab, for folders under <span className="text-zinc-400">More → Backups</span>.{parts.some(isStore) && ' A database in a container of its own is copied as a folder: have it stopped during the copy.'}</li>
       )}
     </ul>
   )
 }
 
 // defaultPassword is whether an app's notes give the password it starts with,
-// rather than one Slipway made for it.
+// rather than one DokForge made for it.
 const defaultPassword = (notes: string) => /\bwith the password \S+|\bdefault password\b/i.test(notes)
 
 // Notes are what to do next: its address is a link, and a password that
@@ -417,7 +417,7 @@ function Deploy({ t }: { t: Template }) {
           {t.tried?.ok && (
             <p className="flex items-start gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-xs leading-relaxed text-zinc-300">
               <Icon name="check" className="mt-0.5 size-3.5 shrink-0" />
-              <span>It started on a test server on {triedOn(t)}, and its page answered{t.catalogue !== 'slipway' && <>, says the <Code>{t.catalogue}</Code> catalogue</>}. Nobody tried more than that, so look at what it runs before you deploy it.</span>
+              <span>It started on a test server on {triedOn(t)}, and its page answered{t.catalogue !== 'dokforge' && <>, says the <Code>{t.catalogue}</Code> catalogue</>}. Nobody tried more than that, so look at what it runs before you deploy it.</span>
             </p>
           )}
           {t.tried && !t.tried.ok && (
@@ -429,7 +429,7 @@ function Deploy({ t }: { t: Template }) {
           {!isTested(t) && !isOwn(t) && !t.tried && (
             <p className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
               <Icon name="alert" className="mt-0.5 size-3.5 shrink-0" />
-              <span>Slipway has not tested this app{t.catalogue === 'slipway' ? '' : <>. It comes from the <Code>{t.catalogue}</Code> catalogue</>}. Look at what it runs before you deploy it.</span>
+              <span>DokForge has not tested this app{t.catalogue === 'dokforge' ? '' : <>. It comes from the <Code>{t.catalogue}</Code> catalogue</>}. Look at what it runs before you deploy it.</span>
             </p>
           )}
           {!taken && defaultPassword(t.notes) && <p className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200"><Icon name="alert" className="mt-0.5 size-3.5 shrink-0" /><span>It starts with a password everybody knows. Sign in and change it as soon as it runs.</span></p>}

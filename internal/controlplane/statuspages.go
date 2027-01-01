@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Status pages and incidents: see docs/adr/0041-uptime.md.
@@ -35,7 +35,7 @@ func (cp *ControlPlane) checkPage(ctx context.Context, p *state.StatusPage) erro
 	case len(p.Description) > 1000:
 		return errors.New("the description is at most 1000 characters")
 	case p.Accent != "" && !accentRe.MatchString(p.Accent):
-		return errors.New("the accent is a colour such as #0d9488")
+		return errors.New("the accent is a colour such as #3b82f6")
 	}
 	if p.LogoURL != "" {
 		u, err := url.Parse(p.LogoURL)
@@ -280,7 +280,7 @@ func (cp *ControlPlane) StatusPageView(ctx context.Context, p state.StatusPage) 
 			// Name it as the page does, not as the check is named.
 			in.Title = names[in.CheckID] + " is down"
 			for i := range in.Updates {
-				if in.Updates[i].By == "Slipway" {
+				if in.Updates[i].By == "DokForge" {
 					in.Updates[i].Message = publicAutoMessage(in.Updates[i])
 				}
 			}

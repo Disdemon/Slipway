@@ -3,399 +3,399 @@
 Written by `go run ./catalogue/cmd/import-dokploy`. 455 templates converted, 397 left out:
 
 - 3dokploy: it is for another tool's servers
-- 9router: Slipway has a template of it
-- activepieces: Slipway has a template of it
-- actualbudget: Slipway has a template of it
+- 9router: DokForge has a template of it
+- activepieces: DokForge has a template of it
+- actualbudget: DokForge has a template of it
 - adguardhome: adguardhome publishes a port on its server, which could clash with another app's
 - airbyte: docker-dns: network_mode is not supported
-- akaunting: makes a key of 3 hex digits, and Slipway makes them in twos
-- alexandrie: Slipway has a template of it
+- akaunting: makes a key of 3 hex digits, and DokForge makes them in twos
+- alexandrie: DokForge has a template of it
 - almog-evolution-api: almog-evolution-api: left out: it is built from source, which needs the file to come from a git repository
 - ampache: ampache: volume /path/to/your/media:/media is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - anythingllm: anythingllm: cap_add SYS_ADMIN is not supported: it gives the app rights over its server
-- anytype: has no web address: Slipway templates answer at a domain
+- anytype: has no web address: DokForge templates answer at a domain
 - appflowy: minio: the version of minio/minio could not be looked up
-- appsmith: Slipway has a template of it
+- appsmith: DokForge has a template of it
 - appwrite: openruntimes-executor: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - aptabase: nothing in it says where aptabase-events-db is
 - arcane: arcane: cgroup is not supported
 - arche: docker-socket-proxy: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - artex: artex-egress-proxy: left out: it has profiles (build-only), so Compose does not start it by default
-- audiobookshelf: Slipway has a template of it
+- audiobookshelf: DokForge has a template of it
 - autobase: autobase-console: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- azerothcore: has no web address: Slipway templates answer at a domain
-- babybuddy: Slipway has a template of it
-- backrest: Slipway has a template of it
+- azerothcore: has no web address: DokForge templates answer at a domain
+- babybuddy: DokForge has a template of it
+- backrest: DokForge has a template of it
 - bazarr: bazarr: volume /path/to/movies:/movies is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - bdr: bdr publishes a port on its server, which could clash with another app's
-- bentopdf: Slipway has a template of it
+- bentopdf: DokForge has a template of it
 - beszel: beszel: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - bigcapital: nothing in it says where bigcapital-redis is
 - blackcandy: two services would be named blackcandy
 - blender: blender: runtime is not supported
 - blogfactory: its image minio/minio is not public any more
-- bluesky-pds: Slipway has a template of it
-- bookstack: Slipway has a template of it
+- bluesky-pds: DokForge has a template of it
+- bookstack: DokForge has a template of it
 - borgitory: borgitory: cap_add SYS_ADMIN is not supported: it gives the app rights over its server
 - brightbean-studio: app: left out: it is built from source, which needs the file to come from a git repository
-- browserless: Slipway has a template of it
-- budibase: Slipway has a template of it
-- bugsink: Slipway has a template of it
-- buzz: Slipway has a template of it
+- browserless: DokForge has a template of it
+- budibase: DokForge has a template of it
+- bugsink: DokForge has a template of it
+- buzz: DokForge has a template of it
 - bytebase: bytebase: its image bytebase/bytebase:3.3.0 is not public any more
-- calibre-web: Slipway has a template of it
-- cap-captcha: Slipway has a template of it
-- capso: its web address "minio_domain_1" is not one Slipway can ask for
-- castopod: Slipway has a template of it
-- chatwoot: Slipway has a template of it
-- checkmate: Slipway has a template of it
+- calibre-web: DokForge has a template of it
+- cap-captcha: DokForge has a template of it
+- capso: its web address "minio_domain_1" is not one DokForge can ask for
+- castopod: DokForge has a template of it
+- chatwoot: DokForge has a template of it
+- checkmate: DokForge has a template of it
 - chibisafe: two services would be named chibisafe
-- chirpstack: its web address "api-${main_domain}" is not one Slipway can ask for
-- chroma: Slipway has a template of it
+- chirpstack: its web address "api-${main_domain}" is not one DokForge can ask for
+- chroma: DokForge has a template of it
 - cloud9: cloud9: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- cloudbeaver: Slipway has a template of it
+- cloudbeaver: DokForge has a template of it
 - cloudcommander: cloudcmd: volume /root:/root is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - cloudflare-ddns: cloudflare-ddns: network_mode is not supported
 - cloudflared: variable CLOUDFLARE_TUNNEL_TOKEN is required
-- cloudreve: Slipway has a template of it
-- cockpit: Slipway has a template of it
-- code-server: Slipway has a template of it
+- cloudreve: DokForge has a template of it
+- cockpit: DokForge has a template of it
+- code-server: DokForge has a template of it
 - coder: coder: group_add is not supported
 - colanode: its image minio/minio is not public any more
 - container-monitoring: cadvisor: privileged is not supported
-- convertx: Slipway has a template of it
-- convex: Slipway has a template of it
-- crawlab-worker: has no web address: Slipway templates answer at a domain
+- convertx: DokForge has a template of it
+- convex: DokForge has a template of it
+- crawlab-worker: has no web address: DokForge templates answer at a domain
 - creed: creed: build.dockerfile_inline is not supported
 - crowdsec: crowdsec: mounts ../files/acquis.yaml, a file the template does not have
-- cryptgeon: Slipway has a template of it
+- cryptgeon: DokForge has a template of it
 - cryptpad: cryptpad: tmpfs /tmp is not supported
 - cup: cup: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - cybedefend: service init-secrets: volumes: must be a list of volumes
-- cyberchef: Slipway has a template of it
-- dashy: Slipway has a template of it
-- databasus: Slipway has a template of it
+- cyberchef: DokForge has a template of it
+- dashy: DokForge has a template of it
+- databasus: DokForge has a template of it
 - datalens: pg-compeng's password is written into the file, and control-api uses it
 - deluge: deluge: volume /path/to/downloads:/downloads is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- denokv: denokv's command uses a generated value, which Slipway fills into variables only
-- directus: Slipway has a template of it
+- denokv: denokv's command uses a generated value, which DokForge fills into variables only
+- directus: DokForge has a template of it
 - dockge: dockge: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - dockroute: dockroute: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - docktail: docktail: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- docmost: Slipway has a template of it
-- documenso: Slipway has a template of it
-- docuseal: Slipway has a template of it
+- docmost: DokForge has a template of it
+- documenso: DokForge has a template of it
+- docuseal: DokForge has a template of it
 - dokploy-actions-runner: variable ACCESS_TOKEN Set ACCESS_TOKEN to a GitHub PAT in Dokploy Environment
 - dokploy-prom-monitoring-extension: dokploy-monitoring: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- dokuwiki: Slipway has a template of it
-- dolibarr: Slipway has a template of it
+- dokuwiki: DokForge has a template of it
+- dolibarr: DokForge has a template of it
 - dozzle: dozzle: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- drizzle-gateway: Slipway has a template of it
-- dufs: dufs's command uses a generated value, which Slipway fills into variables only
-- duplicati: Slipway has a template of it
-- easyappointments: Slipway has a template of it
-- elastic-search: Slipway has a template of it
-- emby: Slipway has a template of it
-- embystat: Slipway has a template of it
+- drizzle-gateway: DokForge has a template of it
+- dufs: dufs's command uses a generated value, which DokForge fills into variables only
+- duplicati: DokForge has a template of it
+- easyappointments: DokForge has a template of it
+- elastic-search: DokForge has a template of it
+- emby: DokForge has a template of it
+- embystat: DokForge has a template of it
 - emdash: emdash: left out: it is built from source, which needs the file to come from a git repository
-- emqx: its web address "emqx.yourdomain.com" is not one Slipway can ask for
-- engram: Slipway has a template of it
-- enshrouded: has no web address: Slipway templates answer at a domain
+- emqx: its web address "emqx.yourdomain.com" is not one DokForge can ask for
+- engram: DokForge has a template of it
+- enshrouded: has no web address: DokForge templates answer at a domain
 - erpnext: nothing in it says where erpnext-redis-socketio is
 - espocrm: espocrm-daemon: volumes_from is not supported
 - ethora-core: api: volume ../files/scripts:/ethora/scripts is a bind mount that was left out: it could not be read: is not in the template. Single text files of the repository are copied; for a folder, use a named volume
-- evolutionapi: Slipway has a template of it
+- evolutionapi: DokForge has a template of it
 - evolutioncrm: input evolutioncrm_evo_crm_frontend_domain is not a name an input can have
-- excalidraw: Slipway has a template of it
+- excalidraw: DokForge has a template of it
 - falco: falco: cap_add SYS_ADMIN is not supported: it gives the app rights over its server
-- faraday: Slipway has a template of it
-- feasible: account's command uses a generated value, which Slipway fills into variables only
+- faraday: DokForge has a template of it
+- feasible: account's command uses a generated value, which DokForge fills into variables only
 - feedbacks: feedbacks: its image softinator/feedbacks@sha256:f7d759e671b48906a4aa5deff92b4644a73a6a4239f32b4cebba5cfcef8cc97b is not public any more
-- fider: Slipway has a template of it
-- firecrawl: makes a key of 3 hex digits, and Slipway makes them in twos
-- firefox: Slipway has a template of it
+- fider: DokForge has a template of it
+- firecrawl: makes a key of 3 hex digits, and DokForge makes them in twos
+- firefox: DokForge has a template of it
 - fitv-video-starter: fitv-video-starter: left out: it is built from source, which needs the file to come from a git repository
 - fivem: fivem publishes a port on its server, which could clash with another app's
-- fizzy: Slipway has a template of it
-- flipt: Slipway has a template of it
-- flower: flower's command uses a generated value, which Slipway fills into variables only
-- flowise: Slipway has a template of it
+- fizzy: DokForge has a template of it
+- flipt: DokForge has a template of it
+- flower: flower's command uses a generated value, which DokForge fills into variables only
+- flowise: DokForge has a template of it
 - fluxer: livekit: ports 7882/udp is not published: give it a host port; other services reach it by name without one
 - fonoster: routr: ports 5060-5063:5060-5063 is not supported: publish ports one at a time
 - fontego: fontego: memswap_limit is not supported
 - frappe-hr: nothing in it says where frappe-hr-redis-socketio is
-- frappe-lending: template frappe-lending: slipway.toml: services.frappe-lending-redis-socketio: volume "frappe-lending-redis-socketio-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
-- freescout: Slipway has a template of it
-- freshrss: Slipway has a template of it
+- frappe-lending: template frappe-lending: dokforge.toml: services.frappe-lending-redis-socketio: volume "frappe-lending-redis-socketio-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
+- freescout: DokForge has a template of it
+- freshrss: DokForge has a template of it
 - garage-with-ui: input garage_with_ui_garage_webui_domain is not a name an input can have
 - geoserver: nothing in it says where geoserver-db is
-- ghost: Slipway has a template of it
+- ghost: DokForge has a template of it
 - gitlab-ce: gitlab: shm_size is not supported
 - glances: glances: pid is not supported
-- glitchtip: Slipway has a template of it
-- glpi: Slipway has a template of it
-- go-whatsapp-web-multidevice: whatsapp's command uses a generated value, which Slipway fills into variables only
-- goatcounter: Slipway has a template of it
-- gotenberg: Slipway has a template of it
-- gotify: Slipway has a template of it
-- grafana: Slipway has a template of it
-- grimmory: Slipway has a template of it
-- grist: Slipway has a template of it
-- grocy: Slipway has a template of it
+- glitchtip: DokForge has a template of it
+- glpi: DokForge has a template of it
+- go-whatsapp-web-multidevice: whatsapp's command uses a generated value, which DokForge fills into variables only
+- goatcounter: DokForge has a template of it
+- gotenberg: DokForge has a template of it
+- gotify: DokForge has a template of it
+- grafana: DokForge has a template of it
+- grimmory: DokForge has a template of it
+- grist: DokForge has a template of it
+- grocy: DokForge has a template of it
 - habitica: mongo: database mongo uses GEN_MONGO_HABITICA_PASSWORD for something other than its password
 - harbor: harbor-init: build.target is not supported
-- healthchecks: Slipway has a template of it
-- heimdall: Slipway has a template of it
+- healthchecks: DokForge has a template of it
+- heimdall: DokForge has a template of it
 - hermes: hermes: deploy.resources.limits.pids is not supported
-- heyform: Slipway has a template of it
+- heyform: DokForge has a template of it
 - heyo-docs: heyo-docs: build.dockerfile_inline is not supported
-- hi-events: Slipway has a template of it
+- hi-events: DokForge has a template of it
 - hoarder: it is called karakeep now
 - homeassistant: homeassistant: volume /run/dbus:/run/dbus is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- homebox: Slipway has a template of it
-- honcho: Slipway has a template of it
-- hoppscotch: Slipway has a template of it
+- homebox: DokForge has a template of it
+- honcho: DokForge has a template of it
+- hoppscotch: DokForge has a template of it
 - huginn: two services would be named huginn
 - huly: its image minio/minio is not public any more
 - hyperdx: nothing in it says where hyperdx-otel-collector is
-- imgcompress: Slipway has a template of it
+- imgcompress: DokForge has a template of it
 - imgproxy: two services would be named imgproxy
-- immich: Slipway has a template of it
-- infisical: Slipway has a template of it
-- inngest: Slipway has a template of it
-- it-tools: Slipway has a template of it
+- immich: DokForge has a template of it
+- infisical: DokForge has a template of it
+- inngest: DokForge has a template of it
+- it-tools: DokForge has a template of it
 - java: it runs nothing until it has a program of your own
-- jean: Slipway has a template of it
-- jellyfin: Slipway has a template of it
+- jean: DokForge has a template of it
+- jellyfin: DokForge has a template of it
 - jenkins: jenkins: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- jupyter-notebook: jupyter-notebook's command uses a generated value, which Slipway fills into variables only
+- jupyter-notebook: jupyter-notebook's command uses a generated value, which DokForge fills into variables only
 - kestra: kestra: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- keycloak: Slipway has a template of it
-- keydb: has no web address: Slipway templates answer at a domain
+- keycloak: DokForge has a template of it
+- keydb: has no web address: DokForge templates answer at a domain
 - keygen-ce: migrate: left out: it has profiles (maintenance), so Compose does not start it by default
 - keyzori: its image ghcr.io/keyzori/keyzori is not public any more
-- kimai: Slipway has a template of it
-- kividb: has no web address: Slipway templates answer at a domain
+- kimai: DokForge has a template of it
+- kividb: has no web address: DokForge templates answer at a domain
 - koel: two services would be named koel
 - kokoro-tts: kokoro-tts: left out: it is built from source, which needs the file to come from a git repository
 - komga: komga: volume /path/to/books:/data is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- kopia: kopia's command uses a generated value, which Slipway fills into variables only
-- labelstudio: Slipway has a template of it
-- langflow: Slipway has a template of it
-- leantime: Slipway has a template of it
-- libreoffice: Slipway has a template of it
-- librespeed: Slipway has a template of it
-- libretranslate: Slipway has a template of it
-- lidarr: Slipway has a template of it
-- limesurvey: Slipway has a template of it
+- kopia: kopia's command uses a generated value, which DokForge fills into variables only
+- labelstudio: DokForge has a template of it
+- langflow: DokForge has a template of it
+- leantime: DokForge has a template of it
+- libreoffice: DokForge has a template of it
+- librespeed: DokForge has a template of it
+- libretranslate: DokForge has a template of it
+- lidarr: DokForge has a template of it
+- limesurvey: DokForge has a template of it
 - linedesk: livekit: ports 10000-10100:10000-10100/udp is not supported: publish ports one at a time
-- linkding: Slipway has a template of it
+- linkding: DokForge has a template of it
 - linkstack: nothing in it says where linkstack-mysql is
-- linkwarden: Slipway has a template of it
-- listmonk: Slipway has a template of it
+- linkwarden: DokForge has a template of it
+- listmonk: DokForge has a template of it
 - livekit: egress: cap_add CAP_SYS_ADMIN is not supported: it gives the app rights over its server
-- lobe-chat: Slipway has a template of it
+- lobe-chat: DokForge has a template of it
 - lodestone: lodestone: ports 25565-25590:25565-25590 is not supported: publish ports one at a time
-- logto: Slipway has a template of it
+- logto: DokForge has a template of it
 - loopforge: loopforge: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - louez: its image minio/minio is not public any more
-- lowcoder: Slipway has a template of it
+- lowcoder: DokForge has a template of it
 - macos: macos: devices is not supported
-- mage-ai: Slipway has a template of it
+- mage-ai: DokForge has a template of it
 - mailu: front publishes a port on its server, which could clash with another app's
 - maintenant: maintenant-app: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - marblesend: nothing in it says where marblesend-worker is
-- marimo: marimo's command uses a generated value, which Slipway fills into variables only
-- martin: Slipway has a template of it
-- mattermost: Slipway has a template of it
+- marimo: marimo's command uses a generated value, which DokForge fills into variables only
+- martin: DokForge has a template of it
+- mattermost: DokForge has a template of it
 - mc-controller: mc-controller: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - mcp-inspector: two services would be named mcp-inspector
 - mcsmanager: daemon: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- mealie: Slipway has a template of it
-- mediawiki: Slipway has a template of it
-- meilisearch: Slipway has a template of it
-- memos: Slipway has a template of it
-- metabase: Slipway has a template of it
-- metube: Slipway has a template of it
+- mealie: DokForge has a template of it
+- mediawiki: DokForge has a template of it
+- meilisearch: DokForge has a template of it
+- memos: DokForge has a template of it
+- metabase: DokForge has a template of it
+- metube: DokForge has a template of it
 - mikrotik: mikrotik: privileged is not supported
-- minepanel: its web address "api-${main_domain}" is not one Slipway can ask for
-- miniflux: Slipway has a template of it
+- minepanel: its web address "api-${main_domain}" is not one DokForge can ask for
+- miniflux: DokForge has a template of it
 - mixpost: nothing in it says where mixpost-redis is
 - moltbot: its image ghcr.io/moltbot/clawdbot is not public any more
-- monica: Slipway has a template of it
+- monica: DokForge has a template of it
 - multica: backend: left out: it is built from source, which needs the file to come from a git repository
-- mumble: has no web address: Slipway templates answer at a domain
-- n8n: Slipway has a template of it
+- mumble: has no web address: DokForge templates answer at a domain
+- n8n: DokForge has a template of it
 - n8n-runner-postgres-ollama: service init-ollama would be named n8n-runner-postgres-ollama-init-ollama, which is too long
-- n8n-with-postgres: Slipway has a template of it
+- n8n-with-postgres: DokForge has a template of it
 - nakama: updater: left out: it has profiles (updater), so Compose does not start it by default
-- navi-music: has no web address: Slipway templates answer at a domain
+- navi-music: has no web address: DokForge templates answer at a domain
 - naviserver: naviserver: ports 25565-25600 is not supported: publish ports one at a time
 - nebulynk: backend: left out: it is built from source, which needs the file to come from a git repository
 - neko: neko: ports 52000-52100:52000-52100/udp is not supported: publish ports one at a time
 - netbird: netbird-server: ports 3478/udp is not published: give it a host port; other services reach it by name without one
 - netbird-client: netbird-client: network_mode is not supported
 - netdata: netdata: cap_add SYS_PTRACE is not supported: it gives the app rights over its server
-- newapi: Slipway has a template of it
+- newapi: DokForge has a template of it
 - next-image-transformation: service imgproxy would be named next-image-transformation-imgproxy, which is too long
 - nextcloud-aio: nothing in it says where nextcloud-aio-nextcloud-redis is
-- nitropage-postgres: Slipway has a template of it
-- nocobase: Slipway has a template of it
-- nocodb: Slipway has a template of it
+- nitropage-postgres: DokForge has a template of it
+- nocobase: DokForge has a template of it
+- nocodb: DokForge has a template of it
 - nod: browser: pids_limit is not supported
-- nodebb: Slipway has a template of it
-- notifuse: Slipway has a template of it
-- ntfy: Slipway has a template of it
+- nodebb: DokForge has a template of it
+- notifuse: DokForge has a template of it
+- ntfy: DokForge has a template of it
 - ojs: nothing in it says where ojs-db is
 - omniroute: nothing in it says where omniroute-redis is
-- once-campfire: Slipway has a template of it
-- onedev: Slipway has a template of it
-- onetimesecret: Slipway has a template of it
+- once-campfire: DokForge has a template of it
+- onedev: DokForge has a template of it
+- onetimesecret: DokForge has a template of it
 - oneuptime: two services would be named oneuptime
-- open-webui: Slipway has a template of it
-- open_notebook: its web address "surrealdb-${main_domain}" is not one Slipway can ask for
-- openanalytics: template openanalytics: slipway.toml: services.openanalytics-valkey-realtime: volume "openanalytics-valkey-realtime-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
-- openarchiver: Slipway has a template of it
+- open-webui: DokForge has a template of it
+- open_notebook: its web address "surrealdb-${main_domain}" is not one DokForge can ask for
+- openanalytics: template openanalytics: dokforge.toml: services.openanalytics-valkey-realtime: volume "openanalytics-valkey-realtime-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
+- openarchiver: DokForge has a template of it
 - openbot: openbot: security_opt seccomp=../files/seccomp.json is not supported
-- openclaw: Slipway has a template of it
+- openclaw: DokForge has a template of it
 - opendots: opendots: build.target is not supported
 - openhands: openhands: the version of docker.all-hands.dev/all-hands-ai/openhands:latest could not be looked up
 - openinary: openinary: the version of openinary/openinary:latest could not be looked up
 - openresty-manager: openresty-manager: volume /etc/resolv.conf:/etc/resolv.conf is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - openstatus: db-migrate: left out: it is built from source, which needs the file to come from a git repository
 - openwa: openwa: pids_limit is not supported
-- orbit: Slipway has a template of it
+- orbit: DokForge has a template of it
 - orca-server: orca-server: build.dockerfile_inline is not supported
-- organizr: Slipway has a template of it
+- organizr: DokForge has a template of it
 - oryx: oryx publishes a port on its server, which could clash with another app's
-- outline: its web address "${dex_domain}" is not one Slipway can ask for
+- outline: its web address "${dex_domain}" is not one DokForge can ask for
 - owncloud-infinite-scale: two services would be named owncloud-infinite-scale
-- pairdrop: Slipway has a template of it
+- pairdrop: DokForge has a template of it
 - palworld: palworld publishes a port on its server, which could clash with another app's
-- paperless-ngx: Slipway has a template of it
-- passbolt: Slipway has a template of it
-- peerdb: flow-api: environment TEMPORAL_CLIENT_CERT has no value: give one, since Slipway's servers are not your shell
-- peertube: Slipway has a template of it
-- penpot: Slipway has a template of it
-- pg-pinecone: has no web address: Slipway templates answer at a domain
-- pgadmin: Slipway has a template of it
-- pgbackweb: Slipway has a template of it
+- paperless-ngx: DokForge has a template of it
+- passbolt: DokForge has a template of it
+- peerdb: flow-api: environment TEMPORAL_CLIENT_CERT has no value: give one, since DokForge's servers are not your shell
+- peertube: DokForge has a template of it
+- penpot: DokForge has a template of it
+- pg-pinecone: has no web address: DokForge templates answer at a domain
+- pgadmin: DokForge has a template of it
+- pgbackweb: DokForge has a template of it
 - photoprism: mariadb: security_opt seccomp:unconfined is not supported
-- phpmyadmin: Slipway has a template of it
+- phpmyadmin: DokForge has a template of it
 - picsur: needs a jwt that does not say what it is signed with
 - plane: proxy: links plane-web:web is not supported: other services are reached by their own names
-- plausible: Slipway has a template of it
-- plex: Slipway has a template of it
-- plunk: Slipway has a template of it
-- pocket-id: Slipway has a template of it
-- pocketbase: Slipway has a template of it
+- plausible: DokForge has a template of it
+- plex: DokForge has a template of it
+- plunk: DokForge has a template of it
+- pocket-id: DokForge has a template of it
+- pocketbase: DokForge has a template of it
 - pocketpress: pocketpress: left out: it is built from source, which needs the file to come from a git repository
 - poke: its image codeberg.org/poketube/poke is not public any more
-- portabase: Slipway has a template of it
+- portabase: DokForge has a template of it
 - portainer: portainer: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - poste.io: mailserver publishes a port on its server, which could clash with another app's
-- postgres-extensor: has no web address: Slipway templates answer at a domain
-- postgres-pgdog: has no web address: Slipway templates answer at a domain
+- postgres-extensor: has no web address: DokForge templates answer at a domain
+- postgres-pgdog: has no web address: DokForge templates answer at a domain
 - posthog: its image minio/minio is not public any more
-- postiz: template postiz: slipway.toml: services.postiz-temporal-elasticsearch: volume "postiz-temporal-elasticsearch-data:/usr/share/elasticsearch/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
+- postiz: template postiz: dokforge.toml: services.postiz-temporal-elasticsearch: volume "postiz-temporal-elasticsearch-data:/usr/share/elasticsearch/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
 - pre0.22.5-supabase: vector: security_opt label=disable is not supported
-- prefect: Slipway has a template of it
-- privatebin: Slipway has a template of it
+- prefect: DokForge has a template of it
+- privatebin: DokForge has a template of it
 - pulse: pulse: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - pulse-analytics: service pulse-runner-picture would be named pulse-analytics-pulse-runner-picture, which is too long
 - puppetflow-postgres: service stream-server would be named puppetflow-postgres-stream-server, which is too long
-- qbittorrent: Slipway has a template of it
+- qbittorrent: DokForge has a template of it
 - qbitwebui: qbitwebui: the version of ghcr.io/maciejonos/qbitwebui:latest could not be looked up
-- qdrant: Slipway has a template of it
-- radarr: Slipway has a template of it
+- qdrant: DokForge has a template of it
+- radarr: DokForge has a template of it
 - rakazo: api: pids_limit is not supported
-- rallly: Slipway has a template of it
+- rallly: DokForge has a template of it
 - rclone: two services would be named rclone
-- reactive-resume: Slipway has a template of it
-- readeck: Slipway has a template of it
-- redis-insight: Slipway has a template of it
+- reactive-resume: DokForge has a template of it
+- readeck: DokForge has a template of it
+- redis-insight: DokForge has a template of it
 - reef-dev-cluster: it is a test network for people who work on that project
 - reef-keygen: it makes keys once, and is no app
 - reloop: inbound publishes a port on its server, which could clash with another app's
 - rex: rex: network_mode is not supported
 - rill: two services would be named rill
-- rocketchat: Slipway has a template of it
+- rocketchat: DokForge has a template of it
 - rote: rote-backend: the version of rabithua/rote-backend:latest could not be looked up
-- rustdesk: has no web address: Slipway templates answer at a domain
-- rustfs: Slipway has a template of it
+- rustdesk: has no web address: DokForge templates answer at a domain
+- rustfs: DokForge has a template of it
 - rustrak-full: input rustrak_full_rustrak_server_domain is not a name an input can have
 - rustrak-sqlite: input rustrak_sqlite_rustrak_server_domain is not a name an input can have
 - rutorrent: uses ${DHT_PORT}, which it does not say the value of
-- ryot: Slipway has a template of it
+- ryot: DokForge has a template of it
 - sable: sable publishes a port on its server, which could clash with another app's
 - scrutiny: scrutiny: cap_add SYS_RAWIO is not supported: it gives the app rights over its server
-- sequin: Slipway has a template of it
-- sessy: Slipway has a template of it
-- shlink: Slipway has a template of it
+- sequin: DokForge has a template of it
+- sessy: DokForge has a template of it
+- shlink: DokForge has a template of it
 - shopnex: db's password is written into the file, and stripe uses it
-- silverbullet: Slipway has a template of it
+- silverbullet: DokForge has a template of it
 - sitewatcher: web: its image ghcr.io/nikkurkov/sitewatcher@sha256:c66f8916f531331b11c732ee389f2d255e68f21707e155e5db76454c54894e8d is not public any more
-- siyuan: Slipway has a template of it
-- slash: Slipway has a template of it
+- siyuan: DokForge has a template of it
+- slash: DokForge has a template of it
 - snapp: snapp: mounts ../files/snapp-db, a file the template does not have
-- snipe-it: Slipway has a template of it
-- soft-serve: soft-serve: SOFT_SERVE_SSH_PUBLIC_URL is its web address with a port, and Slipway serves it at 443 only
-- soketi: Slipway has a template of it
+- snipe-it: DokForge has a template of it
+- soft-serve: soft-serve: SOFT_SERVE_SSH_PUBLIC_URL is its web address with a port, and DokForge serves it at 443 only
+- soketi: DokForge has a template of it
 - solidtime: two services would be named solidtime
-- sonarr: Slipway has a template of it
+- sonarr: DokForge has a template of it
 - spacedrive: server: volume /var/spacedrive:/var/spacedrive is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- sparkyfitness: Slipway has a template of it
+- sparkyfitness: DokForge has a template of it
 - spliit: spliit-db: volume /data/spliit/database:/var/lib/DBql/data is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- statusnook: Slipway has a template of it
+- statusnook: DokForge has a template of it
 - stirling: it is called stirling-pdf now
 - streamflow: streamflow: left out: it is built from source, which needs the file to come from a git repository
 - struxa: migrate: the version of ghcr.io/struxadotcloud/migrate:latest could not be looked up
-- supertokens-mysql: Slipway has a template of it
-- sure: Slipway has a template of it
+- supertokens-mysql: DokForge has a template of it
+- sure: DokForge has a template of it
 - swetrix: clickhouse: cap_add SYS_NICE is not supported: it gives the app rights over its server
 - taiga: nothing in it says where taiga-events-rabbitmq is
-- tailscale-exitnode: has no web address: Slipway templates answer at a domain
-- teable: Slipway has a template of it
-- terarouter: needs a randomPort, which Slipway does not make
-- termix: Slipway has a template of it
-- timescaledb: has no web address: Slipway templates answer at a domain
-- tolgee: Slipway has a template of it
-- tooljet: postgres: TOOLJET_HOST is its web address with a port, and Slipway serves it at 443 only
-- trailbase: Slipway has a template of it
-- transmission: Slipway has a template of it
+- tailscale-exitnode: has no web address: DokForge templates answer at a domain
+- teable: DokForge has a template of it
+- terarouter: needs a randomPort, which DokForge does not make
+- termix: DokForge has a template of it
+- timescaledb: has no web address: DokForge templates answer at a domain
+- tolgee: DokForge has a template of it
+- tooljet: postgres: TOOLJET_HOST is its web address with a port, and DokForge serves it at 443 only
+- trailbase: DokForge has a template of it
+- transmission: DokForge has a template of it
 - triggerdotdev: coordinator: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - trilium: trilium: volume /root/trilium-backups:/home/node/trilium-data/backup is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- trilium-next: Slipway has a template of it
+- trilium-next: DokForge has a template of it
 - trypost: trypost: build.dockerfile_inline is not supported
-- twenty: Slipway has a template of it
+- twenty: DokForge has a template of it
 - typecho: nothing in it says where typecho-db is
-- typesense: Slipway has a template of it
-- umami: Slipway has a template of it
-- unifi: has no web address: Slipway templates answer at a domain
-- unstructured: Slipway has a template of it
-- uptime-kuma: Slipway has a template of it
+- typesense: DokForge has a template of it
+- umami: DokForge has a template of it
+- unifi: has no web address: DokForge templates answer at a domain
+- unstructured: DokForge has a template of it
+- uptime-kuma: DokForge has a template of it
 - usesend: usesend-storage-prod: the version of minio/minio:latest could not be looked up
-- valkey: has no web address: Slipway templates answer at a domain
-- vault: Slipway has a template of it
-- vaultwarden: Slipway has a template of it
+- valkey: has no web address: DokForge templates answer at a domain
+- vault: DokForge has a template of it
+- vaultwarden: DokForge has a template of it
 - verdaccio: template verdaccio: {{name}} is not one of its inputs
-- vikunja: Slipway has a template of it
-- wakapi: Slipway has a template of it
+- vikunja: DokForge has a template of it
+- wakapi: DokForge has a template of it
 - wazuh: wazuh.manager publishes a port on its server, which could clash with another app's
-- weaviate: Slipway has a template of it
-- web-check: Slipway has a template of it
+- weaviate: DokForge has a template of it
+- web-check: DokForge has a template of it
 - webtop: webtop: security_opt seccomp:unconfined is not supported
 - wg-easy: wg-easy: cap_add NET_ADMIN is not supported: it gives the app rights over its server
 - whatomate: db's password is written into the file, and whatomate uses it
-- wikijs: Slipway has a template of it
+- wikijs: DokForge has a template of it
 - windmill: windmill-worker: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - windows: windows: devices is not supported
-- wordpress: Slipway has a template of it
+- wordpress: DokForge has a template of it
 - wud: wud-socket-proxy: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - xsshunter: xsshunterexpress-service: left out: it is built from source, which needs the file to come from a git repository
-- yamtrack: Slipway has a template of it
+- yamtrack: DokForge has a template of it
 - zabbix: nothing in it says where zabbix-java-gateway is
-- zero: Slipway has a template of it
-- zipline: Slipway has a template of it
-- zitadel: zitadel's command uses a generated value, which Slipway fills into variables only
+- zero: DokForge has a template of it
+- zipline: DokForge has a template of it
+- zitadel: zitadel's command uses a generated value, which DokForge fills into variables only
 - zulip: database: secrets is not supported

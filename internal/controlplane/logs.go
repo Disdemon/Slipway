@@ -11,13 +11,13 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/logstore"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/logstore"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Stored logs and log drains. Each node keeps its own workloads' lines and
-// posts them to the drains; slipd holds the settings and asks the nodes when
+// posts them to the drains; dokd holds the settings and asks the nodes when
 // someone searches. See docs/adr/0051-stored-logs.md.
 
 const (

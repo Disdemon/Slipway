@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // botAPI is a stand-in for Telegram's Bot API that keeps what it is sent.
@@ -98,8 +98,8 @@ func TestTelegramChannel(t *testing.T) {
 	}
 	sent := bot.take()
 	if len(sent) != 1 || sent[0].Path != "/bot"+token+"/sendMessage" || sent[0].ChatID != "-100123" || sent[0].ParseMode != "HTML" ||
-		!sent[0].LinkPreview.Disabled || !strings.Contains(sent[0].Text, "<b>Slipway alerts work</b>") ||
-		!strings.Contains(sent[0].Text, `<a href="https://slip.example.com">Open in Slipway</a>`) {
+		!sent[0].LinkPreview.Disabled || !strings.Contains(sent[0].Text, "<b>DokForge alerts work</b>") ||
+		!strings.Contains(sent[0].Text, `<a href="https://dok.example.com">Open in DokForge</a>`) {
 		t.Fatalf("test message = %+v", sent)
 	}
 
@@ -112,7 +112,7 @@ func TestTelegramChannel(t *testing.T) {
 	}
 	text := sent[0].Text
 	for _, want := range []string{"<b>🔴 Service down: shop/web</b>", "&lt;a href=&#34;x&#34;&gt;@⁠everyone&lt;/a&gt; &amp; more",
-		`<a href="https://slip.example.com/projects/shop/production/services/web">Open in Slipway</a>`} {
+		`<a href="https://dok.example.com/projects/shop/production/services/web">Open in DokForge</a>`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in %q", want, text)
 		}
@@ -269,7 +269,7 @@ func TestAlertRuleSettings(t *testing.T) {
 	}
 }
 
-// A server that has not reported since slipd started says nothing about its
+// A server that has not reported since dokd started says nothing about its
 // services, so what fires about them stays.
 func TestServiceDownUntilHeard(t *testing.T) {
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
@@ -301,7 +301,7 @@ func TestServiceDownUntilHeard(t *testing.T) {
 	}
 	box.take()
 
-	// slipd restarts: the server is not connected, then not yet reporting.
+	// dokd restarts: the server is not connected, then not yet reporting.
 	cp.hub.unsubscribe(sub, now)
 	cp.reports.forget("n1")
 	cp.alerts.seen = nil
@@ -438,7 +438,7 @@ func TestAlertThresholds(t *testing.T) {
 	if got := check(); got != "cpu_high shop/api, cpu_high shop/web" {
 		t.Fatalf("CPU: %q", got)
 	}
-	// A restart of slipd forgets how long it has held; what fires stays.
+	// A restart of dokd forgets how long it has held; what fires stays.
 	cp.alerts.seen = nil
 	if got := check(); got != "cpu_high shop/api, cpu_high shop/web" {
 		t.Fatalf("after a restart: %q", got)

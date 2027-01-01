@@ -31,7 +31,7 @@ type Touched struct {
 // the policies allow; one they turn off is refused. touched is told of each
 // change.
 func NewAsk(api *API, who Session, opts Options, touched func(Touched)) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "slipway", Title: "Slipway", Version: opts.Version}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "dokforge", Title: "DokForge", Version: opts.Version}, nil)
 	t := &tools{api: api, opts: opts}
 	t.addReadTools(s)
 	if who.CanWrite() {
@@ -245,7 +245,7 @@ func (a *asked) add(s *mcp.Server) {
 			case len(cur.Git) > 0:
 				return nil, nil, fmt.Errorf("%s is built from git: push to its branch to deploy a change", in.Service)
 			case len(cur.Database) > 0:
-				return nil, nil, fmt.Errorf("%s is a database; Slipway picks its image", in.Service)
+				return nil, nil, fmt.Errorf("%s is a database; DokForge picks its image", in.Service)
 			case cur.Stack != "":
 				return nil, nil, fmt.Errorf("%s belongs to the Compose stack %s: change the image in the stack", in.Service, cur.Stack)
 			}
@@ -279,8 +279,8 @@ func (a *asked) env(ctx context.Context, in serviceIn, tool, key string, edit fu
 	switch {
 	case slices.Contains(cur.SecretKeys, key):
 		return nil, nil, fmt.Errorf("%s is a secret, which only a person may change, in the service's Variables tab", key)
-	case strings.HasPrefix(key, "SLIPWAY_"):
-		return nil, nil, errors.New("variables starting SLIPWAY_ are set by Slipway")
+	case strings.HasPrefix(key, "DOKFORGE_"):
+		return nil, nil, errors.New("variables starting DOKFORGE_ are set by DokForge")
 	}
 	env := cur.Spec.Env
 	if env == nil {

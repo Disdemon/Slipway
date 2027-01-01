@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/traffic"
+	"github.com/Disdemon/DokForge/internal/traffic"
 )
 
 // TrafficSample is the requests of a workload over a stretch of time.

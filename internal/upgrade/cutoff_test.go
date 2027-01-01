@@ -13,12 +13,12 @@ import (
 )
 
 // server stands in for a server that can lose power at any command: its
-// programs, slipd's database and its Postgres containers.
+// programs, dokd's database and its Postgres containers.
 type server struct {
 	t *testing.T
 	p Plan
-	// db is the version of the slipd that changed the database last. Each start
-	// of a slipd adds to writes. dumps are the saved ones.
+	// db is the version of the dokd that changed the database last. Each start
+	// of a dokd adds to writes. dumps are the saved ones.
 	db     database
 	dumps  map[string]database
 	up     string // the version that runs
@@ -57,10 +57,10 @@ func (s *server) boot(version string) {
 		return // it tries again until Postgres is there
 	}
 	if s.db.schema == "" {
-		s.t.Errorf("slipd %s started on an empty database", version)
+		s.t.Errorf("dokd %s started on an empty database", version)
 	}
 	if version == s.p.From && s.db.schema == s.p.To {
-		s.t.Errorf("slipd %s started on the database of %s", version, s.db.schema)
+		s.t.Errorf("dokd %s started on the database of %s", version, s.db.schema)
 	}
 	s.up, s.db = version, database{version, s.db.writes + 1}
 }
@@ -88,12 +88,12 @@ func (s *server) do(env []string, name string, args []string) error {
 		}
 	case strings.Contains(call, "pg_dump"):
 		if s.up != "" {
-			s.t.Error("the database is saved while slipd runs")
+			s.t.Error("the database is saved while dokd runs")
 		}
 		s.dumps[dumpOf(env)] = s.db
 	case strings.Contains(call, "pg_restore"):
 		if s.up != "" {
-			s.t.Error("the database is put back while slipd runs")
+			s.t.Error("the database is put back while dokd runs")
 		}
 		d, ok := s.dumps[dumpOf(env)]
 		if !ok {
@@ -181,7 +181,7 @@ func powered(fn func()) (on bool) {
 	return true
 }
 
-// comeUp is what systemd does when the server comes up: it starts slipd, and
+// comeUp is what systemd does when the server comes up: it starts dokd, and
 // the upgrade's unit if there is a plan.
 func (s *server) comeUp() {
 	s.up, s.state = "", "running"
@@ -213,7 +213,7 @@ func quick(t *testing.T) {
 	t.Cleanup(func() { postgresEnvFile = postgresEnv })
 }
 
-// Wherever the power goes, and again while the server mends that, one slipd
+// Wherever the power goes, and again while the server mends that, one dokd
 // runs in the end, on a database that fits it, with nothing lost.
 func TestApplyPowerCut(t *testing.T) {
 	quick(t)
@@ -270,12 +270,12 @@ func TestApplyPowerCut(t *testing.T) {
 	}
 }
 
-// What the old slipd did after it was put back must stay when the server goes
+// What the old dokd did after it was put back must stay when the server goes
 // down once more.
 func TestUndoneOnce(t *testing.T) {
 	quick(t)
 	s := newServer(t)
-	s.p.Step, s.p.Reason = stepUndone, "the new slipd did not answer"
+	s.p.Step, s.p.Reason = stepUndone, "the new dokd did not answer"
 	if err := writeJSON(PlanPath(s.p.DataDir), s.p); err != nil {
 		t.Fatal(err)
 	}
@@ -317,11 +317,11 @@ func (s *nameTaken) Run(ctx context.Context, env []string, name string, args ...
 	return s.server.Run(ctx, env, name, args...)
 }
 
-// A server that shuts down stops slipd first. That is no reason to go back.
+// A server that shuts down stops dokd first. That is no reason to go back.
 func TestApplyShutdown(t *testing.T) {
 	quick(t)
 	for name, shutdown := range map[string]func(*server, context.CancelFunc){
-		"slipd stops first":     func(s *server, _ context.CancelFunc) { s.state = "stopping" },
+		"dokd stops first":      func(s *server, _ context.CancelFunc) { s.state = "stopping" },
 		"the helper is stopped": func(_ *server, cancel context.CancelFunc) { cancel() },
 	} {
 		s := newServer(t)
@@ -339,7 +339,7 @@ func TestApplyShutdown(t *testing.T) {
 	}
 }
 
-// stopping is a server that goes down once the new slipd has answered.
+// stopping is a server that goes down once the new dokd has answered.
 type stopping struct {
 	*server
 	stop  func()
@@ -353,7 +353,7 @@ func (s *stopping) Version(ctx context.Context, url string) (string, error) {
 	return s.server.Version(ctx, url)
 }
 
-// A new slipd that takes the server down each time it starts is not tried for
+// A new dokd that takes the server down each time it starts is not tried for
 // ever.
 func TestApplyGivesUp(t *testing.T) {
 	quick(t)
@@ -371,7 +371,7 @@ func TestApplyGivesUp(t *testing.T) {
 	}
 }
 
-// A new slipd that cannot be put in place leaves the old one, and the database
+// A new dokd that cannot be put in place leaves the old one, and the database
 // that one left, also if the new one had run before the server went down.
 func TestApplyCannotInstall(t *testing.T) {
 	quick(t)
@@ -395,7 +395,7 @@ func TestApplyCannotInstall(t *testing.T) {
 	}
 }
 
-// slow is a server whose new slipd changes its database before it answers.
+// slow is a server whose new dokd changes its database before it answers.
 type slow struct {
 	*server
 	// takes is how long, from when it is first asked.
@@ -415,7 +415,7 @@ func (s *slow) Version(ctx context.Context, url string) (string, error) {
 	return s.server.Version(ctx, url)
 }
 
-// A change of the database that takes long is waited for, a slipd that hangs
+// A change of the database that takes long is waited for, a dokd that hangs
 // is not, and neither is a change that never ends.
 func TestApplyLongMigration(t *testing.T) {
 	quick(t)
@@ -451,7 +451,7 @@ func TestApplyLongMigration(t *testing.T) {
 			t.Errorf("%s: the note stayed", tc.name)
 		}
 	}
-	// A slipd that was killed leaves its note, which says nothing any more.
+	// A dokd that was killed leaves its note, which says nothing any more.
 	data := t.TempDir()
 	if err := writeJSON(filepath.Join(Dir(data), migrationFile), migration{Name: "x", At: time.Now().Add(-time.Minute)}); err != nil {
 		t.Fatal(err)
@@ -508,8 +508,8 @@ func TestPostgresAsInstalled(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`PG_IMAGE="` + PostgresImage + `"`, `PG_CONTAINER="` + postgresContainer + `"`, `PG_PORT="5439"`, `ETC="/etc/slipway"`,
-		`--env-file "$ETC/postgres.env"`, `-v slipway-postgres:/var/lib/postgresql/data`, `-p "127.0.0.1:$PG_PORT:5432"`,
+		`PG_IMAGE="` + PostgresImage + `"`, `PG_CONTAINER="` + postgresContainer + `"`, `PG_PORT="5439"`, `ETC="/etc/dokforge"`,
+		`--env-file "$ETC/postgres.env"`, `-v dokforge-postgres:/var/lib/postgresql/data`, `-p "127.0.0.1:$PG_PORT:5432"`,
 		`--log-driver json-file --log-opt max-size=10m --log-opt max-file=3 --oom-score-adj -500`,
 	} {
 		if !strings.Contains(string(data), want) {
@@ -566,7 +566,7 @@ func TestUndo(t *testing.T) {
 
 func TestKeepDumps(t *testing.T) {
 	dir := t.TempDir()
-	for i, name := range []string{"slipd-v1.dump", "slipd-v3.dump", "slipd-v2.dump", "slipd-v4.dump.partial"} {
+	for i, name := range []string{"dokd-v1.dump", "dokd-v3.dump", "dokd-v2.dump", "dokd-v4.dump.partial"} {
 		path := filepath.Join(dir, name)
 		at := time.Now().Add(time.Duration(i-10) * time.Hour)
 		if err := errors.Join(os.WriteFile(path, nil, 0o600), os.Chtimes(path, at, at)); err != nil {
@@ -575,16 +575,16 @@ func TestKeepDumps(t *testing.T) {
 	}
 	keepDumps(dir)
 	left, _ := filepath.Glob(filepath.Join(dir, "*"))
-	if len(left) != 3 || filepath.Base(left[0]) != "slipd-v2.dump" || filepath.Base(left[1]) != "slipd-v3.dump" {
+	if len(left) != 3 || filepath.Base(left[0]) != "dokd-v2.dump" || filepath.Base(left[1]) != "dokd-v3.dump" {
 		t.Errorf("left %v", left)
 	}
 }
 
 func TestApplyUnit(t *testing.T) {
-	got := applyUnit(Plan{To: "v2.0.0", Unit: "slipd", Helper: "/usr/local/bin/slipd.previous"}, "/srv/100% mine/plan.json")
+	got := applyUnit(Plan{To: "v2.0.0", Unit: "dokd", Helper: "/usr/local/bin/dokd.previous"}, "/srv/100% mine/plan.json")
 	for _, want := range []string{
 		"ConditionPathExists=/srv/100%% mine/plan.json\n",
-		`ExecStart="/usr/local/bin/slipd.previous" upgrade apply --plan "/srv/100%% mine/plan.json"` + "\n",
+		`ExecStart="/usr/local/bin/dokd.previous" upgrade apply --plan "/srv/100%% mine/plan.json"` + "\n",
 		"Restart=on-failure\n", "WantedBy=multi-user.target\n",
 	} {
 		if !strings.Contains(got, want) {

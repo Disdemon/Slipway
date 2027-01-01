@@ -9,14 +9,14 @@ sidebar: { order: 5 }
 Services live in **projects**. A project's services run in **environments**. Every project has `production`, which you cannot remove. Make others, such as `staging`.
 
 ```sh
-slip projects                         # projects and their environments
-slip projects create shop
-slip projects rm shop                 # an empty project
-slip projects rm --services 3 shop    # and the 3 services it has, if it has exactly 3
-slip environments --project shop
-slip environments create --project shop staging                       # empty
-slip environments create --project shop --from production staging    # a copy of production
-slip environments rm --project shop staging
+dok projects                         # projects and their environments
+dok projects create shop
+dok projects rm shop                 # an empty project
+dok projects rm --services 3 shop    # and the 3 services it has, if it has exactly 3
+dok environments --project shop
+dok environments create --project shop staging                       # empty
+dok environments create --project shop --from production staging    # a copy of production
+dok environments rm --project shop staging
 ```
 
 A copy with `--from` takes each service's spec, source and variables. It does not take secrets, domains or host ports. Its volumes start empty, and services built from git build again. Services in an environment reach each other by name, and each environment's volumes are its own.
@@ -24,8 +24,8 @@ A copy with `--from` takes each service's spec, source and variables. It does no
 Commands work in the `default` project and its `production` environment unless you pass `--project` and `--environment`:
 
 ```sh
-slip ps --project shop
-slip env set --project shop --environment staging --secret db PASSWORD
+dok ps --project shop
+dok env set --project shop --environment staging --secret db PASSWORD
 ```
 
 In the dashboard, pick an environment, or make one, under its name at the top of the project.
@@ -43,20 +43,20 @@ Try something in `staging`, then take it to `production` without typing it again
 - Domains, open ports, replicas, git branches and cron jobs are each environment's own, and are not compared.
 
 ```sh
-slip changes compare --project shop --from staging                       # what production lacks
-slip changes copy --project shop --from staging web/variable:LOG_LEVEL   # one change, deployed at once
-slip changes copy --project shop --from staging --wait web worker        # all that is new in web, and worker; waits for review
+dok changes compare --project shop --from staging                       # what production lacks
+dok changes copy --project shop --from staging web/variable:LOG_LEVEL   # one change, deployed at once
+dok changes copy --project shop --from staging --wait web worker        # all that is new in web, and worker; waits for review
 ```
 
 ## Variables
 
 ```sh
-slip env web                               # variables and secrets of a service
-slip env set web LOG_LEVEL=debug           # set one, as a new deploy
-slip env unset web LOG_LEVEL
+dok env web                               # variables and secrets of a service
+dok env set web LOG_LEVEL=debug           # set one, as a new deploy
+dok env unset web LOG_LEVEL
 ```
 
-You can also pass `-e KEY=VALUE` to `slip run`. Changing a variable is a health-gated deploy, so a bad value rolls back. See [Deploying services](/guides/deploying/).
+You can also pass `-e KEY=VALUE` to `dok run`. Changing a variable is a health-gated deploy, so a bad value rolls back. See [Deploying services](/guides/deploying/).
 
 ### In the dashboard
 
@@ -67,10 +67,10 @@ A service's **Variables** tab shows them as a table. **Raw editor** shows the sa
 
 ## Secrets
 
-A secret is a variable that Slipway never shows again.
+A secret is a variable that DokForge never shows again.
 
 ```sh
-slip env set --secret db POSTGRES_PASSWORD     # the value is read from stdin
+dok env set --secret db POSTGRES_PASSWORD     # the value is read from stdin
 ```
 
 - It is stored apart from the service's spec and encrypted.
@@ -90,10 +90,10 @@ Variables reach a service's containers. A service built from git or uploaded sou
 | `build-only` | no | yes |
 
 ```sh
-slip env set web --build NEXT_PUBLIC_API=https://api.example.com
-slip env set web --secret --build-only NPM_TOKEN < token.txt
-slip env scope web build LOG_LEVEL          # change one already set
-slip run --name web --git https://github.com/you/web --build-var NEXT_PUBLIC_API=https://api.example.com
+dok env set web --build NEXT_PUBLIC_API=https://api.example.com
+dok env set web --secret --build-only NPM_TOKEN < token.txt
+dok env scope web build LOG_LEVEL          # change one already set
+dok run --name web --git https://github.com/you/web --build-var NEXT_PUBLIC_API=https://api.example.com
 ```
 
 In the dashboard, pick the scope beside each variable. A build variable's name is letters, digits and underscores, and does not start with a digit.
@@ -108,32 +108,32 @@ RUN npm run build
 
 Without `env=`, the secret is a file at `/run/secrets/NPM_TOKEN`. Railpack gives every build variable to its build steps as an environment variable, plain or secret.
 
-**Secrets and plain values.** A secret, or a variable that refers to one, reaches a build as a BuildKit secret: Slipway keeps it out of the image's layers and history, and masks it in the build log. A plain build variable shows in the image's history, so use a secret for anything private. Whatever your build writes into the image stays there, secrets included, and a front end that inlines a value publishes it. The log masks a secret as written, not encoded or split.
+**Secrets and plain values.** A secret, or a variable that refers to one, reaches a build as a BuildKit secret: DokForge keeps it out of the image's layers and history, and masks it in the build log. A plain build variable shows in the image's history, so use a secret for anything private. Whatever your build writes into the image stays there, secrets included, and a front end that inlines a value publishes it. The log masks a secret as written, not encoded or split.
 
-**Changes rebuild.** Changing a value, name or scope that builds get builds the running commit again and deploys it, or the commit already being built. If the containers' variables change too, they deploy at once with the current image, then the new image follows. A commit that failed, was canceled or was rolled back from is not deployed this way. A rollback runs an earlier image, with the values it was built with, and after you roll a service back a change starts no build until another deploy is made (unless a build is already under way): Slipway says so, and you deploy the commit you want. Its own rollback of a failed deploy does not hold builds back.
+**Changes rebuild.** Changing a value, name or scope that builds get builds the running commit again and deploys it, or the commit already being built. If the containers' variables change too, they deploy at once with the current image, then the new image follows. A commit that failed, was canceled or was rolled back from is not deployed this way. A rollback runs an earlier image, with the values it was built with, and after you roll a service back a change starts no build until another deploy is made (unless a build is already under way): DokForge says so, and you deploy the commit you want. Its own rollback of a failed deploy does not hold builds back.
 
 Copies and previews keep the scopes. They get no secrets, so set those in each; until then the build log names what is missing.
 
 A rebuilt image runs the [pre-deploy command](/guides/deploying/#pre-deploy-command) like any new version. A variable that builds and containers both get deploys twice, at once and after the build, so the command runs twice: keep it safe to repeat.
 
-Builds with variables need the builder's agent to be as new as `slipd`. An older one fails the build rather than deploy an image built without them.
+Builds with variables need the builder's agent to be as new as `dokd`. An older one fails the build rather than deploy an image built without them.
 
 ## References
 
 A variable can refer to another service's variable in the same environment, as `${{service.VAR}}`:
 
 ```sh
-slip run --name web --image you/web \
-  -e 'DATABASE_URL=postgres://app:${{db.POSTGRES_PASSWORD}}@${{db.SLIPWAY_PRIVATE_HOST}}/app'
+dok run --name web --image you/web \
+  -e 'DATABASE_URL=postgres://app:${{db.POSTGRES_PASSWORD}}@${{db.DOKFORGE_PRIVATE_HOST}}/app'
 ```
 
-Copies of the environment then point at their own `db` without editing anything. A reference can refer to a secret, and a database's connection URL: `slip env set web 'DATABASE_URL=${{db.DATABASE_URL}}'`.
+Copies of the environment then point at their own `db` without editing anything. A reference can refer to a secret, and a database's connection URL: `dok env set web 'DATABASE_URL=${{db.DATABASE_URL}}'`.
 
 In the dashboard you do not need to know the syntax. On a service's **Variables** tab, **Connect** next to another service adds the variable that reaches it: a database's URL, or an app's private address and port. For anything else, type `${` in a value and pick from the list.
 
 - References resolve when a deploy happens. The container gets the value. The stored spec keeps the reference.
 - When a variable changes, the services that refer to it deploy again, each health-gated.
-- Slipway refuses to save a reference to a service or variable that does not exist, or one that loops.
+- DokForge refuses to save a reference to a service or variable that does not exist, or one that loops.
 - A reference to a secret that is not set yet, such as in a copied environment, resolves to empty. The rest still deploys.
 
 ## Shared variables
@@ -141,10 +141,10 @@ In the dashboard you do not need to know the syntax. On a service's **Variables*
 When several services need the same value, such as an API key, set it once for the environment. In the dashboard, open the project's **Settings**, then **Shared variables**. On a service's **Variables** tab, **Use** adds one to it.
 
 ```sh
-slip env set --project shop shared REGION=eu
-slip env set --project shop --secret shared STRIPE_KEY < key.txt
-slip env set --project shop web 'STRIPE_KEY=${{shared.STRIPE_KEY}}'
-slip env --project shop shared                    # what is set
+dok env set --project shop shared REGION=eu
+dok env set --project shop --secret shared STRIPE_KEY < key.txt
+dok env set --project shop web 'STRIPE_KEY=${{shared.STRIPE_KEY}}'
+dok env --project shop shared                    # what is set
 ```
 
 - A service gets a shared variable only when it refers to it, so a key for one service does not end up in all of them.
@@ -152,7 +152,7 @@ slip env --project shop shared                    # what is set
 - A shared variable can refer to a service's, such as `${{db.DATABASE_URL}}`.
 - Each environment has its own. A copy of an environment, and a [preview](/guides/previews/), gets the plain ones and not the secrets.
 - The secrets can come from [Infisical](/guides/secret-stores/), so that you keep them in one place.
-- They are not in `slipway.toml`. Set them in each environment the file is applied to first.
+- They are not in `dokforge.toml`. Set them in each environment the file is applied to first.
 - The name `shared` is taken, so a new service cannot have it. If an environment has one with that name already, it cannot have shared variables.
 
 ## Duplicate a service
@@ -160,7 +160,7 @@ slip env --project shop shared                    # what is set
 **Duplicate**, in a service's **⋯** menu or a right click on the map, makes a new service in the same environment with the same settings, variables and secrets.
 
 ```sh
-slip duplicate --project shop web web-next
+dok duplicate --project shop web web-next
 ```
 
 It has none of the first one's data: volumes start empty, and a database is a new one with its own passwords. Domains, open ports and cron jobs stay with the first one, so that nothing answers or runs twice. It starts with one replica.
@@ -171,9 +171,9 @@ Every service gets these, and other services can refer to them:
 
 | Variable | Value |
 |---|---|
-| `SLIPWAY_PROJECT`, `SLIPWAY_ENVIRONMENT`, `SLIPWAY_SERVICE` | its names |
-| `SLIPWAY_PRIVATE_HOST` | the name other services reach it by: `db.shop.internal`, or `db.staging.shop.internal` outside production |
-| `SLIPWAY_PUBLIC_URL` | `https://` and its first domain, when it has one |
+| `DOKFORGE_PROJECT`, `DOKFORGE_ENVIRONMENT`, `DOKFORGE_SERVICE` | its names |
+| `DOKFORGE_PRIVATE_HOST` | the name other services reach it by: `db.shop.internal`, or `db.staging.shop.internal` outside production |
+| `DOKFORGE_PUBLIC_URL` | `https://` and its first domain, when it has one |
 
 ## Learn more
 

@@ -100,7 +100,7 @@ export function SaveTemplate({ project, env, onSaved, onClose }: { project: stri
       <form onSubmit={save} className="space-y-5">
         <Scroll full>
           <p className="text-sm leading-relaxed text-zinc-400">
-            {draft.replaces ? `This replaces the saved version with ${project} as it is now. Apps deployed from it are offered the new version.` : `Deploy ${project} again in one step, into any project. It appears in your Marketplace.`} Everyone who signs in to this Slipway can see it.
+            {draft.replaces ? `This replaces the saved version with ${project} as it is now. Apps deployed from it are offered the new version.` : `Deploy ${project} again in one step, into any project. It appears in your Marketplace.`} Everyone who signs in to this DokForge can see it.
           </p>
           <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
             <Field label="Title" hint={name ? undefined : 'Give it a title with letters in it.'}><Input value={title} required maxLength={60} onChange={(e) => setTitle(e.target.value)} /></Field>

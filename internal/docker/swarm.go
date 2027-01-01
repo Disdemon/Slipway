@@ -57,7 +57,7 @@ func noSwarm(err error) bool { return err != nil && strings.Contains(err.Error()
 
 // offConstraint is one no server meets, which stops a service that runs once on
 // each.
-const offConstraint = "node.labels.slipway-runs-it==yes"
+const offConstraint = "node.labels.dokforge-runs-it==yes"
 
 // ScaleSwarmService has so many of a service run. One that runs on every
 // server stops for 0, and runs again for anything else.
@@ -122,7 +122,7 @@ func (c *Client) LeaveSwarm(ctx context.Context) error {
 	return err
 }
 
-// PruneBuildCache deletes the cache of Docker's own builder. Slipway builds
+// PruneBuildCache deletes the cache of Docker's own builder. DokForge builds
 // with another one.
 func (c *Client) PruneBuildCache(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/build/prune", url.Values{"all": {"1"}}, nil, nil)

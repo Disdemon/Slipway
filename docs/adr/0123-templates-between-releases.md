@@ -5,18 +5,18 @@
 
 ## Context
 
-The apps Slipway tests are built into `slipd` (ADR-021), so a new Ghost reached
-a server only with the next Slipway. The community apps come from a file every
+The apps DokForge tests are built into `dokd` (ADR-021), so a new Ghost reached
+a server only with the next DokForge. The community apps come from a file every
 server fetches each hour (ADR-038), but nobody moved them to newer versions: that
 took an import by hand.
 
 Building the tested apps in was a choice, for two reasons that still hold. What a
-server deploys was tested with the Slipway it runs, and it works without a
+server deploys was tested with the DokForge it runs, and it works without a
 network.
 
 ## Decision
 
-### The apps Slipway tests
+### The apps DokForge tests
 
 **They are published when their test has passed.** The workflow Templates deploys
 the templates that changed on main, as it did before. Those that pass are also
@@ -29,21 +29,21 @@ built-in ones stay: they are what a server without a network has.
 **The newer one counts.** Every published template lists the versions of it that
 came before, by the hash of its files, from the git history. A server takes the
 published one only if the one built into it is on that list. After an upgrade of
-Slipway the built-in one may be the newer, and then it counts until the next
+DokForge the built-in one may be the newer, and then it counts until the next
 fetch.
 
-**A template may ask for a newer Slipway.** One that uses a setting a server does
+**A template may ask for a newer DokForge.** One that uses a setting a server does
 not know does not load there, and the server keeps the one it has. Where an older
-Slipway would load it and get it wrong, `needs = "v0.6.0"` in `template.toml` says
+DokForge would load it and get it wrong, `needs = "v0.6.0"` in `template.toml` says
 so.
 
-**They are signed.** An app Slipway tests deploys without the warning a community
+**They are signed.** An app DokForge tests deploys without the warning a community
 app has, so it must not be enough to be able to write to a branch. The workflow
 signs what it publishes as releases are signed (ADR-055), and a server accepts
 only a signature by that workflow on the main branch. The signature is in the same
 file as what it signs, so that nobody gets one without the other.
 
-It is in the list of catalogues as *Apps Slipway tests*, and admins can turn it
+It is in the list of catalogues as *Apps DokForge tests*, and admins can turn it
 off. Then a server has the apps that came with its version.
 
 ### The community apps
@@ -81,7 +81,7 @@ Marketplace are of what people get.
   the catalogue's tests before it opens one. If the repository does not let
   workflows open pull requests, the job opens an issue with the link instead.
 - `.github/workflows/templates.yml` is a name servers check. If the file is
-  renamed, servers that run an older Slipway stop taking new versions.
+  renamed, servers that run an older DokForge stop taking new versions.
 
 ## Alternatives considered
 

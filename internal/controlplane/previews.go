@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Preview environments: a temporary environment per pull request, copied
@@ -241,7 +241,7 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 		return HookResult{Status: http.StatusOK, Message: "removed preview " + p.Label()}
 	case gitsource.ChangeOpen, gitsource.ChangeUpdate:
 	default:
-		return ignored("Slipway acts on pull requests opened, reopened, pushed to and closed, not %q", c.Action)
+		return ignored("DokForge acts on pull requests opened, reopened, pushed to and closed, not %q", c.Action)
 	}
 	if c.FromFork {
 		if ok, why := cp.forkAllowed(ctx, svc, c); !ok {
@@ -301,7 +301,7 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 		return HookResult{Status: http.StatusConflict, Message: err.Error()}
 	case errors.Is(err, ErrInvalidArgument):
 		if strings.Contains(err.Error(), "previews are off") {
-			return ignored("%v; turn them on in the project's settings, or with: slip previews enable --project %s --domain <domain>", err, svc.Project)
+			return ignored("%v; turn them on in the project's settings, or with: dok previews enable --project %s --domain <domain>", err, svc.Project)
 		}
 		return HookResult{Status: http.StatusConflict, Message: err.Error()}
 	case err != nil:
@@ -438,7 +438,7 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 			if id == 0 {
 				return
 			}
-			body = fmt.Sprintf("**Slipway preview** `%s`\n\n%s", p.Label(), note)
+			body = fmt.Sprintf("**DokForge preview** `%s`\n\n%s", p.Label(), note)
 		} else {
 			body = previewCommentBody(*sync, note)
 		}
@@ -465,7 +465,7 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 func previewCommentBody(sync state.PreviewSync, note string) string {
 	p := sync.Preview
 	var b strings.Builder
-	fmt.Fprintf(&b, "**Slipway preview** `%s` of commit %s\n\n", p.Label(), shortSHA(p.Commit))
+	fmt.Fprintf(&b, "**DokForge preview** `%s` of commit %s\n\n", p.Label(), shortSHA(p.Commit))
 	b.WriteString("| Service | URL |\n|---|---|\n")
 	for _, svc := range sync.Services {
 		url := "—"

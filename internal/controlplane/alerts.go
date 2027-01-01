@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Alerts: see docs/adr/0014-observability.md.
@@ -204,7 +204,7 @@ func (cp *ControlPlane) plannedDowntime(ctx context.Context) (map[string]bool, e
 // conditions finds every rule's conditions that hold now, by rule|key.
 // What is already firing keeps firing for as long as its condition holds,
 // however long the rule asks it to hold before firing, so that neither a
-// restart of slipd nor a longer duration resolves it.
+// restart of dokd nor a longer duration resolves it.
 //
 // A rule that cannot be looked at does not keep the others from it: its alerts
 // stay as they are, and the error is returned beside what was found. Without
@@ -287,7 +287,7 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		return nil, err
 	}
 	byWorkload := map[string]state.Service{}
-	// heard is a server that is connected and has reported since slipd
+	// heard is a server that is connected and has reported since dokd
 	// started; what runs on any other is not known.
 	heard := func(node string) bool { return connected[node] && !cp.reports.at(node).IsZero() }
 	for _, svc := range services {
@@ -366,7 +366,7 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 				msg += ": " + d.Message
 			}
 			if svc.Deploy.Automatic && svc.Deploy.Number > d.Number {
-				msg += fmt.Sprintf(". Slipway rolled back to deploy #%d", svc.Deploy.RollbackOf)
+				msg += fmt.Sprintf(". DokForge rolled back to deploy #%d", svc.Deploy.RollbackOf)
 			}
 			add(about(RuleDeployFailed, msg+"."))
 		}

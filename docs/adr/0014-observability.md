@@ -7,10 +7,10 @@
 
 After deploys, builds, databases and AI diagnosis, the main gap was seeing how
 services behave and hearing when they break. Users of Dokploy and Easypanel
-mostly add Grafana, Loki and Uptime Kuma for this. Slipway should cover the
+mostly add Grafana, Loki and Uptime Kuma for this. DokForge should cover the
 common cases itself, with nothing extra to run. The user chose:
 
-- Metrics stored in slipd's Postgres for 7 days, as one-minute points; agents
+- Metrics stored in dokd's Postgres for 7 days, as one-minute points; agents
   sample every 10 seconds.
 - Logs: a live tail and a search over a container's recent output, run on the
   node. No central log store.
@@ -28,7 +28,7 @@ Each agent runs a sampler (`internal/observe`). Every 10 seconds it reads
 the host's CPU, memory and network from `/proc`, the disk holding Docker's data
 directory, and each of its workloads' containers through the Docker stats API
 (one-shot, so a read takes no seconds-long sample). It averages each minute and
-sends the minute to slipd in a new agent RPC, `ReportMetrics`. A minute that
+sends the minute to dokd in a new agent RPC, `ReportMetrics`. A minute that
 cannot be sent waits in memory, up to 60 of them, so a short outage loses
 nothing and a long one costs at most an hour of memory.
 
@@ -41,7 +41,7 @@ nothing and a long one costs at most an hour of memory.
 - A container's restart count comes from Docker; a new container (a deploy)
   starts again from its own count.
 
-slipd checks what it receives: at most 120 minutes and 1000 workloads per
+dokd checks what it receives: at most 120 minutes and 1000 workloads per
 call, minutes within the last two hours (and not ahead by more than five
 minutes), and only workloads it has placed on that node. Values are clamped to
 sane ranges. Points go into `node_metrics` and `workload_metrics`, one row per
@@ -66,11 +66,11 @@ run and back up for no gain at this size.
 
 ### Logs
 
-`slip logs` and the Logs tab already read a container's output from its node.
+`dok logs` and the Logs tab already read a container's output from its node.
 They gain two things, both done on the node so nothing new is stored:
 
 - **Follow:** `since` returns only lines after a time. The dashboard and
-  `slip logs -f` ask every 2 seconds (the CLI: every second) for the lines
+  `dok logs -f` ask every 2 seconds (the CLI: every second) for the lines
   after the last one shown. This is polling, not a stream. It needs no
   long-lived connection through the agent tunnel, and a line is late by at
   most one poll.
@@ -96,9 +96,9 @@ Seven built-in rules, all on by default:
 | `memory_high` | a container uses more than 90% of its memory limit |
 | `backup_failed` | a database's newest backup failed; resolves when one succeeds |
 
-slipd checks them every 30 seconds. The 2-minute grace for `service_down`
+dokd checks them every 30 seconds. The 2-minute grace for `service_down`
 and `node_offline` means a restart or a network blip does not page anyone.
-The grace is counted in memory, so a slipd restart starts it again, which only
+The grace is counted in memory, so a dokd restart starts it again, which only
 delays an alert.
 
 An alert is a row in `alerts`, identified by its rule and its subject (a
@@ -112,21 +112,21 @@ sending anything. Resolved alerts are kept 30 days.
 
 - **Discord:** the URL must be an `https` Discord webhook
   (`discord.com/api/webhooks/…`, also `discordapp.com` and the
-  `ptb.` and `canary.` hosts). Slipway posts one embed: red while firing,
-  green once resolved, linking to the service in the Control Center when slipd
+  `ptb.` and `canary.` hosts). DokForge posts one embed: red while firing,
+  green once resolved, linking to the service in the Control Center when dokd
   knows its public URL. Mentions are switched off, because an alert's message
   can contain a container's text.
 - **Webhook:** any `http` or `https` URL gets a JSON body,
   `{type, alert, rule_name, url}`, where `type` is `alert.firing`,
   `alert.resolved` or `alert.test`. Each request is signed:
-  `X-Slipway-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<body>">`, keyed
-  with a secret Slipway makes and shows once. The timestamp is in
-  `X-Slipway-Timestamp`, so a receiver can refuse old or replayed requests.
+  `X-Dokforge-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<body>">`, keyed
+  with a secret DokForge makes and shows once. The timestamp is in
+  `X-Dokforge-Timestamp`, so a receiver can refuse old or replayed requests.
 
 Sends time out after 10 seconds and do not follow redirects, so an alert
 cannot be sent somewhere the user did not set. Each channel records when it
 last sent and the last error. A **Send test** button and
-`slip alerts channel test` check a channel on the spot. The API never shows a
+`dok alerts channel test` check a channel on the spot. The API never shows a
 channel's full URL, because a Discord webhook URL contains its token, and
 never shows a webhook's secret after it is made. Up to 20 channels.
 
@@ -135,7 +135,7 @@ never shows a webhook's secret after it is made. Up to 20 channels.
 - One dashboard covers what took three extra tools, and a fresh install alerts
   on the common failures with no setup beyond adding a channel.
 - Metrics cost each node one Docker API call per container every 10 seconds,
-  and slipd one insert per node a minute.
+  and dokd one insert per node a minute.
 - Rules are fixed. Thresholds per service, more channels (email, Slack,
   Telegram) and uptime checks against a service's public URL are later work.
 - Log search reads only what Docker still holds for the container. A

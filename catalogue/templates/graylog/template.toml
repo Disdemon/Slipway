@@ -5,7 +5,7 @@ website = "https://graylog.org/"
 tags = ["monitoring", "logging"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["graylog.GRAYLOG_ADMIN_PASSWORD", "graylog.GRAYLOG_PASSWORD_SECRET"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.graylog]

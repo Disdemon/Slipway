@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func TestScopedTokens(t *testing.T) {
 	a := newFakeAuth()
 	a.tokens = map[string]state.APIToken{
-		"slp_readonly": {ID: "tok_r", Name: "agent", ReadOnly: true},
-		"slp_shop":     {ID: "tok_s", Name: "shop agent", Projects: []string{"shop"}},
+		"dok_readonly": {ID: "tok_r", Name: "agent", ReadOnly: true},
+		"dok_shop":     {ID: "tok_s", Name: "shop agent", Projects: []string{"shop"}},
 	}
 	h := NewHandler(&fakeControlPlane{}, Options{Auth: a, Log: slog.New(slog.DiscardHandler)})
 	call := func(token, method, path, body string) int {
@@ -31,14 +31,14 @@ func TestScopedTokens(t *testing.T) {
 		want                      int
 	}{
 		// The owner's read-only token looks but changes nothing.
-		{"slp_readonly", "GET", "/api/v1/projects/default/services", "", 200},
-		{"slp_readonly", "POST", "/api/v1/projects/default/services/web/redeploy", "", 403},
-		{"slp_readonly", "GET", "/api/v1/audit", "", 403},
+		{"dok_readonly", "GET", "/api/v1/projects/default/services", "", 200},
+		{"dok_readonly", "POST", "/api/v1/projects/default/services/web/redeploy", "", 403},
+		{"dok_readonly", "GET", "/api/v1/audit", "", 403},
 		// The owner's shop token is a Developer on shop alone.
-		{"slp_shop", "GET", "/api/v1/projects/default/services", "", 404},
-		{"slp_shop", "POST", "/api/v1/projects/shop/eject", `{}`, 200},
-		{"slp_shop", "POST", "/api/v1/projects/shop/eject", `{"with_secrets":true}`, 403},
-		{"slp_shop", "GET", "/api/v1/members", "", 403},
+		{"dok_shop", "GET", "/api/v1/projects/default/services", "", 404},
+		{"dok_shop", "POST", "/api/v1/projects/shop/eject", `{}`, 200},
+		{"dok_shop", "POST", "/api/v1/projects/shop/eject", `{"with_secrets":true}`, 403},
+		{"dok_shop", "GET", "/api/v1/members", "", 403},
 		// The full token still can.
 		{testToken, "GET", "/api/v1/members", "", 200},
 	} {
@@ -66,11 +66,11 @@ func TestScopedTokens(t *testing.T) {
 	// A scoped token makes tokens no wider than itself, and revokes only
 	// itself.
 	soon := time.Now().Add(48 * time.Hour)
-	a.tokens["slp_soon"] = state.APIToken{ID: "tok_t", Name: "temp", ExpiresAt: &soon}
+	a.tokens["dok_soon"] = state.APIToken{ID: "tok_t", Name: "temp", ExpiresAt: &soon}
 	for token, check := range map[string]func(auth.TokenSpec) bool{
-		"slp_readonly": func(s auth.TokenSpec) bool { return s.ReadOnly },
-		"slp_shop":     func(s auth.TokenSpec) bool { return !s.ReadOnly && len(s.Projects) == 1 && s.Projects[0] == "shop" },
-		"slp_soon":     func(s auth.TokenSpec) bool { return s.ExpiresIn > 47*time.Hour && s.ExpiresIn <= 48*time.Hour },
+		"dok_readonly": func(s auth.TokenSpec) bool { return s.ReadOnly },
+		"dok_shop":     func(s auth.TokenSpec) bool { return !s.ReadOnly && len(s.Projects) == 1 && s.Projects[0] == "shop" },
+		"dok_soon":     func(s auth.TokenSpec) bool { return s.ExpiresIn > 47*time.Hour && s.ExpiresIn <= 48*time.Hour },
 		testToken:      func(s auth.TokenSpec) bool { return !s.ReadOnly && s.Projects == nil && s.ExpiresIn == 0 },
 	} {
 		a.spec = auth.TokenSpec{}
@@ -78,10 +78,10 @@ func TestScopedTokens(t *testing.T) {
 			t.Errorf("%s made %+v (%d)", token, a.spec, code)
 		}
 	}
-	if code := call("slp_shop", "DELETE", "/api/v1/tokens/tok_1", ""); code != http.StatusForbidden {
+	if code := call("dok_shop", "DELETE", "/api/v1/tokens/tok_1", ""); code != http.StatusForbidden {
 		t.Errorf("scoped token revoked another: %d", code)
 	}
-	if code := call("slp_shop", "DELETE", "/api/v1/tokens/current", ""); code != http.StatusNoContent {
+	if code := call("dok_shop", "DELETE", "/api/v1/tokens/current", ""); code != http.StatusNoContent {
 		t.Errorf("scoped token could not revoke itself: %d", code)
 	}
 }

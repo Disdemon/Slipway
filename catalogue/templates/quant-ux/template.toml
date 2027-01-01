@@ -5,7 +5,7 @@ website = "https://www.quant-ux.com/"
 tags = ["design", "ux", "prototyping", "user-research", "analytics"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["quant-ux-qux-be.QUX_JWT_PASSWORD", "quant-ux-qux-be.QUX_MAIL_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [[inputs]]
   key = "quant_ux_qux_ws_domain"

@@ -328,7 +328,7 @@ function GateScreen({ title, children, onSignOut }: { title: string; children: R
   return (
     <main className="flex min-h-screen items-center justify-center bg-canvas p-6 text-zinc-100">
       <div className="w-full max-w-sm space-y-5">
-        <div className="flex items-center gap-2.5 font-semibold"><Mark /> Slipway</div>
+        <div className="flex items-center gap-2.5 font-semibold"><Mark /> DokForge</div>
         <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
         {children}
         <button type="button" onClick={onSignOut} className="text-sm text-zinc-500 hover:text-zinc-300">Sign out</button>

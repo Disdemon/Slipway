@@ -15,17 +15,17 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/uptime"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestSleepAgainstRealDocker puts a real app behind a real Caddy to sleep,
 // and has many visitors wake it at once: none may get an error.
 func TestSleepAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -36,7 +36,7 @@ func TestSleepAgainstRealDocker(t *testing.T) {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
-	nodeID, network := "test-"+suffix, "slipway-test-"+suffix
+	nodeID, network := "test-"+suffix, "dokforge-test-"+suffix
 	dir := t.TempDir()
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -62,7 +62,7 @@ func TestSleepAgainstRealDocker(t *testing.T) {
 	desired := Desired{Known: true, Generation: 1,
 		Workloads: []workload.Spec{{Name: app, Image: "busybox:1.37",
 			// It takes a second to be ready, as apps do.
-			Command: []string{"sh", "-c", "sleep 1; mkdir -p /www && echo hello-slipway > /www/index.html && exec httpd -f -p 8080 -h /www"}}},
+			Command: []string{"sh", "-c", "sleep 1; mkdir -p /www && echo hello-dokforge > /www/index.html && exec httpd -f -p 8080 -h /www"}}},
 		Routes: []*agentv1.Route{{Domain: domain, Workload: app, Port: 8080}},
 		Sleep:  map[string]time.Duration{app: 2 * time.Second},
 	}
@@ -81,7 +81,7 @@ func TestSleepAgainstRealDocker(t *testing.T) {
 	}
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired }, Serving: w.Serving, Sleep: sleeper,
-		Dir: filepath.Join(dir, "proxy"), Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: filepath.Join(dir, "proxy"), Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: httpsPort, Log: log, PullTimeout: 2 * time.Minute,
 	}
 	pass := func() {
@@ -129,7 +129,7 @@ func TestSleepAgainstRealDocker(t *testing.T) {
 		for i := range 25 {
 			wg.Go(func() {
 				resp, body, err := get("visitor")
-				if err != nil || resp.StatusCode != http.StatusOK || body != "hello-slipway" {
+				if err != nil || resp.StatusCode != http.StatusOK || body != "hello-dokforge" {
 					t.Errorf("round %d: visitor %d got %v %q, %v", round, i, resp, body, err)
 				}
 			})
@@ -144,7 +144,7 @@ func TestSleepAgainstRealDocker(t *testing.T) {
 	if err := <-served; err != nil {
 		t.Fatal(err)
 	}
-	if resp, body, err := get("visitor"); err != nil || resp.StatusCode != http.StatusOK || body != "hello-slipway" {
+	if resp, body, err := get("visitor"); err != nil || resp.StatusCode != http.StatusOK || body != "hello-dokforge" {
 		t.Fatalf("without the agent: %v %q, %v", resp, body, err)
 	}
 }

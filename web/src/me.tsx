@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import { can, type Role, type User } from './api'
 
 // MeContext is the signed-in member, for pages that show only what their
-// role allows (ADR-031). slipd checks every request anyway.
+// role allows (ADR-031). dokd checks every request anyway.
 export const MeContext = createContext<User | null>(null)
 
 export const useMe = () => useContext(MeContext)

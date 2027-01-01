@@ -15,7 +15,7 @@ export const domainHint = (host: string) => cleanHost(host).endsWith('.sslip.io'
   ? 'Works without any DNS setup. It is tied to this server, so it stops working if the app moves to another one.'
   : 'Point its DNS at your server. HTTPS is set up for you.'
 
-// FreeAddress asks slipd for an address that needs no DNS, and hands it on.
+// FreeAddress asks dokd for an address that needs no DNS, and hands it on.
 export function FreeAddress({ project, env, name, onPick }: { project: string; env: string; name: string; onPick: (host: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -71,7 +71,7 @@ export function AddDomain({ s, onAdded, onCancel }: { s: Service; onAdded: () =>
   const ideas = zones.map((z) => `${sub}.${z}`).filter((d) => !dns.data?.hosts.some((h) => h.host === d)).slice(0, 3)
   const taken = !!free?.host && s.domains.some((d) => d.host === free.host)
   const host = mode === 'free' ? (taken ? '' : free?.host ?? '') : cleanHost(own)
-  // Slipway serves a website without a container itself, at no port.
+  // DokForge serves a website without a container itself, at no port.
   const site = !!s.spec.site
   const p = port === '' || site ? 80 : Number(port)
   const valid = host !== '' && p >= 1 && p <= 65535

@@ -25,7 +25,7 @@ someone, how is each project, what happened last, and how are the servers.
   hour a bar, beside its apps and their state.
 - **Latest activity** is the timeline (ADR-043) of all the projects the member
   can reach.
-- **What is still to set up** is for admins: an update, backups of Slipway
+- **What is still to set up** is for admins: an update, backups of DokForge
   itself, somewhere to send alerts. Each can be hidden, in that browser.
 
 One new call, `GET /api/v1/overview`, returns the requests and events of the
@@ -34,7 +34,7 @@ did something. The rest comes from calls the dashboard already made.
 
 ## Consequences
 
-- "All is well" is about what Slipway can see: containers, health checks,
+- "All is well" is about what DokForge can see: containers, health checks,
   servers, alerts. An app that answers with the wrong page is not among it.
 - An alert rule that is switched off does not reach the inbox, but an app that
   is down is still listed here.

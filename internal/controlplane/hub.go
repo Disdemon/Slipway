@@ -353,7 +353,7 @@ func (h *hub) notify(nodeID string) {
 }
 
 // status reports whether a node has a stream open, and when it was last
-// connected or disconnected (nil if never seen since slipd started).
+// connected or disconnected (nil if never seen since dokd started).
 func (h *hub) status(nodeID string) (bool, *time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

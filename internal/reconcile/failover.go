@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/failover"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/failover"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // A database with a second copy on another server: its image, which each
@@ -49,7 +49,7 @@ func (w *Workloads) makeFailoverImage(ctx context.Context, image, base string) e
 		}
 	}
 	w.Log.Info("making image", "image", image, "from", base)
-	name := "slipway-make-" + strings.NewReplacer("/", "-", ":", "-", ".", "-").Replace(image)
+	name := "dokforge-make-" + strings.NewReplacer("/", "-", ":", "-", ".", "-").Replace(image)
 	// What a stopped agent left.
 	if err := maker.RemoveContainerVolumes(ctx, name); err != nil {
 		return err

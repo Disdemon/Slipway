@@ -32,7 +32,7 @@ export const engineSpecs: Record<Engine, { image: string; version: string; port:
   garage: { image: 'dxflrs/garage:v', version: '2.6.0', port: 3900, path: '/var/lib/garage', env: { GARAGE_DEFAULT_BUCKET: 'files', AWS_REGION: 'us-east-1' }, secrets: ['GARAGE_DEFAULT_ACCESS_KEY', 'GARAGE_DEFAULT_SECRET_KEY', 'GARAGE_RPC_SECRET'] },
 }
 
-// databaseSpec is what Slipway makes of "a Postgres, please".
+// databaseSpec is what DokForge makes of "a Postgres, please".
 export function databaseSpec(name: string, d: Database): { spec: Spec; secrets: string[] } {
   const e = engineSpecs[d.engine]
   return { spec: { name, image: e.image + (d.version || e.version), env: { ...e.env }, volumes: [{ name: `${name}-data`, path: e.path }] }, secrets: e.secrets }
@@ -170,7 +170,7 @@ const files = Object.fromEntries(['AWS_ENDPOINT_URL_S3', 'AWS_ACCESS_KEY_ID', 'A
 export const BATCH = 'MAIL_BATCH_SIZE'
 export const tooMuch = (s: Service) => s.name === 'worker' && (115 + 0.058 * Number(s.spec.env?.[BATCH] ?? 0)) * MiB > (s.spec.memory_bytes || Infinity)
 export const crash = (s: Service, at = Date.now()): Trouble => ({
-  kind: 'crash_loop', ongoing: true, at: iso(at), text: `It keeps running out of memory. Its limit is ${Math.round((s.spec.memory_bytes ?? 0) / MiB)} MiB. Slipway stops it and tries again every 5 minutes.`,
+  kind: 'crash_loop', ongoing: true, at: iso(at), text: `It keeps running out of memory. Its limit is ${Math.round((s.spec.memory_bytes ?? 0) / MiB)} MiB. DokForge stops it and tries again every 5 minutes.`,
 })
 export const BROKE_AT = Date.now() - 34 * MIN
 // spells are when it crashed, so that its logs and charts agree.
@@ -181,7 +181,7 @@ function shop() {
   const project = 'storefront'
   make({
     project, name: 'web', code: 'storefront', port: 3000, domains: [{ host: 'shop.example.com', port: 3000, rules: { headers: [{ action: 'set', name: 'X-Frame-Options', value: 'DENY' }] } }, { host: 'www.example.com', port: 3000, rules: { redirects: [{ to: 'https://shop.example.com', status: 301 }] } }],
-    vars: { NODE_ENV: 'production', API_URL: 'http://${{api.SLIPWAY_PRIVATE_HOST}}:4000', PUBLIC_NAME: '${{shared.SHOP_NAME}}' }, secrets: ['SESSION_SECRET'],
+    vars: { NODE_ENV: 'production', API_URL: 'http://${{api.DOKFORGE_PRIVATE_HOST}}:4000', PUBLIC_NAME: '${{shared.SHOP_NAME}}' }, secrets: ['SESSION_SECRET'],
     spec: { memory_bytes: 512 * MiB, cpu_millis: 1000, trace: { every: 16 } }, load: { cpu: 34, memory: 236 * MiB, requests: 460, ms: 46 }, history: { count: 57, every: 31, last: 3.2, titles: storefrontWork },
     more: { replicas: 3, autoscale: { min: 2, max: 6, cpu_percent: 70 }, autoscale_status: { replicas: 3, wanted: 3, cpu_percent: 41, measured_at: ago(40_000) }, build_vars: { PUBLIC_NAME: 'build' } },
   })
@@ -221,14 +221,14 @@ function shop() {
 
   const env = 'staging'
   const asleep = { state: 'asleep', current: true, sleep: { asleep_since: ago(4 * HOUR), wake_ms: 1900 } }
-  make({ project, env, name: 'web', node: 'fra-2', code: 'storefront', port: 3000, domains: [{ host: 'staging.shop.example.com', port: 3000, rules: { basic_auth: [{ username: 'acme', password_set: true }] } }], vars: { NODE_ENV: 'production', API_URL: 'http://${{api.SLIPWAY_PRIVATE_HOST}}:4000', PUBLIC_NAME: '${{shared.SHOP_NAME}}' }, secrets: ['SESSION_SECRET'], spec: { memory_bytes: 512 * MiB }, load: { cpu: 2, memory: 180 * MiB, requests: 3, ms: 60 }, history: { count: 88, every: 19, last: 5, titles: storefrontWork }, more: { sleep_after_minutes: 60, status: asleep } })
+  make({ project, env, name: 'web', node: 'fra-2', code: 'storefront', port: 3000, domains: [{ host: 'staging.shop.example.com', port: 3000, rules: { basic_auth: [{ username: 'acme', password_set: true }] } }], vars: { NODE_ENV: 'production', API_URL: 'http://${{api.DOKFORGE_PRIVATE_HOST}}:4000', PUBLIC_NAME: '${{shared.SHOP_NAME}}' }, secrets: ['SESSION_SECRET'], spec: { memory_bytes: 512 * MiB }, load: { cpu: 2, memory: 180 * MiB, requests: 3, ms: 60 }, history: { count: 88, every: 19, last: 5, titles: storefrontWork }, more: { sleep_after_minutes: 60, status: asleep } })
   make({ project, env, name: 'api', node: 'fra-2', code: 'shop-api', port: 4000, vars: { LOG_LEVEL: 'debug', DATABASE_URL: shopDB, REDIS_URL: cache }, secrets: ['JWT_SECRET', 'PAYMENT_KEY'], spec: { memory_bytes: 512 * MiB }, load: { cpu: 3, memory: 190 * MiB, requests: 0, ms: 0 }, history: { count: 63, every: 28, last: 9, titles: apiWork } })
   make({ project, env, name: 'shop-db', node: 'fra-2', database: { engine: 'postgres', version: '17' }, load: { cpu: 2, memory: 96 * MiB, requests: 0, ms: 0 } })
   make({ project, env, name: 'cache', node: 'fra-2', database: { engine: 'redis', version: '7.4' }, load: { cpu: 1, memory: 12 * MiB, requests: 0, ms: 0 } })
 
   const pr = { preview: true, sleep_after_minutes: 30 }
   const fresh = { count: 3, every: 1.6, last: 1.2, titles: ['Check the balance of a gift card', 'Buy a gift card', 'Gift cards at the checkout'] }
-  make({ project, env: 'pr-42', name: 'web', node: 'fra-2', code: 'storefront', port: 3000, domains: [{ host: 'web-pr-42.preview.example.com', port: 3000 }], vars: { NODE_ENV: 'production', API_URL: 'http://${{api.SLIPWAY_PRIVATE_HOST}}:4000' }, load: { cpu: 3, memory: 170 * MiB, requests: 6, ms: 70 }, history: fresh, more: pr })
+  make({ project, env: 'pr-42', name: 'web', node: 'fra-2', code: 'storefront', port: 3000, domains: [{ host: 'web-pr-42.preview.example.com', port: 3000 }], vars: { NODE_ENV: 'production', API_URL: 'http://${{api.DOKFORGE_PRIVATE_HOST}}:4000' }, load: { cpu: 3, memory: 170 * MiB, requests: 6, ms: 70 }, history: fresh, more: pr })
   make({ project, env: 'pr-42', name: 'api', node: 'fra-2', code: 'shop-api', port: 4000, vars: { DATABASE_URL: shopDB }, load: { cpu: 2, memory: 160 * MiB, requests: 0, ms: 0 }, history: { count: 1, every: 1, last: 5, titles: apiWork }, more: pr })
   make({ project, env: 'pr-42', name: 'shop-db', node: 'fra-2', database: { engine: 'postgres', version: '17' }, load: { cpu: 1, memory: 60 * MiB, requests: 0, ms: 0 }, history: { count: 1, every: 1, last: 5 }, more: { preview: true } })
 }
@@ -236,7 +236,7 @@ function shop() {
 function others() {
   make({
     project: 'blog', name: 'ghost', node: 'fra-2', image: 'ghost:6.84.0-alpine', domains: [{ host: 'blog.example.com', port: 2368 }], secrets: [],
-    vars: { url: '${{ghost.SLIPWAY_PUBLIC_URL}}', database__client: 'mysql', database__connection__host: '${{ghost-db.SLIPWAY_PRIVATE_HOST}}', database__connection__user: '${{ghost-db.MYSQL_USER}}', database__connection__password: '${{ghost-db.MYSQL_PASSWORD}}', database__connection__database: '${{ghost-db.MYSQL_DATABASE}}' },
+    vars: { url: '${{ghost.DOKFORGE_PUBLIC_URL}}', database__client: 'mysql', database__connection__host: '${{ghost-db.DOKFORGE_PRIVATE_HOST}}', database__connection__user: '${{ghost-db.MYSQL_USER}}', database__connection__password: '${{ghost-db.MYSQL_PASSWORD}}', database__connection__database: '${{ghost-db.MYSQL_DATABASE}}' },
     spec: { volumes: [{ name: 'ghost-content', path: '/var/lib/ghost/content' }], memory_bytes: 512 * MiB }, load: { cpu: 7, memory: 214 * MiB, requests: 34, ms: 88 }, history: { count: 9, every: 24 * 15, last: 24 * 13 },
     more: { stack: 'ghost', volume_backup: { schedule: 'daily', keep: 7 } },
   })

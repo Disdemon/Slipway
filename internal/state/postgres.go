@@ -17,8 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // placementLockID is the advisory lock held by every transaction that
@@ -397,11 +397,11 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string, services
 			return err
 		}
 		if previews > 0 {
-			return kindError(ErrConflict, fmt.Errorf("project %s still has %d preview(s); turn them off with: slip previews disable --project %s", name, previews, name))
+			return kindError(ErrConflict, fmt.Errorf("project %s still has %d preview(s); turn them off with: dok previews disable --project %s", name, previews, name))
 		}
 		if found != services {
 			if services == 0 {
-				return kindError(ErrConflict, fmt.Errorf("project %s still has %d service(s); to delete them too: slip projects rm --services %d %s", name, found, found, name))
+				return kindError(ErrConflict, fmt.Errorf("project %s still has %d service(s); to delete them too: dok projects rm --services %d %s", name, found, found, name))
 			}
 			return kindError(ErrConflict, fmt.Errorf("project %s has %d service(s) now, not %d: nothing was deleted", name, found, services))
 		}
@@ -864,7 +864,7 @@ type serviceSettings struct {
 	dataVolume string
 }
 
-// carryDigest keeps the version Slipway looked up with the image it was
+// carryDigest keeps the version DokForge looked up with the image it was
 // looked up for, whoever saves the service without knowing it.
 func carryDigest(from workload.Spec, to *workload.Spec) {
 	switch {
@@ -978,7 +978,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		}
 		svc = Service{ID: newID("svc"), Project: project, Environment: env, Name: spec.Name, CreatedAt: now, Replicas: 1}
 	}
-	// A database stays one; Slipway keeps its image, volume and variables
+	// A database stays one; DokForge keeps its image, volume and variables
 	// right, and makes its passwords when it is new.
 	if found && settings.database == nil && existing.Database != nil && settings.git == nil {
 		settings.database = existing.Database
@@ -1029,7 +1029,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		settings.secrets = maps.Clone(settings.initialSecrets)
 	}
 	if settings.git != nil && spec.Image == "" && found {
-		// The image is Slipway's: the last build's, or until the first build
+		// The image is DokForge's: the last build's, or until the first build
 		// the image the service ran before.
 		spec.Image = existing.Spec.Image
 	}
@@ -1141,10 +1141,10 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		return svc, change, kindError(ErrInvalid, err)
 	}
 	if spec.PreDeploy != nil && settings.database != nil {
-		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no pre-deploy command; set it on the service that uses it"))
+		return svc, change, kindError(ErrInvalid, errors.New("a database DokForge runs takes no pre-deploy command; set it on the service that uses it"))
 	}
 	if len(spec.Files) > 0 && settings.database != nil && !settings.database.KeepsFiles() {
-		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no config files"))
+		return svc, change, kindError(ErrInvalid, errors.New("a database DokForge runs takes no config files"))
 	}
 	if spec.Site != nil {
 		probe := svc
@@ -1191,7 +1191,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if found && len(existing.Spec.Volumes) > 0 && len(spec.Volumes) > 0 && existing.WasPlaced && existing.NodeID != "" &&
 		pinnedNode != "" && pinnedNode != existing.NodeID {
 		return svc, change, kindError(ErrInvalid, fmt.Errorf(
-			"%s keeps files on its server, and would start without them on another; move it with its files with: slip move %s <server>", existing.Label(), svc.Name))
+			"%s keeps files on its server, and would start without them on another; move it with its files with: dok move %s <server>", existing.Label(), svc.Name))
 	}
 	svc.UpdatedAt = now
 	if err := s.checkNamesFree(ctx, tx, e.id, svc); err != nil {
@@ -1240,7 +1240,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if found && spec.StopFirst && existing.WasPlaced && existing.NodeID != "" && nodeID != "" && nodeID != existing.NodeID &&
 		svc.Replicas <= 1 && svc.Autoscale == nil {
 		return svc, change, kindError(ErrInvalid, fmt.Errorf(
-			"%s must never run twice, and would for a moment if it changed servers this way; move it with: slip move %s <server>", svc.Label(), svc.Name))
+			"%s must never run twice, and would for a moment if it changed servers this way; move it with: dok move %s <server>", svc.Label(), svc.Name))
 	}
 	svc.NodeID = nodeID
 	svc.WasPlaced = svc.WasPlaced || placed
@@ -1454,7 +1454,7 @@ func nonNil(m map[string]string) map[string]string {
 	return m
 }
 
-// ownImage refuses an image Slipway built for another project: who may change
+// ownImage refuses an image DokForge built for another project: who may change
 // one project may not be allowed to see the other's code.
 func ownImage(ctx context.Context, tx pgx.Tx, projectID, image string) error {
 	var own bool
@@ -1532,7 +1532,7 @@ func useVolumes(ctx context.Context, tx pgx.Tx, svc Service) error {
 
 // leaveVolumes writes down the volumes of the services cond matches, which
 // are about to be deleted, and what opens the databases among them. Those
-// saved before Slipway kept this list are not in it yet.
+// saved before DokForge kept this list are not in it yet.
 func (s *PostgresStore) leaveVolumes(ctx context.Context, tx pgx.Tx, cond string, args ...any) error {
 	services, err := s.listServices(ctx, tx, cond, args...)
 	if err != nil {
@@ -1661,7 +1661,7 @@ func (s *PostgresStore) chooseNodeAvoiding(ctx context.Context, tx pgx.Tx, svc S
 	// A service built from git runs anywhere: its builder's registry serves
 	// the image to the other servers. See docs/adr/0017-registry.md.
 	if svc.Git != nil && builders == 0 {
-		return "", false, errors.New("no server builds images yet; choose one on the Servers page, or with: slip nodes builder <server>")
+		return "", false, errors.New("no server builds images yet; choose one on the Servers page, or with: dok nodes builder <server>")
 	}
 
 	var candidates []string

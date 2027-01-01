@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestContainerConfigFiles(t *testing.T) {
@@ -37,10 +37,10 @@ func TestContainerConfigSettings(t *testing.T) {
 	}
 }
 
-// TestFilesInRealDocker runs when SLIPWAY_DOCKER_TESTS=1, as CI sets.
+// TestFilesInRealDocker runs when DOKFORGE_DOCKER_TESTS=1, as CI sets.
 func TestFilesInRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -97,10 +97,10 @@ func TestFilesInRealDocker(t *testing.T) {
 	}
 }
 
-// TestContainerSettingsInRealDocker runs when SLIPWAY_DOCKER_TESTS=1.
+// TestContainerSettingsInRealDocker runs when DOKFORGE_DOCKER_TESTS=1.
 func TestContainerSettingsInRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {

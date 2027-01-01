@@ -12,9 +12,9 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Restore drills and Postgres point-in-time recovery. See
@@ -461,7 +461,7 @@ func (cp *ControlPlane) drillConditions(ctx context.Context, svc state.Service, 
 		return err
 	}
 	if n := len(st.Gaps); n > 0 && st.Gaps[n-1].Until == nil {
-		add(RulePITRBehind, fmt.Sprintf("Part of %s's write-ahead log is missing, so it cannot be restored to a time after %s until its next base backup, which Slipway makes now.",
+		add(RulePITRBehind, fmt.Sprintf("Part of %s's write-ahead log is missing, so it cannot be restored to a time after %s until its next base backup, which DokForge makes now.",
 			svc.Label(), st.Gaps[n-1].From.UTC().Format(time.RFC3339)))
 	}
 	now := cp.now()

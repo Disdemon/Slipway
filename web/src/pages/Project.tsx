@@ -51,8 +51,8 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   // The C key opens it from anywhere in the project.
   useEffect(() => {
     const on = () => deploy && setCreating((c) => c ?? { kind: 'search' })
-    window.addEventListener('slipway:create', on)
-    return () => window.removeEventListener('slipway:create', on)
+    window.addEventListener('dokforge:create', on)
+    return () => window.removeEventListener('dokforge:create', on)
   }, [deploy])
 
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
@@ -500,7 +500,7 @@ function DeleteProject({ project: p, services, onClose }: { project: Project; se
                 <li key={s.id} className="flex items-center gap-2 rounded-lg border border-line bg-canvas py-1 pl-1 pr-2.5 text-xs text-zinc-200"><ServiceTile service={s} size="sm" />{label(s)}</li>
               ))}
             </ul>
-            {kept && <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-amber-200">You lose access to {databases.length > 0 ? 'its files and databases' : 'its files'}. They stay on the server's disk, but Slipway stops showing them{databases.length > 0 && ' and deletes the database passwords'}. Back up first if you need the data.</p>}
+            {kept && <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-amber-200">You lose access to {databases.length > 0 ? 'its files and databases' : 'its files'}. They stay on the server's disk, but DokForge stops showing them{databases.length > 0 && ' and deletes the database passwords'}. Back up first if you need the data.</p>}
             <Field label={`Type ${p.name} to confirm`}>
               <Input mono value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
             </Field>

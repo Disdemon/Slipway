@@ -4,7 +4,7 @@ import { useResource } from './live'
 import type { IconName, Tone } from './ui'
 
 // useCluster loads everything the shell and the overview pages show, again
-// whenever slipd reports a change.
+// whenever dokd reports a change.
 export function useCluster() {
   return useResource(['cluster'], async () => {
     const [services, nodes, projects] = await Promise.all([api.services(), api.nodes(), api.projects()])
@@ -26,7 +26,7 @@ export function worst(list: Service[], nodes: Map<string, Node> | Node[]): Healt
 
 const databases = /(^|\/)(postgres|postgis|mysql|mariadb|mongo|redis|valkey|keydb|clickhouse|cockroach|timescale|memcached|elasticsearch|opensearch|minio)\b/i
 
-// isStorage says that a service is file storage: Slipway runs it as it runs a
+// isStorage says that a service is file storage: DokForge runs it as it runs a
 // database, but it keeps files, over HTTP.
 export const isStorage = (s: Service) => s.database?.engine === 'garage'
 
@@ -36,13 +36,13 @@ export function kindOf(s: Service): { icon: IconName; tint: string } {
   if (isStorage(s)) return { icon: 'folder', tint: 'text-amber-300 bg-amber-400/10 ring-amber-400/20' }
   if (s.database) return { icon: 'database', tint: 'text-sky-300 bg-sky-400/10 ring-sky-400/20' }
   if (databases.test(s.spec.image)) return { icon: 'database', tint: 'text-sky-300 bg-sky-400/10 ring-sky-400/20' }
-  return { icon: 'box', tint: 'text-teal-300 bg-teal-400/10 ring-teal-400/20' }
+  return { icon: 'box', tint: 'text-zinc-300 bg-zinc-400/10 ring-zinc-400/20' }
 }
 
 const referenceRe = /\$\{\{\s*([A-Za-z0-9_.-]+?)\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}/g
 
 // takesFrom lists the services whose variables s uses, with ${{service.VAR}}.
-// Slipway does not delete those. References in secrets are not seen here.
+// DokForge does not delete those. References in secrets are not seen here.
 export function takesFrom(s: Service): string[] {
   const out = new Set<string>()
   for (const v of Object.values(s.spec.env ?? {})) {

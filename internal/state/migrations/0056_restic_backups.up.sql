@@ -11,7 +11,7 @@ CREATE TABLE backup_repositories (
     service     text NOT NULL,
     password    text NOT NULL,
     -- Where it is under the storage's prefix. The name is new with each
-    -- password, so slipd never meets a repository it cannot open.
+    -- password, so dokd never meets a repository it cannot open.
     object_key  text NOT NULL,
     -- The last time restic check found it sound.
     checked_at  timestamptz,

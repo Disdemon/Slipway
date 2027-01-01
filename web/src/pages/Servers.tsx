@@ -129,7 +129,7 @@ export function Servers() {
         <PendingServers admin={admin} />
         {admin && <section className="flex flex-col justify-center gap-3 rounded-2xl border border-dashed border-line-strong p-6 text-sm text-zinc-400">
           <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="plus" /> Add a server you have</div>
-          <p>Run one command on it, as root. It installs Docker and Slipway’s agent, and the server shows up here.
+          <p>Run one command on it, as root. It installs Docker and DokForge’s agent, and the server shows up here.
             Or <button type="button" onClick={() => setCreating(true)} className="text-zinc-200 underline">create one</button> at Hetzner or DigitalOcean.</p>
           <JoinCommand />
         </section>}

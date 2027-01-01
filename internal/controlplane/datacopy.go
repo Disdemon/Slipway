@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Copying a database from another server. See docs/adr/0104-moving-in.md.
@@ -30,7 +30,7 @@ const (
 	CopyFailed    = "failed"
 )
 
-// DataCopy is a service's last copy from elsewhere. slipd keeps it in memory,
+// DataCopy is a service's last copy from elsewhere. dokd keeps it in memory,
 // and after a restart looks it up in the audit log: nobody knows then how one
 // ended that was running.
 type DataCopy struct {
@@ -99,7 +99,7 @@ type copyDetails struct {
 	Message string `json:"message,omitempty"`
 }
 
-// lastCopy is a service's last copy, which another slipd may have begun.
+// lastCopy is a service's last copy, which another dokd may have begun.
 func (cp *ControlPlane) lastCopy(ctx context.Context, svc state.Service) (DataCopy, error) {
 	cp.copies.mu.Lock()
 	d, known := cp.copies.last[svc.ID]
@@ -134,7 +134,7 @@ func (cp *ControlPlane) lastCopy(ctx context.Context, svc state.Service) (DataCo
 	case began.IsZero():
 	case ended.Before(began):
 		d = DataCopy{Status: CopyFailed, From: from.From, StartedAt: &began, FinishedAt: &began,
-			Message: "Slipway restarted while it ran, so nobody saw how it ended. Copy it again."}
+			Message: "DokForge restarted while it ran, so nobody saw how it ended. Copy it again."}
 	default:
 		d = DataCopy{Status: how.Status, From: how.From, StartedAt: &began, FinishedAt: &ended, Message: how.Message}
 	}
@@ -195,7 +195,7 @@ func (cp *ControlPlane) startCopy(ctx context.Context, svc state.Service, from s
 		cp.auditSystem(ctx, started, svc.Project, svc.Environment, svc.Name, map[string]any{"service": svc.ID, "from": d.From})
 		end := d
 		if !cp.pass(func() { end.Status, end.Message = run(ctx) }) {
-			end.Status, end.Message = CopyFailed, "Slipway made a mistake, which its log describes. "+partial
+			end.Status, end.Message = CopyFailed, "DokForge made a mistake, which its log describes. "+partial
 		}
 		at := cp.now()
 		end.FinishedAt = &at

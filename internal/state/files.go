@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Config files: see docs/adr/0056-config-files.md.
@@ -27,7 +27,7 @@ type FileChange struct {
 func (s *PostgresStore) SetFile(ctx context.Context, project, env, name string, f FileChange, now time.Time) (Service, Change, error) {
 	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(cur Service, spec *workload.Spec, settings *serviceSettings) error {
 		if cur.Database != nil {
-			return kindError(ErrInvalid, fmt.Errorf("%s is a database: Slipway writes its configuration", cur.Label()))
+			return kindError(ErrInvalid, fmt.Errorf("%s is a database: DokForge writes its configuration", cur.Label()))
 		}
 		if strings.ContainsRune(f.Content, 0) {
 			return kindError(ErrInvalid, errors.New("only text files can be added"))

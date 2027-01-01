@@ -11,8 +11,8 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 // The social card needs an absolute URL.
 const card = new URL(base + 'demo/social.png', Astro.site).href
 const docs = (path: string) => base + path
-const repo = 'https://github.com/Disdemon/Slipway'
-const install = 'curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh'
+const repo = 'https://github.com/Disdemon/DokForge'
+const install = 'curl -fsSL https://github.com/Disdemon/DokForge/releases/latest/download/install.sh | sudo sh'
 // The dashboard itself, on made-up data (docs/adr/0093-live-demo.md).
 const demo = base + 'demo/'
 
@@ -22,7 +22,7 @@ const shop = 'projects/storefront/production'
 // Pictures are taken from the demo when the site is built
 // (scripts/demo-pictures.mjs), dark and light. Only the ones on show are fetched.
 const themes = ['dark', 'light']
-const looks = [['slipway', 'Slipway'], ['nord', 'Nord'], ['rose-pine', 'Rosé Pine'], ['everforest', 'Everforest']]
+const looks = [['dokforge', 'DokForge'], ['nord', 'Nord'], ['rose-pine', 'Rosé Pine'], ['everforest', 'Everforest']]
 
 const rest = [
   { title: 'Deploys that roll back', body: 'A new version takes traffic once it passes its health check. If it fails, the old one keeps serving.', link: 'guides/deploying/' },
@@ -33,10 +33,10 @@ const rest = [
   { title: 'Let your AI tools in, safely', body: 'Claude, Cursor and others sign in with your account, and do only what you allow.', link: 'guides/ai/' },
   { title: 'Image scanning', body: 'Turn it on to check images for known vulnerabilities each day. A serious one can stop a deploy.', link: 'guides/image-scanning/' },
   { title: 'Cron jobs', body: 'With time zones, retries, and an alert when one fails or does not run.', link: 'guides/cron-and-shell/' },
-  { title: 'Config as code, and a way out', body: 'One slipway.toml, applied on push. slip eject writes Docker Compose that runs without Slipway.', link: 'guides/compose-and-slipway-toml/' },
+  { title: 'Config as code, and a way out', body: 'One dokforge.toml, applied on push. dok eject writes Docker Compose that runs without DokForge.', link: 'guides/compose-and-dokforge-toml/' },
   { title: 'File storage', body: 'S3-compatible storage for what your apps save, on your own server.', link: 'guides/file-storage/' },
   { title: 'Scale with traffic', body: 'Replicas are added when an app gets busy, and taken away when it calms down.', link: 'guides/servers-and-scaling/' },
-  { title: 'All of it from a terminal', body: 'slip deploys, sets variables, follows logs, opens a shell and rolls back.', link: 'reference/cli/' },
+  { title: 'All of it from a terminal', body: 'dok deploys, sets variables, follows logs, opens a shell and rolls back.', link: 'reference/cli/' },
 ]
 ---
 <!doctype html>
@@ -44,10 +44,10 @@ const rest = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Slipway: push to deploy, on servers you own</title>
+    <title>DokForge: push to deploy, on servers you own</title>
     <meta name="description" content="Deploy apps, databases and preview environments to your own servers, from a canvas, a CLI or a git push." />
     <link rel="icon" href={base + 'favicon.svg'} type="image/svg+xml" />
-    <meta property="og:title" content="Slipway" />
+    <meta property="og:title" content="DokForge" />
     <script is:inline>
       // The docs keep the reader's choice in starlight-theme: use it here too.
       const t = localStorage.getItem('starlight-theme')
@@ -61,7 +61,7 @@ const rest = [
   </head>
   <body>
     <header class="nav">
-      <a class="brand" href={base}><img src={base + 'favicon.svg'} alt="" width="26" height="26" /> Slipway</a>
+      <a class="brand" href={base}><img src={base + 'favicon.svg'} alt="" width="26" height="26" /> DokForge</a>
       <nav>
         <a href={demo}>Live demo</a>
         <a href={docs('start/introduction/')}>Docs</a>
@@ -86,7 +86,7 @@ const rest = [
         <a class="shot" href={demo} aria-label="Open the live demo">
           {themes.map((t) => (
             <>
-              <img class={`${t} map`} src={`${demo}map-${t}.webp`} width="1280" height="760" loading="lazy" alt="A project in Slipway: a map of a shop's apps, databases and file storage, with who uses what and how many visitors each has" />
+              <img class={`${t} map`} src={`${demo}map-${t}.webp`} width="1280" height="760" loading="lazy" alt="A project in DokForge: a map of a shop's apps, databases and file storage, with who uses what and how many visitors each has" />
               <img class={`${t} phone`} src={`${demo}phone-${t}.webp`} width="390" height="760" loading="lazy" alt="The same project on a phone, as a list" />
             </>
           ))}
@@ -104,7 +104,7 @@ const rest = [
         </div>
         <div>
           <h2>When one breaks, see how to fix it</h2>
-          <p class="say">Slipway says what is wrong, with the last logs and a button to roll back. Add your own Claude API key, and it also proposes a fix for you to approve.</p>
+          <p class="say">DokForge says what is wrong, with the last logs and a button to roll back. Add your own Claude API key, and it also proposes a fix for you to approve.</p>
           <a class="pic" href={at(`${shop}/services/worker`)} aria-label="Open the broken app in the demo">
             <Shot name="broken" width={688} height={688} phone={760} alt="An app that keeps crashing: a proposed fix with a button to approve it, and the last versions with a button to roll back" />
           </a>
@@ -162,7 +162,7 @@ const rest = [
           {looks.map(([id, name], i) => <button type="button" data-look={id} aria-pressed={i === 0 ? 'true' : 'false'}>{name}</button>)}
         </div>
         <a class="pic" href={demo} aria-label="Open the demo">
-          {looks.map(([id, name], i) => <Shot name={`look-${id}`} look={id} hidden={i !== 0} width={1440} height={672} alt={`Slipway's home page in the theme ${name}`} />)}
+          {looks.map(([id, name], i) => <Shot name={`look-${id}`} look={id} hidden={i !== 0} width={1440} height={672} alt={`DokForge's home page in the theme ${name}`} />)}
         </a>
       </section>
 
@@ -170,7 +170,7 @@ const rest = [
         <a class="movein" href={docs('guides/moving-in/')}>
           <span>
             <strong>Already hosting your apps somewhere else?</strong>
-            Slipway can read three other platforms, two self-hosted and one in the cloud, and recreate your projects, apps, databases and domains. The old one keeps running until you switch.
+            DokForge can read three other platforms, two self-hosted and one in the cloud, and recreate your projects, apps, databases and domains. The old one keeps running until you switch.
           </span>
           <span class="more">See which, and how →</span>
         </a>
@@ -188,7 +188,7 @@ const rest = [
       <section class="section alone">
         <h2>Your apps don't depend on the dashboard</h2>
         <p class="say">
-          Each server keeps its own apps running, even while Slipway itself is down. We test that on every change: a script kills Slipway in the middle of a deploy,
+          Each server keeps its own apps running, even while DokForge itself is down. We test that on every change: a script kills DokForge in the middle of a deploy,
           cuts its connection and fills the disk, while we send two apps several requests a second. Not a single request may fail.
         </p>
         <a class="more" href={docs('reference/architecture/')}>How it is built →</a>
@@ -201,12 +201,12 @@ const rest = [
           <button type="button" data-copy={install} aria-label="Copy the install command">Copy</button>
         </div>
         <p class="hint">Ubuntu or Debian. No domain needed: the dashboard gets a free address. <a href={docs('start/install/')}>What it does</a></p>
-        <p class="early"><strong>Slipway is pre-alpha.</strong> Start on a spare server, and <a href={repo + '/issues'}>tell us what breaks</a>.</p>
+        <p class="early"><strong>DokForge is pre-alpha.</strong> Start on a spare server, and <a href={repo + '/issues'}>tell us what breaks</a>.</p>
       </section>
     </main>
 
     <footer>
-      <span>Slipway</span>
+      <span>DokForge</span>
       <a href={demo}>Live demo</a>
       <a href={docs('start/introduction/')}>Docs</a>
       <a href={docs('adr/')}>Architecture decisions</a>
@@ -237,7 +237,7 @@ const rest = [
     </script>
 
     <style is:global>
-      /* Slipway's palette: harbour teal (docs/adr/0046-website.md). Dark is
+      /* DokForge's palette: black, gray and white (docs/adr/0046-website.md). Dark is
          the default; [data-theme='light'] is set from the system or the
          switch, the same choice the docs use. */
       :root {
@@ -249,12 +249,12 @@ const rest = [
         --text: #f4f4f5;
         --muted: #a9a9b2;
         --dim: #81818b;
-        --accent: #2dd4bf;
-        --btn: #14b8a6;
-        --btn-ink: #042f2e;
-        --grad: linear-gradient(90deg, #99f6e4, #2dd4bf 55%, #0d9488);
+        --accent: #f4f4f5;
+        --btn: #f4f4f5;
+        --btn-ink: #0a0a0b;
+        --grad: linear-gradient(90deg, #d6d6da, #9a9aa3 55%, #6f6f79);
         --dot: rgba(255, 255, 255, 0.06);
-        --glow: rgba(45, 212, 191, 0.28);
+        --glow: rgba(255, 255, 255, 0.14);
         --code: #1c1c1f;
         color-scheme: dark;
       }
@@ -267,12 +267,12 @@ const rest = [
         --text: #131315;
         --muted: #4b4b53;
         --dim: #6b6b74;
-        --accent: #0f766e;
-        --btn: #0f766e;
+        --accent: #131315;
+        --btn: #131315;
         --btn-ink: #ffffff;
-        --grad: linear-gradient(90deg, #14b8a6, #0f766e 55%, #115e59);
+        --grad: linear-gradient(90deg, #3a3a40, #6b6b74 55%, #8a8a94);
         --dot: rgba(10, 10, 11, 0.08);
-        --glow: rgba(15, 118, 110, 0.18);
+        --glow: rgba(10, 10, 11, 0.14);
         --code: #ededf0;
         color-scheme: light;
       }

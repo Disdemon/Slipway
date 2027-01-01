@@ -1,4 +1,4 @@
-// Package pki is Slipway's cluster certificate authority. It issues the slipd
+// Package pki is DokForge's cluster certificate authority. It issues the dokd
 // server certificate and the client certificate each node enrolls with, and
 // verifies them. See docs/adr/0002-agent-enrollment-and-desired-state.md.
 package pki
@@ -23,13 +23,13 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/fileutil"
 )
 
 const (
 	// CAValidity is how long the cluster CA certificate is valid.
 	CAValidity = 10 * 365 * 24 * time.Hour
-	// ServerCertValidity is how long a slipd server certificate is valid.
+	// ServerCertValidity is how long a dokd server certificate is valid.
 	ServerCertValidity = 90 * 24 * time.Hour
 	// NodeCertValidity is how long a node certificate is valid.
 	NodeCertValidity = 365 * 24 * time.Hour
@@ -60,7 +60,7 @@ func NewCA(now time.Time) (*CA, error) {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "Slipway cluster CA"},
+		Subject:               pkix.Name{CommonName: "DokForge cluster CA"},
 		NotBefore:             now.Add(-clockSkew),
 		NotAfter:              now.Add(CAValidity),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
@@ -155,7 +155,7 @@ func Fingerprint(cert *x509.Certificate) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// IssueServerCert issues a certificate for slipd's agent endpoint, valid for
+// IssueServerCert issues a certificate for dokd's agent endpoint, valid for
 // the given host names and IP addresses. The returned chain includes the CA
 // certificate, which agents need to find the CA they pinned.
 func (ca *CA) IssueServerCert(hosts []string, now time.Time) (tls.Certificate, error) {
@@ -169,7 +169,7 @@ func (ca *CA) IssueServerCert(hosts []string, now time.Time) (tls.Certificate, e
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: "slipd"},
+		Subject:      pkix.Name{CommonName: "dokd"},
 		NotBefore:    now.Add(-clockSkew),
 		NotAfter:     now.Add(ServerCertValidity),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
@@ -199,7 +199,7 @@ func (ca *CA) IssueServerCert(hosts []string, now time.Time) (tls.Certificate, e
 
 // SignNodeCSR checks a node's certificate signing request and issues a client
 // certificate for it with nodeID as the subject. The subject in the CSR is
-// ignored: slipd decides the node's identity.
+// ignored: dokd decides the node's identity.
 func (ca *CA) SignNodeCSR(csrDER []byte, nodeID string, now time.Time) (*x509.Certificate, error) {
 	csr, err := x509.ParseCertificateRequest(csrDER)
 	if err != nil {
@@ -336,7 +336,7 @@ func NewNodeKey() (*ecdsa.PrivateKey, []byte, error) {
 		return nil, nil, err
 	}
 	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
-		Subject: pkix.Name{CommonName: "slip-agent"},
+		Subject: pkix.Name{CommonName: "dok-agent"},
 	}, key)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create CSR: %w", err)

@@ -14,7 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/pgtest"
+	"github.com/Disdemon/DokForge/internal/pgtest"
 )
 
 func TestSplit(t *testing.T) {
@@ -100,7 +100,7 @@ func TestMySQLAnswers(t *testing.T) {
 	reply := func(stdout string) Run {
 		return func(_ context.Context, cmd []string, input string) (string, error) {
 			sent = input
-			mark := regexp.MustCompile("AS `(slipway\\w+)`").FindStringSubmatch(input)[1]
+			mark := regexp.MustCompile("AS `(dokforge\\w+)`").FindStringSubmatch(input)[1]
 			return answer(cmd, strings.ReplaceAll(stdout, "MARK", mark), 0, ""), nil
 		}
 	}

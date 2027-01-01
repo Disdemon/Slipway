@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/sysupdate"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/sysupdate"
 )
 
 // Updates of servers' operating systems: see docs/adr/0075-server-updates.md.
@@ -18,7 +18,7 @@ type NodeSystem struct {
 	Name     string     `json:"name"`
 	Kernel   string     `json:"kernel"`
 	BootedAt *time.Time `json:"booted_at,omitempty"`
-	// Unsupported says why Slipway cannot install updates on it.
+	// Unsupported says why DokForge cannot install updates on it.
 	Unsupported string     `json:"unsupported,omitempty"`
 	CheckedAt   *time.Time `json:"checked_at,omitempty"`
 	CheckError  string     `json:"check_error,omitempty"`
@@ -31,7 +31,7 @@ type NodeSystem struct {
 	RestartRequired bool `json:"restart_required"`
 	// Automatic is set when the system installs security updates by itself.
 	Automatic bool `json:"automatic"`
-	// ControlPlane is set for the server slipd runs on.
+	// ControlPlane is set for the server dokd runs on.
 	ControlPlane bool `json:"control_plane"`
 	Installing   bool `json:"installing"`
 }

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // The project timeline; see docs/adr/0043-project-timeline.md.

@@ -5,7 +5,7 @@ website = "https://dagu.sh"
 tags = ["workflow", "automation", "scheduler", "cron", "devops"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["dagu.DAGU_AUTH_BASIC_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.dagu]

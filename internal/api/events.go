@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 // Event stream timings (ADR-008). Tests shorten them.

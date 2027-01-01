@@ -5,7 +5,7 @@ website = "https://flatnotes.io"
 tags = ["notes", "productivity", "markdown", "self-hosted", "totp", "2fa"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["flatnotes-totp.FLATNOTES_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.flatnotes-totp]

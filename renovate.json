@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Keeps what Slipway stands on up to date. Templates: each update is a pull request whose Templates workflow deploys the template it changes (docs/adr/0021-templates.md). The rest comes grouped, so there are few pull requests: the tools Slipway runs on servers once a week, libraries and CI actions once a month.",
+  "description": "Keeps what DokForge stands on up to date. Templates: each update is a pull request whose Templates workflow deploys the template it changes (docs/adr/0021-templates.md). The rest comes grouped, so there are few pull requests: the tools DokForge runs on servers once a week, libraries and CI actions once a month.",
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigestsToSemver"
@@ -16,9 +16,9 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "image = \"name:tag\" or \"name:tag@sha256:...\" in a template's slipway.toml",
+      "description": "image = \"name:tag\" or \"name:tag@sha256:...\" in a template's dokforge.toml",
       "managerFilePatterns": [
-        "/^templates/[^/]+/slipway\\.toml$/"
+        "/^templates/[^/]+/dokforge\\.toml$/"
       ],
       "matchStrings": [
         "image = \"(?<depName>[^\"@]+?):(?<currentValue>[^\":@/]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\""
@@ -61,7 +61,7 @@
     },
     {
       "customType": "regex",
-      "description": "The Postgres that holds Slipway's own data: new servers get it from the installer, the others when they upgrade",
+      "description": "The Postgres that holds DokForge's own data: new servers get it from the installer, the others when they upgrade",
       "managerFilePatterns": [
         "/^deploy/install\\.sh$/",
         "/^internal/upgrade/postgres\\.go$/"
@@ -143,13 +143,13 @@
       "labels": [
         "tools"
       ],
-      "groupName": "tools Slipway runs",
+      "groupName": "tools DokForge runs",
       "schedule": [
         "before 6am on monday"
       ]
     },
     {
-      "description": "An upgrade moves Slipway's Postgres to a newer minor version only. A new major one needs its data moved, and another Debian sorts text differently",
+      "description": "An upgrade moves DokForge's Postgres to a newer minor version only. A new major one needs its data moved, and another Debian sorts text differently",
       "matchManagers": [
         "custom.regex"
       ],
@@ -161,7 +161,7 @@
         "postgres"
       ],
       "allowedVersions": "/^17\\.[0-9]+-trixie$/",
-      "groupName": "Slipway's own Postgres"
+      "groupName": "DokForge's own Postgres"
     },
     {
       "matchPackageNames": [

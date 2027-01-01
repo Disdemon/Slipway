@@ -21,13 +21,13 @@ cannot mention `@channel` or make a link. The API shows the URL shortened,
 because it holds the webhook's token. Slack's short error words, such as
 `no_service`, are kept with a failed delivery.
 
-**Email through one SMTP server, set once.** Settings → Email (or `slip
+**Email through one SMTP server, set once.** Settings → Email (or `dok
 alerts smtp set`) takes a host, a port, the security (STARTTLS by default,
 implicit TLS, or none for a relay on the same network), an optional user
 name and password, and the from address. Saving connects and signs in
 first, like the backup bucket check, so a typo shows at once. SMTP works
 with every provider (Amazon SES, Resend, Postmark, Mailgun, Gmail,
-Microsoft 365, a company relay) without an SDK for each. Slipway signs in
+Microsoft 365, a company relay) without an SDK for each. DokForge signs in
 with PLAIN or LOGIN, and never sends a password without TLS except to this
 machine. TLS 1.2 or later, with the server's certificate checked.
 
@@ -39,7 +39,7 @@ containers cannot start a new header.
 
 **Each channel picks its rules.** A channel has a list of rules it gets,
 or none for every rule, including rules added later. New channels get every
-rule; the Alerts page and `slip alerts channel rules` change it. Tests go to
+rule; the Alerts page and `dok alerts channel rules` change it. Tests go to
 any channel. Switching a rule off (ADR-014) still stops it everywhere.
 
 **Alerts only.** No digest or weekly summary email.
@@ -61,4 +61,4 @@ any channel. Switching a rule off (ADR-014) still stops it everywhere.
 - **An SMTP server per email channel** — flexible, but the same server
   typed again for every list.
 - **One provider's HTTP API (such as Resend)** — easiest to set up, but ties
-  Slipway to that provider.
+  DokForge to that provider.

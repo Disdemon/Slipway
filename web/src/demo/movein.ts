@@ -24,8 +24,8 @@ const onServer: MoveInSurvey['projects'] = [
   ] },
   { id: 'p2', name: 'Office tools', here: 'office-tools', environments: [{ id: 'e3', name: 'production', here: 'production', items: [
     item('app', 'Uptime Kuma', 'louislam/uptime-kuma:1', { domains: ['status.example.com'], data: ['/app/data'] }),
-    item('compose', 'wiki', 'Compose file', { domains: ['wiki.example.com'], variables: 5, data: ['/app/data'], databases: [{ service: 'wiki-db', engine: 'postgres' }], notes: ['wiki: its labels for Traefik were left out: Slipway gives it its domain itself.', 'wiki: container_name was left out, so that a new version can start beside the old one.', "wiki-db: is a postgres database Slipway runs and backs up: its data is in Slipway's own volume, not wiki-db."] }),
-    item('database', 'reports', 'clickhouse/clickhouse-server:24.8', { problem: 'Slipway runs no clickhouse databases. Add one from the marketplace, or keep it where it is.' }),
+    item('compose', 'wiki', 'Compose file', { domains: ['wiki.example.com'], variables: 5, data: ['/app/data'], databases: [{ service: 'wiki-db', engine: 'postgres' }], notes: ['wiki: its labels for Traefik were left out: DokForge gives it its domain itself.', 'wiki: container_name was left out, so that a new version can start beside the old one.', "wiki-db: is a postgres database DokForge runs and backs up: its data is in DokForge's own volume, not wiki-db."] }),
+    item('database', 'reports', 'clickhouse/clickhouse-server:24.8', { problem: 'DokForge runs no clickhouse databases. Add one from the marketplace, or keep it where it is.' }),
   ] }] },
 ]
 
@@ -43,13 +43,13 @@ const atRailway: MoveInSurvey['projects'] = [
 // oldProject is one of either.
 export const oldProject = (id?: string) => [...onServer, ...atRailway].find((p) => p.id === id)!
 
-// shareServer has Dokploy on the first server, beside Slipway.
+// shareServer has Dokploy on the first server, beside DokForge.
 export const shareServer = () => { nodes[0].beside ??= {
-  platform: 'dokploy', title: 'Dokploy', ports: false, domains: [{ host: 'slip.example.com', here: true }],
+  platform: 'dokploy', title: 'Dokploy', ports: false, domains: [{ host: 'dok.example.com', here: true }],
   others: ['dokploy.example.com', ...onServer.flatMap((p) => p.environments.flatMap((e) => e.items.flatMap((i) => i.domains)))].sort(),
 } }
 
-// arrive says that Slipway has these domains now as well.
+// arrive says that DokForge has these domains now as well.
 export function arrive(node: Node, hosts: string[]) {
   const b = node.beside!
   node.beside = { ...b, others: b.others.filter((h) => !hosts.includes(h)), domains: [...b.domains, ...hosts.filter((h) => !b.domains.some((d) => d.host === h)).map((host) => ({ host, here: b.ports }))].sort((x, y) => x.host.localeCompare(y.host)) }

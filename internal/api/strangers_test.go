@@ -14,9 +14,9 @@ import (
 
 	"golang.org/x/net/websocket"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/mcpserver"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/mcpserver"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // What a stranger writes does not end up in the audit log, nor fill it.
@@ -175,7 +175,7 @@ func TestStrangersAreNotWaitedFor(t *testing.T) {
 		if body {
 			headers += "Content-Length: 9\r\n"
 		}
-		fmt.Fprintf(conn, "%s %s HTTP/1.1\r\nHost: slip.example.com\r\n%s: 1\r\n%s\r\n", method, path, RequestHeader, headers)
+		fmt.Fprintf(conn, "%s %s HTTP/1.1\r\nHost: dok.example.com\r\n%s: 1\r\n%s\r\n", method, path, RequestHeader, headers)
 		return conn, bufio.NewReader(conn)
 	}
 	member := "Cookie: " + SessionCookie + "=c-dev\r\n"

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const (
@@ -95,7 +95,7 @@ func TestGitServicesBuildOnBuildersAndRunAnywhere(t *testing.T) {
 	enroll(t, s, "n2", t0.Add(1))
 	git := GitSource{Repository: "https://github.com/acme/web"}
 
-	if _, err := putGit(t, s, workload.Spec{Name: "web"}, git, nil, ""); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "slip nodes builder") {
+	if _, err := putGit(t, s, workload.Spec{Name: "web"}, git, nil, ""); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "dok nodes builder") {
 		t.Fatalf("without builders: %v", err)
 	}
 	gen := generation(t, s, "n2")
@@ -176,7 +176,7 @@ func TestBuildLifecycle(t *testing.T) {
 
 	gen := generation(t, s, "n1")
 	b1, change, err := s.QueueBuild(ctx, svc.ID, BuildRequest{Commit: sha1, Trigger: TriggerChange, Title: "First\n\nbody"}, t0)
-	if err != nil || b1.Number != 1 || b1.Image != "slipway.local/default-web:b1-111111111111" || b1.Title != "First" ||
+	if err != nil || b1.Number != 1 || b1.Image != "dokforge.local/default-web:b1-111111111111" || b1.Title != "First" ||
 		len(change.Nodes) != 1 || generation(t, s, "n1") != gen+1 {
 		t.Fatalf("queue: %+v %+v %v", b1, change, err)
 	}
@@ -359,7 +359,7 @@ func TestGitTokenStaysWithItsRepository(t *testing.T) {
 	}
 }
 
-// Images Slipway built, and the files of what was deleted, stay with their
+// Images DokForge built, and the files of what was deleted, stay with their
 // project.
 func TestProjectsKeepApart(t *testing.T) {
 	s := openStore(t)
@@ -369,7 +369,7 @@ func TestProjectsKeepApart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	foreign := workload.Spec{Name: "web", Image: "slipway.local/shop-staging-api:b1-abc"}
+	foreign := workload.Spec{Name: "web", Image: "dokforge.local/shop-staging-api:b1-abc"}
 	if _, _, err := s.PutService(ctx, "shop", "", foreign, ServiceOptions{}, t0); !errors.Is(err, ErrInvalid) {
 		t.Errorf("ran another project's image: %v", err)
 	}

@@ -16,14 +16,14 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/s3"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/s3"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
-// fakeBucket is S3 enough for slipd: signed PUTs and DELETEs.
+// fakeBucket is S3 enough for dokd: signed PUTs and DELETEs.
 type fakeBucket struct {
 	mu      sync.Mutex
 	objects map[string]bool
@@ -101,18 +101,18 @@ func TestBackupInParts(t *testing.T) {
 		state.ServiceOptions{Database: &state.Database{Engine: "postgres"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.SetBackupStorage(ctx, state.BackupStorage{Endpoint: srv.URL, Bucket: "b", Prefix: "slip", PathStyle: true, AccessKey: "AK", SecretKey: "SK"}); err != nil {
+	if _, err := cp.SetBackupStorage(ctx, state.BackupStorage{Endpoint: srv.URL, Bucket: "b", Prefix: "dok", PathStyle: true, AccessKey: "AK", SecretKey: "SK"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cp.BackupNow(ctx, "shop", "", "db"); err != nil {
 		t.Fatal(err)
 	}
-	const key = "slip/shop/production/db/20261231T120000Z-1.dump.gz"
+	const key = "dok/shop/production/db/20261231T120000Z-1.dump.gz"
 	bucket.uploads = map[string]s3.Upload{
 		"cut off":  {Key: key, ID: "cut off", Started: now.Add(-time.Minute)},
-		"old":      {Key: "slip/shop/production/db/older.dump.gz", ID: "old", Started: now.Add(-BackupTimeout)},
-		"running":  {Key: "slip/shop/production/db/base.tar.gz", ID: "running", Started: now.Add(-time.Hour)},
-		"another":  {Key: "slip/shop/production/db2/older.dump.gz", ID: "another", Started: now.Add(-48 * time.Hour)},
+		"old":      {Key: "dok/shop/production/db/older.dump.gz", ID: "old", Started: now.Add(-BackupTimeout)},
+		"running":  {Key: "dok/shop/production/db/base.tar.gz", ID: "running", Started: now.Add(-time.Hour)},
+		"another":  {Key: "dok/shop/production/db2/older.dump.gz", ID: "another", Started: now.Add(-48 * time.Hour)},
 		"not ours": {Key: "film.mp4", ID: "not ours", Started: now.Add(-48 * time.Hour)},
 	}
 
@@ -208,7 +208,7 @@ func TestBackups(t *testing.T) {
 		t.Fatalf("denied: %v", err)
 	}
 	bucket.deny = false
-	view, err := cp.SetBackupStorage(ctx, state.BackupStorage{Endpoint: srv.URL, Bucket: "b", Prefix: "slip", PathStyle: true, AccessKey: "AK", SecretKey: "SK"})
+	view, err := cp.SetBackupStorage(ctx, state.BackupStorage{Endpoint: srv.URL, Bucket: "b", Prefix: "dok", PathStyle: true, AccessKey: "AK", SecretKey: "SK"})
 	if err != nil || !view.Configured || !view.SecretKeySet || len(bucket.objects) != 0 {
 		t.Fatalf("storage %+v %v %v", view, err, bucket.objects)
 	}
@@ -229,7 +229,7 @@ func TestBackups(t *testing.T) {
 		t.Fatal(err)
 	}
 	u, _ := url.Parse(resp.GetUrl())
-	if !strings.HasPrefix(u.Path, "/b/slip/shop/production/db/20261209T120000Z-1.dump.gz") || u.Query().Get("X-Amz-Signature") == "" ||
+	if !strings.HasPrefix(u.Path, "/b/dok/shop/production/db/20261209T120000Z-1.dump.gz") || u.Query().Get("X-Amz-Signature") == "" ||
 		u.Query().Get("X-Amz-Expires") != "3600" {
 		t.Fatalf("url %s", resp.GetUrl())
 	}
@@ -246,7 +246,7 @@ func TestBackups(t *testing.T) {
 		cp.statusWG.Wait()
 	}
 	report(1, agentv1.BackupState_BACKUP_STATE_SUCCEEDED)
-	bucket.objects["/b/slip/shop/production/db/20261209T120000Z-1.dump.gz"] = true
+	bucket.objects["/b/dok/shop/production/db/20261209T120000Z-1.dump.gz"] = true
 	list, _ := cp.ListBackups(ctx, "shop", "", "db")
 	if len(list) != 1 || list[0].Status != state.BackupSucceeded || list[0].Size != 42 {
 		t.Fatalf("list %+v", list)
@@ -269,7 +269,7 @@ func TestBackups(t *testing.T) {
 	}
 	report(2, agentv1.BackupState_BACKUP_STATE_SUCCEEDED)
 	if list, _ = cp.ListBackups(ctx, "shop", "", "db"); len(list) != 1 || list[0].Number != 2 ||
-		bucket.objects["/b/slip/shop/production/db/20261209T120000Z-1.dump.gz"] {
+		bucket.objects["/b/dok/shop/production/db/20261209T120000Z-1.dump.gz"] {
 		t.Fatalf("not expired: %+v %v", list, bucket.objects)
 	}
 

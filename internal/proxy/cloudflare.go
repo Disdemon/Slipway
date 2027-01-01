@@ -40,7 +40,7 @@ const (
 	visitorHeader = "Cf-Connecting-Ip"
 	// visitorVar holds, for a proxied domain's request, the address of whoever
 	// it says it is from. Nothing may be allowed because of it.
-	visitorVar = "slipway_visitor"
+	visitorVar = "dokforge_visitor"
 	// VisitorField is the request log's field for it.
 	VisitorField = "visitor"
 	// noCacheHeader is for Cloudflare alone, which does not pass it on.
@@ -52,7 +52,7 @@ const (
 const TunnelPort = 8088
 
 // tunnelServer is the name of the Caddy server on TunnelPort.
-const tunnelServer = "slipway-tunnel"
+const tunnelServer = "dokforge-tunnel"
 
 // visitorOf finds out who a proxied domain's request is from: whom Cloudflare
 // names if it comes from there, and whoever connected otherwise. Behind

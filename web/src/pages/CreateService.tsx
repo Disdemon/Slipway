@@ -16,13 +16,13 @@ import { RepoPicker } from './GitHub'
 import { PullsAs } from './Registries'
 import { cleanFolder, folderName } from './ServiceEditors'
 
-// Making a service from a repository or an image. Slipway looks at it first
+// Making a service from a repository or an image. DokForge looks at it first
 // and fills in the rest, so that the address of the repository is all there
 // is to give. See docs/adr/0089-first-ten-minutes.md.
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-// As slipd checks it.
+// As dokd checks it.
 const nameRe = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/
 
 // notWebsite are the ports of databases, queues and mail: an image that
@@ -61,7 +61,7 @@ function free(name: string, taken: string[]): string {
 
 const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
 
-// useLook asks slipd as someone stops typing, and keeps the answer to its
+// useLook asks dokd as someone stops typing, and keeps the answer to its
 // question only.
 function useLook<T>(key: string, ask: () => Promise<T>): { look?: T; error: string; busy: boolean } {
   const [got, setGot] = useState<{ key: string; look?: T; error: string }>({ key: '', error: '' })
@@ -85,7 +85,7 @@ function useLook<T>(key: string, ask: () => Promise<T>): { look?: T; error: stri
 // address of a database, one that is there or one to make.
 type Choice = { kind: 'text'; value: string } | { kind: 'own' } | { kind: 'database'; name: string } | { kind: 'make'; engine: Engine }
 
-// Typed is what is typed here. It wins over what Slipway finds.
+// Typed is what is typed here. It wins over what DokForge finds.
 type Typed = Unfinished & {
   name: string | null
   branch: string
@@ -150,7 +150,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
   const taken = services.map((s) => s.name)
   const name = typedName ?? free(guess(kind, kind === 'git' ? repo.url : source, context), taken)
   const named = nameRe.test(name) && !taken.includes(name)
-  // Slipway hears of pushes only to repositories that are yours.
+  // DokForge hears of pushes only to repositories that are yours.
   const foreign = !!initial.foreign && (kind === 'git' ? source : source.split(':')[0]) === initial.source
   const heard = !foreign && !!pushes.data && (/^https:\/\/github\.com\//i.test(repo.url) ? pushes.data.github : pushes.data.hosts.some((h) => repo.url.startsWith(`https://${h}/`)))
   const engine = kind === 'image' ? engineOf(source) : undefined
@@ -193,7 +193,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
   const plain = (v: LookedVariable) => !v.database && !v.own_address && !v.secret && !!v.value
   const [allVars, setAllVars] = useState(false)
   const lacks = (git.look?.databases ?? []).filter((e) => !variables.some((v) => v.database === e))
-  // A long file shows what Slipway filled in and the first few it could not.
+  // A long file shows what DokForge filled in and the first few it could not.
   const filled = choices.filter(({ v, c }) => !plain(v) && (c.kind !== 'text' || !!v.generate))
   const open = choices.filter(({ v, c }) => !plain(v) && c.kind === 'text' && !v.generate)
   const asked = [...filled, ...open.slice(0, choices.length > 12 ? 5 : 12)]
@@ -233,7 +233,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
       for (const { v, c } of choices) {
         const db = c.kind === 'database' ? c.name : c.kind === 'make' ? made.current[c.engine]! : ''
         const value = db ? `\${{${db}.${v.from ?? urlVar(c.kind === 'make' ? c.engine : services.find((s) => s.name === db)?.database?.engine)}}}`
-          : c.kind === 'own' ? (host ? `\${{${name}.SLIPWAY_PUBLIC_URL}}` : '') : c.kind === 'text' ? c.value : ''
+          : c.kind === 'own' ? (host ? `\${{${name}.DOKFORGE_PUBLIC_URL}}` : '') : c.kind === 'text' ? c.value : ''
         if (!value.trim()) continue
         if (v.secret && !harmless(value)) secrets[v.key] = value
         else vars[v.key] = value
@@ -297,7 +297,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
             <PullsAs image={source} />
             {engine ? (
               <p role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-strong bg-raised px-3.5 py-2.5 text-sm text-zinc-300">
-                <span className="min-w-0 flex-1">Slipway can run {engine.label} for you, with a password, storage and backups. The plain image has none of those, and loses its data at each deploy.</span>
+                <span className="min-w-0 flex-1">DokForge can run {engine.label} for you, with a password, storage and backups. The plain image has none of those, and loses its data at each deploy.</span>
                 <Button size="sm" variant="accent" onClick={() => { form.done(); onDatabase(engine.id) }}>Set up {engine.label}</Button>
               </p>
             ) : foreign && <p className="text-xs text-amber-300/90">Anyone can upload an image under any name. Check that {source.split('/')[0]} is who you expect.</p>}
@@ -307,19 +307,19 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
         {git.error && (
           <div className="-mt-1 space-y-1 text-xs text-rose-300" role="alert">
             <p className="break-words">{git.error}</p>
-            <p className="text-zinc-400">If it is private, <Link to="/settings#git" className="text-accent-strong underline underline-offset-2">connect your git account</Link> so that Slipway can read it.</p>
+            <p className="text-zinc-400">If it is private, <Link to="/settings#git" className="text-accent-strong underline underline-offset-2">connect your git account</Link> so that DokForge can read it.</p>
           </div>
         )}
 
         {(looking || found) && !engine && (
-          <section aria-label="What Slipway found" aria-busy={looking} className="divide-y divide-line rounded-xl border border-line bg-canvas/50 text-sm">
+          <section aria-label="What DokForge found" aria-busy={looking} className="divide-y divide-line rounded-xl border border-line bg-canvas/50 text-sm">
             {!found ? (
               <p role="status" className="flex items-center gap-2.5 px-3.5 py-3 text-zinc-400"><span className="size-2 animate-pulse rounded-full bg-accent" />Looking at {kind === 'git' ? 'the repository' : 'the image'}…</p>
             ) : (
               <>
                 {git.look && (
                   <Fact label="Build">
-                    {git.look.dockerfile ? <>With its <Mono>{git.look.dockerfile}</Mono></> : 'Slipway works out the language itself'}
+                    {git.look.dockerfile ? <>With its <Mono>{git.look.dockerfile}</Mono></> : 'DokForge works out the language itself'}
                     <span className="text-zinc-500">, {heard ? 'on every push to' : 'from'} <Mono>{branch}</Mono></span>
                   </Fact>
                 )}
@@ -460,7 +460,7 @@ function TextButton({ onClick, children }: { onClick: () => void; children: Reac
   return <button type="button" onClick={onClick} className="text-left text-xs text-accent-strong underline-offset-2 hover:underline">{children}</button>
 }
 
-// Fact is one line of what Slipway found.
+// Fact is one line of what DokForge found.
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex gap-3 px-3.5 py-2.5">

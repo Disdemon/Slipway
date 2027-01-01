@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/proxy"
 )
 
 func TestHaltingAnApp(t *testing.T) {
@@ -88,7 +88,7 @@ func TestAHaltedAppStartsWhenNobodyAsksAnyMore(t *testing.T) {
 	if got := r.running(); !slices.Contains(got, "shop-web.1.x") || slices.Contains(got, "wiki-app-1") {
 		t.Errorf("running %v", got)
 	}
-	// slipd comes back and would go on with the move.
+	// dokd comes back and would go on with the move.
 	if err := m.Hold(t.Context(), web, time.Minute); err == nil {
 		t.Error("the move goes on although the old app runs")
 	}

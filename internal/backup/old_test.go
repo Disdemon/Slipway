@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // tree are the files in a folder by their paths.
@@ -101,12 +101,12 @@ func TestCopyOldScript(t *testing.T) {
 			// Interrupted while it copied: some are there, and no mark says
 			// that all of them are.
 			half := maps.Clone(before)
-			half["0/.slipway-copy/new/a b.txt"], half["0/.slipway-copy/ready"], half["1/.slipway-copy/new/.env"] = "theirs", "", "th"
+			half["0/.dokforge-copy/new/a b.txt"], half["0/.dokforge-copy/ready"], half["1/.dokforge-copy/new/.env"] = "theirs", "", "th"
 			code, out, got = run("settle", half, "", "")
 			check("half copied", code, oldUndone, out, got, before)
 
 			// Interrupted between the two volumes' change of places.
-			swapped := map[string]string{"1/.env": "mine", "1/.slipway-copy/ready": "", "1/.slipway-copy/new/.env": "theirs", "1/.slipway-copy/new/deep/er/x": "theirs"}
+			swapped := map[string]string{"1/.env": "mine", "1/.dokforge-copy/ready": "", "1/.dokforge-copy/new/.env": "theirs", "1/.dokforge-copy/new/deep/er/x": "theirs"}
 			for n, c := range old {
 				if strings.HasPrefix(n, "0/") {
 					swapped[n] = c
@@ -117,8 +117,8 @@ func TestCopyOldScript(t *testing.T) {
 			// And within one: part of the new ones are in, and out says the
 			// old ones all left.
 			delete(swapped, "1/.env")
-			delete(swapped, "1/.slipway-copy/new/.env")
-			swapped["1/.env"], swapped["1/.slipway-copy/out"], swapped["1/.slipway-copy/before/.env"] = "theirs", "", "mine"
+			delete(swapped, "1/.dokforge-copy/new/.env")
+			swapped["1/.env"], swapped["1/.dokforge-copy/out"], swapped["1/.dokforge-copy/before/.env"] = "theirs", "", "mine"
 			code, out, got = run("settle", swapped, "", "")
 			check("half in", code, 0, out, got, old)
 
@@ -163,12 +163,12 @@ func (d *oldDocker) ListVolumes(context.Context, map[string]string) ([]docker.Vo
 
 func newOldRunner(t *testing.T, codes ...int) (*Runner, *oldDocker) {
 	r, v, _ := newVolumeRunner(t)
-	d := &oldDocker{fakeVolumeDocker: v, codes: codes, volumes: []docker.Volume{{Name: "slipway-shop-content"}, {Name: "theirs"}}}
+	d := &oldDocker{fakeVolumeDocker: v, codes: codes, volumes: []docker.Volume{{Name: "dokforge-shop-content"}, {Name: "theirs"}}}
 	r.Docker, r.TempDir = d, t.TempDir()
 	return r, d
 }
 
-var oldFolders = []OldFolder{{From: docker.Mount{Type: "volume", Source: "theirs"}, Volume: "slipway-shop-content"}}
+var oldFolders = []OldFolder{{From: docker.Mount{Type: "volume", Source: "theirs"}, Volume: "dokforge-shop-content"}}
 
 func TestCopyOld(t *testing.T) {
 	ctx := context.Background()
@@ -188,7 +188,7 @@ func TestCopyOld(t *testing.T) {
 
 	for code, want := range map[int]string{oldNoRoom: "needs about 3.0 GB", oldUndone: "Nothing here changed"} {
 		r, d = newOldRunner(t, code)
-		d.logs = "2026-12-12T10:00:00.000Z slipway-copy: room 3145728 4194304 2097152\n"
+		d.logs = "2026-12-12T10:00:00.000Z dokforge-copy: room 3145728 4194304 2097152\n"
 		if err := r.CopyOld(ctx, "shop-db", oldFolders, ""); err == nil || !strings.Contains(err.Error(), want) || held(r) || !slices.Contains(d.started, "c1") {
 			t.Errorf("%d: %v, started %v", code, err, d.started)
 		}
@@ -255,7 +255,7 @@ func TestCopyOldInterrupted(t *testing.T) {
 	} {
 		r, d := newOldRunner(t, c.codes...)
 		d.volumes = c.volumes
-		raw, _ := json.Marshal([]oldJob{{Workload: "shop-db", Held: []string{"shop-db"}, Volumes: []string{"slipway-shop-content"}}})
+		raw, _ := json.Marshal([]oldJob{{Workload: "shop-db", Held: []string{"shop-db"}, Volumes: []string{"dokforge-shop-content"}}})
 		if err := os.WriteFile(r.oldJobsFile(), raw, 0o600); err != nil {
 			t.Fatal(err)
 		}

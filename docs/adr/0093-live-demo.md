@@ -5,7 +5,7 @@
 
 ## Context
 
-Someone who hears of Slipway can read about it, but to see it they need a server
+Someone who hears of DokForge can read about it, but to see it they need a server
 and an install. The website shows a drawing of the canvas. ADR-046 planned a
 recorded tour, which was never published: it needs an instance to record, is out
 of date after the next change, and lets nobody click.
@@ -13,7 +13,7 @@ of date after the next change, and lets nobody click.
 ## Decision
 
 **The website serves the dashboard itself, at `/demo/`, with made-up answers in
-place of slipd's.** It is the same `App`, the same screens and the same styles.
+place of dokd's.** It is the same `App`, the same screens and the same styles.
 Every screen gets its data from one object, `api` in `web/src/api.ts`. The demo
 (`web/src/demo/`) replaces the functions of that object before the first screen
 is drawn, and gives the page stand-ins for `EventSource` and `WebSocket`, so that

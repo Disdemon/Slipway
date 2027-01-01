@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func services() []state.Service {
@@ -19,9 +19,9 @@ func services() []state.Service {
 		{Project: "shop", Name: "web", Domains: []state.Domain{{Host: "shop.example.com", Port: 3000}},
 			Git:   &state.GitSource{Repository: "https://github.com/acme/shop.git", Branch: "main", Context: "web", Dockerfile: "Dockerfile", Builder: "dockerfile"},
 			Build: state.BuildSummary{Commit: "0123456789abcdef0123456789abcdef01234567"},
-			Spec: workload.Spec{Name: "web", Image: "registry.slipway.internal/shop/web:b3", MemoryBytes: 512 << 20, CPUMillis: 500,
+			Spec: workload.Spec{Name: "web", Image: "registry.dokforge.internal/shop/web:b3", MemoryBytes: 512 << 20, CPUMillis: 500,
 				Env: map[string]string{"DATABASE_URL": "${{db.DATABASE_URL}}", "PRICE": "$5", "CACHE": "${{cache.REDIS_URL}}",
-					"SELF": "${{web.SLIPWAY_PUBLIC_URL}}"},
+					"SELF": "${{web.DOKFORGE_PUBLIC_URL}}"},
 				Health: &workload.HealthCheck{Path: "/healthz"}},
 			SecretKeys: []string{"STRIPE_KEY"}, Secrets: map[string]string{"STRIPE_KEY": "sk_live_'x"}},
 		{Project: "shop", Name: "db", Database: pg,
@@ -34,7 +34,7 @@ func services() []state.Service {
 				Volumes: []workload.Volume{{Name: state.DatabaseVolume, Path: redis.DataPath()}}},
 			SecretKeys: []string{"REDIS_PASSWORD"}, Secrets: map[string]string{"REDIS_PASSWORD": "pw2"}},
 		{Project: "shop", Name: "api", Git: &state.GitSource{Repository: state.UploadRepository, Dockerfile: "Dockerfile"},
-			Spec: workload.Spec{Name: "api", Image: "registry.slipway.internal/shop/api:b1"}},
+			Spec: workload.Spec{Name: "api", Image: "registry.dokforge.internal/shop/api:b1"}},
 		{Project: "shop", Name: "adminer", Spec: workload.Spec{Name: "adminer", Image: "adminer:4",
 			Ports:   []workload.Port{{HostIP: "127.0.0.1", HostPort: 8081, ContainerPort: 8080}},
 			Volumes: []workload.Volume{{Name: "sessions", Path: "/sessions", ReadOnly: true}}}},
@@ -61,7 +61,7 @@ func TestEject(t *testing.T) {
 	}
 
 	// Compose reads the file; with the secrets filled in, the references
-	// come out as Slipway resolved them.
+	// come out as DokForge resolved them.
 	f, err := compose.Load([]byte(cf), map[string]string{"WEB_STRIPE_KEY": "sk", "DB_POSTGRES_PASSWORD": "pw1", "CACHE_REDIS_PASSWORD": "pw2"})
 	if err != nil {
 		t.Fatalf("load: %v\n%s", err, cf)
@@ -75,12 +75,12 @@ func TestEject(t *testing.T) {
 	}
 	web := byName["web"]
 	for k, want := range map[string]string{
-		"DATABASE_URL":       "postgresql://app:pw1@db:5432/app",
-		"CACHE":              "redis://default:pw2@cache:6379",
-		"PRICE":              "$5",
-		"STRIPE_KEY":         "sk",
-		"SELF":               "https://shop.example.com",
-		"SLIPWAY_PUBLIC_URL": "https://shop.example.com",
+		"DATABASE_URL":        "postgresql://app:pw1@db:5432/app",
+		"CACHE":               "redis://default:pw2@cache:6379",
+		"PRICE":               "$5",
+		"STRIPE_KEY":          "sk",
+		"SELF":                "https://shop.example.com",
+		"DOKFORGE_PUBLIC_URL": "https://shop.example.com",
 	} {
 		if got := web.Environment[k]; got != want {
 			t.Errorf("web %s = %q, want %q", k, got, want)
@@ -101,7 +101,7 @@ func TestEject(t *testing.T) {
 		t.Errorf("api %+v", api.Build)
 	}
 	for _, want := range []string{"\"127.0.0.1:8081:8080\"", "sessions:/sessions:ro", "- db.shop.internal", "- shop-db",
-		"# Built from source uploaded with slip up: put it in ./api."} {
+		"# Built from source uploaded with dok up: put it in ./api."} {
 		if !strings.Contains(cf, want) && !strings.Contains(cf, strings.Trim(want, `"`)) {
 			t.Errorf("compose file lacks %q:\n%s", want, cf)
 		}
@@ -114,14 +114,14 @@ func TestEject(t *testing.T) {
 		t.Errorf("backup.sh:\n%s", backup)
 	}
 	restore := out.Files["backup/restore.sh"]
-	if !strings.Contains(restore, "docker compose cp \"$file\" db:/tmp/slipway-restore.dump") ||
-		!strings.Contains(restore, "docker compose cp \"$file\" cache:/data/slipway-restore.rdb\n  docker compose restart cache") {
+	if !strings.Contains(restore, "docker compose cp \"$file\" db:/tmp/dokforge-restore.dump") ||
+		!strings.Contains(restore, "docker compose cp \"$file\" cache:/data/dokforge-restore.rdb\n  docker compose restart cache") {
 		t.Errorf("restore.sh:\n%s", restore)
 	}
 	if !strings.Contains(out.Files["README.md"], "0 3 * * * cd /path/to/this/folder && ./backup/backup.sh db") {
 		t.Errorf("README:\n%s", out.Files["README.md"])
 	}
-	for _, want := range []string{"api: put the source slip up uploaded in ./api", "web: its health check (GET /healthz) is not ejected; deploys are no longer health-gated"} {
+	for _, want := range []string{"api: put the source dok up uploaded in ./api", "web: its health check (GET /healthz) is not ejected; deploys are no longer health-gated"} {
 		if !slices.Contains(out.Notes, want) {
 			t.Errorf("notes %q lack %q", out.Notes, want)
 		}

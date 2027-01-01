@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 var (

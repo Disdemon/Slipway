@@ -219,7 +219,7 @@ func (s *PostgresStore) FinishDiagnosis(ctx context.Context, project, env, name 
 // FailStaleDiagnoses implements Store.
 func (s *PostgresStore) FailStaleDiagnoses(ctx context.Context, before, now time.Time) (int, error) {
 	tag, err := s.pool.Exec(ctx,
-		`UPDATE diagnoses SET status = 'failed', message = 'slipd stopped before the diagnosis finished', finished_at = $2
+		`UPDATE diagnoses SET status = 'failed', message = 'dokd stopped before the diagnosis finished', finished_at = $2
 		 WHERE status = 'running' AND created_at < $1`, before, now)
 	return int(tag.RowsAffected()), err
 }

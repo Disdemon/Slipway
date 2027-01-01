@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestResolveVariables(t *testing.T) {
@@ -15,8 +15,8 @@ func TestResolveVariables(t *testing.T) {
 		{Project: "shop", Name: "db", Spec: workload.Spec{Env: map[string]string{"USER": "app"}},
 			Secrets: map[string]string{"PASSWORD": "s3cret"}},
 		{Project: "shop", Name: "web", Spec: workload.Spec{Env: map[string]string{
-			"DATABASE_URL": "postgres://${{ db.USER }}:${{db.PASSWORD}}@${{db.SLIPWAY_PRIVATE_HOST}}/shop",
-			"SELF":         "${{web.SLIPWAY_SERVICE}} in ${{web.SLIPWAY_ENVIRONMENT}}",
+			"DATABASE_URL": "postgres://${{ db.USER }}:${{db.PASSWORD}}@${{db.DOKFORGE_PRIVATE_HOST}}/shop",
+			"SELF":         "${{web.DOKFORGE_SERVICE}} in ${{web.DOKFORGE_ENVIRONMENT}}",
 			"CHAIN":        "${{web.SELF}}!",
 			"LITERAL":      "${{ not a reference }}",
 		}}},
@@ -85,7 +85,7 @@ func TestEnvironments(t *testing.T) {
 	if raw, _ := json.Marshal(db); strings.Contains(string(raw), "s3cret") {
 		t.Fatalf("the secret is in the API: %s", raw)
 	}
-	url := "postgres://${{db.POSTGRES_USER}}:${{db.POSTGRES_PASSWORD}}@${{db.SLIPWAY_PRIVATE_HOST}}/shop"
+	url := "postgres://${{db.POSTGRES_USER}}:${{db.POSTGRES_PASSWORD}}@${{db.DOKFORGE_PRIVATE_HOST}}/shop"
 	webSpec := workload.Spec{Name: "web", Image: "acme/web:1", Env: map[string]string{"DATABASE_URL": url, "LEGACY_DB": "shop-db:5432"},
 		Ports: []workload.Port{{HostPort: 8080, ContainerPort: 3000}}}
 	web, _, err := s.PutService(ctx, "shop", "", webSpec, ServiceOptions{Domains: []Domain{{Host: "shop.com", Port: 3000}}}, t0)

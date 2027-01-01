@@ -12,9 +12,9 @@ show a page while a service is being worked on. The user chose:
 
 - Redirects (301, 302, 307, 308), HTTP basic auth and response headers (add,
   set, remove), for each domain of a service, set in the service's Domains
-  tab and in `slipway.toml`.
+  tab and in `dokforge.toml`.
 - Basic auth passwords are stored hashed and never shown or exported again.
-- A maintenance switch for each service: a 503 page in Slipway's look with
+- A maintenance switch for each service: a 503 page in DokForge's look with
   the user's title and message, a `Retry-After` header and an optional list
   of addresses that still reach the app. It works while the containers are
   down, and uptime checks and alerts treat it as expected.
@@ -42,7 +42,7 @@ were.
 ### Uptime checks behind a password
 
 The automatic check of a domain (ADR-041) has no password, so a 401 counts as
-up for a protected domain, and for one that redirects to it. slipd decides
+up for a protected domain, and for one that redirects to it. dokd decides
 this as results arrive, so servers and probes need nothing new. Such a check
 no longer sees whether the app is up, which the dashboard and CLI say. A check
 with an expected status goes by that.
@@ -73,7 +73,7 @@ do not (ADR-005): the upstreams are looked up as before.
 ### Maintenance mode
 
 The proxy answers with a static page it holds in its configuration, so it
-needs no container and no slipd: status 503, `Retry-After` (10 minutes
+needs no container and no dokd: status 503, `Retry-After` (10 minutes
 unless set), `Cache-Control: no-store`, and a page with the title and
 message that follows the visitor's light or dark setting (ADR-047). A
 domain with maintenance mode or a redirect has a route even when nothing
@@ -90,12 +90,12 @@ for the proxies to hear of it, are not counted, since they saw the page.
 
 ### Passwords
 
-A password is hashed with bcrypt in slipd as it arrives. Only the hash is
+A password is hashed with bcrypt in dokd as it arrives. Only the hash is
 stored and sent to agents; the API says whether a user has a password and
 nothing more, and the audit log never holds one. A change that names a user
 without a password keeps theirs.
 
-`slipway.toml` (ADR-020) names the users of a domain, never their passwords:
+`dokforge.toml` (ADR-020) names the users of a domain, never their passwords:
 
 ```toml
 [services.web.domain_rules."example.com"]
@@ -107,20 +107,20 @@ remove_headers = ["Server"]
 
 A domain's table replaces its rules, so an empty table removes them; a
 domain without a table keeps what it has. A user the file adds cannot sign
-in until a password is set in the dashboard, and `slip up` says so.
+in until a password is set in the dashboard, and `dok up` says so.
 
-`slip eject` writes the rules into the `Caddyfile` and leaves the passwords
+`dok eject` writes the rules into the `Caddyfile` and leaves the passwords
 out, secrets asked for or not: `.env` gets an empty variable for each user's
 hash, and until it is filled in the compose file passes a hash no password
 matches.
 
-Maintenance mode is not in `slipway.toml`: it is a switch for now, not part
+Maintenance mode is not in `dokforge.toml`: it is a switch for now, not part
 of what a project is, and applying a file must not turn a page off or on.
 
 ### Older agents
 
 An agent says in `WatchDesiredStateRequest` that it applies these rules.
-slipd refuses to add a password or turn maintenance on while a server that
+dokd refuses to add a password or turn maintenance on while a server that
 serves the domain runs an agent that does not. Should such an agent meet one
 anyway, after a downgrade or a move, the protected or maintained domain is
 left out of its routes: a closed door rather than an open one. Redirects and
@@ -137,7 +137,7 @@ headers are ignored by it until it is upgraded.
 - The allowlist sees the address that connects. Behind Cloudflare's proxy,
   or any other proxy, that is the proxy's, so the list cannot pick out a
   visitor there. Through a Cloudflare tunnel it can ([ADR-087](0087-cloudflare.md)).
-- A server that is offline applies a change when it next hears from slipd;
+- A server that is offline applies a change when it next hears from dokd;
   until then it serves as before. That includes turning maintenance on.
 - A reload can refuse the odd request made in its last milliseconds (ADR-005);
   rule changes are as rare as domain changes.

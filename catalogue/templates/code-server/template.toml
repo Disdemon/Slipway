@@ -5,7 +5,7 @@ website = "https://coder.com/docs/code-server/latest"
 tags = ["code", "editor", "remote", "collaboration"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
 show = ["code-server.PASSWORD", "code-server.SUDO_PASSWORD"]
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Coolify's catalogue; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.code-server]

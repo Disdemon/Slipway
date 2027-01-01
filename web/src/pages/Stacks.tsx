@@ -152,11 +152,11 @@ function StackSummary({ stack: st }: { stack: Stack }) {
   )
 }
 
-const titleOf = (st: Stack) => st.template?.title ?? (st.kind === 'slipway' ? 'slipway.toml' : st.name)
+const titleOf = (st: Stack) => st.template?.title ?? (st.kind === 'dokforge' ? 'dokforge.toml' : st.name)
 
 function StackIcon({ st, className }: { st: Stack; className: string }) {
   if (st.template && hasMark(st.template.name)) return <AppMark name={st.template.name} className={className} />
-  return <Icon name={st.template ? 'tidy' : st.kind === 'slipway' ? 'code' : 'layers'} className={`${className} text-zinc-400`} />
+  return <Icon name={st.template ? 'tidy' : st.kind === 'dokforge' ? 'code' : 'layers'} className={`${className} text-zinc-400`} />
 }
 
 // StackList is the corner of the map with its stacks, after lead; on a phone
@@ -221,7 +221,7 @@ function StackDetail({ stack: initial, onClose }: { stack: Stack; onClose: () =>
   if (updating) return <AppUpdateDialog stack={st} onClose={() => setUpdating(false)} onUpdated={(next) => { setSt(next); setUpdating(false); if (!next.warnings.length) onClose() }} />
   return (
     <Modal wide title={<span className="flex items-center gap-2.5"><StackIcon st={st} className="size-5" />
-      {st.template?.title ?? (st.kind === 'slipway' ? `slipway.toml (${st.name})` : st.name)}</span>} onClose={onClose}>
+      {st.template?.title ?? (st.kind === 'dokforge' ? `dokforge.toml (${st.name})` : st.name)}</span>} onClose={onClose}>
       {st.update && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 p-3 text-sm">
           <span className="min-w-0 flex-1 basis-56"><span className="font-medium">A newer version is out.</span> <span className="text-zinc-400">Nothing changes until you confirm.</span></span>
@@ -243,8 +243,8 @@ function StackDetail({ stack: initial, onClose }: { stack: Stack; onClose: () =>
   )
 }
 
-// ExportEnvironment writes an environment as a slipway.toml, or ejects it
-// to what runs it without Slipway (ADR-020).
+// ExportEnvironment writes an environment as a dokforge.toml, or ejects it
+// to what runs it without DokForge (ADR-020).
 export function ExportEnvironment({ project, env, onClose }: { project: string; env: string; onClose: () => void }) {
   const [mode, setMode] = useState<'toml' | 'eject'>('toml')
   const [withSecrets, setWithSecrets] = useState(false)
@@ -258,9 +258,9 @@ export function ExportEnvironment({ project, env, onClose }: { project: string; 
     setError('')
     try {
       if (m === 'toml') {
-        setFiles({ 'slipway.toml': await api.exportManifest(project, env) })
+        setFiles({ 'dokforge.toml': await api.exportManifest(project, env) })
         setNotes([])
-        setShown('slipway.toml')
+        setShown('dokforge.toml')
       } else {
         const out = await api.eject(project, env, secrets)
         setFiles(out.files)
@@ -281,11 +281,11 @@ export function ExportEnvironment({ project, env, onClose }: { project: string; 
   return (
     <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="code" className="size-5 text-zinc-400" />Export {project} / {env}</span>} onClose={onClose}>
       <div className="space-y-4 text-sm">
-        <div><Tabs value={mode} onChange={pick} tabs={[{ id: 'toml', label: 'slipway.toml' }, { id: 'eject', label: 'Eject' }]} /></div>
+        <div><Tabs value={mode} onChange={pick} tabs={[{ id: 'toml', label: 'dokforge.toml' }, { id: 'eject', label: 'Eject' }]} /></div>
         <p className="text-zinc-400">
           {mode === 'toml'
-            ? <>The environment's services and databases as a <Code>slipway.toml</Code>. Commit it next to your code and apply it with <Code>slip up</Code>; secrets are listed by name only.</>
-            : <>What runs the environment without Slipway: <Code>docker-compose.yml</Code>, a <Code>Caddyfile</Code> for its domains, a <Code>.env</Code> and backup scripts. Nothing here changes.</>}
+            ? <>The environment's services and databases as a <Code>dokforge.toml</Code>. Commit it next to your code and apply it with <Code>dok up</Code>; secrets are listed by name only.</>
+            : <>What runs the environment without DokForge: <Code>docker-compose.yml</Code>, a <Code>Caddyfile</Code> for its domains, a <Code>.env</Code> and backup scripts. Nothing here changes.</>}
         </p>
         {mode === 'eject' && (
           <label className="flex items-center gap-2 text-zinc-300">
@@ -320,7 +320,7 @@ export function ExportEnvironment({ project, env, onClose }: { project: string; 
             <Button variant="accent" busy={busy} onClick={() => run(mode, withSecrets)}>{mode === 'toml' ? 'Export' : 'Eject'}</Button>
           )}
         </div>
-        {mode === 'eject' && files && <p className="text-xs text-zinc-500">Download all saves each file on its own; the CLI writes them in their folders: <Code>slip eject --project {project}{env !== 'production' ? ` --environment ${env}` : ''}</Code></p>}
+        {mode === 'eject' && files && <p className="text-xs text-zinc-500">Download all saves each file on its own; the CLI writes them in their folders: <Code>dok eject --project {project}{env !== 'production' ? ` --environment ${env}` : ''}</Code></p>}
       </div>
     </Modal>
   )

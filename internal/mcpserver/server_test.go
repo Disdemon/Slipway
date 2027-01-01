@@ -15,8 +15,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// fakeSlipway answers the API calls the tools make, as one token.
-type fakeSlipway struct {
+// fakeDokForge answers the API calls the tools make, as one token.
+type fakeDokForge struct {
 	mu       sync.Mutex
 	role     string
 	calls    []string
@@ -25,10 +25,10 @@ type fakeSlipway struct {
 	diagRuns int
 }
 
-func (f *fakeSlipway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (f *fakeDokForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if r.Header.Get("Authorization") != "Bearer slp_good" {
+	if r.Header.Get("Authorization") != "Bearer dok_good" {
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = io.WriteString(w, `{"error":"sign in first"}`)
 		return
@@ -123,12 +123,12 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any)
 }
 
 func TestTools(t *testing.T) {
-	fake := &fakeSlipway{role: "developer", planWait: "proposed"}
+	fake := &fakeDokForge{role: "developer", planWait: "proposed"}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	api := &API{Base: srv.URL, Token: "slp_good"}
+	api := &API{Base: srv.URL, Token: "dok_good"}
 	ctx := context.Background()
-	if _, err := (&API{Base: srv.URL, Token: "slp_bad"}).WhoAmI(ctx); err == nil {
+	if _, err := (&API{Base: srv.URL, Token: "dok_bad"}).WhoAmI(ctx); err == nil {
 		t.Fatal("a bad token passed")
 	}
 	who, err := api.WhoAmI(ctx)
@@ -182,7 +182,7 @@ func TestTools(t *testing.T) {
 	// A change becomes a plan; the agent is told to ask the user to approve.
 	text, _ := call(t, cs, "rollback_service", map[string]any{"project": "shop", "service": "web", "why": "Deploy 3 broke it."})
 	if !strings.Contains(text, "Waiting for approval") || !strings.Contains(text, "https://panel.example.com/approvals") ||
-		!strings.Contains(text, "slip ai approve --project shop 7") || !strings.Contains(text, "Do not approve it yourself") {
+		!strings.Contains(text, "dok ai approve --project shop 7") || !strings.Contains(text, "Do not approve it yourself") {
 		t.Errorf("plan result %s", text)
 	}
 	steps, _ := fake.proposed["steps"].([]any)
@@ -206,10 +206,10 @@ func TestTools(t *testing.T) {
 }
 
 func TestReadOnlyTools(t *testing.T) {
-	fake := &fakeSlipway{role: "viewer"}
+	fake := &fakeDokForge{role: "viewer"}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	api := &API{Base: srv.URL, Token: "slp_good"}
+	api := &API{Base: srv.URL, Token: "dok_good"}
 	who, err := api.WhoAmI(context.Background())
 	if err != nil || who.CanWrite() {
 		t.Fatalf("%+v %v", who, err)
@@ -221,13 +221,13 @@ func TestReadOnlyTools(t *testing.T) {
 }
 
 func TestHTTPHandler(t *testing.T) {
-	fake := &fakeSlipway{role: "developer", planWait: "running"}
+	fake := &fakeDokForge{role: "developer", planWait: "running"}
 	mux := http.NewServeMux()
 	mux.Handle(Path, HTTPHandler(fake, nil, Options{}))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	for _, auth := range []string{"", "Bearer ", "Basic abc", "Bearer slp_bad"} {
+	for _, auth := range []string{"", "Bearer ", "Basic abc", "Bearer dok_bad"} {
 		req, _ := http.NewRequest(http.MethodPost, srv.URL+Path, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 		if auth != "" {
 			req.Header.Set("Authorization", auth)
@@ -242,7 +242,7 @@ func TestHTTPHandler(t *testing.T) {
 		}
 	}
 
-	client := &http.Client{Transport: bearer{"slp_good"}}
+	client := &http.Client{Transport: bearer{"dok_good"}}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(context.Background(),
 		&mcp.StreamableClientTransport{Endpoint: srv.URL + Path, HTTPClient: client, MaxRetries: -1}, nil)
 	if err != nil {

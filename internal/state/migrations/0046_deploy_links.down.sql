@@ -4,7 +4,7 @@ ALTER TABLE builds ADD CONSTRAINT builds_trigger_check
     CHECK (trigger IN ('change', 'push', 'manual', 'preview'));
 CREATE OR REPLACE FUNCTION remember_deployed_image() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF coalesce(NEW.spec->>'image', '') <> '' AND NEW.spec->>'image' NOT LIKE 'slipway.local/%' THEN
+    IF coalesce(NEW.spec->>'image', '') <> '' AND NEW.spec->>'image' NOT LIKE 'dokforge.local/%' THEN
         INSERT INTO deployed_images (image, last_deployed_at)
         VALUES (NEW.spec->>'image', NEW.created_at)
         ON CONFLICT (image) DO UPDATE

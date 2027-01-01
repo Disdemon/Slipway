@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/uptime"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestCheckCheck(t *testing.T) {
@@ -149,7 +149,7 @@ func TestUptimeFlow(t *testing.T) {
 	if err != nil || !strings.HasPrefix(probe.Token, ProbeTokenPrefix) {
 		t.Fatalf("probe: %+v %v", probe, err)
 	}
-	for _, token := range []string{"", "slpp_wrong", strings.TrimPrefix(probe.Token, ProbeTokenPrefix)} {
+	for _, token := range []string{"", "dokp_wrong", strings.TrimPrefix(probe.Token, ProbeTokenPrefix)} {
 		if _, err := cp.ProbeByToken(ctx, token); !errors.Is(err, ErrUnauthenticated) {
 			t.Fatalf("wrong token %q: %v", token, err)
 		}

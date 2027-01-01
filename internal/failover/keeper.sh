@@ -2,7 +2,7 @@
 # database is the main one.
 set -euo pipefail
 export ETCDCTL_API=3
-say() { echo "slipway: $*"; }
+say() { echo "dokforge: $*"; }
 others() { etcdctl --endpoints="$KEEPER_OTHERS" --dial-timeout=3s --command-timeout=5s "$@"; }
 
 state=new

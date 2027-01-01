@@ -11,7 +11,7 @@ eyes, and most tools like it let them choose more.
 
 ## Decision
 
-- **Eight looks, each dark and light:** Slipway's own (still the default),
+- **Eight looks, each dark and light:** DokForge's own (still the default),
   Slate, High contrast, and Nord, Catppuccin, Rosé Pine, Solarized and
   Everforest. The last five are other people's palettes under the MIT license,
   credited in `web/src/looks.ts`. Gruvbox is left out: its repository has no

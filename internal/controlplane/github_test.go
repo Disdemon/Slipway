@@ -23,10 +23,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // fakeGitHub is the part of GitHub's API the GitHub App uses.
@@ -91,8 +91,8 @@ func (g *fakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodPost && path == "/app-manifests/good/conversions":
 		der := x509.MarshalPKCS1PrivateKey(g.key)
-		reply(http.StatusCreated, map[string]any{"id": 77, "slug": "slipway-test", "name": "Slipway test",
-			"html_url": "https://github.com/apps/slipway-test", "client_id": "Iv1", "client_secret": "cs",
+		reply(http.StatusCreated, map[string]any{"id": 77, "slug": "dokforge-test", "name": "DokForge test",
+			"html_url": "https://github.com/apps/dokforge-test", "client_id": "Iv1", "client_secret": "cs",
 			"webhook_secret": webhookSecret, "owner": map[string]string{"login": "acme"},
 			"pem": string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: der}))})
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/app-manifests/"):
@@ -195,11 +195,11 @@ func TestGitHubApp(t *testing.T) {
 		return cp
 	}
 
-	// Without a public URL GitHub cannot reach Slipway.
+	// Without a public URL GitHub cannot reach DokForge.
 	if info, err := newCP("").GitHub(ctx); err != nil || info.Connected || !strings.Contains(info.Blocked, "--public-url") {
 		t.Fatalf("no public URL: %+v %v", info, err)
 	}
-	cp := newCP("https://slip.example.com")
+	cp := newCP("https://dok.example.com")
 
 	// Making the app.
 	form, err := cp.GitHubManifest(ctx, "https://dash.example.com", "acme", false)
@@ -209,7 +209,7 @@ func TestGitHubApp(t *testing.T) {
 	u, _ := url.Parse(form.URL)
 	st := u.Query().Get("state")
 	if !strings.HasPrefix(form.URL, "https://github.com/organizations/acme/settings/apps/new?") || st == "" ||
-		!strings.Contains(form.Manifest, `"url":"https://slip.example.com/hooks/github-app"`) ||
+		!strings.Contains(form.Manifest, `"url":"https://dok.example.com/hooks/github-app"`) ||
 		!strings.Contains(form.Manifest, `"redirect_url":"https://dash.example.com/settings/github"`) {
 		t.Fatalf("manifest form %+v", form)
 	}
@@ -222,7 +222,7 @@ func TestGitHubApp(t *testing.T) {
 		t.Fatalf("connect with a forged state: %v", err)
 	}
 	info, err := cp.GitHubConnect(ctx, "good", st)
-	if err != nil || !info.Connected || info.App.Slug != "slipway-test" || info.InstallURL != "https://github.com/apps/slipway-test/installations/new" {
+	if err != nil || !info.Connected || info.App.Slug != "dokforge-test" || info.InstallURL != "https://github.com/apps/dokforge-test/installations/new" {
 		t.Fatalf("connect: %+v %v", info, err)
 	}
 	if _, err := cp.GitHubConnect(ctx, "good", st); !errors.Is(err, ErrInvalidArgument) {

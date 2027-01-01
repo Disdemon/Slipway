@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // logRuntime is a fakeRuntime that can read logs: each container's output
@@ -66,7 +66,7 @@ func TestFailedRolloutKeepsItsLogs(t *testing.T) {
 		t.Fatal("the failed container is still there")
 	}
 	if st := h.status.GetWorkloads()[0]; st.GetFailedDeploy() != 2 || st.GetFailedOutput() != "output of c02\n" {
-		t.Fatalf("slipd is told %v", st)
+		t.Fatalf("dokd is told %v", st)
 	}
 	if got := lastOf("first line\nsecond\nthird\n", 15); got != "second\nthird\n" {
 		t.Fatalf("the end is %q", got)

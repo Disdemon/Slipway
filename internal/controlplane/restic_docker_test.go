@@ -8,21 +8,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // TestResticVolumesInDocker backs up and restores a container's volumes the
 // way an agent does: restic in its own container, with no network, reaching
-// a bucket in memory only through the agent and slipd. Owners, modes, links
+// a bucket in memory only through the agent and dokd. Owners, modes, links
 // and attributes come back, files made since are gone, a service with stop
 // set is stopped and started, and a download holds the files. It runs only
-// with SLIPWAY_DOCKER_TESTS=1, as in CI.
+// with DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestResticVolumesInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to back up volumes in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to back up volumes in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {

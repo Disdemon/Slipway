@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/catalogue/internal/convert"
+	"github.com/Disdemon/DokForge/catalogue/internal/convert"
 )
 
 const testConf = `
@@ -87,19 +87,19 @@ func pinTest(image string) (string, error) {
 }
 
 // What Dokploy fills in becomes inputs, generated secrets and references, its
-// database one Slipway keeps, and its files config files.
+// database one DokForge keeps, and its files config files.
 func TestConvert(t *testing.T) {
 	b := testBlueprint(t, testConf, testCompose)
 	got, err := b.convert("shelf", pinTest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	meta, file := got.Files["template.toml"], got.Files["slipway.toml"]
+	meta, file := got.Files["template.toml"], got.Files["dokforge.toml"]
 	for _, want := range []string{
 		`[services.shelf]`, `example/shelf:latest@sha256:aaaa`,
 		`domains = ["{{domain}}:3000"]`, `domains = ["api.{{domain}}:8000"]`,
 		`SITE_URL = "https://{{domain}}"`, `ADMIN_EMAIL = "{{admin_email}}"`,
-		`DATABASE_URL = "postgres://shelf:${{shelf-db.POSTGRES_PASSWORD}}@${{shelf-db.SLIPWAY_PRIVATE_HOST}}:5432/shelf"`,
+		`DATABASE_URL = "postgres://shelf:${{shelf-db.POSTGRES_PASSWORD}}@${{shelf-db.DOKFORGE_PRIVATE_HOST}}:5432/shelf"`,
 		`"/etc/shelf.yml" = `, `url: https://{{domain}}`, `raw: ${NOT_OURS}`,
 		`shelf-uploads:/uploads`, `engine = "postgres"`,
 	} {
@@ -119,7 +119,7 @@ func TestConvert(t *testing.T) {
 }
 
 // A token is signed with the key another service keeps, services that mount
-// one folder share a volume, and a file names services as Slipway does.
+// one folder share a volume, and a file names services as DokForge does.
 func TestConvertSignedAndShared(t *testing.T) {
 	conf := strings.NewReplacer(`key = "${hash:64}"`, "key = \"${hash:64}\"\nclaims = \"\"\"{\"role\": \"anon\", \"exp\": ${timestamps:2030-01-01T00:00:00Z}}\"\"\"\ntoken = \"${jwt:key:claims}\"",
 		`"SECRET_KEY=${key}",`, `"SECRET_KEY=${key}", "TOKEN=${token}",`, `raw: ${NOT_OURS}`, `address: api`).Replace(testConf)
@@ -129,9 +129,9 @@ func TestConvertSignedAndShared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"shelf-uploads:/uploads", "shelf-uploads:/in", "address: ${{shelf-api.SLIPWAY_PRIVATE_HOST}}"} {
-		if !strings.Contains(got.Files["slipway.toml"], want) {
-			t.Errorf("no %s in\n%s", want, got.Files["slipway.toml"])
+	for _, want := range []string{"shelf-uploads:/uploads", "shelf-uploads:/in", "address: ${{shelf-api.DOKFORGE_PRIVATE_HOST}}"} {
+		if !strings.Contains(got.Files["dokforge.toml"], want) {
+			t.Errorf("no %s in\n%s", want, got.Files["dokforge.toml"])
 		}
 	}
 	if want := `TOKEN = "jwt:shelf.SECRET_KEY {\"role\":\"anon\"}"`; !strings.Contains(got.Files["template.toml"], want) {

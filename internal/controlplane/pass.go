@@ -10,11 +10,11 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// A panic ends the program, and slipd does the work of every app: one app that
+// A panic ends the program, and dokd does the work of every app: one app that
 // trips it up must not stop the deploys, backups and alerts of all others, again
 // after every restart. net/http sees to the API's requests itself.
 
-// pass runs one round of what slipd does by itself. A panic is logged with its
+// pass runs one round of what dokd does by itself. A panic is logged with its
 // stack and ends that round only. It reports whether do got to its end.
 func (cp *ControlPlane) pass(do func()) (done bool) {
 	defer func() {
@@ -22,7 +22,7 @@ func (cp *ControlPlane) pass(do func()) (done bool) {
 			return
 		}
 		if p := recover(); p != nil {
-			cp.log.Error("slipd tripped over a mistake of its own and goes on; please report it", "panic", p, "stack", string(debug.Stack()))
+			cp.log.Error("dokd tripped over a mistake of its own and goes on; please report it", "panic", p, "stack", string(debug.Stack()))
 		}
 	}()
 	do()
@@ -57,7 +57,7 @@ func (cp *ControlPlane) every(ctx context.Context, d time.Duration, do func()) {
 	}
 }
 
-var errPanicked = status.Error(codes.Internal, "slipd could not handle this; its log says why")
+var errPanicked = status.Error(codes.Internal, "dokd could not handle this; its log says why")
 
 // unaryPanics and streamPanics answer a server whose call panicked with an
 // error.

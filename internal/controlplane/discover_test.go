@@ -31,7 +31,7 @@ func TestFind(t *testing.T) {
 	if got, err := cp.ImageTags(ctx, "redis"); err != nil || len(got.Results) != 1 {
 		t.Errorf("%+v %v", got, err)
 	}
-	// Docker Hub being down is said, and is not Slipway's failure.
+	// Docker Hub being down is said, and is not DokForge's failure.
 	if got, err := cp.FindImages(ctx, "b"); err != nil || got.Results == nil || !strings.Contains(got.Unavailable, "Docker Hub") {
 		t.Errorf("%+v %v", got, err)
 	}

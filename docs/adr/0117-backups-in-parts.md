@@ -15,9 +15,9 @@ which can be sent again on its own, and one request then makes the object of the
 
 ## Decision
 
-**The agent says how large the upload is, and slipd decides.** `GetBackupURL` has the size.
-Above 1 GiB slipd starts a multipart upload and answers with a presigned URL for each part,
-one to complete the upload and one to abort it. The bucket's keys stay with slipd, as before.
+**The agent says how large the upload is, and dokd decides.** `GetBackupURL` has the size.
+Above 1 GiB dokd starts a multipart upload and answers with a presigned URL for each part,
+one to complete the upload and one to abort it. The bucket's keys stay with dokd, as before.
 Up to 1 GiB nothing changes.
 
 **Parts are 64 MiB, all the same size,** as R2 asks for. A backup of more than a thousand of
@@ -33,7 +33,7 @@ as a refused signature, fails the backup at once. Storage can answer 200 to the 
 and then report an error in the body, so the agent reads it.
 
 **Parts that were never put together are removed.** Nobody sees them in the bucket, and they
-are paid for. The agent aborts an upload that fails or is stopped. Before slipd starts one, it
+are paid for. The agent aborts an upload that fails or is stopped. Before dokd starts one, it
 aborts what is left in that service's folder: earlier tries of the same backup, and anything
 older than a backup may take. It touches no other folder. MinIO only lists an object's uploads
 under its full name, and removes old ones itself after a day.
@@ -43,7 +43,7 @@ under its full name, and removes old ones itself after a day.
 - A backup is limited by the server's free disk, not by 5 GiB. The dump is still made on disk
   before it is uploaded.
 - An older agent sends no size and gets one URL, so its limit stays until it is upgraded. An
-  older slipd ignores the size.
+  older dokd ignores the size.
 - Storage that knows no multipart uploads still gets backups that fit in one PUT.
 - Keys that may only do some things need `s3:AbortMultipartUpload` and
   `s3:ListBucketMultipartUploads` for the cleaning up. Without them backups still work.
@@ -58,5 +58,5 @@ under its full name, and removes old ones itself after a day.
 - **An rclone or restic container on the node.** Restic already does volumes
   ([ADR-090](0090-restic-volume-backups.md)). A dump is one file that people download and
   restore by hand, and should stay one object.
-- **A call for each part's URL.** Fewer URLs at a time, but slipd would have to answer all
-  through a long upload; as it is, one can go on while slipd restarts.
+- **A call for each part's URL.** Fewer URLs at a time, but dokd would have to answer all
+  through a long upload; as it is, one can go on while dokd restarts.

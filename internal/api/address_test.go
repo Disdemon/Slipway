@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // addressFake is the dashboard's addresses; the first of urls is the main one.
@@ -69,7 +69,7 @@ func (f *fakeControlPlane) UseAddress(_ context.Context, domain string) (control
 func (f *fakeControlPlane) AddressCheckArrived(word string) bool { return word == f.address.word }
 
 func TestAddresses(t *testing.T) {
-	cp := &fakeControlPlane{address: addressFake{urls: []string{"https://slip.example.com"}, word: "w0rd"}}
+	cp := &fakeControlPlane{address: addressFake{urls: []string{"https://dok.example.com"}, word: "w0rd"}}
 	f := teamAuth()
 	h := NewHandler(cp, Options{Auth: f})
 
@@ -120,8 +120,8 @@ func TestAddresses(t *testing.T) {
 func TestEachAddressWorks(t *testing.T) {
 	f := newFakeAuth()
 	f.buttons = []auth.SSOButton{{ID: "github", Name: "GitHub"}}
-	h := NewHandler(&fakeControlPlane{address: addressFake{urls: []string{"https://panel.example.com", "https://slip.example.com"}}},
-		Options{Auth: f, PublicURL: "https://slip.example.com"})
+	h := NewHandler(&fakeControlPlane{address: addressFake{urls: []string{"https://panel.example.com", "https://dok.example.com"}}},
+		Options{Auth: f, PublicURL: "https://dok.example.com"})
 	serve := func(method, host, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Host = host
@@ -130,7 +130,7 @@ func TestEachAddressWorks(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		return rec
 	}
-	for _, host := range []string{"panel.example.com", "slip.example.com"} {
+	for _, host := range []string{"panel.example.com", "dok.example.com"} {
 		if rec := serve("GET", host, "/api/v1/auth/sso/github/start", ""); !strings.HasPrefix(rec.Header().Get("Location"), "https://github.example/") {
 			t.Errorf("start at %s: %d %s", host, rec.Code, rec.Header().Get("Location"))
 		}
@@ -148,14 +148,14 @@ func TestEachAddressWorks(t *testing.T) {
 
 	// Who made their passkey at one address learns so at another, after the
 	// right password only.
-	f.passkeyAt = "https://slip.example.com"
+	f.passkeyAt = "https://dok.example.com"
 	login := func(password string) string {
 		return serve("POST", "panel.example.com", "/api/v1/auth/login", `{"email":"me@example.com","password":"`+password+`"}`).Body.String()
 	}
-	if got := login(testPass); !strings.Contains(got, `"passkey_at":"https://slip.example.com"`) || !strings.Contains(got, `"passkey_required":true`) {
+	if got := login(testPass); !strings.Contains(got, `"passkey_at":"https://dok.example.com"`) || !strings.Contains(got, `"passkey_required":true`) {
 		t.Errorf("a passkey made elsewhere: %s", got)
 	}
-	if got := login("wrong password!"); strings.Contains(got, "slip.example.com") {
+	if got := login("wrong password!"); strings.Contains(got, "dok.example.com") {
 		t.Errorf("a wrong password: %s", got)
 	}
 }

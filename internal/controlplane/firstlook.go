@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/discover"
-	"github.com/Disdemon/Slipway/internal/firstlook"
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/imageauth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/discover"
+	"github.com/Disdemon/DokForge/internal/firstlook"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // lookTimeout bounds a look into a repository or an image: somebody waits

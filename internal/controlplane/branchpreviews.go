@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/pathfilter"
-	"github.com/Disdemon/Slipway/internal/registry"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/pathfilter"
+	"github.com/Disdemon/DokForge/internal/registry"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Previews somebody asks for, of a branch or of an image, beside those of
@@ -90,7 +90,7 @@ func (cp *ControlPlane) CreatePreview(ctx context.Context, project string, of Pr
 	return out, nil
 }
 
-// newestOf is the digest an image's tag has now, or empty when Slipway cannot
+// newestOf is the digest an image's tag has now, or empty when DokForge cannot
 // look it up: the server may reach a registry it does not.
 func (cp *ControlPlane) newestOf(ctx context.Context, image string) (string, error) {
 	if strings.Contains(image, "@") {
@@ -103,7 +103,7 @@ func (cp *ControlPlane) newestOf(ctx context.Context, image string) (string, err
 		return "", invalidArg("%v", err)
 	}
 	if err != nil {
-		cp.log.Info("previewing an image Slipway could not look up", "image", image, "err", err)
+		cp.log.Info("previewing an image DokForge could not look up", "image", image, "err", err)
 		return "", nil
 	}
 	return digest, nil

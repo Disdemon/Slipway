@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/files"
+	"github.com/Disdemon/DokForge/internal/files"
 )
 
 func TestFiles(t *testing.T) {
@@ -22,7 +22,7 @@ func TestFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		req.Header.Set("Cookie", SessionCookie+"="+cookie)
-		req.Header.Set("X-Slipway-Request", "1")
+		req.Header.Set("X-Dokforge-Request", "1")
 		req.Header.Set("Content-Type", kind)
 		res, err := srv.Client().Do(req)
 		if err != nil {

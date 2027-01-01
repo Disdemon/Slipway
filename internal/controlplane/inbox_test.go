@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/version"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/version"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestInbox(t *testing.T) {
@@ -89,7 +89,7 @@ func TestInbox(t *testing.T) {
 		return p
 	}
 	// An agent's plan that a policy lets run is that person's own doing; one
-	// Slipway made about an alert is news.
+	// DokForge made about an alert is news.
 	for _, alert := range []int64{0, web.ID} {
 		if _, err := cp.store.MovePlan(ctx, plan(alert).ID, []state.PlanStatus{state.PlanProposed}, state.PlanRunning, "policy", true, now); err != nil {
 			t.Fatal(err)

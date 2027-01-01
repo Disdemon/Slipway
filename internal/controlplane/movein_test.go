@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/movein"
-	"github.com/Disdemon/Slipway/internal/movein/moveintest"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/movein"
+	"github.com/Disdemon/DokForge/internal/movein/moveintest"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
 )
 
 func TestMoveIn(t *testing.T) {
@@ -305,7 +305,7 @@ func TestMoveIn(t *testing.T) {
 }
 
 // A domain that works through a wildcard at Cloudflare would be here at once
-// if Slipway made it a record.
+// if DokForge made it a record.
 func TestSwitchesAtOnce(t *testing.T) {
 	h := newCloudflare(t, "n1")
 	h.lookupHost = func(_ context.Context, host string) ([]netip.Addr, error) {
@@ -315,7 +315,7 @@ func TestSwitchesAtOnce(t *testing.T) {
 		return []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nil
 	}
 	if h.switchesAtOnce(t.Context(), "wild.example.com") {
-		t.Error("without a token Slipway makes no records")
+		t.Error("without a token DokForge makes no records")
 	}
 	h.token()
 	for host, want := range map[string]bool{

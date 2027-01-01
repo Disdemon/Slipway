@@ -23,18 +23,18 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/proxy"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestProxyAgainstRealDocker runs a real Caddy in front of a real web server
 // and fetches a page through it over HTTPS. It runs when
-// SLIPWAY_DOCKER_TESTS=1, as CI sets; it pulls busybox and caddy.
+// DOKFORGE_DOCKER_TESTS=1, as CI sets; it pulls busybox and caddy.
 func TestProxyAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -50,7 +50,7 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
 	nodeID := "test-" + suffix
-	network := "slipway-test-" + suffix
+	network := "dokforge-test-" + suffix
 	dir := t.TempDir() // before the cleanup below, so it is removed after it
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -75,7 +75,7 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 	desired := Desired{Known: true, Generation: 1, Workloads: []workload.Spec{{
 		Name:    app,
 		Image:   "busybox:1.37",
-		Command: []string{"sh", "-c", "mkdir -p /www && echo hello-slipway > /www/index.html && exec httpd -f -p 8080 -h /www"},
+		Command: []string{"sh", "-c", "mkdir -p /www && echo hello-dokforge > /www/index.html && exec httpd -f -p 8080 -h /www"},
 	}}}
 	route := func(domains ...string) {
 		desired.Routes = nil
@@ -90,7 +90,7 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 	var status *agentv1.ProxyStatus
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
-		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: dir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: httpPort, HTTPSPort: httpsPort,
 		OnStatus: func(st *agentv1.ProxyStatus) { status = st },
 		Log:      log, PullTimeout: 2 * time.Minute,
@@ -165,7 +165,7 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 // serves the test page; the certificate may take a moment.
 func expectPage(ctx context.Context, t *testing.T, port int, domain string) {
 	t.Helper()
-	expectBody(ctx, t, port, domain, "hello-slipway")
+	expectBody(ctx, t, port, domain, "hello-dokforge")
 }
 
 // edgeClient talks HTTPS to the proxy on port, whatever the URL's host.
@@ -251,10 +251,10 @@ func ids(cs []docker.Container) []string {
 // established). maxReset allows for that; without the setting CI counts more.
 // A switch still may not lose one.
 //
-// It runs when SLIPWAY_DOCKER_TESTS=1, as CI sets.
+// It runs when DOKFORGE_DOCKER_TESTS=1, as CI sets.
 func TestProxyReloadKeepsConnections(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -270,7 +270,7 @@ func TestProxyReloadKeepsConnections(t *testing.T) {
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
 	nodeID := "test-" + suffix
-	network := "slipway-test-" + suffix
+	network := "dokforge-test-" + suffix
 	dir := t.TempDir()
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -320,7 +320,7 @@ chmod +x /www/cgi-bin/slow && exec httpd -f -p 8080 -h /www`}}
 	httpsPort := freePort(t)
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
-		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: dir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: httpsPort,
 		Serving: func(name string) string {
 			if name == blue && greenServes.Load() {

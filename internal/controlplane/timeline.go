@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // The project timeline and the markers on charts; see

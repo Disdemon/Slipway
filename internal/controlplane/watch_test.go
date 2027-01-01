@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // fakeHost answers GitHub's and Bitbucket's APIs by path, and records the
@@ -298,12 +298,12 @@ func TestWatchPathsOnPush(t *testing.T) {
 					t.Errorf("message %q: skipping %s should be %v", res.Message, name, skipped)
 				}
 				// Only a skip the commit's content decided is marked
-				// successful, where Slipway can set a status at all.
+				// successful, where DokForge can set a status at all.
 				want := 0
 				if skipped && !marked && token != "" {
 					want = 1
 				}
-				if n := f.host.skipStatuses("slipway/" + project + "/" + name); n != want {
+				if n := f.host.skipStatuses("dokforge/" + project + "/" + name); n != want {
 					t.Errorf("%d skipped statuses for %s, want %d", n, name, want)
 				}
 			}
@@ -334,7 +334,7 @@ func TestWatchPathsOnPush(t *testing.T) {
 }
 
 // commits is a repository's history, told to the fake GitHub API as the
-// comparisons Slipway may ask for.
+// comparisons DokForge may ask for.
 type commits struct {
 	f     *watchFixture
 	shas  []string
@@ -539,7 +539,7 @@ func TestWatchPathsOnPreviews(t *testing.T) {
 	if web := preview("web"); web.Spec.Image != base["web"] || web.Build.Number != 0 || web.Git == nil || web.Git.Branch != "cart" {
 		t.Fatalf("web: image %q build %+v", web.Spec.Image, web.Build)
 	}
-	if n := f.host.skipStatuses("slipway/shop/pr-1/web"); n != 1 {
+	if n := f.host.skipStatuses("dokforge/shop/pr-1/web"); n != 1 {
 		t.Errorf("%d skipped statuses for the preview's web", n)
 	}
 	apiImage := f.finish("shop", "pr-1", "api", state.BuildSucceeded).Spec.Image
@@ -680,7 +680,7 @@ func TestWatchPathsWithBuildVariables(t *testing.T) {
 	if w := preview("web"); w.Build.Number != 1 || w.Build.Commit != sha("a") {
 		t.Fatalf("web built for the preview's api: %+v", w.Build)
 	}
-	if n := f.host.skipStatuses("slipway/shop/pr-1/web"); n != 0 {
+	if n := f.host.skipStatuses("dokforge/shop/pr-1/web"); n != 0 {
 		t.Errorf("%d skipped statuses for a web that was built", n)
 	}
 	image := f.finish("shop", "pr-1", "web", state.BuildSucceeded).Spec.Image

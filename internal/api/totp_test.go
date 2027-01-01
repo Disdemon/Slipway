@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeAuth) secondFactor(code string) error {
@@ -23,7 +23,7 @@ func (f *fakeAuth) secondFactor(code string) error {
 }
 
 func (f *fakeAuth) NewTOTP(u state.User, host string) (auth.TOTPSetup, error) {
-	return auth.TOTPSetup{Secret: "SECRET", URI: "otpauth://totp/Slipway:" + u.Email + " (" + host + ")", QR: "<svg/>"}, nil
+	return auth.TOTPSetup{Secret: "SECRET", URI: "otpauth://totp/DokForge:" + u.Email + " (" + host + ")", QR: "<svg/>"}, nil
 }
 
 func (f *fakeAuth) EnableTOTP(_ context.Context, _ state.User, secret, code string) ([]string, error) {
@@ -78,7 +78,7 @@ func TestTOTPRoutes(t *testing.T) {
 		t.Fatalf("status: %d %s", code, body)
 	}
 	if code, body := call(http.MethodPost, "/api/v1/auth/totp/setup", ""); code != http.StatusOK ||
-		!strings.Contains(body, `"secret":"SECRET"`) || !strings.Contains(body, "me@example.com (slip.example.com)") {
+		!strings.Contains(body, `"secret":"SECRET"`) || !strings.Contains(body, "me@example.com (dok.example.com)") {
 		t.Fatalf("setup: %d %s", code, body)
 	}
 	if code, body := call(http.MethodPost, "/api/v1/auth/totp/enable", `{"secret":"SECRET","code":"999999"}`); code != http.StatusUnauthorized ||

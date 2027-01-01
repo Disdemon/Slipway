@@ -1,4 +1,4 @@
-// Package reconcile drives slip-agent's control loop: compare the signed
+// Package reconcile drives dok-agent's control loop: compare the signed
 // desired-state document from the control plane with what is running on the
 // node, then act to converge them. The loop keeps running from its local state
 // cache when the control plane is unreachable, so apps stay up.

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestTroubleOf(t *testing.T) {
@@ -34,14 +34,14 @@ func TestTroubleOf(t *testing.T) {
 		{"a good exit", &agentv1.ContainerTrouble{ExitedAt: at(time.Hour)}, 0, "", false},
 		{"long over", &agentv1.ContainerTrouble{ExitedAt: at(25 * time.Hour), ExitCode: 3}, 0, "", false},
 		{"the newest", &agentv1.ContainerTrouble{ExitedAt: at(time.Hour), ExitCode: 3, RestartedAt: at(time.Minute)}, 0,
-			"It stopped answering, so Slipway restarted it.", false},
+			"It stopped answering, so DokForge restarted it.", false},
 		{"silent now", &agentv1.ContainerTrouble{ExitedAt: at(time.Second), ExitCode: 3, UnansweredSince: at(time.Hour), UnansweredError: "GET / on port 80: timeout",
 			Restarts: 5, GaveUp: true}, 0,
-			"It runs but does not answer (GET / on port 80: timeout). Restarting it 5 times did not help, so Slipway leaves it running.", true},
+			"It runs but does not answer (GET / on port 80: timeout). Restarting it 5 times did not help, so DokForge leaves it running.", true},
 		{"loop", &agentv1.ContainerTrouble{ExitedAt: at(time.Second), ExitCode: 3, RetryAt: at(-time.Minute)}, 0,
-			"It keeps crashing with exit code 3. Slipway stops it and tries again every 5 minutes.", true},
+			"It keeps crashing with exit code 3. DokForge stops it and tries again every 5 minutes.", true},
 		{"memory loop", &agentv1.ContainerTrouble{ExitedAt: at(time.Second), ExitCode: 137, OutOfMemory: true, RetryAt: at(-time.Minute)}, 512 * mib,
-			"It keeps running out of memory. Its limit is 512.0 MiB. Slipway stops it and tries again every 5 minutes.", true},
+			"It keeps running out of memory. Its limit is 512.0 MiB. DokForge stops it and tries again every 5 minutes.", true},
 	} {
 		got := troubleOf(c.t, c.memory, "It", now)
 		if c.want == "" {
@@ -96,7 +96,7 @@ func TestTroubleAlerts(t *testing.T) {
 	// A crash loop is one outage, also while it is tried again.
 	loop := &agentv1.ContainerTrouble{ExitedAt: now.Unix(), ExitCode: 3, RetryAt: now.Add(5 * time.Minute).Unix()}
 	report(failed, loop)
-	want := "service_down: shop/web keeps crashing with exit code 3. Slipway stops it and tries again every 5 minutes."
+	want := "service_down: shop/web keeps crashing with exit code 3. DokForge stops it and tries again every 5 minutes."
 	for _, st := range []agentv1.WorkloadState{failed, running, failed} {
 		now = now.Add(AlertGrace)
 		if got := report(st, loop); got != want {

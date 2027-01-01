@@ -1,7 +1,7 @@
 -- Sharing a server with another platform. See
 -- docs/adr/0120-beside-another-platform.md.
 
--- Domains that lead to Slipway although the other platform still has them.
+-- Domains that lead to DokForge although the other platform still has them.
 ALTER TABLE nodes ADD COLUMN switched text[] NOT NULL DEFAULT '{}';
 
 -- What a service was at the other platform, on the server they share: its data

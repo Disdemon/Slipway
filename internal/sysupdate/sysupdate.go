@@ -1,6 +1,6 @@
 // Package sysupdate looks for updates of a node's operating system, installs
 // them when an admin asks, and restarts the machine. It knows Debian and
-// Ubuntu, where Slipway installs. See docs/adr/0075-server-updates.md.
+// Ubuntu, where DokForge installs. See docs/adr/0075-server-updates.md.
 package sysupdate
 
 import (
@@ -23,8 +23,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/fileutil"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/fileutil"
 )
 
 const (
@@ -39,7 +39,7 @@ const (
 
 	// Unit is the systemd unit an installation runs in: apart from the
 	// agent's, so that it goes on when the agent restarts.
-	Unit = "slipway-system-updates"
+	Unit = "dokforge-system-updates"
 
 	stateFile  = "system.json"
 	planFile   = "system-install.json"
@@ -145,7 +145,7 @@ func (u *Updater) update(ctx context.Context, change func(*agentv1.SystemStatus)
 	u.st.BootedAt = u.bootedAt()
 	u.st.RestartRequired = u.restartRequired(kernel)
 	u.st.Automatic = automatic
-	_, err := os.Stat(u.path("etc/systemd/system/slipd.service"))
+	_, err := os.Stat(u.path("etc/systemd/system/dokd.service"))
 	u.st.ControlPlane = err == nil
 	st := proto.Clone(u.st).(*agentv1.SystemStatus)
 	u.mu.Unlock()
@@ -440,7 +440,7 @@ func (u *Updater) Restart(ctx context.Context) error {
 	if u.installing() || u.Running(ctx) {
 		return errBusy
 	}
-	if _, err := u.Run(ctx, nil, "systemd-run", "--on-active=3", "--collect", "--description=Slipway: restart the server", "systemctl", "reboot"); err != nil {
+	if _, err := u.Run(ctx, nil, "systemd-run", "--on-active=3", "--collect", "--description=DokForge: restart the server", "systemctl", "reboot"); err != nil {
 		return fmt.Errorf("could not restart the server: %w", err)
 	}
 	return nil
@@ -451,7 +451,7 @@ func (u *Updater) Restart(ctx context.Context) error {
 func (u *Updater) system() (name, unsupported string) {
 	raw, err := os.ReadFile(u.path("etc/os-release"))
 	if err != nil {
-		return "", "Slipway can install updates on Debian and Ubuntu only"
+		return "", "DokForge can install updates on Debian and Ubuntu only"
 	}
 	f := map[string]string{}
 	for l := range strings.Lines(string(raw)) {
@@ -464,7 +464,7 @@ func (u *Updater) system() (name, unsupported string) {
 			return name, ""
 		}
 	}
-	return name, "Slipway can install updates on Debian and Ubuntu only"
+	return name, "DokForge can install updates on Debian and Ubuntu only"
 }
 
 func (u *Updater) kernel() string {

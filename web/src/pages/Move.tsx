@@ -108,7 +108,7 @@ export function MoveStatus({ s, nodes, canEdit, onChanged, onSettings }: {
       {m.status === 'returning' && <p>{sentence(m.message)}</p>}
       {away ? (
         <>
-          <p>{s.name} may be offline, or still running on {name(m.to_node)}. Slipway cannot tell, so it does not start it on {name(m.from_node)} yet.</p>
+          <p>{s.name} may be offline, or still running on {name(m.to_node)}. DokForge cannot tell, so it does not start it on {name(m.from_node)} yet.</p>
           <p>Check {name(m.to_node)} first. If it comes back, the move goes on by itself.</p>
           {canEdit && <Button size="sm" className="mt-1" onClick={() => setTaking(true)}>It will not come back</Button>}
         </>
@@ -155,9 +155,9 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
   const active = activeMove(s)
   const last = newestMove(s)
   const servers = [...new Set((s.replica_status ?? []).map((r) => r.node_id).filter((x): x is string => !!x))]
-  const why = s.autoscale ? 'It scales automatically, on servers Slipway chooses itself.'
+  const why = s.autoscale ? 'It scales automatically, on servers DokForge chooses itself.'
     : copied(s) ? 'It has a second copy on another server. To change places, swap the copies on the Database tab.'
-    : s.replicas > 1 ? 'Slipway spreads the copies over your servers itself.'
+    : s.replicas > 1 ? 'DokForge spreads the copies over your servers itself.'
     : s.preview ? 'Previews are not moved.'
       : !others.length ? 'This is your only server. Add another to be able to move it.' : ''
   const left = (s.moves ?? []).filter((m) => m.finished_at && (m.cleanup || m.forwarding))
@@ -173,7 +173,7 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
   const here = name(s.node_id ?? '')
   const dns = useResource(['move-dns', s.project, s.environment, s.name, s.id, canClean], () => (canClean ? api.moveDNS(s.project, s.environment, s.name) : Promise.resolve(undefined)), { again: `${passing} ${s.domains.length} ${s.node_id}` })
   // To force a clean-up answers all of these, so all of them are shown. Until
-  // they are known it is not forced, and Slipway refuses with the reasons.
+  // they are known it is not forced, and DokForge refuses with the reasons.
   const keep = (!dns.old && dns.data?.keep) || []
   const hereNow = !!nodes.find((n) => n.id === s.node_id)?.connected
   const arrived = !dns.old && !!dns.data?.hosts.length && dns.data.hosts.every((h) => h.points === 'new')
@@ -213,7 +213,7 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
                     {arrived ? `${s.domains.length > 1 ? 'Its domains point' : 'Its domain points'} at ${here}. ${wait}`
                       : `Point ${s.domains.length > 1 ? 'its domains' : 'its domain'} at ${here}. ${places} passes visitors on until then, so keep it switched on.`}
                     <DomainsLeft s={s} dns={dns.data} here={here} places={places} />
-                    {dns.error && <span className="mt-1 block text-amber-300">Slipway could not look it up: {dns.error}</span>}
+                    {dns.error && <span className="mt-1 block text-amber-300">DokForge could not look it up: {dns.error}</span>}
                     <Button size="sm" variant="ghost" className="-ml-2.5 mt-1" onClick={dns.reload} busy={dns.loading}><Icon name="refresh" className="size-3.5" /> Check again</Button>
                   </li>
                 )}
@@ -279,7 +279,7 @@ function DomainsLeft({ s, dns, here, places }: { s: Service; dns?: MoveDNS; here
                 <span className="mt-0.5 block">This free address has {places}’s address in it, so it cannot move along. Give {s.name} a new one under{' '}
                   <button type="button" className="text-accent-strong underline underline-offset-2" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Domains</button>, then remove this one.</span>
               )}
-              {h.points !== 'new' && h.managed && <span className="mt-0.5 block">Slipway changes its record for you. That can take a few minutes to reach everyone.</span>}
+              {h.points !== 'new' && h.managed && <span className="mt-0.5 block">DokForge changes its record for you. That can take a few minutes to reach everyone.</span>}
               {h.points !== 'new' && !h.free && !h.managed && (
                 <span className="mt-0.5 block">
                   Where you manage the domain, set its {record} record to{' '}

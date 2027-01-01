@@ -180,7 +180,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
         </p>
       )}
       <p className="text-xs text-zinc-500">
-        Forgot it? On the server, run <code className="mt-1 block text-zinc-300 [overflow-wrap:anywhere]">slipd admin password --email you@example.com</code>
+        Forgot it? On the server, run <code className="mt-1 block text-zinc-300 [overflow-wrap:anywhere]">dokd admin password --email you@example.com</code>
       </p>
     </Frame>
   )
@@ -220,13 +220,13 @@ export function Setup({ onSignedIn }: { onSignedIn: (u: User) => void }) {
   })
   return (
     <Frame
-      title="Set up Slipway"
+      title="Set up DokForge"
       subtitle="Make the owner account. The setup code proves this server is yours: the installer printed it when it finished."
     >
       <form onSubmit={submit} className="space-y-4">
         <Field label="Setup code" required autoFocus placeholder="K7QXM-3RTZP" autoComplete="off" spellCheck={false}
           value={code} onChange={(e) => setCode(e.target.value)}
-          hint={<>Lost it? On the server, run <code className="text-zinc-300">sudo cat /var/lib/slipd/setup-code</code></>} />
+          hint={<>Lost it? On the server, run <code className="text-zinc-300">sudo cat /var/lib/dokd/setup-code</code></>} />
         <Field label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" autoComplete="new-password" required minLength={12} value={password}
           onChange={(e) => setPassword(e.target.value)} hint="At least 12 characters." />

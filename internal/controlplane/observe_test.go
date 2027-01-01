@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // inbox is an HTTP transport that keeps every alert sent through it.
@@ -58,7 +58,7 @@ func observeSetup(t *testing.T, now *time.Time) (*ControlPlane, *inbox) {
 	cp := newControlPlane(t, func() time.Time { return *now })
 	box := &inbox{}
 	cp.alertHTTP = &http.Client{Transport: box}
-	cp.publicURL = "https://slip.example.com"
+	cp.publicURL = "https://dok.example.com"
 	ctx := context.Background()
 	if err := cp.store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: *now,
 		ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
@@ -134,7 +134,7 @@ func TestAlerts(t *testing.T) {
 	if err != nil || disc.URLHint != "https://discord.com/…" || disc.Secret != "" {
 		t.Fatalf("discord = %+v %v", disc, err)
 	}
-	hook, err := cp.AddAlertChannel(ctx, ChannelRequest{Kind: state.ChannelWebhook, URL: "https://ops.example.com/slipway"})
+	hook, err := cp.AddAlertChannel(ctx, ChannelRequest{Kind: state.ChannelWebhook, URL: "https://ops.example.com/dokforge"})
 	if err != nil || !strings.HasPrefix(hook.Secret, "whsec_") || hook.Name != "webhook" {
 		t.Fatalf("webhook = %+v %v", hook, err)
 	}
@@ -184,12 +184,12 @@ func TestAlerts(t *testing.T) {
 			}
 			if err := json.Unmarshal(d.body, &msg); err != nil || len(msg.Embeds) != 1 ||
 				msg.Embeds[0].Title != "🔴 Service down: shop/web" || !strings.Contains(msg.Embeds[0].Description, "exited with 1") ||
-				msg.Embeds[0].URL != "https://slip.example.com/projects/shop/production/services/web" {
+				msg.Embeds[0].URL != "https://dok.example.com/projects/shop/production/services/web" {
 				t.Fatalf("discord body %s", d.body)
 			}
 		case "ops.example.com":
-			ts := d.header.Get("X-Slipway-Timestamp")
-			if d.header.Get("X-Slipway-Signature") != "v1="+SignWebhook(hook.Secret, ts, d.body) || d.header.Get("X-Slipway-Event") != "alert.firing" {
+			ts := d.header.Get("X-Dokforge-Timestamp")
+			if d.header.Get("X-Dokforge-Signature") != "v1="+SignWebhook(hook.Secret, ts, d.body) || d.header.Get("X-Dokforge-Event") != "alert.firing" {
 				t.Fatalf("webhook headers %v", d.header)
 			}
 			var ev WebhookEvent
@@ -270,7 +270,7 @@ func TestAlerts(t *testing.T) {
 	if err := cp.TestAlertChannel(ctx, hook.ID); err != nil {
 		t.Fatal(err)
 	}
-	if d := box.take(); len(d) != 1 || d[0].header.Get("X-Slipway-Event") != "alert.test" {
+	if d := box.take(); len(d) != 1 || d[0].header.Get("X-Dokforge-Event") != "alert.test" {
 		t.Fatalf("test = %v", d)
 	}
 	box.status = http.StatusNotFound

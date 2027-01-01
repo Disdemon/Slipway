@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 var (
@@ -32,7 +32,7 @@ var (
 	// ErrSetupDone is returned by Setup once an account exists.
 	ErrSetupDone = errors.New("this server already has an account; sign in instead")
 	// ErrBadSetupCode is returned by Setup for a wrong setup code.
-	ErrBadSetupCode = errors.New("wrong setup code; it is in slipd's log")
+	ErrBadSetupCode = errors.New("wrong setup code; it is in dokd's log")
 )
 
 // Session lifetimes (ADR-008).
@@ -145,7 +145,7 @@ const (
 )
 
 // New returns a Service. If there is no account yet it makes a setup code
-// and logs it: whoever can read slipd's log can make the first account.
+// and logs it: whoever can read dokd's log can make the first account.
 func New(ctx context.Context, store Store, log *slog.Logger) (*Service, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -171,7 +171,7 @@ func New(ctx context.Context, store Store, log *slog.Logger) (*Service, error) {
 			return nil, err
 		}
 		s.setupCode = code
-		log.Warn("no account yet: open the dashboard and enter this setup code, or run slipd admin create",
+		log.Warn("no account yet: open the dashboard and enter this setup code, or run dokd admin create",
 			"setup_code", s.setupCode)
 	}
 	return s, nil
@@ -396,7 +396,7 @@ func (s *Service) Login(ctx context.Context, email, password, code string, c Cli
 	return s.startSession(ctx, u, c, state.SignInPassword)
 }
 
-// Setup makes the first account, given the setup code from slipd's log, and
+// Setup makes the first account, given the setup code from dokd's log, and
 // starts a session for it.
 func (s *Service) Setup(ctx context.Context, code, email, password string, c Client) (NewSession, error) {
 	s.mu.Lock()
@@ -531,7 +531,7 @@ func (s *Service) CreateToken(ctx context.Context, u state.User, spec TokenSpec)
 }
 
 // TokenForPassword checks an email and password, and a code as Login
-// does, and makes an API token, as slip login does.
+// does, and makes an API token, as dok login does.
 func (s *Service) TokenForPassword(ctx context.Context, email, password, code, name string, c Client) (NewToken, error) {
 	u, err := s.check(ctx, email, password, c)
 	if err != nil {
@@ -544,7 +544,7 @@ func (s *Service) TokenForPassword(ctx context.Context, email, password, code, n
 		return NewToken{}, err
 	}
 	if err := s.Gate(u); err != nil {
-		return NewToken{}, fmt.Errorf("%w: sign in to the dashboard to do that, then run slip login again", err)
+		return NewToken{}, fmt.Errorf("%w: sign in to the dashboard to do that, then run dok login again", err)
 	}
 	return s.CreateToken(ctx, u, TokenSpec{Name: name})
 }

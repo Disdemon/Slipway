@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/pgtest"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/pgtest"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
 )
 
 func TestMain(m *testing.M) { pgtest.Main(m) }
@@ -158,7 +158,7 @@ func TestTokens(t *testing.T) {
 	if _, err := s.TokenForPassword(ctx, "me@example.com", "wrong password!", "", "cli", Client{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong password: %v", err)
 	}
-	tok, err := s.TokenForPassword(ctx, "me@example.com", pw, "", "slip on laptop", Client{})
+	tok, err := s.TokenForPassword(ctx, "me@example.com", pw, "", "dok on laptop", Client{})
 	if err != nil || !strings.HasPrefix(tok.Secret, TokenPrefix) || !strings.HasPrefix(tok.Secret, tok.Prefix) {
 		t.Fatalf("token: %+v %v", tok, err)
 	}
@@ -166,7 +166,7 @@ func TestTokens(t *testing.T) {
 	if err != nil || u.Email != "me@example.com" || got.ID != tok.ID {
 		t.Fatalf("from token: %+v %+v %v", u, got, err)
 	}
-	for _, bad := range []string{"", "slp_nope", tok.Secret[len(TokenPrefix):]} {
+	for _, bad := range []string{"", "dok_nope", tok.Secret[len(TokenPrefix):]} {
 		if _, _, err := s.FromToken(ctx, bad); !errors.Is(err, ErrUnauthenticated) {
 			t.Errorf("%q: %v", bad, err)
 		}
@@ -245,7 +245,7 @@ func TestOpenSignInsMakeRoom(t *testing.T) {
 func TestTokensCannotTurnOnTOTP(t *testing.T) {
 	s, _ := newService(t)
 	u := state.User{ID: "u", Email: "me@example.com", SignInMethod: state.SignInToken}
-	setup, err := s.NewTOTP(u, "Slipway")
+	setup, err := s.NewTOTP(u, "DokForge")
 	if err != nil {
 		t.Fatal(err)
 	}

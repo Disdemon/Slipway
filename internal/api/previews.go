@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Preview environments. See docs/adr/0009-preview-environments.md.
@@ -86,7 +86,7 @@ func (s *server) listPreviews(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) removePreview(w http.ResponseWriter, r *http.Request) {
 	// The reason goes on the pull request, so it names no one.
-	if err := s.cp.RemovePreview(r.Context(), r.PathValue("project"), r.PathValue("environment"), "it was removed in Slipway"); err != nil {
+	if err := s.cp.RemovePreview(r.Context(), r.PathValue("project"), r.PathValue("environment"), "it was removed in DokForge"); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -140,7 +140,7 @@ func (s *server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.cp.DeleteEnvironment(r.Context(), r.PathValue("project"), r.PathValue("environment"), "it was removed in Slipway"); err != nil {
+	if _, err := s.cp.DeleteEnvironment(r.Context(), r.PathValue("project"), r.PathValue("environment"), "it was removed in DokForge"); err != nil {
 		s.fail(w, err)
 		return
 	}

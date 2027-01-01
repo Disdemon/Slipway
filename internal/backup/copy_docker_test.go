@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // TestCopyInDocker copies a database that an older image runs by itself, as
-// other platforms do, into one of Slipway's. It needs Docker, so it runs only
-// with SLIPWAY_DOCKER_TESTS=1, as in CI.
+// other platforms do, into one of DokForge's. It needs Docker, so it runs only
+// with DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestCopyInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run databases in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run databases in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {
@@ -109,7 +109,7 @@ func TestCopyInDocker(t *testing.T) {
 				if err := dc.PullImage(ctx, image); err != nil {
 					t.Fatal(err)
 				}
-				id, err := dc.CreateContainer(ctx, "slipway-test-copy-"+name+"-"+c.engine, docker.ContainerConfig{Image: image, Cmd: cmd, Env: env,
+				id, err := dc.CreateContainer(ctx, "dokforge-test-copy-"+name+"-"+c.engine, docker.ContainerConfig{Image: image, Cmd: cmd, Env: env,
 					HostConfig: docker.HostConfig{RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"}}})
 				if err != nil {
 					t.Fatal(err)
@@ -242,7 +242,7 @@ func TestCopyInDocker(t *testing.T) {
 			if _, err := sh(own, c.ready); err != nil {
 				t.Error(err)
 			}
-			if left, _ := sh(own, `ls /tmp | grep slipway-copy`); left != "" {
+			if left, _ := sh(own, `ls /tmp | grep dokforge-copy`); left != "" {
 				t.Errorf("left behind: %s", left)
 			}
 		})

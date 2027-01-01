@@ -7,7 +7,7 @@
 
 Many apps come with a small container that prepares something and stops: it
 fills a database, makes a storage bucket, or hands a folder to the right user.
-The rest of the app starts only when it is done. Slipway kept every service
+The rest of the app starts only when it is done. DokForge kept every service
 running, so such a container was started again for ever, and nothing waited for
 it. Compose files that say `service_completed_successfully` got a warning, and
 the importers of the catalogue left most of those apps out.
@@ -26,16 +26,16 @@ often as it is told to, up to 20 times, and never otherwise.
 - Its container stays, stopped, so that its logs can be read,
   until its next deploy.
 - A new deploy stops a run that has not ended, and starts its own.
-- `slipd` keeps that a deploy has ended, and tells the agent. So the work is
+- `dokd` keeps that a deploy has ended, and tells the agent. So the work is
   not done again because somebody cleaned up stopped containers, or because the
   service moved to another server.
 - One that failed is not rolled back: running the old version again would not
   undo what the new one did.
 - It has no domains, server ports, replicas or pre-deploy command, and is not a
-  database. Slipway refuses those together and says which is in the way.
+  database. DokForge refuses those together and says which is in the way.
 
 **A deploy can wait for other services** of its environment. It starts once the
-latest deploy of each has succeeded and none is being built. `slipd` decides,
+latest deploy of each has succeeded and none is being built. `dokd` decides,
 so it works across servers. Until then the old version keeps running.
 
 - If one of them failed, the deploy stays pending and says which. It goes on by
@@ -50,7 +50,7 @@ so it works across servers. Until then the old version keeps running.
 runs once, as does one with `restart: "no"` that has no address and that no
 other service depends on. It waits for all it depends on, and the others for
 what they say must be healthy or complete. `restart: on-failure` alone does not
-say which is meant, so the file can: `x-slipway-run-once: true`.
+say which is meant, so the file can: `x-dokforge-run-once: true`.
 
 A server whose agent does not know this would keep the job running for ever, so
 it gets neither the job nor a deploy that waits. The deploy fails, and says to
@@ -69,7 +69,7 @@ upgrade that server.
 
 ## Alternatives considered
 
-- **Waiting inside the agent.** It would need no word from `slipd`, but only
+- **Waiting inside the agent.** It would need no word from `dokd`, but only
   works while both services are on one server.
 - **Failing the deploy that waits** when what it waits for fails. Then both
   have to be deployed again, in the right order.

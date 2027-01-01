@@ -39,7 +39,7 @@ func TestAgentGuard(t *testing.T) {
 		t.Helper()
 		calls, lost = nil, false
 		unitDir, data = t.TempDir(), t.TempDir()
-		exe = filepath.Join(t.TempDir(), "slip-agent")
+		exe = filepath.Join(t.TempDir(), "dok-agent")
 		if err := errors.Join(os.WriteFile(exe, []byte("v1"), 0o755), os.WriteFile(exe+".new", []byte("v2"), 0o755)); err != nil {
 			t.Fatal(err)
 		}
@@ -83,9 +83,9 @@ func TestAgentGuard(t *testing.T) {
 		t.Errorf("stopped: %v %v %q", rolled, err, read(exe))
 	}
 
-	// slipd asks to go back after a restart of the server.
+	// dokd asks to go back after a restart of the server.
 	lost = true
-	if err := RollBackNow(ctx, data); err != nil || !called("systemd-run --collect --description=Slipway agent upgrade guard "+exe+".previous upgrade-guard") {
+	if err := RollBackNow(ctx, data); err != nil || !called("systemd-run --collect --description=DokForge agent upgrade guard "+exe+".previous upgrade-guard") {
 		t.Errorf("go back now: %v, calls %q", err, calls)
 	}
 	Confirm(ctx, data)

@@ -47,7 +47,7 @@ const chosen = localStorage.getItem('starlight-theme')
 if (chosen === 'light' || chosen === 'dark') setTheme(chosen)
 
 // The demo starts over at each visit, and what moved in with it.
-localStorage.removeItem('slipway.movein')
+localStorage.removeItem('dokforge.movein')
 
 // Addresses in the made-up world lead nowhere.
 function madeUp(address: string): string {

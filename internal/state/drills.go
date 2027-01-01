@@ -13,7 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Restore drills and Postgres point-in-time recovery. See
@@ -152,7 +152,7 @@ func (svc Service) Restoring() bool { return svc.RestoredFrom != nil && !svc.Res
 // WAL spool: where Postgres copies each segment it archives, in a volume of
 // its own, for the node to upload.
 const (
-	WALSpool = "/slipway-wal"
+	WALSpool = "/dokforge-wal"
 	// walSpoolMB is how big the spool may grow before archiving waits,
 	// so a bucket that is down does not fill the disk with copies.
 	walSpoolMB = 5120
@@ -331,7 +331,7 @@ func (s *PostgresStore) SetPITR(ctx context.Context, project, env, name string, 
 				return err
 			}
 			if !storage {
-				return kindError(ErrInvalid, errors.New("no backup storage is set; set it in Settings or with slip backups storage"))
+				return kindError(ErrInvalid, errors.New("no backup storage is set; set it in Settings or with dok backups storage"))
 			}
 		}
 		was := cur.PITR != nil

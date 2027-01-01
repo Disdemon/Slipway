@@ -52,20 +52,20 @@ var mysqlSchemata = `FROM information_schema.schemata WHERE ` + mysqlOwn("schema
 // name in hexadecimal: names may hold anything.
 var listCommands = map[string][]string{
 	"postgres": {"sh", "-c", pgDatabases + `dbs "CASE WHEN datallowconn THEN 'db' ELSE 'closed' END, encode(convert_to(datname::text, getdatabaseencoding()::name), 'hex')"`, "databases"},
-	"mysql": {"sh", "-c", mysqlClient + `mysql --defaults-extra-file=/tmp/slipway.cnf -N -B -e "SELECT CONCAT('db ', HEX(schema_name)) ` + mysqlSchemata +
-		`"; s=$?; rm -f /tmp/slipway.cnf; exit $s`, "databases"},
-	"mariadb": {"sh", "-c", mariadbClient + `mariadb --defaults-extra-file=/tmp/slipway.cnf -N -B -e "SELECT CONCAT('db ', HEX(schema_name)) ` + mysqlSchemata +
-		`"; s=$?; rm -f /tmp/slipway.cnf; exit $s`, "databases"},
+	"mysql": {"sh", "-c", mysqlClient + `mysql --defaults-extra-file=/tmp/dokforge.cnf -N -B -e "SELECT CONCAT('db ', HEX(schema_name)) ` + mysqlSchemata +
+		`"; s=$?; rm -f /tmp/dokforge.cnf; exit $s`, "databases"},
+	"mariadb": {"sh", "-c", mariadbClient + `mariadb --defaults-extra-file=/tmp/dokforge.cnf -N -B -e "SELECT CONCAT('db ', HEX(schema_name)) ` + mysqlSchemata +
+		`"; s=$?; rm -f /tmp/dokforge.cnf; exit $s`, "databases"},
 }
 
 // mysqlDump dumps the databases it is given, or all when it is given none.
 func mysqlDump(client, dump, query string) string {
 	return client + `if [ $# = 0 ]; then
-  all=$(` + query + ` --defaults-extra-file=/tmp/slipway.cnf --default-character-set=utf8mb4 -N -B -r -e "SELECT schema_name ` + mysqlSchemata + `") || { rm -f /tmp/slipway.cnf; exit 1; }
+  all=$(` + query + ` --defaults-extra-file=/tmp/dokforge.cnf --default-character-set=utf8mb4 -N -B -r -e "SELECT schema_name ` + mysqlSchemata + `") || { rm -f /tmp/dokforge.cnf; exit 1; }
   set -f; IFS='
 '; set -- $all
 fi
-` + dump + ` --defaults-extra-file=/tmp/slipway.cnf --single-transaction --routines --triggers --events --databases -- "$@"; s=$?; rm -f /tmp/slipway.cnf; exit $s`
+` + dump + ` --defaults-extra-file=/tmp/dokforge.cnf --single-transaction --routines --triggers --events --databases -- "$@"; s=$?; rm -f /tmp/dokforge.cnf; exit $s`
 }
 
 // pgDumpOne dumps the database that $1 connects to.
@@ -76,7 +76,7 @@ const pgDumpOne = `export PGPASSWORD="$POSTGRES_PASSWORD"; exec pg_dump -U "$POS
 // belongs to the database's own user, as after a copy from another server. What
 // other users may do comes back too, unless one of them is not there any more:
 // then none of it does, and it says so.
-const pgRestore = `export PGPASSWORD="$POSTGRES_PASSWORD"; f=/tmp/slipway-restore.dump
+const pgRestore = `export PGPASSWORD="$POSTGRES_PASSWORD"; f=/tmp/dokforge-restore.dump
 one() {
   d=$POSTGRES_DB made=
   if [ -n "$1" ]; then
@@ -85,7 +85,7 @@ one() {
     if [ "$has" = 0 ]; then createdb -U "$POSTGRES_USER" --maintenance-db="$POSTGRES_DB" -T template0 -- "$1" || return 1; made=1; fi
   fi
   load; s=$?
-  if [ $s != 0 ] && grep -q 'role ".*" does not exist' $f.said; then load --no-acl; s=$?; if [ $s = 0 ]; then echo "slipway-restore: rights"; fi; fi
+  if [ $s != 0 ] && grep -q 'role ".*" does not exist' $f.said; then load --no-acl; s=$?; if [ $s = 0 ]; then echo "dokforge-restore: rights"; fi; fi
   if [ $s != 0 ] && [ -n "$made" ]; then dropdb -U "$POSTGRES_USER" --maintenance-db="$POSTGRES_DB" -- "$1"; fi
   cat $f.said >&2; return $s
 }
@@ -222,7 +222,7 @@ func (r *Runner) dumpNamed(ctx context.Context, id, engineName string, names []s
 // packDump puts one database's dump in the archive, by way of a file: the
 // archive says how large it is before it comes.
 func (r *Runner) packDump(ctx context.Context, id, name string, tw *tar.Writer) error {
-	f, err := os.CreateTemp(r.TempDir, "slipway-dump-*")
+	f, err := os.CreateTemp(r.TempDir, "dokforge-dump-*")
 	if err != nil {
 		return err
 	}
@@ -320,13 +320,13 @@ func (r *Runner) loadOne(ctx context.Context, id, engineName string, args []stri
 	if code != 0 {
 		return "", fmt.Errorf("%s exited with %d: %s", e.restoreName, code, stderr.text())
 	}
-	if strings.Contains(out.text(), "slipway-restore: rights") {
+	if strings.Contains(out.text(), "dokforge-restore: rights") {
 		return "Some of the users in the backup are not there any more, so what other users may do did not come back. Give them their rights again if an app needs them.", nil
 	}
 	return "", nil
 }
 
-// reported is how a backup's databases are told to slipd.
+// reported is how a backup's databases are told to dokd.
 func reported(names []string) []string {
 	out := make([]string, len(names))
 	for i, n := range names {

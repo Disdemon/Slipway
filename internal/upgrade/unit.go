@@ -11,10 +11,10 @@ import (
 	"time"
 )
 
-// ApplyUnit is the systemd unit that carries a plan out, apart from slipd's
-// own, as slipd is stopped meanwhile. It is there only while an upgrade is
+// ApplyUnit is the systemd unit that carries a plan out, apart from dokd's
+// own, as dokd is stopped meanwhile. It is there only while an upgrade is
 // under way, and starts again with the server.
-const ApplyUnit = "slipd-upgrade"
+const ApplyUnit = "dokd-upgrade"
 
 // unitDir is where systemd reads units that stay. Tests replace it.
 var unitDir = "/etc/systemd/system"
@@ -24,9 +24,9 @@ func unitPath(name string) string { return filepath.Join(unitDir, name+".service
 // applyUnit carries out the plan at path. KillMode: a command it runs must not
 // fail before it knows that the server goes down.
 func applyUnit(p Plan, path string) string {
-	return `# Written by Slipway for the upgrade to ` + p.To + `, and removed after it.
+	return `# Written by DokForge for the upgrade to ` + p.To + `, and removed after it.
 [Unit]
-Description=Slipway upgrade
+Description=DokForge upgrade
 ConditionPathExists=` + strings.ReplaceAll(path, "%", "%%") + `
 After=network-online.target docker.service
 Wants=network-online.target docker.service
@@ -50,7 +50,7 @@ func unitArg(s string) string {
 // startUnit has the plan at path carried out in ApplyUnit.
 func startUnit(ctx context.Context, p Plan, path string) error {
 	if err := copyFile(p.Binary, p.Helper); err != nil {
-		return fmt.Errorf("keep a copy of the running slipd: %w", err)
+		return fmt.Errorf("keep a copy of the running dokd: %w", err)
 	}
 	return enableUnit(ctx, ApplyUnit, applyUnit(p, path), true)
 }
@@ -93,7 +93,7 @@ func dropUnit(ctx context.Context, name string, sys System) {
 func Forget(ctx context.Context, p Plan, sys System) {
 	_ = os.Remove(PlanPath(p.DataDir))
 	dropUnit(ctx, ApplyUnit, sys)
-	// What an upgrade runs from is the copy slipd can go back to.
+	// What an upgrade runs from is the copy dokd can go back to.
 	if p.Helper != "" && p.Helper != p.Binary+".previous" {
 		_ = os.Remove(p.Helper)
 	}
@@ -121,9 +121,9 @@ func UnderWay(ctx context.Context) bool {
 	return true
 }
 
-// ---- changes of the database, which slipd makes as it starts ----
+// ---- changes of the database, which dokd makes as it starts ----
 
-// migration is the change of the database a slipd is at. The slipd that is
+// migration is the change of the database a dokd is at. The dokd that is
 // being checked writes it, and the older one that checks it reads it, so its
 // fields must stay.
 type migration struct {
@@ -131,7 +131,7 @@ type migration struct {
 	At   time.Time `json:"at"`
 }
 
-// How often a slipd says that it is still at a change, and when that counts as
+// How often a dokd says that it is still at a change, and when that counts as
 // silence. Tests shorten them.
 var (
 	migrationBeat   = 5 * time.Second
@@ -140,7 +140,7 @@ var (
 
 // NoteMigrations returns a function to call with each change of the database as
 // it starts, and one to call after the last: until then the file says that
-// slipd is at work, so that an upgrade does not take it for one that hangs.
+// dokd is at work, so that an upgrade does not take it for one that hangs.
 func NoteMigrations(dataDir string) (at func(name string), done func()) {
 	path := filepath.Join(Dir(dataDir), migrationFile)
 	stop := make(chan struct{})
@@ -167,7 +167,7 @@ func NoteMigrations(dataDir string) (at func(name string), done func()) {
 	return func(name string) { names <- name }, func() { close(stop); <-ended }
 }
 
-// migrating returns the change of the database a starting slipd is at, or "".
+// migrating returns the change of the database a starting dokd is at, or "".
 func migrating(dataDir string) string {
 	data, err := os.ReadFile(filepath.Join(Dir(dataDir), migrationFile))
 	var m migration

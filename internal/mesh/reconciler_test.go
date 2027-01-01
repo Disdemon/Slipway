@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 type fakeDocker struct{ nets []string }
@@ -33,14 +33,14 @@ func TestCleanupWakesForAWaitingNetwork(t *testing.T) {
 		have  []string
 		wakes int
 	}{
-		{"one goes, the new one waits", []string{"slipway-old"}, 1},
-		{"one goes, all are there", []string{"slipway-old", "slipway-new"}, 0},
+		{"one goes, the new one waits", []string{"dokforge-old"}, 1},
+		{"one goes, all are there", []string{"dokforge-old", "dokforge-new"}, 0},
 		{"none goes, one is missing", nil, 0},
 	} {
 		wakes := 0
 		r := &Reconciler{
 			Desired: func() *agentv1.Mesh {
-				return &agentv1.Mesh{Networks: []*agentv1.MeshNetwork{{Name: "slipway-new"}}}
+				return &agentv1.Mesh{Networks: []*agentv1.MeshNetwork{{Name: "dokforge-new"}}}
 			},
 			Docker: &fakeDocker{nets: c.have}, Log: slog.New(slog.DiscardHandler),
 			Wake: func() { wakes++ }, ready: true,

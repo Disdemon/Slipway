@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/beside"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/beside"
 )
 
 // Turning the other platform on a shared server off, and deleting it, once
-// Slipway has the ports. See docs/adr/0124-removing-the-other-platform.md.
+// DokForge has the ports. See docs/adr/0124-removing-the-other-platform.md.
 
 // OldPlatform is all there is of the other platform on a server.
 type OldPlatform struct {
@@ -105,7 +105,7 @@ func (cp *ControlPlane) oldPlatform(ctx context.Context, nodeID string, req *age
 	case st.Former != nil:
 		platform = st.Former.Platform
 	default:
-		return OldPlatform{}, invalidArg("Slipway does not share this server with another platform")
+		return OldPlatform{}, invalidArg("DokForge does not share this server with another platform")
 	}
 	if !st.Connected {
 		return OldPlatform{}, unavailableError{"the server is not connected"}

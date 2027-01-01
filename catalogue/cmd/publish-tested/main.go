@@ -1,4 +1,4 @@
-// Command publish-tested writes the index.json of the templates Slipway tests,
+// Command publish-tested writes the index.json of the templates DokForge tests,
 // which servers fetch between two releases. Only templates whose deploy test
 // has passed get in as they are now; the others stay as they were published
 // last. It reads what each template was before from the git history, so it
@@ -8,7 +8,7 @@
 //	go run ./catalogue/cmd/publish-tested -before old.json -pending [-release v0.6.0]
 //
 // With -pending it only prints the templates that are not published as they are
-// now, but for those that need a newer Slipway than -release.
+// now, but for those that need a newer DokForge than -release.
 package main
 
 import (
@@ -21,15 +21,15 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 func main() {
 	before := flag.String("before", "", "the index.json published last, if there is one")
 	out := flag.String("out", "index.json", "where to write the new one")
 	pending := flag.Bool("pending", false, "print the templates that are not published as they are now, and write nothing")
-	release := flag.String("release", "", "with -pending: leave out those that need a newer Slipway than this")
+	release := flag.String("release", "", "with -pending: leave out those that need a newer DokForge than this")
 	flag.Parse()
 	if *pending {
 		if err := printPending(*before, *release); err != nil {
@@ -49,7 +49,7 @@ func run(before, out string, passed []string) error {
 	if err != nil {
 		return err
 	}
-	index, notes, err := templates.PublishTested(os.DirFS("templates"), "Apps Slipway tests", old, passed, history)
+	index, notes, err := templates.PublishTested(os.DirFS("templates"), "Apps DokForge tests", old, passed, history)
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func printPending(before, release string) error {
 // history gives the digest of every version of a template in the git history.
 func history(name string) ([]string, error) {
 	dir := "templates/" + name
-	log, err := git("log", "--format=%H", "HEAD", "--", dir+"/template.toml", dir+"/slipway.toml")
+	log, err := git("log", "--format=%H", "HEAD", "--", dir+"/template.toml", dir+"/dokforge.toml")
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func history(name string) ([]string, error) {
 	for _, commit := range strings.Fields(string(log)) {
 		// A commit that took the template away has no files of it.
 		meta, err1 := git("show", commit+":"+dir+"/template.toml")
-		stack, err2 := git("show", commit+":"+dir+"/slipway.toml")
+		stack, err2 := git("show", commit+":"+dir+"/dokforge.toml")
 		if err1 == nil && err2 == nil {
 			out = append(out, templates.Digest(string(meta), string(stack)))
 		}

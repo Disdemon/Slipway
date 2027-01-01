@@ -12,7 +12,7 @@ import (
 
 // AlertHold is how long a new alert's messages wait for ReleaseAlert, which
 // says whether the AI looks into it. They go out without it after that, so
-// that a slipd stopped in between tells of the alert all the same.
+// that a dokd stopped in between tells of the alert all the same.
 const AlertHold = 30 * time.Second
 
 // AlertTarget is who is told of an alert: a channel or a member's device, by

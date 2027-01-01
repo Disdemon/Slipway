@@ -5,7 +5,7 @@
 
 ## Context
 
-Slipway sets DNS records at Cloudflare and can send a domain through its proxy
+DokForge sets DNS records at Cloudflare and can send a domain through its proxy
 (ADR-044). Beyond that, a domain behind Cloudflare worked worse than one that
 was not:
 
@@ -24,7 +24,7 @@ usual advice is to trust it when the connection comes from Cloudflare's
 addresses. **That is not proof.** Anyone can rent a Worker there, which
 connects from those same addresses and sends whatever header its owner likes.
 
-So Slipway separates knowing from trusting:
+So DokForge separates knowing from trusting:
 
 | How the request came | Logs, and what apps are told | Maintenance allowlist |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ So Slipway separates knowing from trusting:
 
 The header only counts on a domain that is set to go through the proxy. On any
 other it is ignored, whoever sends it. Cloudflare's address ranges are part of
-Slipway, not fetched: a list that decides who is believed should change with a
+DokForge, not fetched: a list that decides who is believed should change with a
 release, not by itself. An address missing from it costs an accurate log line
 and nothing else.
 
@@ -46,14 +46,14 @@ header when it came through the tunnel.
 
 ### The cache
 
-**After each deploy, Slipway clears what Cloudflare kept of the domain.** It
+**After each deploy, DokForge clears what Cloudflare kept of the domain.** It
 clears by host name, which every Cloudflare plan has, and nothing else of the
 zone. It does so twice: when the deploy finishes, and again a minute later, as
 the containers before it may still answer their last requests in between.
 
 What a domain was last cleared for is stored: the deploys of the services that
 answer it, and its rules. A rollback, a domain that moved to another service, a
-path's own service and a restart of slipd are then all the same case.
+path's own service and a restart of dokd are then all the same case.
 
 Cloudflare allows few clearings a minute, so domains of one zone go together.
 There is a button for clearing by hand, and a switch per domain that keeps
@@ -67,11 +67,11 @@ to the app's own headers.
 
 **A server can use a tunnel instead of open ports.** The agent runs
 `cloudflared`, which connects out to Cloudflare; visitors come in through that
-connection. It is one switch on the server's page. Slipway makes the tunnel
+connection. It is one switch on the server's page. DokForge makes the tunnel
 through the API, starts it, waits until Cloudflare says it is connected and only
 then moves the domains over. Turning it off goes the other way round.
 
-- **Slipway decides what the tunnel leads to, not Cloudflare.** The tunnel is
+- **DokForge decides what the tunnel leads to, not Cloudflare.** The tunnel is
   configured on the server, and leads to one place: the edge proxy. Someone with
   access to the Cloudflare account can cut it, or send it requests for other
   names, which get a 404. They cannot point it at the server's other ports.
@@ -89,7 +89,7 @@ A domain moves to a tunnel when every server it points at has one. It then
 points at one that is connected, and at another within minutes if that one goes
 away. If some have a tunnel and some do not, it points at those that do not.
 
-Certificates for visitors are Cloudflare's then. Slipway stops asking for its
+Certificates for visitors are Cloudflare's then. DokForge stops asking for its
 own ten minutes after a domain has moved, when nobody's resolver still knows the
 old address. Without open ports, asking would only fail.
 
@@ -118,7 +118,7 @@ permission to add.
 - A server that joins others over the mesh still needs its WireGuard port
   reachable by at least one side. The tunnel is for visitors only.
 - A database's public port does not go through the tunnel.
-- The container's image is pinned and changes with Slipway's releases.
+- The container's image is pinned and changes with DokForge's releases.
 
 ## Alternatives considered
 
@@ -133,6 +133,6 @@ permission to add.
 - **One tunnel for all servers**: Cloudflare would pick a server for each
   request, also one that does not run the app.
 - **Clearing the whole zone**: it would also empty the cache of sites that have
-  nothing to do with Slipway.
+  nothing to do with DokForge.
 - **Other tunnels**: possible later. The proxy's side of it does not know who is
   at the other end, beyond one header's name.

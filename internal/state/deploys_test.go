@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func deployNumbers(t *testing.T, s *PostgresStore, name string) []string {
@@ -183,12 +183,12 @@ func TestStopFirstOutlivesRollback(t *testing.T) {
 
 	// Pinned to another server, it would run on both for a moment.
 	_, _, err = s.PutService(ctx, "default", "", out.Service.Spec, ServiceOptions{PinnedNode: "n2"}, t0)
-	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "slip move bot") {
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "dok move bot") {
 		t.Errorf("pinned elsewhere: %v", err)
 	}
 }
 
-// A first domain is a deploy, since it changes SLIPWAY_PUBLIC_URL; more
+// A first domain is a deploy, since it changes DOKFORGE_PUBLIC_URL; more
 // domains, and the pin, are not.
 func TestDomainDeploys(t *testing.T) {
 	s := openStore(t)

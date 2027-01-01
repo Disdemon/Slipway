@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 func (f *fakeControlPlane) Traces(_ context.Context, project, env string, q controlplane.TraceQuery) (controlplane.TraceList, error) {

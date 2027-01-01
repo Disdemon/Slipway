@@ -187,7 +187,7 @@ func (s *PostgresStore) CacheCleared(ctx context.Context, hosts []CachedHost, no
 }
 
 // ReplaceDNSRecords implements Store: it stores a host's records as they are
-// after Slipway replaced them all.
+// after DokForge replaced them all.
 func (s *PostgresStore) ReplaceDNSRecords(ctx context.Context, host string, records []DNSRecord) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "DELETE FROM dns_records WHERE host = $1", host); err != nil {

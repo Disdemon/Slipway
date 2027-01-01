@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestStacks(t *testing.T) {
@@ -35,8 +35,8 @@ services:
     environment:
       DATABASE_URL: postgres://shop:${PG_PASSWORD}@db:5432/shop
     labels:
-      slipway.domains: shop.example.com
-      slipway.port: "3000"
+      dokforge.domains: shop.example.com
+      dokforge.port: "3000"
   db:
     image: postgres:16
     environment:
@@ -157,7 +157,7 @@ services:
 		t.Fatal(err)
 	}
 	// A service that cannot be made is named as failed; the rest goes on.
-	half, err := cp.PutStack(ctx, "shop", "", "half", StackRequest{Kind: state.StackSlipway,
+	half, err := cp.PutStack(ctx, "shop", "", "half", StackRequest{Kind: state.StackDokForge,
 		Content: "[services.fine]\nimage = \"nginx\"\n\n[services.lost]\nimage = \"nginx\"\nnode = \"nowhere\"\n"})
 	if err != nil || len(half.Failed) != 1 || half.Failed[0].Service != "lost" || !strings.Contains(half.Failed[0].Reason, "nowhere") {
 		t.Fatalf("half a stack: %+v %v", half, err)

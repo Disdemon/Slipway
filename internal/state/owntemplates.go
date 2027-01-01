@@ -23,7 +23,7 @@ const MaxOwnTemplates = 200
 // OwnTemplate is one, as it is kept.
 type OwnTemplate struct {
 	Name string
-	// Files are its template.toml and slipway.toml.
+	// Files are its template.toml and dokforge.toml.
 	Files map[string]string
 	// Choices are what was chosen for variables and secrets, as service.KEY.
 	Choices map[string]string

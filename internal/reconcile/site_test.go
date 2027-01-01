@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/sites"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/sites"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // siteDocker is a fakeRuntime whose images hold websites: by folder, the text
@@ -95,7 +95,7 @@ func (h *siteHarness) wantSite(st *agentv1.WorkloadStatus, spec workload.Spec) {
 	if cur, ok := h.w.Sites.Current("web"); !ok || cur.Version != spec.Hash() {
 		h.Fatalf("on disk: %+v %v", cur, ok)
 	}
-	if s, ok := h.w.Site("web"); !ok || s.Dir != "/run/slipway/sites/web" {
+	if s, ok := h.w.Site("web"); !ok || s.Dir != "/run/dokforge/sites/web" {
 		h.Fatalf("the proxy serves %+v %v", s, ok)
 	}
 	if len(h.d.containers) != 0 {
@@ -230,12 +230,12 @@ func containersOf(h *siteHarness) []docker.Container {
 func TestSiteAfterAnAgentThatStoppedMidway(t *testing.T) {
 	h := newSiteHarness(t)
 	// Its container to copy from is still there.
-	_, _ = h.d.CreateContainer(context.Background(), "slipway-web-files", docker.ContainerConfig{Image: "site:1",
+	_, _ = h.d.CreateContainer(context.Background(), "dokforge-web-files", docker.ContainerConfig{Image: "site:1",
 		Labels: map[string]string{LabelManaged: "true", LabelNode: "node1", LabelWorkload: "web"}})
 	h.wantSite(h.deploy(1, siteSpec("site:1")), siteSpec("site:1"))
 
 	// So is the app's, though the website is already served.
-	id, _ := h.d.CreateContainer(context.Background(), "slipway-web-old", docker.ContainerConfig{Image: "site:1",
+	id, _ := h.d.CreateContainer(context.Background(), "dokforge-web-old", docker.ContainerConfig{Image: "site:1",
 		Labels: map[string]string{LabelManaged: "true", LabelNode: "node1", LabelWorkload: "web", LabelSpecHash: "old"}})
 	_ = h.d.StartContainer(context.Background(), id)
 	h.w.OnSwitch = func(context.Context) error { return errors.New("the proxy is away") }

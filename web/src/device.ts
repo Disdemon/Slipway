@@ -39,7 +39,7 @@ export function support(): Support {
 
 // mine is this browser's device, and whose it is.
 type Mine = { id: string; user: string }
-const KEY = 'slipway.device'
+const KEY = 'dokforge.device'
 export function mine(user?: string): string {
   try {
     const m = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Mine | null
@@ -85,7 +85,7 @@ async function subscribe(user: string, key: string, wants: Want[], replaces: str
 // right after a click.
 export async function turnOn(user: string, key: string, wants: Want[]) {
   if ((await Notification.requestPermission()) !== 'granted') {
-    throw new Error(Notification.permission === 'denied' ? 'This browser blocks notifications from Slipway.' : 'The browser was not given permission. Try again, and choose Allow.')
+    throw new Error(Notification.permission === 'denied' ? 'This browser blocks notifications from DokForge.' : 'The browser was not given permission. Try again, and choose Allow.')
   }
   try {
     return await subscribe(user, key, wants, mine(user))
@@ -136,8 +136,8 @@ export async function keep(user: User) {
 // follow goes where a notification that was tapped leads.
 export function follow() {
   const on = (e: MessageEvent) => {
-    const m = e.data as { slipway?: string; path?: string } | null
-    if (m?.slipway === 'open' && m.path?.startsWith('/')) navigate(m.path)
+    const m = e.data as { dokforge?: string; path?: string } | null
+    if (m?.dokforge === 'open' && m.path?.startsWith('/')) navigate(m.path)
   }
   navigator.serviceWorker?.addEventListener('message', on)
   return () => navigator.serviceWorker?.removeEventListener('message', on)

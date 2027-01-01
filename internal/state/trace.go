@@ -3,7 +3,7 @@ package state
 import (
 	"fmt"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // traceLabel says how a service's requests are followed, or "" for one whose

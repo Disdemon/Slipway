@@ -6,7 +6,7 @@
 
 The spec lists "a change timeline per project (deploys, config edits,
 alerts), with deploy markers on charts". When something breaks, the first
-question is "what changed?". Slipway knew, but spread over five places:
+question is "what changed?". DokForge knew, but spread over five places:
 - the deploys of each service;
 - the audit log, which only admins see and which records requests, not
   what they changed;
@@ -50,12 +50,12 @@ changed.
 
 **Who and from where.** Each deploy and change records the person (by email,
 with the API token's name if one was used) and the address. AI plans record
-"AI plan #N, approved by …". Automatic rollbacks record no one: Slipway made
+"AI plan #N, approved by …". Automatic rollbacks record no one: DokForge made
 them. Only admins see who and from where, as with the audit log.
 
 ### Where it is stored
 
-Nothing is copied. The timeline is a query over what Slipway keeps anyway:
+Nothing is copied. The timeline is a query over what DokForge keeps anyway:
 - deploys gain `changes`, `actor` and `actor_address`;
 - a new `config_changes` table holds changes that deploy nothing;
 - alerts, backups, cron runs, AI plans and an allow-list of audit actions
@@ -80,7 +80,7 @@ audit entries stay.
   is red.
 - **Server charts** draw the same for every service on the server, named.
 - **The Deployments list** shows what each deploy changed.
-- `slip timeline [--project P] [--environment E] [--service S] [--since 24h]`.
+- `dok timeline [--project P] [--environment E] [--service S] [--since 24h]`.
 - MCP `get_timeline`, so an assistant can ask what changed before something
   broke.
 
@@ -108,7 +108,7 @@ API:
 
 - **An events table written on every change.** One more copy to keep in step,
   and every new feature would have to remember to write to it. Reading the
-  records Slipway already keeps cannot drift from them.
+  records DokForge already keeps cannot drift from them.
 - **Show the whole audit log to everyone.** It has sign-ins, addresses and
   secret reveals, and records requests, not what changed.
 - **Diffs with values for admins.** Secrets would then sit in one more

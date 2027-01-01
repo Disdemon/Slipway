@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/movein/moveintest"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/movein/moveintest"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func TestReadRailway(t *testing.T) {
@@ -52,9 +52,9 @@ func TestReadRailway(t *testing.T) {
 		d.Spec.Env["PGDATA"] != "" || db.OpenAt != "demo.proxy.rlwy.net" || db.Port != 41234 {
 		t.Errorf("postgres: %+v %+v", d, db)
 	}
-	env("postgres", map[string]string{"POSTGRES_USER": "postgres", "PGHOST": "${{postgres.SLIPWAY_PRIVATE_HOST}}",
-		"DATABASE_URL":        "postgresql://${{postgres.PGUSER}}:${{postgres.POSTGRES_PASSWORD}}@${{postgres.SLIPWAY_PRIVATE_HOST}}:5432/${{postgres.PGDATABASE}}",
-		"DATABASE_PUBLIC_URL": "postgresql://${{postgres.PGUSER}}:${{postgres.POSTGRES_PASSWORD}}@${{postgres.SLIPWAY_PRIVATE_HOST}}:5432/${{postgres.PGDATABASE}}"})
+	env("postgres", map[string]string{"POSTGRES_USER": "postgres", "PGHOST": "${{postgres.DOKFORGE_PRIVATE_HOST}}",
+		"DATABASE_URL":        "postgresql://${{postgres.PGUSER}}:${{postgres.POSTGRES_PASSWORD}}@${{postgres.DOKFORGE_PRIVATE_HOST}}:5432/${{postgres.PGDATABASE}}",
+		"DATABASE_PUBLIC_URL": "postgresql://${{postgres.PGUSER}}:${{postgres.POSTGRES_PASSWORD}}@${{postgres.DOKFORGE_PRIVATE_HOST}}:5432/${{postgres.PGDATABASE}}"})
 	env("redis", map[string]string{"REDISPASSWORD": "${{redis.REDIS_PASSWORD}}"})
 	if c := items["redis"].Recreate(at); c.Options.InitialSecrets["REDIS_PASSWORD"] != "fake-redis-pass" {
 		t.Errorf("redis: %+v", c.Options)
@@ -62,7 +62,7 @@ func TestReadRailway(t *testing.T) {
 
 	env("api", map[string]string{"DATABASE_URL": "${{postgres.DATABASE_URL}}", "CACHE": "${{redis.REDIS_URL}}", "REGION": "${{shared.SHARED_REGION}}",
 		"SELF": "${{api.LOG_LEVEL}}", "PORT": "3000", "WEB": "https://web-production-3c4d.up.railway.app", "S3_NAME": "uploads-x1",
-		"WRITTEN": "postgres://postgres:${{postgres.POSTGRES_PASSWORD}}@${{postgres.SLIPWAY_PRIVATE_HOST}}:5432/railway", "LEGACY_DB": "${{mysql.MYSQL_URL}}",
+		"WRITTEN": "postgres://postgres:${{postgres.POSTGRES_PASSWORD}}@${{postgres.DOKFORGE_PRIVATE_HOST}}:5432/railway", "LEGACY_DB": "${{mysql.MYSQL_URL}}",
 		"RAILPACK_START_CMD": "npm start", "RAILPACK_BUILD_CMD": "npm run build"})
 	api := items["api"].Recreate(at)
 	if g := api.Options.Git; g.Repository != "https://github.com/demo-owner/shop" || g.Branch != "release" || g.Context != "apps/api" || g.Builder != "" ||
@@ -83,7 +83,7 @@ func TestReadRailway(t *testing.T) {
 		t.Errorf("api: %+v", a)
 	}
 
-	env("web-app", map[string]string{"API": "http://${{api.SLIPWAY_PRIVATE_HOST}}:${{api.PORT}}", "PORT": "8080", "NEXT_PUBLIC_KEY": "pk_1"})
+	env("web-app", map[string]string{"API": "http://${{api.DOKFORGE_PRIVATE_HOST}}:${{api.PORT}}", "PORT": "8080", "NEXT_PUBLIC_KEY": "pk_1"})
 	web := items["web-app"].Recreate(at)
 	if web.Options.Git.Dockerfile != "apps/web/Dockerfile" || web.Options.Git.Builder != state.BuilderDockerfile || !items["web-app"].Public ||
 		items["web-app"].PublicPort != 8080 || web.Spec.Entrypoint[2] != "node server.js" {
@@ -159,7 +159,7 @@ func TestRailwayRefusals(t *testing.T) {
 	if m := read(moveintest.Railway(t, "testdata/railway.json", "the-key").URL, "another"); !strings.Contains(m, "project token is not enough") {
 		t.Error(m)
 	}
-	for code, want := range map[int]string{http.StatusTooManyRequests: "an hour", http.StatusBadRequest: "newer version of Slipway", http.StatusUnauthorized: "does not accept this key"} {
+	for code, want := range map[int]string{http.StatusTooManyRequests: "an hour", http.StatusBadRequest: "newer version of DokForge", http.StatusUnauthorized: "does not accept this key"} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(code)
 			_, _ = w.Write([]byte(`{}`))

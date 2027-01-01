@@ -25,7 +25,7 @@ export function fallbackText(s: Service): string {
   return foundIn(s)?.index ? 'index.html' : '404.html'
 }
 
-const KEY = 'slipway.website.later'
+const KEY = 'dokforge.website.later'
 const later = (): string[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[] } catch { return [] } }
 
 // offered reports whether to suggest it: its build found only files, nothing

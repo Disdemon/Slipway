@@ -1,4 +1,4 @@
-// Package dbcare has the commands that look after a database Slipway runs:
+// Package dbcare has the commands that look after a database DokForge runs:
 // they change its passwords, keep its look-only logins, and move its data to
 // a newer version. Each runs in a database's own container, with the client
 // that is there. See docs/adr/0119-database-care.md.
@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/failover"
+	"github.com/Disdemon/DokForge/internal/failover"
 )
 
 // Command is what to run in a database's container. Input goes to its
@@ -49,10 +49,10 @@ func clientOf(engine string) string {
 }
 
 // mongosh runs JavaScript signed in as the app's user, which is root. It
-// gets the first line of standard input as process.env.SLIPWAY_IN.
+// gets the first line of standard input as process.env.DOKFORGE_IN.
 func mongosh(js, input string) Command {
 	return Command{Input: input + "\n", Args: []string{"/bin/sh", "-c",
-		`IFS= read -r SLIPWAY_IN; export SLIPWAY_IN; exec mongosh --quiet --host 127.0.0.1 --eval "$0"`,
+		`IFS= read -r DOKFORGE_IN; export DOKFORGE_IN; exec mongosh --quiet --host 127.0.0.1 --eval "$0"`,
 		`const admin = db.getSiblingDB("admin"); admin.auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD); ` + js}}
 }
 
@@ -75,11 +75,11 @@ func ident(engine, v string) string {
 // database's own administrators.
 type Login struct {
 	Name string `json:"name"`
-	// LookOnly is set for one that Slipway made, which cannot change data.
+	// LookOnly is set for one that DokForge made, which cannot change data.
 	LookOnly bool `json:"look_only"`
 }
 
-// lookOnly ends the name of a look-only login. It is how Slipway knows the
+// lookOnly ends the name of a look-only login. It is how DokForge knows the
 // ones it made, whatever happened to the database since.
 const lookOnly = "_readonly"
 
@@ -125,7 +125,7 @@ func SetPasswords(engine, user string, secrets map[string]string) (c Command, ok
 		sql += fmt.Sprintf("ALTER USER IF EXISTS 'root'@'localhost' IDENTIFIED BY %[1]s, 'root'@'%%' IDENTIFIED BY %[1]s;\n", root)
 		return shell(clientOf(engine), sql), true
 	case "mongodb":
-		return mongosh(`admin.changeUserPassword(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.SLIPWAY_IN);`,
+		return mongosh(`admin.changeUserPassword(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.DOKFORGE_IN);`,
 			secrets["MONGO_INITDB_ROOT_PASSWORD"]), true
 	}
 	return Command{}, false
@@ -175,7 +175,7 @@ func ParseLogins(out, user string) []Login {
 	return logins
 }
 
-// IsLookOnly reports whether a login's name is one that Slipway gave.
+// IsLookOnly reports whether a login's name is one that DokForge gave.
 func IsLookOnly(name string) bool {
 	who, ok := strings.CutSuffix(name, lookOnly)
 	return ok && loginRe.MatchString(who)
@@ -193,7 +193,7 @@ GRANT pg_read_all_data TO %[2]s;
 ALTER ROLE %[2]s SET default_transaction_read_only = on;
 `, quietLog, ident(engine, login), quote(engine, password)))
 	case "mongodb":
-		return mongosh(`const [user, pwd, name] = process.env.SLIPWAY_IN.split(" "); admin.createUser({ user, pwd, roles: [{ role: "read", db: name }] });`,
+		return mongosh(`const [user, pwd, name] = process.env.DOKFORGE_IN.split(" "); admin.createUser({ user, pwd, roles: [{ role: "read", db: name }] });`,
 			login+" "+password+" "+database)
 	}
 	// _ and % in the name of a database stand for others in a GRANT.
@@ -212,7 +212,7 @@ DROP OWNED BY %[1]s;
 DROP ROLE %[1]s;
 `, ident(engine, login), quote(engine, login)))
 	case "mongodb":
-		return mongosh(`admin.dropUser(process.env.SLIPWAY_IN);`, login)
+		return mongosh(`admin.dropUser(process.env.DOKFORGE_IN);`, login)
 	}
 	// Its open connections lose their rights with it.
 	return shell(clientOf(engine), fmt.Sprintf("REVOKE ALL PRIVILEGES, GRANT OPTION FROM %[1]s@'%%';\nDROP USER %[1]s@'%%';\n", quote(engine, login)))

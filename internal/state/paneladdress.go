@@ -70,7 +70,7 @@ func (s *PostgresStore) AddPanelAddress(ctx context.Context, domain string, now 
 }
 
 // SetMainPanelAddress implements Store: links, webhooks and sign-ins use the
-// domain from now on, or with "" the address Slipway was installed with. None
+// domain from now on, or with "" the address DokForge was installed with. None
 // takes over by itself after that, except ones that are added later.
 func (s *PostgresStore) SetMainPanelAddress(ctx context.Context, domain string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return setMainPanelAddress(ctx, tx, domain) })

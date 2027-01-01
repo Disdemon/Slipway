@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestEjectDomainRules(t *testing.T) {
@@ -37,7 +37,7 @@ func TestEjectDomainRules(t *testing.T) {
 		`redir @r1 "/new{?query}" 302`,
 		`path_regexp r2 "(?i)^/blog(/.*)?$"`,
 		`redir @r2 "https://example.com/news{re.r2.1}{?query}" 301`,
-		`"ada" {$SLIPWAY_BASIC_AUTH_1}`,
+		`"ada" {$DOKFORGE_BASIC_AUTH_1}`,
 		"@p2 path \"/api\" \"/api/*\"\n\t\thandle @p2 {\n\t\t\turi strip_prefix \"/api\"\n\t\t\treverse_proxy api:8080\n\t\t}\n",
 		"@p3 path \"/admin\" \"/admin/*\"\n\t\thandle @p3 {\n\t\t\treverse_proxy web:9000\n\t\t}\n\t\treverse_proxy web:80",
 	} {
@@ -55,7 +55,7 @@ func TestEjectDomainRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, ok := env["SLIPWAY_BASIC_AUTH_1"]; !ok || v != "" {
+	if v, ok := env["DOKFORGE_BASIC_AUTH_1"]; !ok || v != "" {
 		t.Errorf(".env: %q %v", v, ok)
 	}
 	// Compose starts it all the same, with a hash no password matches.
@@ -65,7 +65,7 @@ func TestEjectDomainRules(t *testing.T) {
 	if !strings.Contains(strings.Join(out.Notes, "\n"), "shop.example.com/live led to gone") || strings.Contains(caddyfile, "gone:80") {
 		t.Errorf("a path to a service that is not there: %q", out.Notes)
 	}
-	if !strings.Contains(strings.Join(out.Notes, "\n"), "SLIPWAY_BASIC_AUTH_1") {
+	if !strings.Contains(strings.Join(out.Notes, "\n"), "DOKFORGE_BASIC_AUTH_1") {
 		t.Errorf("notes: %q", out.Notes)
 	}
 }

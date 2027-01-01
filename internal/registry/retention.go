@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // manifestTypes are the manifests BuildKit and Docker push.
@@ -337,7 +337,7 @@ func deleteManifest(ctx context.Context, c *http.Client, base, repo, digest stri
 	return nil
 }
 
-// Remote is where an image Slipway built lives in the registry at address.
+// Remote is where an image DokForge built lives in the registry at address.
 func Remote(address, image string) string {
 	return address + "/" + strings.TrimPrefix(image, workload.BuiltImageRegistry+"/")
 }

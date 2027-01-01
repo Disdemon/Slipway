@@ -53,7 +53,7 @@ func (d *digitalOcean) Options(ctx context.Context) (Options, error) {
 		}
 	}
 	for _, s := range sizes.Sizes {
-		// Slipway needs 1 GB to run the agent, Caddy and an app.
+		// DokForge needs 1 GB to run the agent, Caddy and an app.
 		if !s.Available || len(s.Regions) == 0 || s.Memory < 1024 {
 			continue
 		}
@@ -97,9 +97,9 @@ func (d droplet) server() Server {
 }
 
 func (d *digitalOcean) Create(ctx context.Context, req CreateRequest) (Server, error) {
-	tags := []string{"slipway"}
+	tags := []string{"dokforge"}
 	if req.Marker != "" {
-		tags = append(tags, "slipway_"+req.Marker)
+		tags = append(tags, "dokforge_"+req.Marker)
 	}
 	body := map[string]any{
 		"name":      req.Name,
@@ -123,7 +123,7 @@ func (d *digitalOcean) Find(ctx context.Context, marker string) (Server, error) 
 	var out struct {
 		Droplets []droplet `json:"droplets"`
 	}
-	if err := d.do(ctx, http.MethodGet, "/droplets?tag_name="+url.QueryEscape("slipway_"+marker), nil, &out); err != nil {
+	if err := d.do(ctx, http.MethodGet, "/droplets?tag_name="+url.QueryEscape("dokforge_"+marker), nil, &out); err != nil {
 		if isNotFound(err) { // no such tag
 			return Server{}, ErrGone
 		}

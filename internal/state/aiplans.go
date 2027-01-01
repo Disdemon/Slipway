@@ -73,7 +73,7 @@ type PlanStep struct {
 	Description string `json:"description"`
 	// Decision is the policy mode that applied: auto, approve or off.
 	Decision string `json:"decision"`
-	// Policy is the policy that decided, or 0 for Slipway's default.
+	// Policy is the policy that decided, or 0 for DokForge's default.
 	Policy int64  `json:"policy,omitempty"`
 	Reason string `json:"reason,omitempty"`
 
@@ -286,7 +286,7 @@ func (s *PostgresStore) FinishPlan(ctx context.Context, id int64, status PlanSta
 }
 
 // ExpirePlans implements Store: plans still waiting since before expire,
-// and plans left running when slipd stopped fail.
+// and plans left running when dokd stopped fail.
 func (s *PostgresStore) ExpirePlans(ctx context.Context, before, stale, now time.Time) error {
 	if _, err := s.pool.Exec(ctx,
 		`UPDATE ai_plans SET status = 'expired', message = 'No one approved it in time.', finished_at = $2
@@ -294,7 +294,7 @@ func (s *PostgresStore) ExpirePlans(ctx context.Context, before, stale, now time
 		return err
 	}
 	if _, err := s.pool.Exec(ctx,
-		`UPDATE ai_plans SET status = 'failed', message = 'Slipway restarted while the AI was writing. Ask again.', finished_at = $2
+		`UPDATE ai_plans SET status = 'failed', message = 'DokForge restarted while the AI was writing. Ask again.', finished_at = $2
 		 WHERE status = 'writing' AND created_at < $1`, stale, now); err != nil {
 		return err
 	}
@@ -303,7 +303,7 @@ func (s *PostgresStore) ExpirePlans(ctx context.Context, before, stale, now time
 		return err
 	}
 	_, err := s.pool.Exec(ctx,
-		`UPDATE ai_plans SET status = 'failed', message = 'slipd stopped while it ran; check the service.', finished_at = $2
+		`UPDATE ai_plans SET status = 'failed', message = 'dokd stopped while it ran; check the service.', finished_at = $2
 		 WHERE status IN ('running', 'undoing') AND coalesce(started_at, decided_at, created_at) < $1`, stale, now)
 	return err
 }

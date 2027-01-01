@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/pki"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/pki"
 )
 
 var t0 = time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
@@ -53,9 +53,9 @@ func TestExpired(t *testing.T) {
 }
 
 func TestKeeping(t *testing.T) {
-	k := keeping(&agentv1.BuilderSettings{KeepImages: []string{"slipway.local/shop-web:b2-0123456789ab", "nginx:1"}})
+	k := keeping(&agentv1.BuilderSettings{KeepImages: []string{"dokforge.local/shop-web:b2-0123456789ab", "nginx:1"}})
 	if k.workloads != nil || !maps.Equal(k.images, map[string]bool{"shop-web:b2-0123456789ab": true}) {
-		t.Errorf("an older slipd: %+v", k)
+		t.Errorf("an older dokd: %+v", k)
 	}
 	// None at all is not the same as not knowing.
 	if k := keeping(&agentv1.BuilderSettings{Existing: &agentv1.ExistingWorkloads{}}); k.workloads == nil {
@@ -296,7 +296,7 @@ func TestConfigRequiresClientCertificates(t *testing.T) {
 			t.Errorf("%s config: read-only %v:\n%s", s.name, s.readOnly, c)
 		}
 	}
-	r := &Registry{NodeID: "node-1", Dir: "/var/lib/slip-agent/registry"}
+	r := &Registry{NodeID: "node-1", Dir: "/var/lib/dok-agent/registry"}
 	cfg := r.containerConfig(sides("10.240.0.1")[1], "abc")
 	if cfg.HostConfig.NetworkMode != "host" || cfg.Image != Image || len(cfg.HostConfig.Mounts) != 3 || cfg.Labels[LabelRegistry] != "node-1" {
 		t.Fatalf("container %+v", cfg)

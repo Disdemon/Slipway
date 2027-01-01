@@ -38,7 +38,7 @@ export function TwoFactorCard({ user, onChange }: { user: User; onChange: (totp:
           <>
             <p className="text-zinc-400">
               Off. Turn it on to need a code from an authenticator app, such as 1Password, Google Authenticator or Authy, as
-              well as your password: in the dashboard and in <code className="text-zinc-300">slip login</code>. API tokens keep working.
+              well as your password: in the dashboard and in <code className="text-zinc-300">dok login</code>. API tokens keep working.
             </p>
             <Button variant="primary" onClick={() => setSetup(true)}><Icon name="lock" /> Set up</Button>
           </>
@@ -205,7 +205,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
           <Button variant="ghost" size="sm" onClick={() => {
             const a = document.createElement('a')
             a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-            a.download = `slipway-recovery-codes-${location.hostname}.txt`
+            a.download = `dokforge-recovery-codes-${location.hostname}.txt`
             a.click()
             URL.revokeObjectURL(a.href)
           }}>Download</Button>

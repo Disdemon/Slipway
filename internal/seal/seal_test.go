@@ -64,7 +64,7 @@ func TestKeyFile(t *testing.T) {
 			t.Errorf("mode %v", st.Mode().Perm())
 		}
 	}
-	if _, err := ParseFile([]byte("slipway-master-key-v1\nAAAA\n")); err == nil {
+	if _, err := ParseFile([]byte("dokforge-master-key-v1\nAAAA\n")); err == nil {
 		t.Error("a short key parsed")
 	}
 	if _, err := ParseFile([]byte("hello")); err == nil {
