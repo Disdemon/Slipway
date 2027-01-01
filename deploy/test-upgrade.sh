@@ -7,7 +7,7 @@
 # working, and that it can follow. At last this code upgrades itself, and is cut
 # off as by a reboot. NEXT holds slipd and slip-agent of this code, with a
 # version newer than any release, and SHA256SUMS; NEXT-later holds the same with
-# a still newer version. Needs root,
+# a still newer version, and without it that last part is left out. Needs root,
 # Docker, jq, WireGuard in the kernel, and free ports 80, 443 and 7443.
 # Usage: sudo deploy/test-upgrade.sh NEXT [vX.Y.Z]
 set -eu
@@ -217,8 +217,12 @@ sleep 15
 retry 60 "shop/web cannot reach node2 on the new version" reaches_far
 log "$from became $to: the app was away for $(away) ms, and nothing was lost"
 
-log "--- upgrades that are cut off"
 later="$next-later"
+if [ ! -d "$later" ]; then
+	log "PASS, without upgrades that are cut off: there is no $later"
+	exit 0
+fi
+log "--- upgrades that are cut off"
 last="$("$later/slipd-linux-amd64" -version | awk '{ print $2 }')"
 work=/var/lib/slipd/upgrade
 saving() { [ "$(jq -r .step "$work/status.json")" = "Saving slipd's database" ]; }

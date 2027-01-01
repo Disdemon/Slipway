@@ -44,10 +44,10 @@ jobs:
     outputs:
       templates: ${{ steps.pick.outputs.templates }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - id: pick
@@ -87,8 +87,8 @@ jobs:
         template: ${{ fromJSON(needs.pick.outputs.templates) }}
     name: deploy ${{ matrix.template }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Build the binaries
@@ -104,7 +104,7 @@ jobs:
           sudo deploy/test-templates.sh dist "${{ matrix.template }}"
           mkdir passed
           echo passed > "passed/${{ matrix.template }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: passed-${{ matrix.template }}
           path: passed/
@@ -121,14 +121,16 @@ jobs:
       templates: ${{ steps.candidate.outputs.templates }}
       release: ${{ steps.candidate.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # No cache: others can write to it, and this job may push.
+          cache: false
       # When none passed there is nothing to download, which is not an error.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           pattern: passed-*
@@ -160,7 +162,7 @@ jobs:
     env:
       RELEASE: ${{ needs.candidate.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Get the latest release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -179,7 +181,7 @@ jobs:
         # shellcheck disable=SC2086
         run: sudo deploy/check-community.sh dist "https://raw.githubusercontent.com/${{ github.repository }}/$COMMIT/index.json" results.jsonl $TEMPLATES
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: released
           path: results.jsonl
@@ -189,38 +191,37 @@ jobs:
           jq -r 'select(.ok | not) | "::error::\(.name) does not work on \(env.RELEASE), so servers keep the one before: \(.why). If it needs what only main has, put needs = \"the next version\" in its template.toml."' results.jsonl
           [ "$(jq -s 'map(select(.ok)) | length' results.jsonl)" = "$(echo ${{ needs.candidate.outputs.templates }} | wc -w)" ]
 
-  publish:
+  # Puts together those that passed. It runs this repository's code and its
+  # libraries, so it can neither sign nor push anything.
+  collect:
     needs: [candidate, released]
     if: ${{ !cancelled() && needs.candidate.result == 'success' }}
     runs-on: ubuntu-24.04
-    # One at a time: each starts from what the one before published.
-    concurrency:
-      group: tested-templates
-    permissions:
-      contents: write
-      id-token: write
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+      before: ${{ steps.collect.outputs.before }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@v4
+          # No cache: others can write to it, and what comes out is signed.
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           pattern: passed-*
           merge-multiple: true
           path: passed
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: released
           path: released
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        with:
-          cosign-release: ${{ env.COSIGN_VERSION }}
-      - name: Sign and publish those that passed
+      - id: collect
+        name: Put together those that passed
         env:
           TRIED: ${{ needs.candidate.outputs.templates }}
         run: |
@@ -233,20 +234,76 @@ jobs:
           # shellcheck disable=SC2046 # names are letters, digits and dashes
           go run ./catalogue/cmd/publish-tested -before published.json -out index.json $(ls passed) | tee -a "$GITHUB_STEP_SUMMARY"
           if [ -e published.json ] && cmp -s published.json index.json; then echo "Servers have all of it already."; exit 0; fi
+          touch published.json
+          echo "before=$(sha256sum <published.json | cut -d ' ' -f 1)" >>"$GITHUB_OUTPUT"
+          echo "changed=true" >>"$GITHUB_OUTPUT"
+      - if: steps.collect.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: index
+          path: index.json
+          if-no-files-found: error
+
+  # Signs them as they were put together. It runs nothing but cosign.
+  sign:
+    needs: collect
+    if: ${{ !cancelled() && needs.collect.outputs.changed == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: index
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - name: Sign, and check as servers do
+        run: |
           cosign sign-blob --yes --bundle signature.json index.json >/dev/null
           cosign verify-blob --bundle signature.json --certificate-oidc-issuer "$ISSUER" \
             --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/templates.yml@refs/heads/main" index.json
           jq -n --rawfile index index.json --slurpfile signature signature.json '{version: 1, $index, signature: $signature[0]}' >tested.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested
+          path: tested.json
+          if-no-files-found: error
+
+  publish:
+    needs: [collect, sign]
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: tested-templates
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tested
+      - name: Put them where servers look
+        env:
+          BEFORE: ${{ needs.collect.outputs.before }}
+        run: |
+          # Another run may have published in the meantime; this would undo it.
+          deploy/published-templates.sh published.json
+          touch published.json
+          if [ "$(sha256sum <published.json | cut -d ' ' -f 1)" != "$BEFORE" ]; then
+            echo "::error::Another run published templates while this one worked. Run this workflow again."
+            exit 1
+          fi
           deploy/push-file.sh tested-templates tested.json tested.json "The templates Slipway tests, from $GITHUB_SHA"
 
   report:
-    needs: [pick, deploy, candidate, released, publish]
+    needs: [pick, deploy, candidate, released, collect, sign, publish]
     if: failure() && (github.event_name == 'schedule' || github.event_name == 'push')
     runs-on: ubuntu-24.04
     permissions:
       issues: write
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const title = 'Template deploys failed'
