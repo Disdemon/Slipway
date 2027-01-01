@@ -248,8 +248,18 @@ var auditActions = map[string]string{
 
 // secretKey matches the names of JSON fields whose values are left out of
 // audit details. A field of an object, such as a service's secrets, keeps
-// its name.
-var secretKey = regexp.MustCompile(`(?i)pass|secret|token|key|code|private|credential|pem|cert|url|header|compose|content|manifest|toml|variables`)
+// its name. So do a template's inputs: which are secret is the template's to
+// say, and their names do not tell.
+var secretKey = regexp.MustCompile(`(?i)pass|secret|token|key|code|private|credential|pem|cert|url|header|compose|content|manifest|toml|variables|inputs`)
+
+// privateBody are the actions whose requests hold people's rows, SQL or files,
+// under names that do not say so. Only their handlers put any of it in the
+// log, once they know what it is; one refused or not understood leaves its
+// size.
+var privateBody = map[string]bool{
+	"service.data.view": true, "service.data.query": true, "service.data.change": true,
+	"service.file.save": true, "service.file.upload": true,
+}
 
 // redact returns v with secret values replaced and long strings cut.
 func redact(v any, secret bool) any {
@@ -374,9 +384,14 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 		if !signedIn && r.Body != nil {
 			r.Body = http.MaxBytesReader(w, r.Body, strangerBody)
 		}
-		body := auditBody(r)
-		if !signedIn {
-			body = strangerDetails(body)
+		var body any
+		switch {
+		case privateBody[action]:
+			body = map[string]any{"bytes": r.ContentLength}
+		case signedIn:
+			body = auditBody(r)
+		default:
+			body = strangerDetails(auditBody(r))
 		}
 		// A member is named by email, looked up before a removal.
 		member := ""
