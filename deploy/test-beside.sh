@@ -172,7 +172,8 @@ serves web.localhost "first of the old one" || fail "the old app stopped answeri
 code="$(cat /var/lib/slipd/setup-code)"
 api POST /api/v1/auth/setup "{\"code\":\"$code\",\"email\":\"ci@example.com\",\"password\":\"correct-horse-battery\"}" >/dev/null || fail "setup"
 retry 60 "the server does not say it is shared" beside '.title == "Dokploy" and .ports == false and (.others | index("web.localhost"))'
-[ "$(curl -s -o /dev/null -w '%{http_code}' --resolve "$domain:80:127.0.0.1" "http://$domain/")" = 301 ] || fail "http does not lead to https"
+# Not for good: a browser would remember it after the domain went back.
+[ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --resolve "$domain:80:127.0.0.1" "http://$domain/")" = "302 https://$domain/" ] || fail "http does not lead to https"
 
 echo "--- move in"
 node="$(api GET /api/v1/nodes | jq -r '.nodes[0].id')"

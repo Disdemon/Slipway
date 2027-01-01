@@ -54,7 +54,7 @@ The sections below go into more detail. On the same server, leave out "Bring the
 ## 1. Make a key
 
 - **Railway:** make a token on [the Tokens page](https://railway.com/account/tokens) of your account. With **No workspace** Slipway sees all your projects, with a workspace only the projects of that one. A project token is not enough.
-- **Dokploy:** make an API key in its settings, as an owner or admin, with **Full access**. With less, Dokploy hides the passwords and Slipway stops.
+- **Dokploy:** make an API key in its settings, as an owner or admin, with **Full access**. With less, Dokploy hides the passwords and Slipway stops. Leave **rate limiting** off, as Slipway asks once for each app.
 - **Coolify:** turn on **API access** in its settings. Then make an API token that may `read` and `read:sensitive`, as an admin of the team. A token reads one team, so repeat this for each.
 
 Delete the key when you are done. Slipway uses it once and does not keep it.

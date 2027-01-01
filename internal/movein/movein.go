@@ -334,6 +334,9 @@ func (c *client) once(ctx context.Context, path string, ask []byte, out any) (ti
 			return time.Duration(max(s, 1)) * time.Second, errorf("%s is busy. Try again in a minute.", c.title)
 		}
 		return 0, errorf("%s allows only so many requests an hour, and its cheapest plans the fewest. Try again in an hour.", c.title)
+	case code == http.StatusTooManyRequests && c.title == "Dokploy":
+		// A limit that belongs to the key, and may be by the day.
+		return 10 * time.Second, errorf("Dokploy limits how often this key may ask. Make a new key there with rate limiting off, and use that one.")
 	case code == http.StatusTooManyRequests:
 		return 10 * time.Second, errorf("%s allows only so many requests a minute. Try again in a few minutes.", c.title)
 	case strings.Contains(said.Message, "API is disabled"):

@@ -829,6 +829,7 @@ remove_chains() {
 remove_ufw() {
 	command -v ufw >/dev/null 2>&1 || return 0
 	[ -f "$ETC/ufw-added" ] || return 0
+	# shellcheck disable=SC2013 # A rule is one word.
 	for rule in $(sort -u "$ETC/ufw-added"); do
 		proto=""
 		[ "${rule#*/}" != udp ] || proto=u

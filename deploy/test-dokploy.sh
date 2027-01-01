@@ -111,7 +111,7 @@ dok auth/sign-up/email "{\"name\":\"CI\",\"lastName\":\"Test\",\"email\":\"ci@ex
 project="$(dok project.create '{"name":"Shop","description":""}')"
 env="$(echo "$project" | jq -r .environment.environmentId)"
 org="$(echo "$project" | jq -r .project.organizationId)"
-key="$(dok user.createApiKey "{\"name\":\"ci\",\"metadata\":{\"organizationId\":\"$org\"}}" | jq -r .key)"
+key="$(dok user.createApiKey "{\"name\":\"ci\",\"rateLimitEnabled\":false,\"metadata\":{\"organizationId\":\"$org\"}}" | jq -r .key)"
 [ -n "$key" ] && [ "$key" != null ] || fail "no API key"
 
 app() { # NAME [DOMAIN]: an nginx with its files in a volume

@@ -130,7 +130,7 @@ no_slipway
 foreign_untouched
 [ -z "$(comm -23 "$work/before.volumes" "$work/removed.volumes")" ] || fail "a volume that was there before is gone"
 kept="$(comm -13 "$work/before.volumes" "$work/removed.volumes")"
-for v in slipway-postgres slipway-web-files; do
+for v in slipway-postgres slipway-default-web-files; do
 	echo "$kept" | grep -qx "$v" || fail "the data in $v was not kept"
 done
 for item in $kept /etc/slipway /var/lib/slipd /var/lib/slip-agent; do
