@@ -91,7 +91,7 @@ func TestErrorRateAlert(t *testing.T) {
 	reportWeb(cp, agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, now)
 	firing := func() string {
 		t.Helper()
-		if err := cp.CheckAlerts(ctx); err != nil {
+		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
 		list, err := cp.ListAlerts(ctx, true)

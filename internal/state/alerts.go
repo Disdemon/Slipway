@@ -269,26 +269,50 @@ func scanAlert(row pgx.Row) (Alert, error) {
 }
 
 // FireAlert implements Store. If the rule already fires for the key, it
-// returns that alert and created is false.
-func (s *PostgresStore) FireAlert(ctx context.Context, a Alert, now time.Time) (Alert, bool, error) {
+// returns that alert and created is false. The messages are queued with it,
+// so that none is lost when slipd stops right after.
+func (s *PostgresStore) FireAlert(ctx context.Context, a Alert, now time.Time, to ...AlertTarget) (Alert, bool, error) {
 	a.Message = clip(a.Message, 2000)
-	out, err := scanAlert(s.pool.QueryRow(ctx, `INSERT INTO alerts (rule, key, subject, project, environment, service, node_id, message, started_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (rule, key) WHERE firing DO NOTHING RETURNING `+alertColumns,
-		a.Rule, a.Key, a.Subject, a.Project, a.Environment, a.Service, a.NodeID, a.Message, now))
-	if errors.Is(err, pgx.ErrNoRows) {
-		out, err = scanAlert(s.pool.QueryRow(ctx, "SELECT "+alertColumns+" FROM alerts WHERE rule = $1 AND key = $2 AND firing", a.Rule, a.Key))
-		return out, false, err
-	}
-	return out, err == nil, err
+	var out Alert
+	created := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		out, err = scanAlert(tx.QueryRow(ctx, `INSERT INTO alerts (rule, key, subject, project, environment, service, node_id, message, started_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (rule, key) WHERE firing DO NOTHING RETURNING `+alertColumns,
+			a.Rule, a.Key, a.Subject, a.Project, a.Environment, a.Service, a.NodeID, a.Message, now))
+		if errors.Is(err, pgx.ErrNoRows) {
+			out, err = scanAlert(tx.QueryRow(ctx, "SELECT "+alertColumns+" FROM alerts WHERE rule = $1 AND key = $2 AND firing", a.Rule, a.Key))
+			return err
+		}
+		if err != nil {
+			return err
+		}
+		created = true
+		return queueAlert(ctx, tx, out.ID, true, to, now.Add(AlertHold))
+	})
+	return out, created && err == nil, err
 }
 
 // ResolveAlert implements Store; false if it was not firing.
-func (s *PostgresStore) ResolveAlert(ctx context.Context, id int64, now time.Time) (Alert, bool, error) {
-	a, err := scanAlert(s.pool.QueryRow(ctx, "UPDATE alerts SET firing = false, resolved_at = $2 WHERE id = $1 AND firing RETURNING "+alertColumns, id, now))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return a, false, nil
-	}
-	return a, err == nil, err
+func (s *PostgresStore) ResolveAlert(ctx context.Context, id int64, now time.Time, to ...AlertTarget) (Alert, bool, error) {
+	var a Alert
+	ok := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		a, err = scanAlert(tx.QueryRow(ctx, "UPDATE alerts SET firing = false, resolved_at = $2 WHERE id = $1 AND firing RETURNING "+alertColumns, id, now))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		ok = true
+		if _, err := tx.Exec(ctx, "UPDATE alert_deliveries SET next_at = NULL WHERE alert_id = $1 AND next_at IS NOT NULL", id); err != nil {
+			return err
+		}
+		return queueAlert(ctx, tx, id, false, to, now)
+	})
+	return a, ok && err == nil, err
 }
 
 // ListAlerts implements Store: firing ones, then the rest, newest first.

@@ -193,7 +193,7 @@ func TestCronRunsWaitForPreDeploy(t *testing.T) {
 	if skipped := runs[0]; skipped.Status != state.CronSkipped || !strings.Contains(skipped.Message, "run #1 was waiting for the pre-deploy command") {
 		t.Fatalf("skipped: %+v", skipped)
 	}
-	if err := cp.CheckAlerts(ctx); err != nil {
+	if err := checkAndSend(cp); err != nil {
 		t.Fatal(err)
 	}
 	if alerts, err := cp.ListAlerts(ctx, true); err != nil || len(alerts) != 0 {

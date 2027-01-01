@@ -143,7 +143,7 @@ func TestAlerts(t *testing.T) {
 
 	check := func() {
 		t.Helper()
-		if err := cp.CheckAlerts(ctx); err != nil {
+		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -286,23 +286,17 @@ func (cp *ControlPlane) TestAlertChannel(ctx context.Context, id string) error {
 		now := cp.now()
 		test := state.Alert{Rule: "test", Subject: "a test from Slipway", Firing: true, StartedAt: now,
 			Message: "If you can read this, alerts reach this channel."}
-		err := cp.deliver(ctx, c, test)
-		msg := ""
-		if err != nil {
-			msg = err.Error()
-		}
-		_ = cp.store.RecordAlertDelivery(ctx, c.ID, now, msg)
-		if err != nil {
-			return unavailableError{"the test did not arrive: " + msg}
+		if err := cp.tellChannel(ctx, c, test); err != nil {
+			return unavailableError{"the test did not arrive: " + err.Error()}
 		}
 		return nil
 	}
 	return fmt.Errorf("%w: no alert channel %q", state.ErrNotFound, id)
 }
 
-// sendAlert sends an alert that fired or resolved to every channel and to the
-// devices of members at once, and waits for them, up to deliverTimeout each.
-// It returns how many got it.
+// sendAlert sends news that is not kept as an alert, such as of a release, to
+// every channel and to the devices of members, once, and waits for them, up to
+// deliverTimeout each. It returns how many got it. See alertsend.go for alerts.
 func (cp *ControlPlane) sendAlert(ctx context.Context, a state.Alert) int {
 	chans, err := cp.store.ListAlertChannels(ctx)
 	if err != nil {
@@ -317,21 +311,29 @@ func (cp *ControlPlane) sendAlert(ctx context.Context, a state.Alert) int {
 			continue
 		}
 		wg.Go(func() {
-			err := cp.deliver(ctx, c, a)
-			msg := ""
-			if err != nil {
-				msg = err.Error()
+			if err := cp.tellChannel(ctx, c, a); err != nil {
 				cp.log.Warn("send alert", "channel", c.Name, "rule", a.Rule, "err", err)
-			} else {
-				arrived.Add(1)
+				return
 			}
-			if err := cp.store.RecordAlertDelivery(ctx, c.ID, cp.now(), msg); err != nil {
-				cp.log.Warn("record alert delivery", "channel", c.Name, "err", err)
-			}
+			arrived.Add(1)
 		})
 	}
 	wg.Wait()
 	return int(arrived.Load())
+}
+
+// tellChannel sends an alert to a channel, whose page shows how the last one
+// went.
+func (cp *ControlPlane) tellChannel(ctx context.Context, c state.AlertChannel, a state.Alert) error {
+	err := cp.deliver(ctx, c, a)
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	if err := cp.store.RecordAlertDelivery(ctx, c.ID, cp.now(), msg); err != nil {
+		cp.log.Warn("record alert delivery", "channel", c.Name, "err", err)
+	}
+	return err
 }
 
 const deliverTimeout = 10 * time.Second

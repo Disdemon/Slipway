@@ -2,8 +2,10 @@ package state
 
 import (
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/seal"
 	"github.com/Disdemon/Slipway/internal/workload"
@@ -220,7 +222,7 @@ func TestSecretsAtRest(t *testing.T) {
 	}
 
 	// Only one process serves at a time.
-	release, ok, err := s.HoldServingLock(ctx)
+	lock, ok, err := s.HoldServingLock(ctx)
 	if err != nil || !ok {
 		t.Fatalf("serving lock: %v %v", ok, err)
 	}
@@ -232,10 +234,86 @@ func TestSecretsAtRest(t *testing.T) {
 	if _, ok, err := other2.HoldServingLock(ctx); ok || err != nil {
 		t.Errorf("a second process took the serving lock: %v", err)
 	}
-	release()
+	lock.Release()
 	if r, ok, err := other2.HoldServingLock(ctx); !ok || err != nil {
 		t.Errorf("after release: %v", err)
 	} else {
-		r()
+		r.Release()
+	}
+}
+
+// Postgres forgets slipd's lock when it restarts, and with it that slipd runs.
+func TestServingLockIsTakenAgain(t *testing.T) {
+	s := openStore(t)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	quiet := slog.New(slog.DiscardHandler)
+	lock, ok, err := s.HoldServingLock(ctx)
+	if err != nil || !ok {
+		t.Fatalf("lock: %v %v", ok, err)
+	}
+	defer lock.Release()
+	other, err := Open(ctx, s.pool.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	// cut ends the connection that holds the lock, as a restart does.
+	cut := func() {
+		t.Helper()
+		pid := lock.conn.Conn().PgConn().PID()
+		if _, err := other.pool.Exec(ctx, "SELECT pg_terminate_backend($1)", int32(pid)); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; ; i++ {
+			l, ok, err := other.HoldServingLock(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok {
+				l.Release()
+				return
+			}
+			if i > 200 {
+				t.Fatal("the lock was not lost")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	cut()
+	// The look that finds it out takes it again.
+	if err := lock.check(ctx, quiet); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := other.HoldServingLock(ctx); ok || err != nil {
+		t.Fatalf("keys rotate would not notice slipd: %v %v", ok, err)
+	}
+	// While somebody else has it slipd goes on, and takes it after that.
+	cut()
+	rotation, ok, err := other.HoldServingLock(ctx)
+	if err != nil || !ok {
+		t.Fatalf("after the cut: %v %v", ok, err)
+	}
+	if err := lock.check(ctx, quiet); err != nil || lock.conn != nil {
+		t.Fatalf("while it is held: %v, holds it: %v", err, lock.conn != nil)
+	}
+	next, err := seal.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.RotateMasterKey(ctx, s.keys.master, next); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing is sealed with the key that is no more, whichever comes first.
+	if _, err := s.CreateProject(ctx, "late", t0); !errors.Is(err, ErrMasterKeyChanged) {
+		t.Errorf("a project after the rotation: %v", err)
+	}
+	if id, err := s.MasterKeyID(ctx); err != nil || id != next.ID() {
+		t.Errorf("the data keys are of %q, %v", id, err)
+	}
+	rotation.Release()
+	if err := lock.Watch(ctx, time.Millisecond, quiet); !errors.Is(err, ErrMasterKeyChanged) {
+		t.Errorf("watch: %v", err)
 	}
 }

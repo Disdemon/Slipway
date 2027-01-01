@@ -168,6 +168,10 @@ func pruneErr(_ int64, err error) error { return err }
 func (cp *ControlPlane) pruneObservations(ctx context.Context) error {
 	now := cp.now()
 	_, auditErr := cp.store.PruneAudit(ctx, now)
+	gone, historyErr := cp.store.PruneHistory(ctx, now)
+	if len(gone) > 0 {
+		cp.log.Info("old history removed", "removed", gone)
+	}
 	return errors.Join(
 		cp.store.PruneMetrics(ctx, now.Add(-state.MetricsRetention), now.Add(-state.MetricsMinutes)),
 		cp.store.PruneAlerts(ctx, now.Add(-30*24*time.Hour)),
@@ -175,5 +179,6 @@ func (cp *ControlPlane) pruneObservations(ctx context.Context) error {
 		cp.store.PruneUptime(ctx, now),
 		cp.prunePITR(ctx),
 		auditErr,
+		historyErr,
 	)
 }

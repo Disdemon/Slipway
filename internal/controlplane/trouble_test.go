@@ -64,7 +64,7 @@ func TestTroubleAlerts(t *testing.T) {
 	report := func(st agentv1.WorkloadState, tr *agentv1.ContainerTrouble) string {
 		t.Helper()
 		cp.reports.set("n1", &agentv1.ReportStatusRequest{Workloads: []*agentv1.WorkloadStatus{{Name: "shop-web", State: st, Trouble: tr}}}, now)
-		if err := cp.CheckAlerts(ctx); err != nil {
+		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
 		list, err := cp.ListAlerts(ctx, true)

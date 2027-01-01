@@ -113,14 +113,14 @@ func runKeys(args []string, logger *slog.Logger) error {
 		return err
 	}
 	defer closeDB()
-	release, ok, err := store.HoldServingLock(ctx)
+	lock, ok, err := store.HoldServingLock(ctx)
 	if err != nil {
 		return err
 	}
 	if !ok {
 		return errors.New("slipd is running on this database; stop it first (systemctl stop slipd)")
 	}
-	defer release()
+	defer lock.Release()
 	if err := migrateUp(ctx, store); err != nil {
 		return err
 	}

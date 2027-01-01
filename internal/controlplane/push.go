@@ -187,18 +187,8 @@ func (cp *ControlPlane) TestDevice(ctx context.Context, userID, id string) error
 // pushAlert tells the devices of everyone who may know of an alert, and
 // returns how many got it.
 func (cp *ControlPlane) pushAlert(ctx context.Context, a state.Alert) int {
-	want, role, urgency := state.WantAlerts, state.RoleViewer, webpush.UrgencyHigh
-	m := PushMessage{Title: alertTitle(a), Body: a.Message, Path: cp.alertPath(a), Item: "alert:" + strconv.FormatInt(a.ID, 10)}
-	switch {
-	case a.Rule == RuleUpdate:
-		want, role, urgency = state.WantUpdates, state.RoleAdmin, webpush.UrgencyNormal
-		m.Item = "update"
-	case !a.Firing:
-		m.Quiet, urgency = true, webpush.UrgencyNormal
-	}
-	return cp.pushTo(ctx, m, urgency, func(d state.Device, u state.User) bool {
-		return d.Wanted(want) && state.RoleRank(u.Role) >= state.RoleRank(role) && (a.Project == "" || u.CanReach(a.Project))
-	})
+	m, urgency := cp.pushMessage(a)
+	return cp.pushTo(ctx, m, urgency, func(d state.Device, u state.User) bool { return mayHear(a, d, u) })
 }
 
 // pushPlan tells the devices of everyone who may approve a plan that it
@@ -217,21 +207,12 @@ func (cp *ControlPlane) pushPlan(ctx context.Context, p state.Plan) {
 // pushTo sends a message to the devices that may have it, at once, and
 // returns how many push services took it.
 func (cp *ControlPlane) pushTo(ctx context.Context, m PushMessage, urgency webpush.Urgency, may func(state.Device, state.User) bool) int {
-	devices, err := cp.store.ListDevices(ctx, "")
+	devices, users, err := cp.devicesAndUsers(ctx)
 	if err != nil || len(devices) == 0 {
 		if err != nil {
 			cp.log.Warn("list devices", "err", err)
 		}
 		return 0
-	}
-	list, err := cp.store.ListUsers(ctx)
-	if err != nil {
-		cp.log.Warn("list members", "err", err)
-		return 0
-	}
-	users := map[string]state.User{}
-	for _, u := range list {
-		users[u.ID] = u
 	}
 	key, err := cp.pushKey(ctx)
 	if err != nil {
