@@ -172,8 +172,9 @@ export function traces(list: Service[], q: TraceQuery): TraceList {
   }
 }
 
-// slowOne is a request to begin with: the slowest of the last hour's carts.
+// slowOne is a request to begin with: the slowest of the last hour's carts
+// that has a step to point at.
 export function slowOne(): TraceSummary | undefined {
   const web = everything.find((s) => s.project === 'storefront' && s.environment === 'production' && s.name === 'web')!
-  return web.spec.trace && traces([web], { since: iso(Date.now() - HOUR), q: '/cart', sort: 'slowest', limit: 1 }).requests[0]
+  return web.spec.trace && traces([web], { since: iso(Date.now() - HOUR), q: '/cart', sort: 'slowest', limit: 50 }).requests.find((t) => trace([web], t.id).finding?.step)
 }
