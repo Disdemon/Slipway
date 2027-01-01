@@ -131,8 +131,6 @@ func TestCopyFrom(t *testing.T) {
 	}
 	restart := func() DataCopy {
 		t.Helper()
-		// It is written down just after it shows.
-		time.Sleep(20 * time.Millisecond)
 		cp.copies.mu.Lock()
 		cp.copies.last, cp.copies.looked = nil, nil
 		cp.copies.mu.Unlock()

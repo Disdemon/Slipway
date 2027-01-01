@@ -197,12 +197,13 @@ func (cp *ControlPlane) startCopy(ctx context.Context, svc state.Service, from s
 		end.Status, end.Message = run(ctx)
 		at := cp.now()
 		end.FinishedAt = &at
-		cp.copies.set(svc.ID, end)
 		details := map[string]any{"service": svc.ID, "from": d.From, "status": end.Status}
 		if end.Message != "" {
 			details["message"] = end.Message
 		}
+		// Written down before it shows, so that a restart never forgets it.
 		cp.auditSystem(context.WithoutCancel(ctx), done, svc.Project, svc.Environment, svc.Name, details)
+		cp.copies.set(svc.ID, end)
 		cp.log.Info("data copied from elsewhere", "service", svc.Label(), "status", end.Status, "took", at.Sub(now).Round(time.Second))
 	}()
 	return d, nil
