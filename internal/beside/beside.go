@@ -159,9 +159,11 @@ type saved struct {
 	OffAt   time.Time `json:"off_at,omitzero"`
 	Stopped []stopped `json:"stopped,omitempty"`
 	Failed  string    `json:"failed,omitempty"`
-	// Volumes and Outside are the volumes and folders of what was deleted.
-	Volumes []string `json:"volumes,omitempty"`
-	Outside []string `json:"outside,omitempty"`
+	// Volumes and Outside are the volumes and folders of what was deleted,
+	// and Services the names of its swarm services.
+	Volumes  []string `json:"volumes,omitempty"`
+	Services []string `json:"services,omitempty"`
+	Outside  []string `json:"outside,omitempty"`
 	// Gone is that it was deleted, and Kept what was left.
 	Gone bool     `json:"gone,omitempty"`
 	Kept []string `json:"kept,omitempty"`

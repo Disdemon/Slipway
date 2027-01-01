@@ -19,6 +19,7 @@ type retiring struct {
 	nets    []docker.Network
 	servers int
 	stuck   string // a container that does not stop
+	forgets bool   // the swarm leaves a stopped container of each service
 }
 
 func (r *retiring) ListNetworks(context.Context, map[string]string) ([]docker.Network, error) {
@@ -54,6 +55,9 @@ func (r *retiring) RemoveSwarmService(ctx context.Context, id string) error {
 	_ = r.ScaleSwarmService(ctx, id, 0)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.forgets {
+		r.list = append(r.list, docker.Container{ID: id + ".0", Names: []string{"/" + id + ".0"}, State: "exited", Labels: map[string]string{swarmService: id}})
+	}
 	r.services = slices.DeleteFunc(slices.Clone(r.services), func(s docker.SwarmService) bool { return s.ID == id })
 	return nil
 }
@@ -101,7 +105,7 @@ func theirServer(t *testing.T) (*Manager, *retiring) {
 	r.nets = []docker.Network{{ID: "net1", Name: "dokploy-network"}, {ID: "net2", Name: "wiki_default", Labels: map[string]string{composeProject: "wiki"}}, {ID: "net3", Name: "theirs"}}
 	for name, volume := range map[string]string{"dokploy": "dokploy", "dokploy-postgres": "dokploy-postgres", "shop-web": "", "shop-db": "shop-db-data"} {
 		s := swarm(name, 0)
-		s.Spec.TaskTemplate.ContainerSpec.Image = name + ":1"
+		s.Spec.TaskTemplate.ContainerSpec.Image = name + ":1@sha256:abc"
 		s.Spec.TaskTemplate.Networks = append(s.Spec.TaskTemplate.Networks, struct {
 			Target string `json:"Target"`
 		}{"net1"})
@@ -228,6 +232,7 @@ func TestTurningOffHalfway(t *testing.T) {
 
 func TestDeletingThePlatform(t *testing.T) {
 	m, r := theirServer(t)
+	r.forgets = true
 	if err := m.TurnOff(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -256,6 +261,11 @@ func TestDeletingThePlatform(t *testing.T) {
 	slices.Sort(left)
 	if !slices.Equal(left, []string{"slipway-shop-web", "theirs-app-1"}) || len(r.services) != 0 {
 		t.Errorf("left: %v, %d services", left, len(r.services))
+	}
+	for _, want := range []string{"remove image dokploy:1", "remove image dokploy:1@sha256:abc"} {
+		if !slices.Contains(r.calls, want) {
+			t.Errorf("no %q", want)
+		}
 	}
 	var removed []string
 	for _, c := range r.calls {

@@ -21,9 +21,10 @@ import (
 // then deleted. See docs/adr/0124-removing-the-other-platform.md.
 
 const (
-	// goneWait is how long a deleted swarm service's containers may take to
-	// go.
-	goneWait = 90 * time.Second
+	// stillRuns is how long a deleted swarm service's containers may take to
+	// stop, and goneWait to go.
+	stillRuns = 30 * time.Second
+	goneWait  = 90 * time.Second
 	// atOnce is how many containers stop at the same time.
 	atOnce = 8
 
@@ -488,8 +489,12 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	m.mu.Lock()
 	theirs := slices.Clone(m.state.Volumes)
 	folders := slices.Clone(m.state.Outside)
+	services := slices.Clone(m.state.Services)
 	for _, t := range things {
 		theirs = append(theirs, t.Volumes...)
+		if t.service != nil && !slices.Contains(services, t.service.Spec.Name) {
+			services = append(services, t.service.Spec.Name)
+		}
 		for _, f := range t.Folders {
 			if !under(f, m.Platform.Folder) {
 				folders = append(folders, f)
@@ -499,7 +504,7 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	slices.Sort(theirs)
 	slices.Sort(folders)
 	theirs, folders = slices.Compact(theirs), slices.Compact(folders)
-	m.state.Volumes, m.state.Outside = theirs, folders
+	m.state.Volumes, m.state.Outside, m.state.Services = theirs, folders, services
 	err = m.save()
 	m.mu.Unlock()
 	if err != nil {
@@ -537,7 +542,7 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 		projects[t.Name] = true
 	}
 	delete(projects, "")
-	fail("", m.awaitGone(ctx, things))
+	fail("", m.clearOut(ctx, d, services))
 
 	for _, v := range volumes {
 		fail("volume "+v, d.RemoveVolume(ctx, v))
@@ -555,12 +560,7 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 			}
 		}
 	}
-	// Docker refuses to delete one that something else uses.
-	for _, t := range things {
-		if t.image != "" {
-			_, _ = d.DeleteImage(ctx, t.image)
-		}
-	}
+	m.dropImages(ctx, d, things)
 	if err := d.PruneBuildCache(ctx); err != nil {
 		m.Log.Warn("the cache of the other platform's builds is still there", "err", err)
 	}
@@ -627,26 +627,61 @@ func (m *Manager) letGo(ctx context.Context, d RetireDocker, projects map[string
 	return errors.Join(errs...)
 }
 
-// awaitGone waits for the containers of deleted swarm services, which Docker
-// removes by itself.
-func (m *Manager) awaitGone(ctx context.Context, things []Thing) error {
-	names := map[string]bool{}
+// dropImages deletes the images of what is gone, apart from those that a
+// container still has: Docker keeps these too, but could take their name.
+func (m *Manager) dropImages(ctx context.Context, d RetireDocker, things []Thing) {
+	list, err := d.ListAllContainers(ctx)
+	if err != nil {
+		m.Log.Warn("the other platform's images are still there", "err", err)
+		return
+	}
+	// A swarm adds the digest: name:tag@sha256:… is an image of its own name.
+	tag := func(image string) string { name, _, _ := strings.Cut(image, "@"); return name }
+	used := map[string]bool{}
+	for _, c := range list {
+		used[tag(c.Image)] = true
+	}
 	for _, t := range things {
-		if t.service != nil {
-			names[t.service.Spec.Name] = true
+		name := tag(t.image)
+		if name == "" || used[name] {
+			continue
+		}
+		used[name] = true
+		_, err := d.DeleteImage(ctx, name)
+		if t.image != name {
+			_, more := d.DeleteImage(ctx, t.image)
+			err = errors.Join(err, more)
+		}
+		if err != nil {
+			m.Log.Warn("an image of the other platform is still there", "image", t.image, "err", err)
 		}
 	}
-	for end := time.Now().Add(goneWait); ; {
-		list, err := m.Docker.ListAllContainers(ctx)
+}
+
+// clearOut sees to it that deleted swarm services leave no containers. Docker
+// stops and removes those that run. Older ones it can forget, such as after a
+// restart of the server, and they hold on to their volumes.
+func (m *Manager) clearOut(ctx context.Context, d RetireDocker, services []string) error {
+	for start := time.Now(); ; {
+		list, err := d.ListAllContainers(ctx)
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(list, func(c docker.Container) bool { return names[c.Labels[swarmService]] })
-		if i < 0 {
+		list = slices.DeleteFunc(list, func(c docker.Container) bool { return !slices.Contains(services, c.Labels[swarmService]) })
+		if len(list) == 0 {
 			return nil
 		}
-		if time.Now().After(end) {
-			return fmt.Errorf("the container %s is still there", list[i].Name())
+		var last error
+		for _, c := range list {
+			if !c.Running() || time.Since(start) > stillRuns {
+				// Docker may be removing it at this moment.
+				if err := d.RemoveContainer(ctx, c.ID); err != nil {
+					last = err
+				}
+			}
+		}
+		if time.Since(start) > goneWait {
+			return errors.Join(fmt.Errorf("the container %s is still there", list[0].Name()), last)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
