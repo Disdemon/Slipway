@@ -143,6 +143,14 @@ func TestForgeGitea(t *testing.T) {
 	if b := ff.bodies["PATCH /repos/acme/web/hooks/3"]; b["type"] != "gitea" || b["config"].(map[string]any)["secret"] != "sec" {
 		t.Fatalf("hook body %v", b)
 	}
+	// So it is when the dashboard has another address: two would deploy every
+	// push twice.
+	if id, err := f.EnsureHook(ctx, "acme/web", "https://panel.example.com/hooks/git/connections/c1", "sec"); err != nil || id != "3" {
+		t.Fatalf("hook at another address %q %v", id, err)
+	}
+	if b := ff.bodies["PATCH /repos/acme/web/hooks/3"]; b["config"].(map[string]any)["url"] != "https://panel.example.com/hooks/git/connections/c1" {
+		t.Fatalf("hook body %v", b)
+	}
 	if err := f.SetStatus(ctx, "acme/web", "abc", "main", "", Status{State: StatusFailure, Context: "slipway/web"}); err != nil {
 		t.Fatal(err)
 	}
@@ -212,5 +220,24 @@ func TestForgeBitbucket(t *testing.T) {
 	}
 	if ff.auth["POST /repositories/acme/web/hooks"] != "Bearer tok" {
 		t.Fatalf("auth %q", ff.auth["POST /repositories/acme/web/hooks"])
+	}
+}
+
+func TestSameHook(t *testing.T) {
+	const ours = "https://panel.example.com/hooks/git/connections/c1"
+	for found, want := range map[string]bool{
+		ours: true,
+		"https://203-0-113-1.sslip.io/hooks/git/connections/c1": true,
+		"https://panel.example.com/hooks/git/connections/c2":    false,
+		"https://panel.example.com/":                            false,
+		"https://ci.example.com":                                false,
+		"%zz":                                                   false,
+	} {
+		if got := sameHook(found, ours); got != want {
+			t.Errorf("%s: %v", found, got)
+		}
+	}
+	if sameHook("https://a.example.com/", "https://b.example.com/") {
+		t.Error("a path that says nothing")
 	}
 }

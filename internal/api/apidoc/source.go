@@ -178,7 +178,7 @@ type route struct {
 	Media string
 }
 
-var roles = map[string]string{"signedIn": "signed in", "view": "view", "deploy": "deploy", "admin": "admin"}
+var roles = map[string]string{"signedIn": "signed in", "view": "view", "deploy": "deploy", "admin": "admin", "ownerOnly": "owner"}
 
 // routes finds every route of the API.
 func (s *source) routes() ([]route, error) {

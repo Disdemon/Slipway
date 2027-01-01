@@ -229,7 +229,20 @@ func (f *Forge) EnsureHook(ctx context.Context, repo, hookURL, secret string) (s
 	return out.ID.String(), nil
 }
 
-// findHook returns the ID of the repository's webhook at hookURL, or "".
+// sameHook reports whether a webhook found at a host is the one for hookURL.
+// Its path names the connection, which no other Slipway has. The address before
+// it changes when the dashboard gets another: a second webhook beside the old
+// one would deploy every push twice.
+func sameHook(found, hookURL string) bool {
+	if found == hookURL {
+		return true
+	}
+	a, errA := url.Parse(found)
+	b, errB := url.Parse(hookURL)
+	return errA == nil && errB == nil && len(b.Path) > 1 && a.Path == b.Path
+}
+
+// findHook returns the ID of the repository's webhook for hookURL, or "".
 func (f *Forge) findHook(ctx context.Context, repo, hookURL string) (string, error) {
 	path := f.project(repo) + "/hooks"
 	switch f.Provider {
@@ -242,7 +255,7 @@ func (f *Forge) findHook(ctx context.Context, repo, hookURL string) (string, err
 			return "", err
 		}
 		for _, h := range hooks {
-			if h.URL == hookURL {
+			if sameHook(h.URL, hookURL) {
 				return strconv.FormatInt(h.ID, 10), nil
 			}
 		}
@@ -255,7 +268,7 @@ func (f *Forge) findHook(ctx context.Context, repo, hookURL string) (string, err
 			return "", err
 		}
 		for _, h := range hooks {
-			if h.Config["url"] == hookURL {
+			if sameHook(h.Config["url"], hookURL) {
 				return strconv.FormatInt(h.ID, 10), nil
 			}
 		}
@@ -270,7 +283,7 @@ func (f *Forge) findHook(ctx context.Context, repo, hookURL string) (string, err
 			return "", err
 		}
 		for _, h := range page.Values {
-			if h.URL == hookURL {
+			if sameHook(h.URL, hookURL) {
 				return h.UID, nil
 			}
 		}

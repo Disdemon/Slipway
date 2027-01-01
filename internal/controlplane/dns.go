@@ -347,8 +347,9 @@ type managedHost struct {
 	kind string
 }
 
-// managedHosts are the services' domains, and Slipway's own on a server with
-// a tunnel: whoever installed Slipway set the records of those.
+// managedHosts are the services' domains, and Slipway's own: those an Admin
+// added in the dashboard, and the one it was installed with and the status
+// pages' on a server with a tunnel, as somebody set the records of those before.
 func (cp *ControlPlane) managedHosts(ctx context.Context, byNode map[string]state.Tunnel, owned map[string][]state.DNSRecord) ([]managedHost, error) {
 	public, err := cp.store.PublicHosts(ctx)
 	if err != nil {
@@ -368,10 +369,10 @@ func (cp *ControlPlane) managedHosts(ctx context.Context, byNode map[string]stat
 		return nil, err
 	}
 	own := map[string]*managedHost{}
-	add := func(host, kind, node string) {
+	add := func(host, kind, node string, always bool) {
 		host = strings.ToLower(host)
 		// Once Slipway has them, it keeps them, with a tunnel or without.
-		if _, tunnel := byNode[node]; !tunnel && len(owned[host]) == 0 {
+		if _, tunnel := byNode[node]; !always && !tunnel && len(owned[host]) == 0 {
 			return
 		}
 		if own[host] == nil {
@@ -380,9 +381,12 @@ func (cp *ControlPlane) managedHosts(ctx context.Context, byNode map[string]stat
 		own[host].NodeIDs = append(own[host].NodeIDs, node)
 	}
 	for _, node := range slices.Sorted(maps.Keys(dashboards)) {
-		add(dashboards[node], "dashboard", node)
+		add(dashboards[node], "dashboard", node, false)
+		for _, a := range cp.addressList() {
+			add(a.Domain, "dashboard", node, true)
+		}
 		for _, p := range pages {
-			add(p, "status_page", node)
+			add(p, "status_page", node, false)
 		}
 	}
 	for _, host := range slices.Sorted(maps.Keys(own)) {
@@ -639,6 +643,7 @@ func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st
 		case l.ID != r.RecordID || !sameRecord(l, r):
 			changed = append(changed, l.Type+" "+l.Content)
 		case w >= 0 && want[w].Proxied != r.Proxied: // somebody used the switch here since
+		case st.Kind != "": // Slipway's own has no switch for it, and works either way
 		case l.Proxied:
 			st.Note = cmp.Or(st.Note, "Somebody turned on Cloudflare's proxy for it at Cloudflare. Turn on Cloudflare for this domain here too, so that both say the same.")
 		default:

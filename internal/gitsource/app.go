@@ -172,6 +172,21 @@ type Installation struct {
 	SuspendedAt         *time.Time `json:"suspended_at"`
 }
 
+// AppHook is where GitHub delivers the app's events; jwt is from AppJWT.
+func (c *StatusClient) AppHook(ctx context.Context, jwt string) (string, error) {
+	var out struct {
+		URL string `json:"url"`
+	}
+	err := c.call(ctx, http.MethodGet, "/app/hook/config", jwt, nil, &out)
+	return out.URL, err
+}
+
+// SetAppHook has GitHub deliver the app's events to hookURL from now on; jwt is
+// from AppJWT. The webhook's secret stays as it is.
+func (c *StatusClient) SetAppHook(ctx context.Context, jwt, hookURL string) error {
+	return c.call(ctx, http.MethodPatch, "/app/hook/config", jwt, map[string]string{"url": hookURL}, nil)
+}
+
 // GetInstallation returns one of the app's installations; jwt is from
 // AppJWT.
 func (c *StatusClient) GetInstallation(ctx context.Context, jwt string, id int64) (Installation, error) {

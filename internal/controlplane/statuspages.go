@@ -47,7 +47,7 @@ func (cp *ControlPlane) checkPage(ctx context.Context, p *state.StatusPage) erro
 		if err := state.ValidateDomain(p.Domain); err != nil {
 			return err
 		}
-		if host := cp.dashboardHost(); host != "" && strings.EqualFold(host, p.Domain) {
+		if cp.OwnURL(p.Domain) != "" {
 			return fmt.Errorf("%s is the dashboard's own domain", p.Domain)
 		}
 	}

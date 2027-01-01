@@ -319,6 +319,12 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 				"passkey_required": true, "passkey": ch})
 			return
 		}
+		if errors.Is(cerr, auth.ErrPasskeyElsewhere) {
+			// The password was right, so they may know where theirs works.
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": cerr.Error(), "totp_required": sf.TOTP,
+				"passkey_required": true, "passkey_at": s.auth.PasskeyHome(r.Context(), sf, s.cp.OwnURLs())})
+			return
+		}
 	}
 	if err != nil {
 		s.authFail(w, err)

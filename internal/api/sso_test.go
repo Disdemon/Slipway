@@ -25,6 +25,8 @@ type ssoFake struct {
 	finish   func(id, flow, cookie, code string) (auth.NewSession, string, auth.SSOResult, error)
 	passkeys []state.Passkey
 	bases    []string
+	// passkeyAt is the only address the account's passkey works at.
+	passkeyAt string
 }
 
 func (f *ssoFake) RequireSSO() bool { return f.requireSSO }
@@ -88,7 +90,14 @@ func (f *ssoFake) FinishPasskeyLogin(_ context.Context, a auth.PasskeyAnswer, _ 
 	return auth.NewSession{User: owner, Cookie: "cookie-pk", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
-func (f *ssoFake) BeginSecondFactorPasskey(context.Context, *auth.SecondFactorError, string) (auth.PasskeyChallenge, error) {
+func (f *ssoFake) PasskeyHome(context.Context, *auth.SecondFactorError, []string) string {
+	return f.passkeyAt
+}
+
+func (f *ssoFake) BeginSecondFactorPasskey(_ context.Context, _ *auth.SecondFactorError, base string) (auth.PasskeyChallenge, error) {
+	if f.passkeyAt != "" && f.passkeyAt != base {
+		return auth.PasskeyChallenge{}, auth.ErrPasskeyElsewhere
+	}
 	return auth.PasskeyChallenge{Challenge: "ch-2", Options: map[string]any{}}, nil
 }
 

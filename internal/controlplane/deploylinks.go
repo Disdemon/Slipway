@@ -42,8 +42,8 @@ type DeployLinkInfo struct {
 
 func (cp *ControlPlane) deployLinkInfo(l state.DeployLink) DeployLinkInfo {
 	info := DeployLinkInfo{Path: DeployLinksPath + l.ID + "/" + l.Secret, CreatedAt: &l.CreatedAt, UsedAt: l.UsedAt}
-	if cp.publicURL != "" {
-		info.URL = cp.publicURL + info.Path
+	if cp.PublicURL() != "" {
+		info.URL = cp.PublicURL() + info.Path
 	}
 	return info
 }

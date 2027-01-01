@@ -528,12 +528,16 @@ func (s *PostgresStore) SaveStatusPage(ctx context.Context, p StatusPage, now ti
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if p.Domain != "" {
-			var taken bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM service_domains WHERE host = $1)", p.Domain).Scan(&taken); err != nil {
+			var taken, own bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM service_domains WHERE host = $1), EXISTS (SELECT 1 FROM panel_addresses WHERE domain = lower($1))",
+				p.Domain).Scan(&taken, &own); err != nil {
 				return err
 			}
 			if taken {
 				return kindError(ErrConflict, fmt.Errorf("%s is a service's domain", p.Domain))
+			}
+			if own {
+				return kindError(ErrConflict, fmt.Errorf("%s is the dashboard's own domain", p.Domain))
 			}
 		}
 		if p.ID == 0 {

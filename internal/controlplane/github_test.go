@@ -39,6 +39,8 @@ type fakeGitHub struct {
 	calls       []string
 	deployments []string
 	writes      bool // the app may push
+	hook        string
+	hookDown    bool
 	// more answers what the rest does not, if it wants to.
 	more func(w http.ResponseWriter, r *http.Request) bool
 }
@@ -104,6 +106,15 @@ func (g *fakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 		case r.Method == http.MethodGet && path == "/app/installations/5":
 			reply(http.StatusOK, map[string]any{"id": 5, "account": map[string]string{"login": "Acme", "type": "Organization"},
 				"repository_selection": "all"})
+		case path == "/app/hook/config" && g.hookDown:
+			reply(http.StatusBadGateway, map[string]string{"message": "Bad gateway"})
+		case path == "/app/hook/config":
+			if r.Method == http.MethodPatch {
+				var in struct{ URL string }
+				_ = json.NewDecoder(r.Body).Decode(&in)
+				g.hook = in.URL
+			}
+			reply(http.StatusOK, map[string]string{"url": g.hook})
 		case r.Method == http.MethodPost && path == "/app/installations/5/access_tokens":
 			g.tokens++
 			reply(http.StatusCreated, map[string]any{"token": testAppToken, "expires_at": time.Now().Add(time.Hour),

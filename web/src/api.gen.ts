@@ -4,6 +4,67 @@
  */
 
 export interface paths {
+    "/api/v1/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the dashboard's own addresses
+         * @description The one Slipway was installed with, which always works, and the domains it was given. Links, webhooks and sign-ins use the main one.
+         */
+        get: operations["listDashboardOwnAddresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/addresses/{domain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give the dashboard a domain
+         * @description It becomes the main address once it leads to Slipway.
+         */
+        put: operations["giveDashboardDomain"];
+        post?: never;
+        /** Take a domain off the dashboard */
+        delete: operations["takeDomainOffDashboard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/addresses/{domain}/main": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an address the main one
+         * @description Also one that Slipway could not reach itself.
+         */
+        post: operations["makeAddressMainOne"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai": {
         parameters: {
             query?: never;
@@ -7216,6 +7277,33 @@ export interface components {
             /** @description `rows` that match, counted up to a limit: `more` is set beyond it. */
             total?: number | null;
         };
+        /** @description An address of the dashboard. */
+        PanelAddress: {
+            /** Format: date-time */
+            checked_at?: string | null;
+            /** @description What Slipway did about its records at Cloudflare. Without it, or while its state is not managed, somebody points the domain at the server. */
+            dns?: components["schemas"]["HostDNS"] | null;
+            domain: string;
+            /** @description Set on the one Slipway was installed with. It always works, and cannot be removed. */
+            installed?: boolean;
+            /** @description Set on the one that links, webhooks and sign-ins use. */
+            main: boolean;
+            message?: string;
+            /** @description Waiting, working or failing, and empty for the installed one, which is not looked at. `message` says what is missing. */
+            state?: string;
+            url: string;
+        };
+        /** @description All of them, the installed one first. */
+        PanelAddresses: {
+            addresses: components["schemas"]["PanelAddress"][];
+            /** @description Says why no domain can be added. */
+            blocked?: string;
+            /** @description Says why webhooks still go to the address before. */
+            hooks?: string;
+            node?: string;
+            /** @description The public address to point a domain at, if it is known, and `node` the server that has the dashboard. */
+            server?: string;
+        };
         /** @description One service or database of a template. */
         Part: {
             engine?: string;
@@ -9144,6 +9232,131 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listDashboardOwnAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelAddresses"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    giveDashboardDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The domain, such as panel.example.com. */
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelAddresses"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    takeDomainOffDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The domain, such as panel.example.com. */
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelAddresses"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    makeAddressMainOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The domain, such as panel.example.com. */
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelAddresses"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     showAiSettings: {
         parameters: {
             query?: never;

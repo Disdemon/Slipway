@@ -105,6 +105,7 @@ func TestOnlyTheseAreOpen(t *testing.T) {
 		"/hooks/deploy/{id}/{secret}",
 		"GET /.well-known/oauth-authorization-server",
 		"GET /.well-known/oauth-protected-resource/mcp",
+		"GET /.well-known/slipway/{word}",
 		"GET /api/v1/auth/session",
 		"GET /api/v1/auth/sso/{provider}/callback",
 		"GET /api/v1/auth/sso/{provider}/start",

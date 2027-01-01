@@ -205,6 +205,16 @@ type ControlPlane interface {
 	CreateCloudServer(ctx context.Context, req controlplane.CreateCloudServerRequest) (state.CloudServer, error)
 	RemoveCloudServer(ctx context.Context, id string) error
 	DNSStatus(ctx context.Context) (controlplane.DNSStatus, error)
+	// PublicURL is the dashboard's main address, OwnURL its address at a host,
+	// and OwnURLs are all of them; "" and none when it is not known.
+	PublicURL() string
+	OwnURL(host string) string
+	OwnURLs() []string
+	Addresses(ctx context.Context) (controlplane.PanelAddresses, error)
+	AddAddress(ctx context.Context, domain string) (controlplane.PanelAddresses, error)
+	RemoveAddress(ctx context.Context, domain string) (controlplane.PanelAddresses, error)
+	UseAddress(ctx context.Context, domain string) (controlplane.PanelAddresses, error)
+	AddressCheckArrived(word string) bool
 	SaveDNSToken(ctx context.Context, token string) (controlplane.DNSStatus, error)
 	DeleteDNSToken(ctx context.Context) error
 	Wildcards(ctx context.Context) ([]state.WildcardCert, error)
@@ -381,7 +391,8 @@ type Options struct {
 	// nothing there.
 	UI  http.Handler
 	Log *slog.Logger
-	// PublicURL is the dashboard's URL: single sign-on providers send
+	// PublicURL is the dashboard's URL if the control plane knows none:
+	// single sign-on providers send
 	// people back to it, and passkeys belong to its host. Empty takes each
 	// request's own.
 	PublicURL string
@@ -690,6 +701,11 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/move-in", admin(s.readMoveIn))
 	mux.HandleFunc("POST /api/v1/move-in/{id}", admin(s.makeMoveIn))
 	mux.HandleFunc("DELETE /api/v1/cloud/servers/{id}", admin(s.removeCloudServer))
+	mux.HandleFunc("GET /api/v1/addresses", admin(s.listAddresses))
+	mux.HandleFunc("PUT /api/v1/addresses/{domain}", admin(s.ownerOnly(s.addAddress)))
+	mux.HandleFunc("DELETE /api/v1/addresses/{domain}", admin(s.ownerOnly(s.removeAddress)))
+	mux.HandleFunc("POST /api/v1/addresses/{domain}/main", admin(s.ownerOnly(s.useAddress)))
+	mux.HandleFunc("GET "+controlplane.AddressCheckPath+"{word}", s.addressCheck)
 	mux.HandleFunc("GET /api/v1/dns", admin(s.getDNS))
 	mux.HandleFunc("PUT /api/v1/dns", admin(s.setDNS))
 	mux.HandleFunc("DELETE /api/v1/dns", admin(s.deleteDNS))

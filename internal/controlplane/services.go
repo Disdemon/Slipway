@@ -730,13 +730,9 @@ func (cp *ControlPlane) DuplicateService(ctx context.Context, project, env, from
 	return view, nil
 }
 
-// dashboardHost is the host of slipd's public URL, which the installer also
-// serves the dashboard at (docs/adr/0015-install.md), or "".
+// dashboardHost is the host of the dashboard's main address, or "".
 func (cp *ControlPlane) dashboardHost() string {
-	if cp.publicURL == "" {
-		return ""
-	}
-	u, err := url.Parse(cp.publicURL)
+	u, err := url.Parse(cp.PublicURL())
 	if err != nil {
 		return ""
 	}

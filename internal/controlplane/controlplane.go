@@ -165,12 +165,15 @@ type ControlPlane struct {
 	events     *Broker
 	// waits is what the servers were last told that pending deploys wait
 	// for, by service.
-	waitsMu   sync.Mutex
-	scaler    autoscaler
-	waits     map[string]string
-	mesh      mesh.Plan
-	meshPort  int
+	waitsMu  sync.Mutex
+	scaler   autoscaler
+	waits    map[string]string
+	mesh     mesh.Plan
+	meshPort int
+	// publicURL is the dashboard's address as Slipway was installed; PublicURL
+	// gives the one in use.
 	publicURL string
+	address   addressState
 	// imageDigest looks up which version an image's tag names now.
 	imageDigest   func(ctx context.Context, image string) (string, error)
 	digests       *registry.Digests
@@ -372,6 +375,8 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		dns:           dnsState{kick: make(chan struct{}, 1)},
 		cache:         cacheState{kick: make(chan struct{}, 1), errs: map[string]string{}},
 		certs:         certState{kick: make(chan struct{}, 1)},
+		address: addressState{kick: make(chan struct{}, 1), looks: map[string]addressLook{}, asked: map[string]bool{},
+			lookup: lookupPublic, client: addressClient},
 		acmeDirectory: cfg.ACMEDirectory,
 	}
 	cp.imagePorts = cp.digests.Ports
@@ -388,6 +393,9 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 			return nil, fmt.Errorf("where workloads are reached: %w", err)
 		}
 		cp.reports.addresses = known
+		if err := cp.loadAddresses(ctx); err != nil {
+			return nil, fmt.Errorf("the dashboard's addresses: %w", err)
+		}
 	}
 	return cp, nil
 }

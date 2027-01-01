@@ -333,7 +333,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		if node.Generation > known {
 			doc, services := cp.placedState(ctx, node, services, builds, backups)
 			doc.CronRuns = cp.cronState(ctx, services, crons)
-			if doc.StatusDomains, err = cp.store.StatusDomains(ctx); err != nil {
+			if doc.StatusDomains, err = cp.slipwayDomains(ctx); err != nil {
 				return status.Error(codes.Internal, "look up status pages")
 			}
 			passing, err := cp.moveState(ctx, doc, services)

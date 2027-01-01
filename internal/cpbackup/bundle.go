@@ -27,6 +27,8 @@ type Manifest struct {
 	Hostname string `json:"hostname"`
 	// PublicURL is the dashboard's address, such as https://slip.example.com.
 	PublicURL string `json:"public_url,omitempty"`
+	// PanelDomains are the domains it has besides, which are in the database.
+	PanelDomains []string `json:"panel_domains,omitempty"`
 	// AgentAddress is where the other servers reach slipd, host:port.
 	AgentAddress string `json:"agent_address,omitempty"`
 	Nodes        []Node `json:"nodes,omitempty"`

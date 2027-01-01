@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -275,6 +276,11 @@ func restoreNotes(m cpbackup.Manifest, publicURL, endpoint string) string {
 	if m.PublicURL != "" && publicURL != "" && strings.TrimRight(m.PublicURL, "/") != strings.TrimRight(publicURL, "/") {
 		fmt.Fprintf(&b, "- The dashboard moved from %s to %s: update the GitHub App's webhook URL, and slip login --server on your computers.\n",
 			m.PublicURL, publicURL)
+	}
+	moved := slices.DeleteFunc(slices.Clone(m.PanelDomains), func(d string) bool { return "https://"+d == strings.TrimRight(publicURL, "/") })
+	if len(moved) > 0 {
+		fmt.Fprintf(&b, "- The dashboard also answers at %s: point that at this server. Slipway does so by itself for a domain in your Cloudflare zones.\n",
+			strings.Join(moved, " and "))
 	}
 	b.WriteString("- Control-plane backups go on with the same recovery key.\n")
 	return b.String()

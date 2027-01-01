@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"html/template"
@@ -27,6 +28,7 @@ type SSOAuthenticator interface {
 	BeginPasskeyLogin(base string, c auth.Client) (auth.PasskeyChallenge, error)
 	FinishPasskeyLogin(ctx context.Context, a auth.PasskeyAnswer, base string, c auth.Client) (auth.NewSession, error)
 	BeginSecondFactorPasskey(ctx context.Context, e *auth.SecondFactorError, base string) (auth.PasskeyChallenge, error)
+	PasskeyHome(ctx context.Context, e *auth.SecondFactorError, urls []string) string
 	LoginWithPasskey(ctx context.Context, email, password string, a auth.PasskeyAnswer, base string, c auth.Client) (auth.NewSession, error)
 	BeginPasskeyRegistration(ctx context.Context, u state.User, base string) (auth.PasskeyChallenge, error)
 	FinishPasskeyRegistration(ctx context.Context, u state.User, a auth.PasskeyAnswer, name, base string) (state.Passkey, error)
@@ -39,11 +41,16 @@ type SSOAuthenticator interface {
 // back from another site.
 const ssoCookie = "slipway_sso"
 
-// base is the dashboard's URL: --public-url, or else this request's own
-// scheme and host.
+// base is the dashboard's URL: the address this request came to, if it is one
+// of its own, or else the main one. Without any, it is this request's own scheme
+// and host.
+//
+// Passkeys belong to the name they were made at, and a provider sends people
+// back to the addresses it was told of. So whoever can sign in at one address
+// still can there when another becomes the main one.
 func (s *server) base(r *http.Request) string {
-	if s.publicURL != "" {
-		return s.publicURL
+	if u := cmp.Or(s.cp.OwnURL(r.Host), s.cp.PublicURL(), s.publicURL); u != "" {
+		return u
 	}
 	scheme := "http"
 	if secureRequest(r) {

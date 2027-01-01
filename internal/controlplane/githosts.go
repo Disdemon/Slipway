@@ -48,8 +48,8 @@ type GitConnectionView struct {
 
 func (cp *ControlPlane) connectionView(c state.GitConnection) GitConnectionView {
 	v := GitConnectionView{GitConnection: c}
-	if cp.publicURL != "" {
-		v.HookURL = cp.publicURL + ConnectionHooksPath + c.ID
+	if cp.PublicURL() != "" {
+		v.HookURL = cp.PublicURL() + ConnectionHooksPath + c.ID
 	}
 	return v
 }
@@ -162,7 +162,7 @@ func hookSecret(c state.GitConnection, repository string) string {
 // hookConnection adds the connection's webhook, in the background, to the
 // repository of every service it covers.
 func (cp *ControlPlane) hookConnection(c state.GitConnection) {
-	if cp.publicURL == "" {
+	if cp.PublicURL() == "" {
 		return
 	}
 	cp.statusWG.Add(1)
@@ -192,7 +192,7 @@ func (cp *ControlPlane) hookRepository(repository string) { cp.hookRepo(reposito
 func (cp *ControlPlane) refreshHook(repository string) { cp.hookRepo(repository, true) }
 
 func (cp *ControlPlane) hookRepo(repository string, refresh bool) {
-	if cp.publicURL == "" || repository == "" || repository == state.UploadRepository {
+	if cp.PublicURL() == "" || repository == "" || repository == state.UploadRepository {
 		return
 	}
 	if _, _, ok := (state.GitSource{Repository: repository}).GitHubRepo(); ok {
@@ -216,7 +216,7 @@ func (cp *ControlPlane) ensureHook(ctx context.Context, c state.GitConnection, r
 		return // added before
 	}
 	path := c.RepoPath(repository)
-	id, err := cp.newForge(c.Provider, c.BaseURL, c.Token).EnsureHook(ctx, path, cp.publicURL+ConnectionHooksPath+c.ID, hookSecret(c, repository))
+	id, err := cp.newForge(c.Provider, c.BaseURL, c.Token).EnsureHook(ctx, path, cp.PublicURL()+ConnectionHooksPath+c.ID, hookSecret(c, repository))
 	if err != nil {
 		cp.log.Warn("add webhook", "repository", repository, "err", err)
 		return

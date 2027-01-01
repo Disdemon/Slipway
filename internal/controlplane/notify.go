@@ -440,10 +440,10 @@ func eventName(a state.Alert) string {
 // alertLink is the Control Center page the alert is about, if slipd knows
 // its public URL.
 func (cp *ControlPlane) alertLink(a state.Alert) string {
-	if cp.publicURL == "" {
+	if cp.PublicURL() == "" {
 		return ""
 	}
-	return strings.TrimSuffix(cp.publicURL+cp.alertPath(a), "/")
+	return strings.TrimSuffix(cp.PublicURL()+cp.alertPath(a), "/")
 }
 
 // alertPath is that page without the address.

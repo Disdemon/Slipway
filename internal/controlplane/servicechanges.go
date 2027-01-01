@@ -13,7 +13,7 @@ import (
 
 // checkDomain refuses a domain that something of Slipway's already serves.
 func (cp *ControlPlane) checkDomain(ctx context.Context, host string) error {
-	if own := cp.dashboardHost(); own != "" && strings.EqualFold(host, own) {
+	if cp.OwnURL(host) != "" {
 		return fmt.Errorf("%w: %s is the dashboard's own domain", ErrInvalidArgument, host)
 	}
 	if cp.statusDomainTaken(ctx, host) {

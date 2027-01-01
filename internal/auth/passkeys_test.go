@@ -181,6 +181,18 @@ func TestPasskeys(t *testing.T) {
 	if err != nil || two.User.SignInMethod != state.SignInPassword {
 		t.Fatalf("password and passkey %+v %v", two.User, err)
 	}
+	// At another address of the dashboard it cannot work, so a browser is not
+	// asked for it, and the person learns where it does.
+	const other = "https://panel.example.com"
+	if _, err := s.BeginSecondFactorPasskey(ctx, sf, other); !errors.Is(err, ErrPasskeyElsewhere) {
+		t.Fatalf("at another address: %v", err)
+	}
+	if at := s.PasskeyHome(ctx, sf, []string{other, testBase}); at != testBase {
+		t.Fatalf("the passkey works at %q", at)
+	}
+	if at := s.PasskeyHome(ctx, sf, []string{other}); at != "" {
+		t.Fatalf("the passkey works at %q", at)
+	}
 	// A passkey whose count goes back may be a copy.
 	ch, _ = s.BeginPasskeyLogin(testBase, Client{})
 	a.count -= 2

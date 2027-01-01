@@ -285,6 +285,9 @@ func (cp *ControlPlane) BackUpControlPlane(ctx context.Context, trigger string) 
 
 	m := cpbackup.Manifest{ID: upgrade.NewID(), CreatedAt: cp.now().UTC(), Trigger: trigger, SlipdVersion: version.Version,
 		Hostname: b.hostname, PublicURL: cp.publicURL, AgentAddress: cp.agentEndpoint}
+	for _, a := range cp.addressList() {
+		m.PanelDomains = append(m.PanelDomains, a.Domain)
+	}
 	if nodes, err := cp.store.ListNodes(ctx); err == nil {
 		for _, n := range nodes {
 			m.Nodes = append(m.Nodes, cpbackup.Node{ID: n.ID, Hostname: n.Hostname})

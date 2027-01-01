@@ -156,7 +156,7 @@ func operationID(summary string) string {
 }
 
 // people are the names of the roles as the dashboard has them.
-var people = map[string]string{"signed in": "Viewer", "view": "Viewer", "deploy": "Developer", "admin": "Admin"}
+var people = map[string]string{"signed in": "Viewer", "view": "Viewer", "deploy": "Developer", "admin": "Admin", "owner": "Owner"}
 
 func (s *schemas) operation(r route, d described, path string) (map[string]any, error) {
 	op := map[string]any{"summary": d.Summary}

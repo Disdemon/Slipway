@@ -170,6 +170,9 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/cloud/providers/{provider}/token":                          "cloud.token.delete",
 	"POST /api/v1/cloud/servers":                                               "cloud.server.create",
 	"DELETE /api/v1/cloud/servers/{id}":                                        "cloud.server.destroy",
+	"PUT /api/v1/addresses/{domain}":                                           "address.add",
+	"DELETE /api/v1/addresses/{domain}":                                        "address.remove",
+	"POST /api/v1/addresses/{domain}/main":                                     "address.main",
 	"PUT /api/v1/dns":                                                          "dns.token.set",
 	"DELETE /api/v1/dns":                                                       "dns.token.delete",
 	"POST /api/v1/certificates":                                                "certificate.add",
@@ -434,6 +437,12 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 			case "project", "environment":
 			case "name", "id", "rule":
 				e.Target = r.PathValue(name)
+			case "domain":
+				if strings.HasPrefix(action, "address.") {
+					e.Target = r.PathValue(name)
+				} else {
+					details[name] = r.PathValue(name)
+				}
 			default:
 				details[name] = r.PathValue(name)
 			}

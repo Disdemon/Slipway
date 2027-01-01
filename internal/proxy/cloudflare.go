@@ -1,5 +1,11 @@
 package proxy
 
+import (
+	"net/netip"
+	"slices"
+	"sync"
+)
+
 // Visitors who come through Cloudflare: its proxy, or a tunnel. See
 // docs/adr/0087-cloudflare.md.
 
@@ -13,6 +19,20 @@ var CloudflareRanges = []string{
 	"162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
 	"2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32",
 	"2a06:98c0::/29", "2c0f:f248::/32",
+}
+
+var cloudflareRanges = sync.OnceValue(func() []netip.Prefix {
+	out := make([]netip.Prefix, len(CloudflareRanges))
+	for i, r := range CloudflareRanges {
+		out[i] = netip.MustParsePrefix(r)
+	}
+	return out
+})
+
+// FromCloudflare reports whether an address is one of Cloudflare's proxy.
+func FromCloudflare(a netip.Addr) bool {
+	a = a.Unmap()
+	return slices.ContainsFunc(cloudflareRanges(), func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 const (

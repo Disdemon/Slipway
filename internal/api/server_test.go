@@ -53,6 +53,7 @@ type fakeControlPlane struct {
 
 	deletedServices int
 	prov            provisioningFake
+	address         addressFake
 	planFilter      state.PlanFilter
 	proposed        controlplane.ProposeRequest
 	proposedWith    string

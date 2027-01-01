@@ -7706,6 +7706,86 @@
     ],
     "type": "object"
    },
+   "PanelAddress": {
+    "description": "An address of the dashboard.",
+    "properties": {
+     "checked_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "dns": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HostDNS"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What Slipway did about its records at Cloudflare. Without it, or while its state is not managed, somebody points the domain at the server."
+     },
+     "domain": {
+      "type": "string"
+     },
+     "installed": {
+      "description": "Set on the one Slipway was installed with. It always works, and cannot be removed.",
+      "type": "boolean"
+     },
+     "main": {
+      "description": "Set on the one that links, webhooks and sign-ins use.",
+      "type": "boolean"
+     },
+     "message": {
+      "type": "string"
+     },
+     "state": {
+      "description": "Waiting, working or failing, and empty for the installed one, which is not looked at. `message` says what is missing.",
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "main",
+     "url"
+    ],
+    "type": "object"
+   },
+   "PanelAddresses": {
+    "description": "All of them, the installed one first.",
+    "properties": {
+     "addresses": {
+      "items": {
+       "$ref": "#/components/schemas/PanelAddress"
+      },
+      "type": "array"
+     },
+     "blocked": {
+      "description": "Says why no domain can be added.",
+      "type": "string"
+     },
+     "hooks": {
+      "description": "Says why webhooks still go to the address before.",
+      "type": "string"
+     },
+     "node": {
+      "type": "string"
+     },
+     "server": {
+      "description": "The public address to point a domain at, if it is known, and `node` the server that has the dashboard.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "addresses"
+    ],
+    "type": "object"
+   },
    "Part": {
     "description": "One service or database of a template.",
     "properties": {
@@ -13644,6 +13724,168 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/v1/addresses": {
+   "get": {
+    "description": "The one Slipway was installed with, which always works, and the domains it was given. Links, webhooks and sign-ins use the main one.",
+    "operationId": "listDashboardOwnAddresses",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PanelAddresses"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the dashboard's own addresses",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/addresses/{domain}": {
+   "delete": {
+    "operationId": "takeDomainOffDashboard",
+    "parameters": [
+     {
+      "description": "The domain, such as panel.example.com.",
+      "in": "path",
+      "name": "domain",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PanelAddresses"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Take a domain off the dashboard",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Owner"
+   },
+   "put": {
+    "description": "It becomes the main address once it leads to Slipway.",
+    "operationId": "giveDashboardDomain",
+    "parameters": [
+     {
+      "description": "The domain, such as panel.example.com.",
+      "in": "path",
+      "name": "domain",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PanelAddresses"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Give the dashboard a domain",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Owner"
+   }
+  },
+  "/api/v1/addresses/{domain}/main": {
+   "post": {
+    "description": "Also one that Slipway could not reach itself.",
+    "operationId": "makeAddressMainOne",
+    "parameters": [
+     {
+      "description": "The domain, such as panel.example.com.",
+      "in": "path",
+      "name": "domain",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PanelAddresses"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Make an address the main one",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Owner"
+   }
+  },
   "/api/v1/ai": {
    "delete": {
     "description": "And its key.",
@@ -32308,6 +32550,10 @@
     "addWildcardCertificate",
     "renewWildcardCertificateNow",
     "removeWildcardCertificate",
+    "listDashboardOwnAddresses",
+    "giveDashboardDomain",
+    "takeDomainOffDashboard",
+    "makeAddressMainOne",
     "showDnsConnection",
     "connectCloudflareDns",
     "disconnectDns"

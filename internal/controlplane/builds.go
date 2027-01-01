@@ -277,8 +277,8 @@ func (cp *ControlPlane) Webhook(ctx context.Context, project, env, name string) 
 	}
 	info := WebhookInfo{Path: GitHooksPath + id, Secret: secret, ContentType: "application/json", Events: events,
 		Repository: svc.Git.Repository, Branch: svc.Git.Branch, TokenSet: svc.GitTokenSet}
-	if cp.publicURL != "" {
-		info.URL = cp.publicURL + info.Path
+	if cp.PublicURL() != "" {
+		info.URL = cp.PublicURL() + info.Path
 	}
 	if owner, _, ok := svc.Git.GitHubRepo(); ok {
 		info.Provider = gitsource.GitHub

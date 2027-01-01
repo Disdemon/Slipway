@@ -70,6 +70,9 @@ func (f *fakeAuth) Login(_ context.Context, email, password, code string, _ auth
 	if err := f.secondFactor(code); err != nil {
 		return auth.NewSession{}, err
 	}
+	if f.passkeyAt != "" {
+		return auth.NewSession{}, &auth.SecondFactorError{Passkey: true}
+	}
 	f.mu.Lock()
 	f.cookies["cookie-2"] = true
 	f.mu.Unlock()

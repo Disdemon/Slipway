@@ -182,6 +182,13 @@ func setDomains(ctx context.Context, tx pgx.Tx, serviceID string, domains []Doma
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+	err = tx.QueryRow(ctx, "SELECT domain FROM panel_addresses WHERE domain = ANY($1) LIMIT 1", hosts).Scan(&host)
+	if err == nil {
+		return kindError(ErrConflict, fmt.Errorf("domain %s is the dashboard's own", host))
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
 	if _, err := tx.Exec(ctx, "DELETE FROM service_domains WHERE service_id = $1", serviceID); err != nil {
 		return err
 	}

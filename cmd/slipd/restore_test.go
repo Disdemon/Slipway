@@ -31,6 +31,15 @@ func TestRestoreNotes(t *testing.T) {
 		}
 	}
 
+	if strings.Contains(moved, "also answers") {
+		t.Errorf("no domains, yet they are named:\n%s", moved)
+	}
+	domains := restoreNotes(cpbackup.Manifest{Hostname: "cp1", PublicURL: "https://1-2-3-4.sslip.io", PanelDomains: []string{"panel.example.com", "new.example.com"}},
+		"https://new.example.com", "new.example.com:7443")
+	if !strings.Contains(domains, "also answers at panel.example.com: point that") {
+		t.Errorf("the dashboard's domains:\n%s", domains)
+	}
+
 	byIP := restoreNotes(cpbackup.Manifest{Hostname: "cp1", AgentAddress: "10.0.0.1:7443", Nodes: m.Nodes}, "", "10.0.0.1:7443")
 	if !strings.Contains(byIP, "still reach slipd at 10.0.0.1:7443") {
 		t.Errorf("same IP is a new server: \n%s", byIP)

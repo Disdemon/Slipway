@@ -353,3 +353,11 @@ func TestCloudflareRangesAreRanges(t *testing.T) {
 		}
 	}
 }
+
+func TestFromCloudflare(t *testing.T) {
+	for a, want := range map[string]bool{"104.16.0.1": true, "::ffff:104.16.0.1": true, "2606:4700::1": true, "203.0.113.1": false, "2001:db8::1": false} {
+		if got := FromCloudflare(netip.MustParseAddr(a)); got != want {
+			t.Errorf("%s: %v", a, got)
+		}
+	}
+}

@@ -66,10 +66,10 @@ type GitHubInfo struct {
 // GitHub returns the state of the GitHub connection.
 func (cp *ControlPlane) GitHub(ctx context.Context) (GitHubInfo, error) {
 	info := GitHubInfo{Installations: []state.Installation{}}
-	if cp.publicURL == "" {
+	if cp.PublicURL() == "" {
 		info.Blocked = "GitHub needs to reach Slipway: start slipd with --public-url set to the address of its webhook listener"
 	} else {
-		info.WebhookURL = cp.publicURL + AppHookPath
+		info.WebhookURL = cp.PublicURL() + AppHookPath
 	}
 	app, err := cp.store.GitHubApp(ctx)
 	if errors.Is(err, state.ErrNotFound) {
@@ -120,11 +120,11 @@ func (cp *ControlPlane) GitHubManifest(ctx context.Context, origin, org string, 
 		return GitHubManifestForm{}, invalidArg("%q is not a GitHub organization name", org)
 	}
 	home := u.Scheme + "://" + u.Host
-	name := "Slipway " + strings.TrimPrefix(strings.TrimPrefix(cp.publicURL, "https://"), "http://")
+	name := "Slipway " + strings.TrimPrefix(strings.TrimPrefix(cp.PublicURL(), "https://"), "http://")
 	if r := []rune(name); len(r) > 34 {
 		name = string(r[:34]) // GitHub's limit; the name can be changed on GitHub's page
 	}
-	m := gitsource.NewAppManifest(name, home, cp.publicURL+AppHookPath, home+"/settings/github", writes)
+	m := gitsource.NewAppManifest(name, home, cp.PublicURL()+AppHookPath, home+"/settings/github", writes)
 	body, err := json.Marshal(m)
 	if err != nil {
 		return GitHubManifestForm{}, err

@@ -543,6 +543,12 @@ type Store interface {
 	// SetNodeDashboard stores the domain a server serves the dashboard at.
 	SetNodeDashboard(ctx context.Context, nodeID, domain string) error
 	Dashboards(ctx context.Context) (map[string]string, error)
+	// PanelAddresses are the dashboard's domains besides the one it was
+	// installed with.
+	PanelAddresses(ctx context.Context) ([]PanelAddress, error)
+	AddPanelAddress(ctx context.Context, domain string, now time.Time) error
+	SetMainPanelAddress(ctx context.Context, domain string) error
+	DeletePanelAddress(ctx context.Context, domain string) error
 	// SetDomainRules replaces the redirects, basic auth and response headers
 	// of a domain of a service in project.
 	SetDomainRules(ctx context.Context, project, host string, rules EdgeRules, now time.Time) (Service, Change, error)

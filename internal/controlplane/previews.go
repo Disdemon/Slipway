@@ -121,6 +121,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	go cp.dnsLoop(ctx)
 	go cp.cacheLoop(ctx)
 	go cp.certLoop(ctx)
+	go cp.addressLoop(ctx)
 	go cp.runCI(ctx)
 	go cp.scanLoop(ctx)
 	go cp.secretStoreLoop(ctx)
