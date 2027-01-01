@@ -398,6 +398,7 @@ func TestShipper(t *testing.T) {
 	d := &fakeDrillDocker{}
 	spool := map[string]string{"000000010000000000000003": "three", "000000010000000000000002": "two", "00000001.history": "h"}
 	var mu sync.Mutex
+	var calls []*agentv1.ShipWALRequest
 	d.answers = func(cmd string) (int, string) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -412,17 +413,25 @@ func TestShipper(t *testing.T) {
 		case strings.HasPrefix(cmd, "live: cat "):
 			return 0, spool[strings.TrimPrefix(cmd, "live: cat "+Spool+"/")]
 		case strings.HasPrefix(cmd, "live: rm -f "):
-			delete(spool, strings.TrimPrefix(cmd, "live: rm -f "+Spool+"/"))
+			if len(calls) != 2 {
+				t.Errorf("removed before slipd had written it down")
+			}
+			for _, name := range strings.Fields(strings.TrimPrefix(cmd, "live: rm -f ")) {
+				delete(spool, strings.TrimPrefix(name, Spool+"/"))
+			}
 		}
 		return 0, ""
 	}
-	var calls []*agentv1.ShipWALRequest
+	var lost error // what becomes of a report
 	s := &Shipper{
 		Docker: d,
 		Current: func() *agentv1.DesiredState {
 			return &agentv1.DesiredState{PitrWorkloads: []string{"shop-db", "shop-gone"}}
 		},
 		Ship: func(_ context.Context, req *agentv1.ShipWALRequest) (*agentv1.ShipWALResponse, error) {
+			if lost != nil && len(req.GetWant()) == 0 {
+				return nil, lost
+			}
 			calls = append(calls, req)
 			resp := &agentv1.ShipWALResponse{}
 			for _, name := range req.GetWant() {
@@ -434,6 +443,13 @@ func TestShipper(t *testing.T) {
 			return resp, nil
 		},
 	}
+	// A report that is lost leaves the segments, for the next pass.
+	lost = errors.New("connection lost")
+	s.Pass(context.Background())
+	if len(spool) != 3 {
+		t.Fatalf("spool %v", spool)
+	}
+	calls, lost = nil, nil
 	s.Pass(context.Background())
 	if len(calls) != 2 || !slices.Equal(calls[0].GetWant(), []string{"00000001.history", "000000010000000000000002", "000000010000000000000003"}) {
 		t.Fatalf("calls %v", calls)

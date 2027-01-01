@@ -364,16 +364,17 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return err
 	}
 	backups := &backup.Runner{
-		Docker:   dockerClient,
-		Current:  a.Current,
-		Changed:  a.Changed,
-		URL:      a.BackupURL,
-		Upload:   a.BackupUpload,
-		Files:    a.BackupFiles,
-		OnStatus: status.setBackups,
-		TempDir:  filepath.Join(*dataDir, "backups"),
-		Log:      logger,
-		Pauses:   pauses,
+		Docker:    dockerClient,
+		Current:   a.Current,
+		Changed:   a.Changed,
+		URL:       a.BackupURL,
+		Connected: a.Connected,
+		Upload:    a.BackupUpload,
+		Files:     a.BackupFiles,
+		OnStatus:  status.setBackups,
+		TempDir:   filepath.Join(*dataDir, "backups"),
+		Log:       logger,
+		Pauses:    pauses,
 
 		Restic:    a.ResticJob,
 		Object:    a.BackupObject,
@@ -397,6 +398,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	oldApps := &oldApps{manager: neighbour, containers: workloads, backups: backups}
 	// slipd asks for a workload's recent logs when a user or the AI
 	// diagnosis needs them, and for an image cleanup when a user asks.
+	clearDownloads(*dataDir)
 	up := &upgrader{agent: a, dataDir: *dataDir, log: logger, exit: exitSelf}
 	a.OnRequest = func(ctx context.Context, req *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
 		if req.GetUpgrade() != nil || req.GetFinishUpgrade() != nil {
@@ -534,6 +536,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		registryErr := registries.Reconcile(ctx)
 		return errors.Join(meshErr, registryErr, workloads.Reconcile(ctx), edge.Reconcile(ctx), meshes.Cleanup(ctx))
 	})
+	backups.Clean()
 	backups.HoldCopies()
 	go reconcile.RunTriggered(ctx, *interval, wake, pass, func(err error) {
 		logger.Warn("reconcile pass failed", "err", err)
@@ -572,7 +575,20 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}()
 	}
 
-	go backups.Run(ctx)
+	// A backup that is cut off removes its files and starts what it stopped.
+	backupCtx, stopBackups := context.WithCancel(ctx)
+	backedUp := make(chan struct{})
+	go func() {
+		defer close(backedUp)
+		backups.Run(backupCtx)
+	}()
+	defer func() {
+		stopBackups()
+		select {
+		case <-backedUp:
+		case <-time.After(15 * time.Second):
+		}
+	}()
 	go oldApps.run(ctx)
 
 	// Services that move to or from this server, with their files.
@@ -613,6 +629,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Docker:  dockerClient,
 		Current: a.Current,
 		Ship:    a.ShipWAL,
+		TempDir: backups.TempDir,
 		Log:     logger,
 	}
 	go shipper.Run(ctx)

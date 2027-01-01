@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,9 @@ type Runner struct {
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
 	Changed func() <-chan struct{}
+	// Connected reports whether slipd can be asked, which every job needs: one
+	// waits until it can be. nil means always.
+	Connected func() bool
 	// URL returns where a restore downloads from.
 	URL func(ctx context.Context, workload string, number uint64) (string, error)
 	// Upload returns where a backup of size bytes uploads to: one URL, or one
@@ -71,7 +75,7 @@ type Runner struct {
 	// Interval is how often the runner looks again without a change; 10s
 	// by default.
 	Interval time.Duration
-	// Retry are the waits before a part that failed is sent again; partRetries
+	// Retry are the waits before an upload that failed is sent again; partRetries
 	// by default.
 	Retry []time.Duration
 	// Pauses, shared with the reconciler, keep a workload stopped while
@@ -98,6 +102,31 @@ type key struct {
 
 // Timeout bounds one backup or restore.
 const Timeout = 6 * time.Hour
+
+// errLeft ends a job that left the desired state.
+var errLeft = errors.New("the job is not wanted any more")
+
+// stopping reports whether a job ended because the agent stops. The next agent
+// runs it again.
+func stopping(ctx context.Context) bool {
+	return errors.Is(ctx.Err(), context.Canceled) && !errors.Is(context.Cause(ctx), errLeft)
+}
+
+// Clean removes the files that jobs of an agent before this one left behind:
+// they can be as large as a database. It has to come before anything makes new
+// ones.
+func (r *Runner) Clean() {
+	r.defaults()
+	if r.TempDir == "" {
+		return // not a folder of our own
+	}
+	left, _ := filepath.Glob(filepath.Join(r.TempDir, "slipway-*"))
+	for _, name := range left {
+		if err := os.Remove(name); err != nil {
+			r.Log.Warn("remove what an interrupted backup left", "file", name, "err", err)
+		}
+	}
+}
 
 func (r *Runner) defaults() {
 	if r.Interval == 0 {
@@ -154,7 +183,7 @@ func (r *Runner) Pass(ctx context.Context) bool {
 		r.dropCaches(ds)
 	}
 	job := r.track(ds.GetBackups())
-	if job == nil {
+	if job == nil || r.Connected != nil && !r.Connected() {
 		return false
 	}
 	r.run(ctx, job)
@@ -240,20 +269,22 @@ func (r *Runner) Statuses() []*agentv1.BackupStatus {
 // state while it runs is stopped.
 func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 	k := key{job.GetWorkload(), job.GetNumber()}
-	jobCtx, cancel := context.WithTimeout(ctx, Timeout)
+	left, leave := context.WithCancelCause(ctx)
+	jobCtx, cancel := context.WithTimeout(left, Timeout)
 	// The watcher stops the job if it leaves the desired state. run waits
 	// for it to exit, so it never reads the desired state after run returns.
 	watching := make(chan struct{})
 	defer func() {
 		cancel()
 		<-watching
+		leave(nil)
 	}()
 	go func() {
 		defer close(watching)
 		for {
 			changed := r.Changed()
 			if !r.listed(k) {
-				cancel()
+				leave(errLeft)
 				return
 			}
 			select {
@@ -278,31 +309,28 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 	r.Log.Info(kind+" started", "workload", k.workload, "number", k.number, "engine", job.GetEngine())
 	start := time.Now()
 
+	done := &agentv1.BackupStatus{}
 	var size int64
-	var restic *agentv1.BackupStatus
-	var counts *agentv1.BackupCounts
-	var walStart string
 	var err error
 	switch {
 	case kind == "drill":
-		counts, err = r.drill(jobCtx, job)
+		done.Counts, err = r.drill(jobCtx, job)
 	case kind == "base backup":
-		size, walStart, err = r.base(jobCtx, job)
+		size, done.WalStart, err = r.base(jobCtx, job)
 	case kind == "point-in-time restore":
 		err = r.pitr(jobCtx, job)
-	case kind == "restore" && job.GetRestic():
-		err = r.resticRestore(jobCtx, job)
-	case kind == "restore" && job.GetEngine() == EngineVolumes:
-		err = r.volumeRestore(jobCtx, job)
+	case kind == "restore" && (job.GetRestic() || job.GetEngine() == EngineVolumes):
+		err = r.restoreFiles(jobCtx, job)
 	case kind == "restore":
-		err = r.restore(jobCtx, job)
+		done.Message, err = r.restore(jobCtx, job)
 	case job.GetRestic():
-		restic, err = r.resticBackup(jobCtx, job)
-		size = int64(restic.GetSize())
+		done, err = r.resticBackup(jobCtx, job)
+		size = int64(done.GetSize())
 	case job.GetEngine() == EngineVolumes:
 		size, err = r.volumeBackup(jobCtx, job)
 	default:
-		size, counts, err = r.backup(jobCtx, job)
+		done, err = r.backup(jobCtx, job)
+		size = int64(done.GetSize())
 	}
 	switch {
 	case ctx.Err() != nil:
@@ -311,15 +339,11 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 		r.Log.Info(kind+" canceled", "workload", k.workload, "number", k.number)
 		return
 	case err != nil:
-		r.setStatus(k, &agentv1.BackupStatus{State: agentv1.BackupState_BACKUP_STATE_FAILED, Message: err.Error(), Counts: counts})
+		r.setStatus(k, &agentv1.BackupStatus{State: agentv1.BackupState_BACKUP_STATE_FAILED, Message: err.Error(), Counts: done.GetCounts()})
 		r.Log.Warn(kind+" failed", "workload", k.workload, "number", k.number, "err", err)
 	default:
-		st := &agentv1.BackupStatus{}
-		if restic != nil {
-			st = restic
-		}
-		st.State, st.Size, st.Counts, st.WalStart = agentv1.BackupState_BACKUP_STATE_SUCCEEDED, uint64(size), counts, walStart
-		r.setStatus(k, st)
+		done.State, done.Size = agentv1.BackupState_BACKUP_STATE_SUCCEEDED, uint64(size)
+		r.setStatus(k, done)
 		r.Log.Info(kind+" succeeded", "workload", k.workload, "number", k.number, "size", size,
 			"took", time.Since(start).Round(time.Second))
 	}
@@ -343,46 +367,37 @@ func (r *Runner) container(ctx context.Context, workload string) (string, error)
 	return "", fmt.Errorf("%s has no running container", workload)
 }
 
-// backup dumps the database, gzipped, to a file and uploads it. It counts
-// what the database holds right after the dump, for drills to compare
-// with; a count that fails leaves the backup uncounted.
-func (r *Runner) backup(ctx context.Context, job *agentv1.Backup) (int64, *agentv1.BackupCounts, error) {
-	e, ok := engines[job.GetEngine()]
-	if !ok {
-		return 0, nil, fmt.Errorf("unknown engine %q", job.GetEngine())
+// backup dumps the databases, gzipped, to a file and uploads it. It counts
+// what they hold right after the dump, for drills to compare with; a count
+// that fails leaves the backup uncounted.
+func (r *Runner) backup(ctx context.Context, job *agentv1.Backup) (*agentv1.BackupStatus, error) {
+	if _, ok := engines[job.GetEngine()]; !ok {
+		return nil, fmt.Errorf("unknown engine %q", job.GetEngine())
 	}
 	id, err := r.container(ctx, job.GetWorkload())
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	f, err := os.CreateTemp(r.TempDir, "slipway-backup-*")
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
-	zw := gzip.NewWriter(f)
-	stderr := &tail{max: 2 << 10}
-	code, err := r.Docker.Exec(ctx, id, e.dump, nil, zw, stderr)
+	names, note, err := r.dump(ctx, id, job.GetEngine(), f)
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	if code != 0 {
-		return 0, nil, fmt.Errorf("%s exited with %d: %s", e.dumpName, code, stderr.text())
-	}
-	if err := zw.Close(); err != nil {
-		return 0, nil, err
-	}
-	counts, err := r.count(ctx, id, job.GetEngine())
-	if err != nil {
+	out := &agentv1.BackupStatus{Databases: reported(names), Message: note}
+	if out.Counts, err = r.count(ctx, id, job.GetEngine()); err != nil {
 		r.Log.Warn("count the database after its backup", "workload", job.GetWorkload(), "number", job.GetNumber(), "err", err)
-		counts = nil
 	}
 	size, err := f.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	return size, counts, r.upload(ctx, job, f, size)
+	out.Size = uint64(size)
+	return out, r.upload(ctx, job, f, size)
 }
 
 // download writes the backup a restore restores to w, as it is stored.
@@ -414,68 +429,61 @@ func (r *Runner) get(ctx context.Context, url string, w io.Writer) error {
 	return nil
 }
 
-// restore downloads a dump, unzips it into the container and loads it.
-func (r *Runner) restore(ctx context.Context, job *agentv1.Backup) error {
+// restore downloads a backup, unzips it into the container and loads it. It
+// returns what someone should know of it.
+func (r *Runner) restore(ctx context.Context, job *agentv1.Backup) (string, error) {
 	e, ok := engines[job.GetEngine()]
 	if !ok {
-		return fmt.Errorf("unknown engine %q", job.GetEngine())
+		return "", fmt.Errorf("unknown engine %q", job.GetEngine())
 	}
 	id, err := r.container(ctx, job.GetWorkload())
 	if err != nil {
-		return err
+		return "", err
 	}
 	url, err := r.URL(ctx, job.GetWorkload(), job.GetNumber())
 	if err != nil {
-		return fmt.Errorf("get the download URL: %w", err)
+		return "", fmt.Errorf("get the download URL: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	resp, err := r.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("download: %w", redact(err))
+		return "", fmt.Errorf("download: %w", redact(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("download: storage answered %s%s", resp.Status, storageMessage(resp.Body))
+		return "", fmt.Errorf("download: storage answered %s%s", resp.Status, storageMessage(resp.Body))
 	}
 	zr, err := gzip.NewReader(resp.Body)
 	if err != nil {
-		return fmt.Errorf("the backup is not gzipped: %w", err)
+		return "", fmt.Errorf("the backup is not gzipped: %w", err)
 	}
 	f, err := os.CreateTemp(r.TempDir, "slipway-restore-*")
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
 	size, err := io.Copy(f, zr)
 	if err != nil {
-		return fmt.Errorf("download: %w", redact(err))
+		return "", fmt.Errorf("download: %w", redact(err))
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return err
+		return "", err
+	}
+	if e.restore != nil {
+		return r.load(ctx, id, job.GetEngine(), f, size)
 	}
 	if err := r.Docker.CopyFile(ctx, id, e.restoreDir, e.restoreFile, size, f); err != nil {
-		return fmt.Errorf("copy the dump into the container: %w", err)
+		return "", fmt.Errorf("copy the dump into the container: %w", err)
 	}
-	if e.restore == nil {
-		// The container loads the file when it starts again.
-		if err := r.Docker.StopContainer(ctx, id, 30*time.Second); err != nil {
-			return err
-		}
-		return r.Docker.StartContainer(ctx, id)
+	// The container loads the file when it starts again.
+	if err := r.Docker.StopContainer(ctx, id, 30*time.Second); err != nil {
+		return "", err
 	}
-	stderr := &tail{max: 2 << 10}
-	code, err := r.Docker.Exec(ctx, id, e.restore, nil, io.Discard, stderr)
-	if err != nil {
-		return err
-	}
-	if code != 0 {
-		return fmt.Errorf("%s exited with %d: %s", e.restoreName, code, stderr.text())
-	}
-	return nil
+	return "", r.Docker.StartContainer(ctx, id)
 }
 
 // redact keeps a presigned URL, which works for anyone, out of messages.

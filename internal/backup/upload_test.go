@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 )
@@ -208,5 +212,47 @@ func TestWrongParts(t *testing.T) {
 	err := r.uploadParts(context.Background(), &agentv1.MultipartUpload{PartSize: partOf, PartUrls: []string{"http://127.0.0.1:1/a"}, AbortUrl: "http://127.0.0.1:1/a"}, bytes.NewReader(numbered(2500)), 2500)
 	if err == nil || !strings.Contains(err.Error(), "are not a backup of 2500") {
 		t.Fatal(err)
+	}
+}
+
+// A small backup that is cut off goes up again, whole, and so does one that
+// slipd could not be asked about. One that is refused does not.
+func TestSmallBackupIsSentAgain(t *testing.T) {
+	s := &partStore{parts: map[string][]byte{}}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	asked := 0
+	r := &Runner{Retry: []time.Duration{0, 0}, Upload: func(context.Context, string, uint64, int64) (*agentv1.GetBackupURLResponse, error) {
+		if asked++; asked == 1 {
+			return nil, errors.New("not connected to the control plane")
+		}
+		return &agentv1.GetBackupURLResponse{Url: srv.URL + "/o"}, nil
+	}}
+	r.defaults()
+	s.answer = func(w http.ResponseWriter, _ *http.Request) bool {
+		if len(s.seen) < 3 {
+			panic(http.ErrAbortHandler)
+		}
+		return false
+	}
+	want := numbered(300)
+	up := func() error {
+		return r.upload(context.Background(), &agentv1.Backup{Workload: "shop-db", Number: 7}, bytes.NewReader(want), int64(len(want)))
+	}
+	if err := up(); err != nil || asked != 2 || !bytes.Equal(s.parts[""], want) {
+		t.Fatalf("%v, asked %d, stored %d bytes", err, asked, len(s.parts[""]))
+	}
+	s.seen = nil
+	s.answer = func(w http.ResponseWriter, _ *http.Request) bool { w.WriteHeader(http.StatusForbidden); return true }
+	if err := up(); err == nil || len(s.seen) != 1 {
+		t.Fatalf("refused: %v, sent %d times", err, len(s.seen))
+	}
+	asked = 0
+	r.Upload = func(context.Context, string, uint64, int64) (*agentv1.GetBackupURLResponse, error) {
+		asked++
+		return nil, status.Error(codes.FailedPrecondition, "no bucket")
+	}
+	if err := up(); err == nil || asked != 1 {
+		t.Fatalf("no bucket: %v, asked %d times", err, asked)
 	}
 }

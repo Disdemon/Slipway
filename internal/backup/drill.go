@@ -45,20 +45,35 @@ FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')
   AND n.nspname NOT LIKE 'pg\_toast%' AND n.nspname NOT LIKE 'pg\_temp%'`
 
-// mysqlTables builds one query that counts every table's rows.
-const mysqlTables = `SET SESSION group_concat_max_len = 16777216;
-SELECT COUNT(*), IFNULL(GROUP_CONCAT(CONCAT('SELECT COUNT(*) AS c FROM (SELECT 1 FROM ', CHAR(96),
-  REPLACE(table_name, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), ' LIMIT 1000001) t') SEPARATOR ' UNION ALL '), '-')
-FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`
+// pgCount counts every database on the server.
+const pgCount = pgDatabases + `all=$(dbs "` + pgConn + `" "AND datallowconn") || exit 1
+o=0 r=0
+while IFS= read -r d; do
+  n=$(ask "$d" "$SLIPWAY_SQL") || exit 1
+  o=$((o + ${n%% *})) r=$((r + ${n##* }))
+done <<END
+$all
+END
+echo "$o $r"`
 
-// mysqlCount runs mysqlTables, then the query it built.
-func mysqlCount(client, bin, dbVar string) string {
-	return client + `tab=$(printf '\t')
-out=$(` + bin + ` --defaults-extra-file=/tmp/slipway.cnf -N -B -e "$SLIPWAY_SQL" "$` + dbVar + `") || { rm -f /tmp/slipway.cnf; exit 1; }
-n=${out%%"$tab"*}; q=${out#*"$tab"}
-if [ "$n" = 0 ]; then echo "0 0"; rm -f /tmp/slipway.cnf; exit 0; fi
-r=$(` + bin + ` --defaults-extra-file=/tmp/slipway.cnf -N -B -e "SELECT COALESCE(SUM(c), 0) FROM ($q) x" "$` + dbVar + `"); s=$?
-rm -f /tmp/slipway.cnf; [ $s = 0 ] && echo "$n $r"; exit $s`
+// mysqlTables makes a query for each table, of every database, that counts its
+// rows.
+var mysqlTables = `SELECT CONCAT('SELECT COUNT(*) FROM (SELECT 1 FROM ', CHAR(96), REPLACE(table_schema, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), '.',
+  CHAR(96), REPLACE(table_name, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), ' LIMIT 1000001) t;')
+FROM information_schema.tables WHERE ` + mysqlOwn("table_schema") + ` AND table_type = 'BASE TABLE'`
+
+// mysqlCount runs mysqlTables, then the queries it made.
+func mysqlCount(client, bin string) string {
+	return client + `ask() { ` + bin + ` --defaults-extra-file=/tmp/slipway.cnf --default-character-set=utf8mb4 -N -B -r; }
+trap 'rm -f /tmp/slipway.cnf' EXIT
+tables=$(printf '%s;\n' "$SLIPWAY_SQL" | ask) || exit 1
+if [ -z "$tables" ]; then echo "0 0"; exit 0; fi
+rows=$(printf '%s\n' "$tables" | ask) || exit 1
+o=0 r=0
+while read -r n; do o=$((o + 1)) r=$((r + n)); done <<END
+$rows
+END
+echo "$o $r"`
 }
 
 // mongoAuthJS signs the shell in as the root user.
@@ -99,21 +114,21 @@ type drillEngine struct {
 var drillEngines = map[string]drillEngine{
 	"postgres": {
 		ready:   []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc 'SELECT 1' >/dev/null`},
-		count:   []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -At -F ' ' -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$SLIPWAY_SQL"`},
+		count:   []string{"sh", "-c", pgCount},
 		sql:     countSQL,
 		check:   []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$SLIPWAY_CHECK"`},
 		objects: "tables", rows: "rows",
 	},
 	"mysql": {
 		ready:   []string{"sh", "-c", mysqlClient + `mysqladmin --defaults-extra-file=/tmp/slipway.cnf -h 127.0.0.1 --protocol=TCP ping >/dev/null 2>&1; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
-		count:   []string{"sh", "-c", mysqlCount(mysqlClient, "mysql", "MYSQL_DATABASE")},
+		count:   []string{"sh", "-c", mysqlCount(mysqlClient, "mysql")},
 		sql:     mysqlTables,
 		check:   []string{"sh", "-c", mysqlClient + `mysql --defaults-extra-file=/tmp/slipway.cnf -N -B -e "$SLIPWAY_CHECK" "$MYSQL_DATABASE"; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
 		objects: "tables", rows: "rows",
 	},
 	"mariadb": {
 		ready:   []string{"sh", "-c", mariadbClient + `mariadb-admin --defaults-extra-file=/tmp/slipway.cnf -h 127.0.0.1 --protocol=TCP ping >/dev/null 2>&1; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
-		count:   []string{"sh", "-c", mysqlCount(mariadbClient, "mariadb", "MARIADB_DATABASE")},
+		count:   []string{"sh", "-c", mysqlCount(mariadbClient, "mariadb")},
 		sql:     mysqlTables,
 		check:   []string{"sh", "-c", mariadbClient + `mariadb --defaults-extra-file=/tmp/slipway.cnf -N -B -e "$SLIPWAY_CHECK" "$MARIADB_DATABASE"; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
 		objects: "tables", rows: "rows",
@@ -140,7 +155,7 @@ var drillEngines = map[string]drillEngine{
 	},
 }
 
-// count counts a running database's objects and rows.
+// count counts the objects and rows on a running database server.
 func (r *Runner) count(ctx context.Context, id, engineName string) (*agentv1.BackupCounts, error) {
 	e, ok := drillEngines[engineName]
 	if !ok {
@@ -402,16 +417,8 @@ func (r *Runner) drill(ctx context.Context, job *agentv1.Backup) (*agentv1.Backu
 		return nil, err
 	}
 	if e.restore != nil {
-		if err := r.Docker.CopyFile(ctx, id, e.restoreDir, e.restoreFile, size, f); err != nil {
-			return nil, fmt.Errorf("copy the backup into the drill's database: %w", err)
-		}
-		stderr := &tail{max: 2 << 10}
-		code, err := r.Docker.Exec(ctx, id, e.restore, nil, io.Discard, stderr)
-		if err != nil {
-			return nil, err
-		}
-		if code != 0 {
-			return nil, fmt.Errorf("the restore failed: %s exited with %d: %s", e.restoreName, code, stderr.text())
+		if _, err := r.load(ctx, id, job.GetEngine(), f, size); err != nil {
+			return nil, fmt.Errorf("the restore failed: %w", err)
 		}
 	}
 	counts, err := r.count(ctx, id, job.GetEngine())
