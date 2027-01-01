@@ -287,6 +287,36 @@ func TestUndoneOnce(t *testing.T) {
 	}
 }
 
+// Docker may still hold the name of the container that was cut off.
+func TestApplyNameTaken(t *testing.T) {
+	quick(t)
+	for taken, want := range map[int]string{3: StateServers, 1000: StateRolledBack} {
+		s := &nameTaken{server: newServer(t), times: taken}
+		st := Apply(context.Background(), s.p, s, io.Discard)
+		if st.State != want || s.up == "" {
+			t.Errorf("taken %d times: status %+v, running %q", taken, st, s.up)
+		}
+	}
+}
+
+type nameTaken struct {
+	*server
+	times int
+}
+
+type exitCode int
+
+func (e exitCode) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+func (e exitCode) ExitCode() int { return int(e) }
+
+func (s *nameTaken) Run(ctx context.Context, env []string, name string, args ...string) error {
+	if s.times > 0 && strings.Contains(strings.Join(args, " "), "--name "+helperContainer) {
+		s.times--
+		return fmt.Errorf("docker run: %w", exitCode(125))
+	}
+	return s.server.Run(ctx, env, name, args...)
+}
+
 // A server that shuts down stops slipd first. That is no reason to go back.
 func TestApplyShutdown(t *testing.T) {
 	quick(t)

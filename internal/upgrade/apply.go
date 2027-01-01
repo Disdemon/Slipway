@@ -538,11 +538,19 @@ func dumpName(version string) string { return "slipd-" + safeName(version) + ".d
 
 // database runs a script with Postgres' tools next to slipd's database.
 func (a *applier) database(ctx context.Context, dump, script string) error {
-	// One that was cut off may still be at it.
-	_, _ = a.sys.Output(ctx, "docker", "rm", "-f", helperContainer)
-	return a.sys.Run(ctx, []string{"DATABASE_URL=" + a.p.DatabaseURL, "DUMP=" + dump},
-		"docker", "run", "--rm", "--name", helperContainer, "--network", "host",
-		"-e", "DATABASE_URL", "-e", "DUMP", "-v", Dir(a.p.DataDir)+":/upgrade", a.p.PostgresImage, "sh", "-c", script)
+	for try := 1; ; try++ {
+		// One that was cut off may still be at it.
+		_, _ = a.sys.Output(ctx, "docker", "rm", "-f", helperContainer)
+		err := a.sys.Run(ctx, []string{"DATABASE_URL=" + a.p.DatabaseURL, "DUMP=" + dump},
+			"docker", "run", "--rm", "--name", helperContainer, "--network", "host",
+			"-e", "DATABASE_URL", "-e", "DUMP", "-v", Dir(a.p.DataDir)+":/upgrade", a.p.PostgresImage, "sh", "-c", script)
+		// 125 is Docker's own: the script never ran. Docker can take a moment to
+		// let go of the name of the one that was cut off.
+		var exit interface{ ExitCode() int }
+		if !errors.As(err, &exit) || exit.ExitCode() != 125 || try == 10 || sleep(ctx, PollInterval) != nil {
+			return err
+		}
+	}
 }
 
 // healthy waits for slipd to answer with version, then checks it stays up
