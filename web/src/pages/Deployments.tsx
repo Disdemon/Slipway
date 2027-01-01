@@ -100,7 +100,7 @@ export function Deployments({ service: s, deploys, builds, open, onOpen, onRollb
   // The version to go back to: the newest that worked before this one.
   const before = older.find((e) => e.deploy?.status === 'succeeded')
   // A git host of your own is known by its connection.
-  const own = builds.some((b) => !wellKnown(b.source.repository))
+  const own = builds.some((b) => b.source.repository && !wellKnown(b.source.repository))
   const connections = useResource(['git-connections', own], () => (own ? api.gitConnections() : Promise.resolve([]))).data
   const row = (e: Entry) => (
     <Row key={e.key} e={e} last={entries.slice(entries.indexOf(e) + 1).find((x) => x.deploy?.status === 'succeeded' && x.build?.commit)} connections={connections} service={s} current={current} broken={broken} before={e === before} open={open === e.key} onToggle={() => onOpen(open === e.key ? null : e.key)}
@@ -160,7 +160,7 @@ function Row({ e, last, connections, service: s, current, broken, before, open, 
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
             <span className="tabular-nums">{d ? `#${d.number}` : `Build #${b?.number}`}</span>
             {b?.commit && <><span aria-hidden>·</span>{pages
-              ? <a href={pages.commit(b.commit)} target="_blank" rel="noreferrer" title="See the commit" className="relative font-mono hover:text-accent-strong hover:underline max-sm:pointer-events-none">{shortCommit(b.commit)}</a>
+              ? <a href={pages.commit(b.commit)} target="_blank" rel="noreferrer" title="See the commit" className="relative -my-1 py-1 font-mono hover:text-accent-strong hover:underline max-sm:pointer-events-none">{shortCommit(b.commit)}</a>
               : <span className="font-mono">{shortCommit(b.commit)}</span>}</>}
             <span aria-hidden>·</span><Time iso={e.at} />
             {took !== '–' && <span className="max-sm:hidden"><span aria-hidden className="mr-2">·</span>took {took}</span>}

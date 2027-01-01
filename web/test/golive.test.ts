@@ -9,7 +9,7 @@ const app = (number: number, status = 'succeeded') => ({ id: 'a', deploy: { numb
 
 test('only the first deploy that worked is news, and for a day', () => {
   assert.ok(justLive(app(1), [at(1, 'succeeded')], now))
-  assert.ok(justLive(app(3), [at(3, 'succeeded'), at(2, 'failed'), at(1, 'failed')], now))
+  assert.ok(justLive(app(3), [at(3, 'succeeded'), at(2, 'failed'), at(1, 'superseded')], now))
   assert.ok(!justLive(app(2), [at(2, 'succeeded'), at(1, 'succeeded')], now))
   assert.ok(!justLive(app(2, 'pending'), [at(2, 'pending'), at(1, 'succeeded')], now))
   assert.ok(!justLive(app(1), [at(1, 'succeeded', '2029-12-31T23:00:00Z')], now))
