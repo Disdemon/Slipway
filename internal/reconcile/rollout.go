@@ -313,6 +313,11 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 
 	name := containerName(spec.Name, hash, w.netKey(spec.Name))
 	cfg := w.containerConfig(spec, image, hash)
+	cmd, err := w.CommandFor(ctx, cfg, cfg.Cmd)
+	if err != nil {
+		return fail("", err)
+	}
+	cfg.Cmd = cmd
 	w.addTrace(ctx, spec, image, &cfg)
 	id, err := w.Runtime.CreateContainer(ctx, name, cfg)
 	if err != nil {

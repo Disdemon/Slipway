@@ -90,6 +90,10 @@ func (w *Workloads) startOnce(ctx context.Context, spec workload.Spec, hash, dep
 		return "", err
 	}
 	cfg := w.containerConfig(spec, image, hash)
+	var err error
+	if cfg.Cmd, err = w.CommandFor(ctx, cfg, cfg.Cmd); err != nil {
+		return "", err
+	}
 	cfg.Labels[LabelDeploy] = deploy
 	cfg.HostConfig.RestartPolicy = docker.RestartPolicy{Name: "no"}
 	if n := spec.Once.Retries; n > 0 {
