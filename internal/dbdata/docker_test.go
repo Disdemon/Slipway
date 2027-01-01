@@ -95,6 +95,12 @@ func TestInDocker(t *testing.T) {
 				if err == nil {
 					break
 				}
+				// MongoDB's image now and then starts the real server before the
+				// port of the one that sets it up is free, and ends. Slipway
+				// starts a database that ended again, and so does this.
+				if strings.Contains(err.Error(), "is not running") {
+					_ = dc.StartContainer(ctx, id)
+				}
 				if time.Now().After(deadline) {
 					logs, _ := dc.Logs(ctx, id, docker.LogOptions{Tail: 60})
 					t.Fatalf("never ready: %v\n%s", err, logs)

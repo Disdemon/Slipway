@@ -636,9 +636,9 @@ docker network prune -f >/dev/null
 ip link del slw-mesh 2>/dev/null || true
 rm -rf /etc/slipway /var/lib/slipd /var/lib/slip-agent /etc/systemd/system/slipd.service /etc/systemd/system/slip-agent.service
 systemctl daemon-reload
-# The release running when the backup was made; this repository's slip.
+# The release running when the backup was made.
 bins="$(mktemp -d)"
-cp "$next"/*-linux-"$arch" "$dist/slip-linux-$arch" "$bins/"
+cp "$next"/*-linux-"$arch" "$bins/"
 # shellcheck disable=SC2086 # none, or two arguments
 out="$(SLIPD_RESTORE_ENDPOINT=http://127.0.0.1:9000 SLIPD_RESTORE_BUCKET=slipway SLIPD_RESTORE_PREFIX=ci \
 	SLIPD_RESTORE_PATH_STYLE=y SLIPD_RESTORE_ACCESS_KEY="$s3_key" SLIPD_RESTORE_SECRET_KEY="$s3_secret" \
