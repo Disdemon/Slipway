@@ -162,7 +162,7 @@ function ChannelsCard() {
   const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
   return (
     <Card title="Channels" actions={list.length > 0 && !adding && <Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add a channel</Button>}>
-      {channels.error && <div className="px-5 pt-4"><ErrorNote>{channels.error}</ErrorNote></div>}
+      {channels.error && <div className="px-5 py-4"><ErrorNote>{channels.error}</ErrorNote></div>}
       {!channels.data && !channels.error && <Loading rows={2} />}
       {channels.data?.length === 0 && <Empty>No channels yet: alerts are only shown here.</Empty>}
       {list.length > 0 && (

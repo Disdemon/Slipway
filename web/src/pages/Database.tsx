@@ -279,7 +279,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
           {storage.data && !configured && (
             <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
               {d.backup ? 'This database is not backed up: its backups have nowhere to go.' : 'Backups need an S3-compatible bucket.'}{' '}
-              <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link>{d.backup && <>, and it is backed up {schedules.find((x) => x.id === d.backup)?.label.toLowerCase()}</>}.
+              {admin ? <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link> : 'An admin can set a bucket in Settings'}{d.backup && <>, and it is backed up {schedules.find((x) => x.id === d.backup)?.label.toLowerCase()}</>}.
             </div>
           )}
           {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
@@ -728,7 +728,7 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
         {storage.data && !configured && (
           <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
             {files && schedule ? 'These files are not backed up: backups have nowhere to go.' : files ? 'Backups need an S3-compatible bucket somewhere else, as a copy here is lost with the server.' : 'Backups need an S3-compatible bucket.'}{' '}
-            <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link>.
+            {admin ? <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link> : 'An admin can set a bucket in Settings'}.
           </div>
         )}
         {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}

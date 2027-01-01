@@ -14,12 +14,11 @@ function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
       <div className="space-y-4 text-sm">
         <p className="text-amber-200">It is not shown again.</p>
         <p className="text-zinc-400">
-          Backups are encrypted to it, and slipd keeps only the half that encrypts. Without it, no one can restore them, not even with
-          the bucket. Keep it in a password manager, away from this server.
+          Every backup of Slipway is locked with it. Without this key nobody can open them, not even Slipway. Keep it in a password
+          manager, away from this server.
         </p>
-        <div className="flex gap-2">
-          <input readOnly value={value} onFocus={(e) => e.currentTarget.select()} aria-label="Recovery key"
-            className="min-w-0 flex-1 rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-xs" />
+        <div className="flex items-start gap-2">
+          <code className="min-w-0 flex-1 select-all break-all rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-xs leading-relaxed">{value}</code>
           <CopyButton text={value} size="md" variant="secondary" />
         </div>
         <label className="flex items-center gap-2 text-zinc-300">

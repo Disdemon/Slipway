@@ -382,7 +382,7 @@ export function Modal({ title, children, onClose, wide, keep }: { title: ReactNo
   const body = useRef<HTMLDivElement>(null)
   const typed = useRef(false)
   const [at] = useState(here)
-  useUnsaved(!!keep, { at, what: 'what is shown only once' })
+  useUnsaved(!!keep, { at, what: 'what is shown here now, as it is not shown again' })
   return (
     <Overlay className={`my-auto rounded-2xl ${wide ? 'max-w-xl' : 'max-w-md'}`}
       onClose={(e) => (keep || (e.reason === 'outside-press' && typed.current) ? e.cancel() : onClose())}

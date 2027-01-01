@@ -177,7 +177,7 @@ const tries = {
     await page.getByRole('button', { name: 'Add the login' }).click()
     await page.getByText('anna_readonly can sign in').waitFor()
     await look(page, 'try-login-made')
-    await page.getByRole('button', { name: 'Done' }).click()
+    await page.getByRole('button', { name: 'I saved it' }).click()
     await page.getByRole('button', { name: 'Remove anna_readonly' }).waitFor()
     await page.getByRole('button', { name: 'Change password' }).click()
     await look(page, 'try-password')

@@ -744,7 +744,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           {error && <div className="mb-2"><ErrorNote>{error}</ErrorNote></div>}
           {clashes.length > 0 && (
             <p role="status" className="mb-2 text-xs text-amber-300">
-              Somebody else changed {clashes.map((k, i) => <span key={k}>{i > 0 && (i === clashes.length - 1 ? ' and ' : ', ')}<span className="font-mono">{k}</span></span>)} while you were typing. {s.review_changes ? 'Saving' : 'Deploying'} replaces that with yours; Discard shows theirs.
+              Somebody else changed {clashes.map((k, i) => <span key={k}>{i > 0 && (i === clashes.length - 1 ? ' and ' : ', ')}<span className="font-mono">{k}</span></span>)} while you were typing. {s.review_changes ? 'Save' : 'Deploy changes'} keeps what you typed, Discard keeps what they saved.
             </p>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

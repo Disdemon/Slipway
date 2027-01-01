@@ -333,7 +333,7 @@ function PagesTab({ checks }: { checks: UptimeCheck[] }) {
   return (
     <>
       <Card title="Status pages" actions={admin && <Button size="sm" variant="accent" onClick={() => setEditing('new')}><Icon name="plus" className="size-3.5" /> New page</Button>}>
-        {pages.error && <div className="px-5 pt-4"><ErrorNote>{pages.error}</ErrorNote></div>}
+        {pages.error && <div className="px-5 py-4"><ErrorNote>{pages.error}</ErrorNote></div>}
         {!pages.data ? !pages.error && <Loading rows={2} /> : pages.data.length === 0 ? (
           <Empty>No status pages yet. A page shows the checks you choose to your users, on its own domain, with incidents.</Empty>
         ) : (

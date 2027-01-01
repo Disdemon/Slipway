@@ -98,7 +98,7 @@ export function Leaving() {
   const stay = () => setAsk(undefined)
   return (
     <Modal title="Leave without saving?" onClose={stay}>
-      <p className="text-sm leading-relaxed text-zinc-400">Not saved yet, and lost when you leave: {ask.lost.join(', ')}.</p>
+      <p className="text-sm leading-relaxed text-zinc-400">You will lose {ask.lost.join(', and ')}.</p>
       <div className="mt-6 flex justify-end gap-2">
         <Button variant="danger" onClick={() => { stay(); ask.go() }}>Leave</Button>
         <Button variant="accent" onClick={stay} data-autofocus>Stay</Button>

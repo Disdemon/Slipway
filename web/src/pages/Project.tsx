@@ -471,6 +471,14 @@ function DeleteProject({ project: p, services, onClose }: { project: Project; se
       setBusy(false)
     }
   }
+  if (previews > 0) {
+    return (
+      <Modal title={`${p.name} still has ${previews === 1 ? 'a preview' : `${previews} previews`}`} onClose={onClose}>
+        <p className="text-sm leading-relaxed text-zinc-400">Turn off previews first, under Previews in the settings of this project. That removes {previews === 1 ? 'it' : 'them'}. Then you can delete the project.</p>
+        <div className="mt-6 flex justify-end"><Button onClick={onClose}>Close</Button></div>
+      </Modal>
+    )
+  }
   return (
     <Modal title={`Delete ${p.name}?`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4 text-sm">
@@ -488,11 +496,10 @@ function DeleteProject({ project: p, services, onClose }: { project: Project; se
             </Field>
           </>
         )}
-        {previews > 0 && <p role="status" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-amber-200">It still has {previews === 1 ? 'a preview' : `${previews} previews`}. Turn off previews on this page first: that removes {previews === 1 ? 'it' : 'them'}.</p>}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="danger" type="submit" busy={busy} disabled={previews > 0 || services.length > 0 && typed.trim() !== p.name}>Delete {p.name}</Button>
+          <Button variant="danger" type="submit" busy={busy} disabled={services.length > 0 && typed.trim() !== p.name}>Delete {p.name}</Button>
         </div>
       </form>
     </Modal>
