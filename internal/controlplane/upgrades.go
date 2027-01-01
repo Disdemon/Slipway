@@ -34,8 +34,10 @@ type UpgradeConfig struct {
 	Plan upgrade.Plan
 	// CheckReleases looks for a newer release once a day.
 	CheckReleases bool
-	// Launch replaces upgrade.SystemdRun, for tests.
-	Launch func(ctx context.Context, path string) error
+	// Launch replaces upgrade.ApplyUnit, and UnderWay asks whether that is at
+	// work, for tests.
+	Launch   func(ctx context.Context, path string) error
+	UnderWay func(ctx context.Context) bool
 }
 
 // How long a server's agent has to come back after it is asked to upgrade,
@@ -50,6 +52,14 @@ var (
 // on the new version and come back on their own within seconds. A server
 // still away after it is skipped as offline. Tests shorten it.
 var AgentReconnectGrace = 90 * time.Second
+
+// How often slipd looks how far an upgrade of itself is, and how long nothing
+// must be at work on it before slipd ends it: what carries it out starts with
+// the server, perhaps a little later than slipd. Tests shorten them.
+var (
+	upgradePoll = 2 * time.Second
+	upgradeLeft = time.Minute
+)
 
 // upgrades is what slipd keeps in memory about upgrades.
 type upgrades struct {
@@ -321,6 +331,7 @@ func (cp *ControlPlane) tellOfRelease(ctx context.Context, rel upgrade.Release) 
 // step that replaced slipd went, and goes on with the servers.
 func (cp *ControlPlane) resumeUpgrade(ctx context.Context) {
 	u := cp.upgrades
+	worked := cp.now()
 	for {
 		st, err := upgrade.ReadStatus(u.dataDir)
 		if err != nil {
@@ -334,15 +345,19 @@ func (cp *ControlPlane) resumeUpgrade(ctx context.Context) {
 		case upgrade.StateUpgrading, upgrade.StateRollingBack:
 			// The step that replaces slipd started this slipd, or is putting
 			// the old one back, and has not finished checking it.
-			if cp.now().Sub(st.StartedAt) > time.Hour {
-				st.Finish(upgrade.StateFailed, "the upgrade stopped part way; slipd "+version.Version+" is running", cp.now())
-				_ = upgrade.WriteStatus(u.dataDir, st)
+			if u.underWay(ctx) {
+				worked = cp.now()
+			} else if cp.now().Sub(worked) > upgradeLeft {
+				if err := cp.settleUpgrade(ctx, st); err != nil {
+					cp.log.Error("write the upgrade status", "err", err)
+					return
+				}
 				continue
 			}
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(2 * time.Second):
+			case <-time.After(upgradePoll):
 			}
 			continue
 		case upgrade.StateDownloading:
@@ -371,6 +386,28 @@ func (cp *ControlPlane) resumeUpgrade(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// settleUpgrade ends an upgrade that was cut off and that nothing takes up
+// again: slipd before v0.5.0 forgot one when the server went down. This slipd
+// has started, and its database is the one it needs, or it would not have.
+func (cp *ControlPlane) settleUpgrade(ctx context.Context, st *upgrade.Status) error {
+	u := cp.upgrades
+	if st.To == version.Version && st.State == upgrade.StateUpgrading {
+		st.State, st.Step = upgrade.StateServers, ""
+	} else {
+		st.Finish(upgrade.StateFailed, "the upgrade was cut off, perhaps by a restart of the server; slipd "+version.Version+" is running", cp.now())
+	}
+	cp.log.Warn("the upgrade was cut off", "from", st.From, "to", st.To, "running", version.Version)
+	upgrade.Forget(ctx, upgrade.Plan{DataDir: u.dataDir}, upgrade.HostSystem{Log: io.Discard})
+	return upgrade.WriteStatus(u.dataDir, st)
+}
+
+func (u *upgrades) underWay(ctx context.Context) bool {
+	if u.cfg.UnderWay != nil {
+		return u.cfg.UnderWay(ctx)
+	}
+	return upgrade.UnderWay(ctx)
 }
 
 func (u *upgrades) isBusy() bool {
@@ -432,7 +469,12 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 		stop(upgrade.StateServersStopped, err.Error())
 		return
 	}
-	if away := behindOffline(nodes); len(away) > 0 && cp.now().Before(cp.started.Add(AgentReconnectGrace)) {
+	// The servers whose agent was being upgraded when slipd stopped.
+	half := map[string]bool{}
+	for _, s := range st.Servers {
+		half[s.NodeID] = s.State == upgrade.ServerUpgrading
+	}
+	if away := behindOffline(nodes, half); len(away) > 0 && cp.now().Before(cp.started.Add(AgentReconnectGrace)) {
 		mu.Lock()
 		st.Step = fmt.Sprintf("Waiting for %d %s to connect again", len(away), plural(len(away), "server", "servers"))
 		mu.Unlock()
@@ -461,6 +503,11 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 	var todo []int
 	for _, n := range nodes {
 		if n.AgentVersion == version.Version {
+			// It has the new one, and puts the old one back unless it is told
+			// to keep it.
+			if half[n.ID] && n.Connected && cp.finishAgentUpgrade(ctx, n.ID, true) {
+				st.Servers = append(st.Servers, upgrade.Server{NodeID: n.ID, Hostname: n.Hostname, State: upgrade.ServerDone})
+			}
 			continue
 		}
 		s := upgrade.Server{NodeID: n.ID, Hostname: n.Hostname, From: n.AgentVersion, State: upgrade.ServerWaiting}
@@ -543,11 +590,11 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 }
 
 // behindOffline returns the nodes that run another agent than slipd's and
-// are not connected.
-func behindOffline(nodes []NodeStatus) []string {
+// are not connected, and those half upgraded.
+func behindOffline(nodes []NodeStatus, half map[string]bool) []string {
 	var ids []string
 	for _, n := range nodes {
-		if !n.Connected && n.AgentVersion != version.Version {
+		if !n.Connected && (n.AgentVersion != version.Version || half[n.ID]) {
 			ids = append(ids, n.ID)
 		}
 	}

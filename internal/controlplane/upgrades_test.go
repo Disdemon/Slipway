@@ -243,6 +243,70 @@ func TestUpgradeServers(t *testing.T) {
 	}
 }
 
+// An upgrade that was cut off by a restart of the server, and that nothing takes
+// up again, ends with the slipd that runs. One that is at work is left alone.
+func TestResumeUpgradeCutOff(t *testing.T) {
+	cp := upgradeCluster(t)
+	poll, left := upgradePoll, upgradeLeft
+	upgradePoll, upgradeLeft = time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { upgradePoll, upgradeLeft = poll, left })
+	ctx := context.Background()
+	for _, tc := range []struct{ from, to, state, want string }{
+		{"v1.0.0", "v1.1.0", upgrade.StateUpgrading, upgrade.StateDone},
+		{"v1.1.0", "v1.2.0", upgrade.StateUpgrading, upgrade.StateFailed},
+		{"v1.1.0", "v1.2.0", upgrade.StateRollingBack, upgrade.StateFailed},
+	} {
+		plan := upgrade.PlanPath(cp.upgrades.dataDir)
+		if err := errors.Join(upgrade.WriteStatus(cp.upgrades.dataDir, &upgrade.Status{ID: tc.state + tc.to, From: tc.from, To: tc.to, State: tc.state, StartedAt: time.Now()}),
+			os.WriteFile(plan, []byte("{}"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		cp.upgrades.cfg.UnderWay = func(context.Context) bool { return true }
+		busy, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+		cp.resumeUpgrade(busy)
+		cancel()
+		if st, err := upgrade.ReadStatus(cp.upgrades.dataDir); err != nil || st.State != tc.state {
+			t.Errorf("%+v: while it is at work: %+v, %v", tc, st, err)
+		}
+
+		cp.upgrades.cfg.UnderWay = func(context.Context) bool { return false }
+		cp.resumeUpgrade(ctx)
+		if st := waitUpgrade(t, cp); st.State != tc.want || !st.Recorded {
+			t.Errorf("%+v: %+v", tc, st)
+		}
+		if _, err := os.Stat(plan); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%+v: the plan was kept: %v", tc, err)
+		}
+	}
+}
+
+// A server whose agent was upgraded just before slipd stopped is told to keep
+// it. Otherwise it would put the old one back some minutes later.
+func TestRolloutResumesConfirm(t *testing.T) {
+	cp := upgradeCluster(t, "a", "b")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	agents := map[string]*fakeAgent{}
+	for _, id := range []string{"a", "b"} {
+		if err := cp.store.UpdateNodeInfo(ctx, id, state.NodeInfo{Hostname: id, OS: "linux", Arch: "amd64", AgentVersion: version.Version}); err != nil {
+			t.Fatal(err)
+		}
+		agents[id] = &fakeAgent{id: id, kind: "good"}
+		agents[id].connect(t, cp, ctx)
+	}
+	if err := upgrade.WriteStatus(cp.upgrades.dataDir, &upgrade.Status{ID: "u1", From: "v1.0.0", To: "v1.1.0", StartedAt: time.Now(), State: upgrade.StateServers,
+		Servers: []upgrade.Server{{NodeID: "a", Hostname: "a", State: upgrade.ServerUpgrading}, {NodeID: "b", Hostname: "b", State: upgrade.ServerDone}}}); err != nil {
+		t.Fatal(err)
+	}
+	cp.resumeUpgrade(ctx)
+	if st := waitUpgrade(t, cp); st.State != upgrade.StateDone || len(st.Servers) != 1 || st.Servers[0].State != upgrade.ServerDone {
+		t.Errorf("status = %+v", st)
+	}
+	if a, b := agents["a"].finishes(), agents["b"].finishes(); len(a) != 1 || !a[0] || len(b) != 0 {
+		t.Errorf("a was told %v, b %v", a, b)
+	}
+}
+
 func TestUpgradeServersStops(t *testing.T) {
 	cp := upgradeCluster(t, "a", "b", "c", "d", "e")
 	ctx, cancel := context.WithCancel(context.Background())

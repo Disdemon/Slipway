@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/Disdemon/Slipway/internal/fileutil"
 )
 
 // The states of an upgrade, in the order they happen.
@@ -94,11 +96,13 @@ func NewID() string {
 
 // Paths inside slipd's data directory.
 const (
-	upgradeDir  = "upgrade"
-	statusFile  = "status.json"
-	planFile    = "plan.json"
-	toldFile    = "told.json"
-	releasesDir = "releases"
+	upgradeDir = "upgrade"
+	statusFile = "status.json"
+	planFile   = "plan.json"
+	// migrationFile is there while a starting slipd changes its database.
+	migrationFile = "migrating.json"
+	toldFile      = "told.json"
+	releasesDir   = "releases"
 )
 
 // Dir is the folder for an upgrade's plan, status and database dump.
@@ -171,11 +175,11 @@ func writeJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
+	if err := fileutil.WriteAtomic(path, append(data, '\n'), 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	syncDir(filepath.Dir(path))
+	return nil
 }
 
 // PruneReleases deletes the bundles of every release but those kept.

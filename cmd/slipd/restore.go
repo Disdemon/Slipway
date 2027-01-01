@@ -38,7 +38,7 @@ func backupConfig(cfg config) controlplane.ControlPlaneBackupConfig {
 		DataDir:       cfg.dataDir,
 		MasterKeyFile: masterKeyPath(cfg.masterKey, cfg.dataDir),
 		DatabaseURL:   cfg.db.url,
-		PostgresImage: envOr("SLIPD_BACKUP_POSTGRES_IMAGE", "postgres:17"),
+		PostgresImage: envOr("SLIPD_BACKUP_POSTGRES_IMAGE", ownPostgres()),
 	}}
 	switch {
 	case runtime.GOOS != "linux":

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -38,6 +39,9 @@ const upgradeUsage = `usage:
       slipd refuses a database a newer one has migrated, and is rolled back.
   slipd upgrade status
       Show the last upgrade.
+  slipd upgrade undo [--yes]
+      Put the slipd before the last upgrade back, with its database as it was
+      then. What changed in Slipway since is lost; your apps keep running.
 `
 
 // runUpgrade is `slipd upgrade`. See docs/adr/0029-self-upgrade.md.
@@ -45,8 +49,15 @@ func runUpgrade(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	loadEnvFile(envFile)
-	if len(args) > 0 && args[0] == "apply" {
-		return upgradeApply(ctx, args[1:])
+	if len(args) > 0 {
+		switch args[0] {
+		case "apply":
+			return upgradeApply(ctx, args[1:])
+		case "postgres-image":
+			// The older slipd that upgrades to this one asks.
+			fmt.Println(upgrade.PostgresImage)
+			return nil
+		}
 	}
 	fs := flag.NewFlagSet("slipd upgrade", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(fs.Output(), upgradeUsage) }
@@ -57,12 +68,20 @@ func runUpgrade(args []string) error {
 	skipBackup := fs.Bool("skip-backup", false, "upgrade without backing up the control plane first")
 	unsigned := fs.Bool("unsigned", false, "with --binaries, accept a folder without a signature: binaries you built yourself")
 	downgrade := fs.Bool("allow-downgrade", false, "accept a release older than the running one")
+	yes := fs.Bool("yes", false, "with undo, do not stop to say what is lost")
 	var db dbConfig
 	db.register(fs)
 	var masterKey string
 	masterKeyFlag(fs, &masterKey)
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	undo := fs.Arg(0) == "undo"
+	if undo {
+		// Flags may follow the word too.
+		if err := fs.Parse(fs.Args()[1:]); err != nil {
+			return err
+		}
 	}
 	if fs.Arg(0) == "status" {
 		st, err := upgrade.ReadStatus(*dataDir)
@@ -85,6 +104,12 @@ func runUpgrade(args []string) error {
 	if ucfg.Blocked != "" {
 		return errors.New(ucfg.Blocked)
 	}
+	host, _ := os.Hostname()
+	plan := ucfg.Plan
+	plan.DataDir = *dataDir
+	if undo {
+		return upgradeUndo(ctx, plan, "slipd upgrade undo on "+host, *yes)
+	}
 	if out, _ := exec.CommandContext(ctx, "systemctl", "is-active", ucfg.Plan.Unit).Output(); strings.TrimSpace(string(out)) != "active" {
 		return fmt.Errorf("the %s unit is not running; start it first (systemctl start %s)", ucfg.Plan.Unit, ucfg.Plan.Unit)
 	}
@@ -100,10 +125,7 @@ func runUpgrade(args []string) error {
 	}
 	src := ucfg.Source
 	src.Dir, src.Unsigned = *binaries, *unsigned
-	host, _ := os.Hostname()
 	st := &upgrade.Status{ID: upgrade.NewID(), From: from, To: *to, StartedBy: "slipd upgrade on " + host, StartedAt: time.Now()}
-	plan := ucfg.Plan
-	plan.DataDir = *dataDir
 	last := ""
 	var backup func(context.Context) error
 	if !*skipBackup && backupConfig(cfg).Blocked == "" {
@@ -124,8 +146,42 @@ func runUpgrade(args []string) error {
 	return follow(ctx, *dataDir, st.ID, os.Stdout)
 }
 
+// upgradeUndo goes back to the slipd before the last upgrade.
+func upgradeUndo(ctx context.Context, plan upgrade.Plan, by string, yes bool) error {
+	u, err := upgrade.CanUndo(ctx, plan)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("This puts slipd %s back in place of %s, with its database as it was at %s.\n", u.From, u.To, u.SavedAt.Format("2006-01-02 15:04"))
+	fmt.Println("Everything changed in Slipway since then is lost: projects, settings, deploys, members. Your apps keep running.")
+	if !yes {
+		return errors.New("nothing was changed; to do this, run: sudo slipd upgrade undo --yes")
+	}
+	st, err := upgrade.Undo(ctx, plan, by, nil)
+	if err != nil {
+		return err
+	}
+	if st, err = followTo(ctx, plan.DataDir, st.ID, os.Stdout); err != nil {
+		return err
+	}
+	if st.State != upgrade.StateRolledBack {
+		return errors.New("slipd was not put back")
+	}
+	fmt.Println("Servers that run a newer agent than slipd keep working. To put them back too: slip upgrade servers")
+	return nil
+}
+
 // follow prints an upgrade's steps until it is over.
 func follow(ctx context.Context, dataDir, id string, w io.Writer) error {
+	st, err := followTo(ctx, dataDir, id, w)
+	if err == nil && st.State != upgrade.StateDone {
+		err = errors.New("the upgrade did not finish")
+	}
+	return err
+}
+
+// followTo is follow, and returns how the upgrade ended.
+func followTo(ctx context.Context, dataDir, id string, w io.Writer) (*upgrade.Status, error) {
 	seen := map[string]bool{}
 	deadline := time.Now().Add(45 * time.Minute)
 	for {
@@ -144,18 +200,15 @@ func follow(ctx context.Context, dataDir, id string, w io.Writer) error {
 			}
 			if !upgrade.Active(st.State) {
 				printStatus(w, st)
-				if st.State != upgrade.StateDone {
-					return errors.New("the upgrade did not finish")
-				}
-				return nil
+				return st, nil
 			}
 		}
 		if time.Now().After(deadline) {
-			return errors.New("the upgrade has not finished after 45 minutes; see slipd upgrade status and journalctl -u slipd -u slipd-upgrade")
+			return nil, errors.New("the upgrade has not finished after 45 minutes; see slipd upgrade status and journalctl -u slipd -u slipd-upgrade")
 		}
 		select {
 		case <-ctx.Done():
-			return errors.New("stopped following; the upgrade goes on (slipd upgrade status)")
+			return nil, errors.New("stopped following; the upgrade goes on (slipd upgrade status)")
 		case <-time.After(time.Second):
 		}
 	}
@@ -184,6 +237,7 @@ func printStatus(w io.Writer, st *upgrade.Status) {
 
 // upgradeApply is `slipd upgrade apply`, which systemd runs apart from
 // slipd: it replaces slipd, and puts it back if the new one is not healthy.
+// Cut off by a reboot, it runs again when the server is back.
 func upgradeApply(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("slipd upgrade apply", flag.ContinueOnError)
 	planPath := fs.String("plan", "", "the plan slipd wrote")
@@ -194,11 +248,10 @@ func upgradeApply(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("read the plan: %w", err)
 	}
-	// The plan holds the database URL; it is not needed again.
-	defer os.Remove(*planPath)
 	st := upgrade.Apply(ctx, plan, upgrade.HostSystem{Log: os.Stdout}, os.Stdout)
-	if st.State != upgrade.StateServers {
-		return fmt.Errorf("the upgrade to %s did not go through: %s", plan.To, st.Message)
+	if st.State == upgrade.StateUpgrading || st.State == upgrade.StateRollingBack {
+		// An error has systemd run this again, unless it is the one stopping it.
+		return errors.New("the upgrade is cut off")
 	}
 	return nil
 }
@@ -230,7 +283,7 @@ func upgradeConfig(cfg config, daemon bool) controlplane.UpgradeConfig {
 			Unit:          envOr("SLIPD_SYSTEMD_UNIT", "slipd"),
 			VersionURL:    scheme + "://" + net.JoinHostPort(host, port) + "/api/v1/version",
 			DatabaseURL:   cfg.db.url,
-			PostgresImage: envOr("SLIPD_UPGRADE_POSTGRES_IMAGE", "postgres:17"),
+			PostgresImage: envOr("SLIPD_UPGRADE_POSTGRES_IMAGE", ownPostgres()),
 		},
 		CheckReleases: !strings.EqualFold(os.Getenv("SLIPD_UPDATE_CHECK"), "off"),
 	}
@@ -249,6 +302,14 @@ func upgradeConfig(cfg config, daemon bool) controlplane.UpgradeConfig {
 	}
 	return uc
 }
+
+// ownPostgres is the image to save and restore slipd's database with.
+var ownPostgres = sync.OnceValue(func() string {
+	if runtime.GOOS != "linux" {
+		return upgrade.PostgresImage
+	}
+	return upgrade.RunningPostgres(context.Background())
+})
 
 // loadEnvFile sets the variables of an env file that are not set already,
 // so `sudo slipd upgrade` finds slipd's settings.
