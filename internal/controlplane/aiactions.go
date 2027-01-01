@@ -248,19 +248,17 @@ func (cp *ControlPlane) proposePlan(ctx context.Context, settings state.AISettin
 		cp.pushPlan(ctx, saved)
 	}
 	if auto {
-		n, err := cp.store.CountAutoPlans(ctx, svc.Project, svc.Environment, cp.now().Add(-time.Hour))
-		if err != nil || n >= AutoPlansPerHour {
-			cp.log.Warn("AI plan left for approval: too many ran on their own this hour", "plan", saved.ID, "env", svc.Environment)
-			cp.pushPlan(ctx, saved)
-			return
-		}
 		by := "Slipway's default policy"
 		if pol := saved.Steps[0].Policy; pol > 0 && !slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy != pol }) {
 			by = "policy #" + strconv.FormatInt(pol, 10)
 		} else if slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy > 0 }) {
 			by = "policies"
 		}
-		if _, err := cp.startPlan(ctx, saved, by, by, true); err != nil {
+		switch _, room, err := cp.startAutoPlan(ctx, saved, by, by); {
+		case !room:
+			cp.log.Warn("AI plan left for approval: too many ran on their own this hour", "plan", saved.ID, "env", svc.Environment)
+			cp.pushPlan(ctx, saved)
+		case err != nil:
 			cp.log.Warn("start AI plan", "plan", saved.ID, "err", err)
 		}
 	}
@@ -379,6 +377,21 @@ func (cp *ControlPlane) DenyPlan(ctx context.Context, project string, id int64, 
 	cp.writers.stop(id)
 	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
 	return p, nil
+}
+
+// startAutoPlan starts a plan that policies approved, unless as many as may run
+// without a person ran in its environment in the last hour: then room is false,
+// and the plan waits. One is counted and started at a time, as an agent may
+// propose many at once.
+func (cp *ControlPlane) startAutoPlan(ctx context.Context, p state.Plan, decidedBy, actor string) (started state.Plan, room bool, err error) {
+	cp.autoPlans.Lock()
+	defer cp.autoPlans.Unlock()
+	n, err := cp.store.CountAutoPlans(ctx, p.Project, p.Environment, cp.now().Add(-time.Hour))
+	if err != nil || n >= AutoPlansPerHour {
+		return p, false, err
+	}
+	p, err = cp.startPlan(ctx, p, decidedBy, actor, true)
+	return p, true, err
 }
 
 // startPlan checks the policies again, moves the plan to running and runs
@@ -823,18 +836,19 @@ func (cp *ControlPlane) ProposePlan(ctx context.Context, project string, req Pro
 		}
 		return saved, nil
 	}
-	if n, err := cp.store.CountAutoPlans(ctx, project, env, cp.now().Add(-time.Hour)); err != nil || n >= AutoPlansPerHour {
-		saved.Message = fmt.Sprintf("More than %d plans ran without approval in this environment in the last hour, so this one waits for a person.", AutoPlansPerHour)
-		cp.pushPlan(ctx, saved)
-		return saved, nil
-	}
 	decided := "Slipway's default policy"
 	if pol := saved.Steps[0].Policy; pol > 0 && !slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy != pol }) {
 		decided = "policy #" + strconv.FormatInt(pol, 10)
 	} else if slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy > 0 }) {
 		decided = "policies"
 	}
-	return cp.startPlan(ctx, saved, decided, req.By, true)
+	started, room, err := cp.startAutoPlan(ctx, saved, decided, req.By)
+	if !room {
+		saved.Message = fmt.Sprintf("More than %d plans ran without approval in this environment in the last hour, so this one waits for a person.", AutoPlansPerHour)
+		cp.pushPlan(ctx, saved)
+		return saved, nil
+	}
+	return started, err
 }
 
 func clipSummary(s string) string {
