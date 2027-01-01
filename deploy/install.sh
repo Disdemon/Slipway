@@ -303,7 +303,7 @@ Run this again with: --beside $here"
 	[ -n "$here" ] || die "$(title "$BESIDE")'s proxy does not run on this server. Nothing was changed.
 Start it and run this again, or leave out --beside if $(title "$BESIDE") is gone."
 	if [ "$BESIDE" = coolify ]; then
-		case "$(docker inspect --format '{{.Config.Image}}' coolify-proxy 2>/dev/null)" in
+		case "$(docker container inspect --format '{{.Config.Image}}' coolify-proxy 2>/dev/null)" in
 		*traefik*) ;;
 		*) die "Coolify's proxy here is not Traefik, and Slipway can only share a server with that one. Nothing was changed.
 Switch it to Traefik in Coolify, under the server's Proxy, and run this again." ;;
@@ -505,7 +505,7 @@ check_platform() {
 			return 0
 		fi
 		proxy="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E '^(dokploy-traefik(\..*)?|coolify-proxy)$' | head -n 1)"
-		case "$(docker inspect --format '{{.Config.Image}}' "$proxy" 2>/dev/null || true)" in
+		case "$(docker container inspect --format '{{.Config.Image}}' "$proxy" 2>/dev/null || true)" in
 		*traefik*) found ok "$(title "$here") runs here, and its proxy is Traefik" ;;
 		*) found problem "$(title "$here")'s proxy is not Traefik, which Slipway needs to run beside it" ;;
 		esac
@@ -730,7 +730,7 @@ our_volumes() {
 	{
 		docker volume ls -q --filter label=slipway.managed
 		for c in $(docker ps -aq --filter label=slipway.workload); do
-			docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{println}}{{end}}{{end}}' "$c" |
+			docker container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{println}}{{end}}{{end}}' "$c" |
 				grep '^slipway-' || true
 		done
 		noted="$(cat "$ETC/volumes" 2>/dev/null || true)"
@@ -1263,7 +1263,7 @@ keep_beside() {
 # ---- services ----
 
 start_postgres() {
-	if docker inspect "$PG_CONTAINER" >/dev/null 2>&1; then
+	if docker container inspect "$PG_CONTAINER" >/dev/null 2>&1; then
 		docker start "$PG_CONTAINER" >/dev/null
 	else
 		step "Starting Postgres for slipd"
