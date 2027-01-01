@@ -49,6 +49,9 @@ type IndexEntry struct {
 	// since a Slipway from before the marketplace refuses a template with a
 	// file it does not know.
 	Logo string `json:"logo,omitempty"`
+	// Replaces are the digests of what the template was before, for the tested
+	// ones only. See Newest.
+	Replaces []string `json:"replaces,omitempty"`
 }
 
 // catalogueFiles are the files a template folder may hold.
@@ -64,29 +67,41 @@ func BuildIndex(fsys fs.FS, title, checks string) ([]byte, error) {
 	}
 	ix := Index{Version: IndexVersion, Title: title, Checks: checks, Templates: []IndexEntry{}}
 	for _, p := range dirs {
-		name := path.Dir(p)
-		e := IndexEntry{Name: name, Files: map[string]string{}}
-		for _, f := range catalogueFiles {
-			b, err := fs.ReadFile(fsys, path.Join(name, f))
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", name, err)
-			}
-			e.Files[f] = string(b)
-		}
-		for _, f := range LogoFiles {
-			raw, err := fs.ReadFile(fsys, path.Join(name, f))
-			if err != nil {
-				continue
-			}
-			l, err := newLogo(f, raw)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %s: %w", name, f, err)
-			}
-			e.Logo = "data:" + l.Type + ";base64," + base64.StdEncoding.EncodeToString(l.Data)
-			break
+		e, err := readEntry(fsys, path.Dir(p))
+		if err != nil {
+			return nil, err
 		}
 		ix.Templates = append(ix.Templates, e)
 	}
+	return ix.write()
+}
+
+// readEntry reads one template folder.
+func readEntry(fsys fs.FS, name string) (IndexEntry, error) {
+	e := IndexEntry{Name: name, Files: map[string]string{}}
+	for _, f := range catalogueFiles {
+		b, err := fs.ReadFile(fsys, path.Join(name, f))
+		if err != nil {
+			return e, fmt.Errorf("%s: %w", name, err)
+		}
+		e.Files[f] = string(b)
+	}
+	for _, f := range LogoFiles {
+		raw, err := fs.ReadFile(fsys, path.Join(name, f))
+		if err != nil {
+			continue
+		}
+		l, err := newLogo(f, raw)
+		if err != nil {
+			return e, fmt.Errorf("%s: %s: %w", name, f, err)
+		}
+		e.Logo = "data:" + l.Type + ";base64," + base64.StdEncoding.EncodeToString(l.Data)
+		break
+	}
+	return e, nil
+}
+
+func (ix Index) write() ([]byte, error) {
 	slices.SortFunc(ix.Templates, func(a, b IndexEntry) int { return strings.Compare(a.Name, b.Name) })
 	out, err := json.MarshalIndent(ix, "", " ")
 	if err != nil {
@@ -170,6 +185,10 @@ type CatalogueResult struct {
 // out, with the reason in Skipped; only an index that cannot be read at
 // all is an error.
 func LoadCatalogue(catalogue string, index []byte) (CatalogueResult, error) {
+	return loadIndex(index, TierCommunity, catalogue)
+}
+
+func loadIndex(index []byte, tier, catalogue string) (CatalogueResult, error) {
 	if len(index) > MaxIndexSize {
 		return CatalogueResult{}, fmt.Errorf("the catalogue is larger than %d MiB", MaxIndexSize>>20)
 	}
@@ -191,7 +210,7 @@ func LoadCatalogue(catalogue string, index []byte) (CatalogueResult, error) {
 			res.Skipped = append(res.Skipped, fmt.Sprintf("%s: %v", e.Name, err))
 			continue
 		}
-		t.Tier, t.Catalogue = TierCommunity, catalogue
+		t.Tier, t.Catalogue = tier, catalogue
 		res.Templates = append(res.Templates, t)
 	}
 	slices.SortFunc(res.Templates, func(a, b Template) int { return strings.Compare(a.Name, b.Name) })
@@ -232,7 +251,7 @@ func loadEntry(e IndexEntry, seen map[string]bool) (Template, error) {
 	if err != nil {
 		return t, err
 	}
-	t.Digest = filesDigest(e.Files)
+	t.Replaces = e.Replaces
 	// A template without its logo is still a template.
 	for _, name := range LogoFiles {
 		if raw, ok := strings.CutPrefix(e.Logo, "data:"+logoTypes[path.Ext(name)]+";base64,"); ok {

@@ -3,8 +3,10 @@
 Maintained apps Slipway deploys in a step, with their databases: in the
 dashboard under **Create → Template**, or with
 `slip templates deploy --project P --domain app.example.com <template>`.
-Each folder is one template, built into `slipd`. See
-[ADR-021](../docs/adr/0021-templates.md).
+Each folder is one template, built into `slipd`. Between two releases, servers
+fetch the ones that changed on main and passed their test. See
+[ADR-021](../docs/adr/0021-templates.md) and
+[ADR-123](../docs/adr/0123-templates-between-releases.md).
 
 ## A template
 
@@ -30,6 +32,9 @@ title = "Directus"
 description = "One sentence."
 category = "CMS"
 website = "https://directus.io"
+# Only if an older Slipway would load it and get it wrong: the release it needs.
+# A setting an older one does not know needs no such line.
+needs = "v0.6.0"
 # Generated secrets the person needs, shown once when it is deployed.
 show = ["directus.ADMIN_PASSWORD"]
 notes = """

@@ -17,6 +17,10 @@ import (
 // DefaultCatalogue is the ID of Slipway's own community catalogue.
 const DefaultCatalogue = "slipway"
 
+// TestedCatalogue is the ID of the templates Slipway tests, as published
+// between two releases. See docs/adr/0123-templates-between-releases.md.
+const TestedCatalogue = "slipway-tested"
+
 // TemplateCatalogue is a community catalogue slipd fetches templates from.
 type TemplateCatalogue struct {
 	ID    string `json:"id"`
@@ -80,14 +84,18 @@ func (s *PostgresStore) scanCatalogue(row pgx.Row) (TemplateCatalogue, error) {
 	return c, nil
 }
 
-// TemplateCatalogues implements Store: every catalogue, Slipway's first.
+// TemplateCatalogues implements Store: every catalogue, Slipway's own
+// first.
 func (s *PostgresStore) TemplateCatalogues(ctx context.Context) ([]TemplateCatalogue, error) {
-	rows, err := s.pool.Query(ctx, "SELECT "+catalogueCols+" FROM template_catalogues ORDER BY builtin DESC, id")
+	rows, err := s.pool.Query(ctx, "SELECT "+catalogueCols+" FROM template_catalogues ORDER BY builtin DESC, builtin AND id = 'slipway-tested' DESC, id")
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (TemplateCatalogue, error) { return s.scanCatalogue(row) })
 }
+
+// Tested reports whether it is the one with the templates Slipway tests.
+func (c TemplateCatalogue) Tested() bool { return c.Builtin && c.ID == TestedCatalogue }
 
 // TemplateCatalogue implements Store.
 func (s *PostgresStore) TemplateCatalogue(ctx context.Context, id string) (TemplateCatalogue, error) {

@@ -79,6 +79,15 @@ The name is that of the app's stack: the template's own, unless you gave another
 
 Slipway never updates an app by itself. Apps deployed with an older Slipway than the one that added updates are not marked. Neither is an app whose file you replaced with your own.
 
+### Where new versions come from
+
+- **Apps Slipway tests** come with Slipway. When one has a newer version, it is deployed on a test server, also with the latest release of Slipway. If it works there, your server has it within about an hour. It takes only what that test signed.
+- **Community apps** are looked at every week. An app moves to a newer version if it starts with it. New major versions wait until a person has looked at them.
+- An app that needs a newer Slipway than yours stays at the version you have until you upgrade.
+- Without a network, you have the apps that came with your Slipway and the last community apps it fetched.
+
+The test starts an app on an empty server. It cannot tell whether a new version reads your data, so take a backup before an update if the data matters.
+
 ## Save your own template
 
 Save a project you have running, and deploy it again in one step, for another customer or a new project.
@@ -119,7 +128,7 @@ slip templates catalogues rm acme
 ```
 
 - A catalogue is one `index.json` at an https address. Use `--token` for a private one.
-- Slipway's own catalogue can be turned off, not removed.
+- Slipway's own two can be turned off, not removed. With **Apps Slipway tests** off, you have the versions that came with your Slipway.
 - slipd fetches each enabled catalogue when it starts and every hour after that.
 - A template that fails the same checks verified ones pass, such as pinned images, is listed as left out. The rest load.
 - An index can say which of its templates start, with `"checks"`: the address of a file on the same server like [Slipway's own](https://github.com/Disdemon/Slipway/blob/catalogue-checks/checks.json).
@@ -128,6 +137,7 @@ slip templates catalogues rm acme
 ## Learn more
 
 - [ADR-021: Templates](/adr/0021-templates/)
+- [ADR-123: New versions of templates between releases](/adr/0123-templates-between-releases/)
 - [ADR-038: Community templates](/adr/0038-community-templates/)
 - [ADR-072: The marketplace](/adr/0072-marketplace/)
 - [ADR-084: Your own templates](/adr/0084-own-templates/)

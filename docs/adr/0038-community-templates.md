@@ -1,6 +1,7 @@
 # ADR-038: Community templates
 
 **Status:** Accepted, extended by [ADR-072](0072-marketplace.md)
+and [ADR-123](0123-templates-between-releases.md)
 
 ## Context
 

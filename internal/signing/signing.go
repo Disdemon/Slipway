@@ -36,10 +36,16 @@ const (
 
 const tagRef = "refs/tags/"
 
+// TemplatesWorkflow is the file that signs the templates published between
+// two releases. See docs/adr/0123-templates-between-releases.md.
+const TemplatesWorkflow = ".github/workflows/templates.yml"
+
 // Identity is the certificate identity of the release workflow of a
 // repository (owner/name) run on a git ref.
-func Identity(repo, ref string) string {
-	return "https://github.com/" + repo + "/" + Workflow + "@" + ref
+func Identity(repo, ref string) string { return identity(repo, Workflow, ref) }
+
+func identity(repo, workflow, ref string) string {
+	return "https://github.com/" + repo + "/" + workflow + "@" + ref
 }
 
 // Verifier checks release signatures.
@@ -53,6 +59,9 @@ type Verifier struct {
 	// of the version's tag. `slipd verify-release --ref` sets it to check a
 	// rehearsal of the release workflow, which runs on a branch.
 	Ref string
+	// Workflow is the workflow that must have signed, when it is not the
+	// release workflow. It goes with a Ref.
+	Workflow string
 
 	// trusted and options are replaced by tests, which have their own
 	// certificate authority and transparency log.
@@ -82,6 +91,10 @@ func (v *Verifier) verifyEntity(ctx context.Context, entity verify.SignedEntity,
 	}
 	var san, sanRegex string
 	switch {
+	case v.Workflow != "" && v.Ref == "":
+		return "", errors.New("no git ref to check the signature against")
+	case v.Workflow != "":
+		san = identity(v.Repo, v.Workflow, v.Ref)
 	case v.Ref != "":
 		san = Identity(v.Repo, v.Ref)
 	case version != "":

@@ -38,6 +38,7 @@ func main() {
 	out := flag.String("out", "catalogue/templates", "where to write the templates")
 	digests := flag.String("digests", "catalogue/digests.json", "the versions that images without one were pinned to; those not in it are looked up")
 	report := flag.String("report", "catalogue/import-report.md", "where to write what was left out and why")
+	versions := flag.String("versions", "catalogue/versions.json", "the images that update-images replaced by newer ones since")
 	flag.Parse()
 	if *from == "" {
 		fmt.Fprintln(os.Stderr, "usage: import-coolify -from coolify/templates/compose [-out catalogue/templates]")
@@ -48,6 +49,10 @@ func main() {
 		fail(err)
 	}
 	verified, err := templates.All()
+	if err != nil {
+		fail(err)
+	}
+	newer, err := convert.ReadVersions(*versions)
 	if err != nil {
 		fail(err)
 	}
@@ -88,6 +93,7 @@ func main() {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			fail(err)
 		}
+		files.Files["slipway.toml"] = newer.Lay(files.Name, files.Files["slipway.toml"])
 		for f, content := range files.Files {
 			if err := os.WriteFile(filepath.Join(dir, f), []byte(content), 0o644); err != nil {
 				fail(err)

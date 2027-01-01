@@ -112,6 +112,75 @@ func (d *Digests) Digest(ctx context.Context, image string, login *imageauth.Log
 	return "", fmt.Errorf("%s did not say which version %s:%s is", host, repo, tag)
 }
 
+// maxTagPages bounds how much of a long list of tags is read.
+const maxTagPages = 400
+
+// maxTagWaits is how often a registry that says too many requests is asked
+// again, each time after tagWait; tests shorten it.
+const maxTagWaits = 5
+
+var tagWait = 10 * time.Second
+
+// Tags lists the tags an image's repository has, asking as anyone.
+func (d *Digests) Tags(ctx context.Context, image string) ([]string, error) {
+	host, repo, _ := splitImage(image)
+	at, err := url.Parse("https://" + host + "/v2/" + repo + "/tags/list?n=1000")
+	if err != nil {
+		return nil, err
+	}
+	var tags []string
+	auth, waits := "", 0
+	for range maxTagPages {
+		resp, err := d.ask(ctx, http.MethodGet, at.String(), auth)
+		if err == nil && resp.StatusCode == http.StatusUnauthorized && auth == "" {
+			resp.Body.Close()
+			if auth, err = d.authorize(ctx, resp.Header.Get("Www-Authenticate"), "repository:"+repo+":pull", nil); err == nil {
+				resp, err = d.ask(ctx, http.MethodGet, at.String(), auth)
+			}
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", host, err)
+		}
+		// A long list may be more than a registry gives in one go: go on
+		// from the same page.
+		if resp.StatusCode == http.StatusTooManyRequests && waits < maxTagWaits {
+			resp.Body.Close()
+			waits++
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(tagWait):
+			}
+			continue
+		}
+		var page struct {
+			Tags []string `json:"tags"`
+		}
+		status := resp.StatusCode
+		err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&page)
+		resp.Body.Close()
+		if status != http.StatusOK {
+			return nil, fmt.Errorf("%s answered %d", host, status)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", host, err)
+		}
+		tags = append(tags, page.Tags...)
+		// The next page, as in </v2/acme/web/tags/list?last=1.2>; rel="next".
+		link, ok := strings.CutPrefix(resp.Header.Get("Link"), "<")
+		ref, _, closed := strings.Cut(link, ">")
+		if !ok || !closed {
+			return tags, nil
+		}
+		next, err := at.Parse(ref)
+		if err != nil || next.Scheme != "https" || next.Host != at.Host {
+			return nil, fmt.Errorf("%s has the rest of its list somewhere else", host)
+		}
+		at = next
+	}
+	return nil, fmt.Errorf("%s has too many tags of %s to read", host, repo)
+}
+
 // Ports returns the ports that an image says it answers on, as in 80/tcp. login is as in Digest.
 func (d *Digests) Ports(ctx context.Context, image string, login *imageauth.Login) ([]string, error) {
 	host, repo, tag := splitImage(image)

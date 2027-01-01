@@ -36,6 +36,9 @@ type catalogueCache struct {
 	mu     sync.Mutex
 	loaded bool
 	byID   map[string]templates.CatalogueResult
+	// tested are the templates Slipway tests: the built-in ones, and those
+	// published since where they are newer.
+	tested []templates.Template
 	// trials are what trying a catalogue's templates gave. They are fetched
 	// with the catalogues, and kept in memory only.
 	trials map[string]templates.Trials
@@ -51,6 +54,16 @@ type CatalogueView struct {
 	Skipped   []string `json:"skipped,omitempty"`
 }
 
+// testedTemplates returns the templates Slipway tests.
+func (cp *ControlPlane) testedTemplates(ctx context.Context) ([]templates.Template, error) {
+	if err := cp.loadCatalogues(ctx, false); err != nil {
+		return nil, err
+	}
+	cp.catalogues.mu.Lock()
+	defer cp.catalogues.mu.Unlock()
+	return slices.Clone(cp.catalogues.tested), nil
+}
+
 // communityTemplates returns the templates of the enabled catalogues,
 // loading the stored copies on first use.
 func (cp *ControlPlane) communityTemplates(ctx context.Context) ([]templates.Template, error) {
@@ -63,6 +76,9 @@ func (cp *ControlPlane) communityTemplates(ctx context.Context) ([]templates.Tem
 	for _, id := range slices.Sorted(maps.Keys(cp.catalogues.byID)) {
 		trials := cp.catalogues.trials[id]
 		for _, t := range cp.catalogues.byID[id].Templates {
+			if t.Tier != templates.TierCommunity {
+				break
+			}
 			t.Tried = trials.Of(t)
 			out = append(out, t)
 		}
@@ -83,25 +99,41 @@ func (cp *ControlPlane) loadCatalogues(ctx context.Context, force bool) error {
 	if err != nil {
 		return err
 	}
+	tested, err := templates.All()
+	if err != nil {
+		return err
+	}
 	byID := map[string]templates.CatalogueResult{}
 	for _, c := range list {
 		if !c.Enabled || len(c.Body) == 0 {
 			continue
 		}
-		res, err := templates.LoadCatalogue(c.ID, c.Body)
+		res, err := loadCatalogue(c, c.Body)
 		if err != nil {
 			cp.log.Warn("stored template catalogue does not load", "catalogue", c.ID, "err", err)
 			continue
 		}
 		byID[c.ID] = res
+		if c.Tested() {
+			tested = templates.Newest(tested, res.Templates)
+		}
 	}
 	cp.catalogues.mu.Lock()
-	cp.catalogues.byID, cp.catalogues.loaded = byID, true
+	cp.catalogues.byID, cp.catalogues.tested, cp.catalogues.loaded = byID, tested, true
 	cp.catalogues.mu.Unlock()
 	return nil
 }
 
-// TemplateCatalogues lists the community catalogues.
+func loadCatalogue(c state.TemplateCatalogue, index []byte) (templates.CatalogueResult, error) {
+	res, err := templates.LoadCatalogue(c.ID, index)
+	if c.Tested() {
+		res, err = templates.LoadTested(index)
+	}
+	return res.For(version.Version), err
+}
+
+// TemplateCatalogues lists the catalogues: the community ones, and that of the
+// templates Slipway tests.
 func (cp *ControlPlane) TemplateCatalogues(ctx context.Context) ([]CatalogueView, error) {
 	list, err := cp.store.TemplateCatalogues(ctx)
 	if err != nil {
@@ -262,11 +294,25 @@ func (cp *ControlPlane) fetchCatalogue(ctx context.Context, c state.TemplateCata
 	if err != nil {
 		return state.CatalogueFetch{Error: "could not read it: " + err.Error()}, false
 	}
-	res, err := templates.LoadCatalogue(c.ID, body)
+	if c.Tested() {
+		// It deploys without a warning, so it has to be Slipway's own.
+		index, signature, err := templates.OpenPublished(body)
+		if err == nil && cp.verifyTested == nil {
+			err = errors.New("this Slipway cannot check who signed it")
+		}
+		if err == nil {
+			err = cp.verifyTested(ctx, index, signature)
+		}
+		if err != nil {
+			return state.CatalogueFetch{Error: err.Error()}, false
+		}
+		body = index
+	}
+	res, err := loadCatalogue(c, body)
 	if err != nil {
 		return state.CatalogueFetch{Error: err.Error()}, false
 	}
-	if len(res.Templates) == 0 {
+	if len(res.Templates) == 0 && !c.Tested() {
 		return state.CatalogueFetch{Error: fmt.Sprintf("none of its %d templates load", len(res.Skipped))}, false
 	}
 	return state.CatalogueFetch{Body: body, ETag: resp.Header.Get("ETag")}, false

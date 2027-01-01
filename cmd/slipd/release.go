@@ -51,3 +51,13 @@ func runVerifyRelease(args []string) error {
 	v.Ref = *ref
 	return upgrade.CheckFolder(ctx, fs.Arg(0), v.Verify, *version, *complete, os.Stdout)
 }
+
+// testedVerifier checks that the templates published between two releases are
+// signed by the workflow that tests them, on the main branch.
+func testedVerifier(cacheDir string) func(context.Context, []byte, []byte) error {
+	v := &signing.Verifier{Repo: upgrade.DefaultRepo, CacheDir: cacheDir, Workflow: signing.TemplatesWorkflow, Ref: "refs/heads/main"}
+	return func(ctx context.Context, index, signature []byte) error {
+		_, err := v.Verify(ctx, index, signature, "")
+		return err
+	}
+}

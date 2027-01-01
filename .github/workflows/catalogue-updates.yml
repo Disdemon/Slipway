@@ -1,0 +1,126 @@
+# Looks every week for newer versions of what the community apps run, starts the
+# apps that have one, and opens one pull request with those that started. The
+# next week's run replaces a pull request nobody merged. See
+# docs/adr/0123-templates-between-releases.md.
+name: Catalogue updates
+
+on:
+  schedule:
+    - cron: "11 2 * * 3" # Wednesdays, so that the results are there before the weekend
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: Apps to look at, separated by spaces; empty is all
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalogue-updates
+  cancel-in-progress: true
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.try.outputs.commit }}
+      batches: ${{ steps.try.outputs.batches }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Ask the registries what is newer
+        env:
+          APPS: ${{ inputs.apps }}
+        # shellcheck disable=SC2086
+        run: go run ./catalogue/cmd/update-images -look plan.json $APPS
+      - id: try
+        name: Put them where a server can load them from
+        run: |
+          go run ./catalogue/cmd/update-images -apply plan.json >/dev/null
+          echo "commit=$(deploy/push-file.sh catalogue-next index.json catalogue/index.json "Community apps to try")" >>"$GITHUB_OUTPUT"
+          # In no order, so that no batch has all the large ones.
+          jq -r 'keys[]' plan.json | shuf | jq -R . |
+            jq -cs '(if length > 100 then 30 else 5 end) as $n | [range(0; length; $n) as $i | .[$i:$i + $n] | join(" ")]' >batches
+          echo "batches=$(cat batches)" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan.json
+
+  start:
+    needs: look
+    if: needs.look.outputs.batches != '[]'
+    uses: ./.github/workflows/catalogue-start.yml
+    with:
+      batches: ${{ needs.look.outputs.batches }}
+      index: ${{ needs.look.outputs.commit }}/index.json
+
+  propose:
+    needs: [look, start]
+    if: ${{ !cancelled() && needs.start.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: results
+      - id: commit
+        name: Keep those that started
+        run: |
+          find results -name '*.jsonl' -exec cat {} + >results.jsonl
+          go run ./catalogue/cmd/update-images -apply plan.json -results results.jsonl >"$RUNNER_TEMP/body.md"
+          cat "$RUNNER_TEMP/body.md" >>"$GITHUB_STEP_SUMMARY"
+          if git diff --quiet; then echo "Nothing to propose."; exit 0; fi
+          go test ./catalogue/... ./templates/...
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b catalogue-updates
+          git commit -qm "Move community apps to newer versions" -- catalogue
+          git push -qf origin catalogue-updates
+          echo "changed=true" >>"$GITHUB_OUTPUT"
+      - if: steps.commit.outputs.changed == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const repo = context.repo
+            const title = 'Move community apps to newer versions'
+            const web = `${context.serverUrl}/${repo.owner}/${repo.repo}`
+            let list = require('fs').readFileSync(`${process.env.RUNNER_TEMP}/body.md`, 'utf8')
+            if (list.length > 60000) list = list.slice(0, list.lastIndexOf('\n', 60000)) + '\n\n</details>\n\nThe list goes on in the run.'
+            const body = `${list}\nEach was started on a fresh server with the newer version: [the run](${web}/actions/runs/${context.runId}). ` +
+              'That says nothing about data an older version wrote. Servers offer the update within an hour after this is merged, and make it only when somebody there says so.\n\n' +
+              'GitHub runs no checks on a pull request a workflow opens. The tests of the catalogue ran before it was opened.'
+            const { data: open } = await github.rest.pulls.list({ ...repo, state: 'open', head: `${repo.owner}:catalogue-updates` })
+            if (open.length) {
+              await github.rest.pulls.update({ ...repo, pull_number: open[0].number, title, body })
+              return
+            }
+            try {
+              await github.rest.pulls.create({ ...repo, title, body, head: 'catalogue-updates', base: 'main' })
+            } catch (err) {
+              // The repository may not let workflows open pull requests
+              // (Settings, Actions, General): then an issue has the link.
+              if (err.status !== 403) throw err
+              const text = `Community apps have newer versions that started: [open the pull request](${web}/compare/main...catalogue-updates?expand=1).\n\n${body}`
+              const { data: issues } = await github.rest.issues.listForRepo({ ...repo, state: 'open', labels: 'templates' })
+              const old = issues.find((i) => i.title === title && !i.pull_request)
+              if (old) await github.rest.issues.update({ ...repo, issue_number: old.number, body: text })
+              else await github.rest.issues.create({ ...repo, title, body: text, labels: ['templates'] })
+            }

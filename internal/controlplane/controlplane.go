@@ -78,6 +78,9 @@ type Config struct {
 	// CatalogueHTTP fetches community template catalogues; nil means a
 	// client with a timeout.
 	CatalogueHTTP *http.Client
+	// VerifyTested checks the signature of the templates published between
+	// two releases; nil refuses them all.
+	VerifyTested func(ctx context.Context, index, signature []byte) error
 	// AIHTTP reaches the AI provider; nil means the SDK's default client.
 	AIHTTP *http.Client
 	// AlertHTTP sends alerts; nil means a client with a timeout that does
@@ -189,6 +192,7 @@ type ControlPlane struct {
 	// templates they gave, by catalogue.
 	catalogueHTTP *http.Client
 	catalogues    catalogueCache
+	verifyTested  func(ctx context.Context, index, signature []byte) error
 	alertHTTP     *http.Client
 	// telegramAPI is the Telegram Bot API's address; tests point it at a
 	// fake one.
@@ -325,6 +329,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		forgeAPI:      cfg.ForgeAPI,
 		s3HTTP:        cfg.S3HTTP,
 		catalogueHTTP: cmp.Or(cfg.CatalogueHTTP, &http.Client{Timeout: CatalogueTimeout, CheckRedirect: httpsRedirectsOnly}),
+		verifyTested:  cfg.VerifyTested,
 		aiHTTP:        cfg.AIHTTP,
 		alertHTTP:     cfg.AlertHTTP,
 		telegramAPI:   telegramAPI,

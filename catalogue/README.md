@@ -31,7 +31,13 @@ format as a verified template, and a `logo.svg` or `logo.png` of at most
   put what its Compose file leaves out or gets wrong in
   `internal/convert/fixes.yaml`, which is laid over that file like a Compose
   override file.
-- **After both,** run the Coolify import once more, which takes logos from the
+- **Newer versions** come every week: the workflow *Catalogue updates* opens a pull
+  request with the apps that started with them. `versions.json` has what they
+  moved to, so that an import keeps it. By hand:
+  `go run ./catalogue/cmd/update-images -look plan.json`, then the same with
+  `-apply plan.json`. See
+  [ADR-123](../docs/adr/0123-templates-between-releases.md).
+- **After both imports,** run the Coolify import once more, which takes logos from the
   apps both have, then `build-index`.
 
 ## Licence

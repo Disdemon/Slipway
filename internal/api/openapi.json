@@ -11343,7 +11343,7 @@
       "type": "string"
      },
      "digest": {
-      "description": "The hash of a community template's files, and `tried` what starting exactly those files gave, when somebody did.",
+      "description": "The hash of the template's files, and `tried` what starting exactly those files gave, when somebody tried a community one.",
       "type": "string"
      },
      "file": {
