@@ -87,6 +87,8 @@ var groups = []group{
 		{"GET " + service + "/builds", "List builds", "", ""},
 		{"GET " + service + "/branches", "List the branches of its repository", "", ""},
 		{"GET " + service + "/builds/{number}", "Show a build and its log", "", ""},
+		{"POST " + service + "/builds/{number}/cancel", "Cancel a build", "One that waits or runs. The service keeps running what it runs.", ""},
+		{"PUT " + service + "/build-limit", "Set how long a build may take", "0 is the default, an hour.", `{"timeout_seconds": 5400}`},
 		{"PUT " + service + "/watch", "Set which paths start a build", "", `{"watch": ["api/**", "!api/docs/**"]}`},
 		{"PUT " + service + "/wait-for-ci", "Set whether pushes wait for CI", "", `{"enabled": true}`},
 		{"GET " + service + "/webhook", "Show the webhook for pushes", "", ""},

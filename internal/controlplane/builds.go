@@ -71,8 +71,9 @@ func (cp *ControlPlane) prepareGit(ctx context.Context, project, env, name strin
 	}
 	wanted := *opts.Git
 	if existing != nil {
-		// Waiting for CI is not turned off by a change that says nothing of it.
-		wanted = wanted.KeepCIGate(existing.Git)
+		// Waiting for CI is not turned off by a change that says nothing of it,
+		// nor is the time limit of its builds.
+		wanted = wanted.KeepCIGate(existing.Git).KeepBuildTimeout(existing.Git)
 	}
 	git, err := wanted.Normalized()
 	if err != nil {
@@ -136,6 +137,7 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 	if svc.Build.Status.Active() && svc.Build.Commit == req.Commit && req.Trigger == state.TriggerPush {
 		return state.Build{BuildSummary: svc.Build}, nil
 	}
+	req.Offline = cp.offlineFor(ctx, ReplicaFailover)
 	b, change, err := cp.store.QueueBuild(ctx, svc.ID, req, cp.now())
 	if err != nil {
 		return state.Build{}, storeErr(err)
@@ -316,8 +318,9 @@ func heldByCI(s state.Service) bool {
 // pushHook acts on a push to repository: it brings the previews of the pushed
 // branch up to date, or removes them with it, and builds what builds it.
 func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string, push gitsource.Push) HookResult {
-	previews := cp.pushPreviews(ctx, project, repository, push)
-	res := cp.pushServices(ctx, project, repository, push)
+	head := cp.headOf(ctx, repository, push)
+	previews := cp.pushPreviews(ctx, project, repository, push, head)
+	res := cp.pushServices(ctx, project, repository, push, head)
 	if len(previews) == 0 {
 		return res
 	}
@@ -332,7 +335,7 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 // project, or of every project if project is empty, outside previews, that
 // builds the pushed branch. A skip marker in the commit message builds none
 // of them, and watch paths leave out those the push does not touch.
-func (cp *ControlPlane) pushServices(ctx context.Context, project, repository string, push gitsource.Push) HookResult {
+func (cp *ControlPlane) pushServices(ctx context.Context, project, repository string, push gitsource.Push, head headFunc) HookResult {
 	branch, ok := strings.CutPrefix(push.Ref, "refs/heads/")
 	if !ok {
 		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: %s is not a branch", push.Ref)}
@@ -348,7 +351,7 @@ func (cp *ControlPlane) pushServices(ctx context.Context, project, repository st
 	marker := pathfilter.SkipMarker(push.Message)
 	var stacks []string
 	if marker == "" {
-		stacks = cp.pushStacks(ctx, project, repository, branch, push.After)
+		stacks = cp.pushStacks(ctx, project, repository, branch, push.After, head)
 	} else {
 		stacks = cp.skippedStacks(ctx, project, repository, branch, skippedByMarker(marker))
 	}
@@ -382,6 +385,10 @@ func (cp *ControlPlane) pushServices(ctx context.Context, project, repository st
 	// from, and only for those that watch.
 	changes := changeLists{}
 	for _, t := range targets {
+		if at := head(t.ID); cp.outdated(ctx, t, push.After, at) {
+			skipped = append(skipped, fmt.Sprintf("ignored for %s: %s is at %s by now", t.Label(), branch, shortSHA(at)))
+			continue
+		}
 		why := ""
 		switch {
 		case marker != "":
@@ -507,9 +514,7 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 		// Not st: a build from an agent too old for its variables is failed
 		// though the agent says it succeeded.
 		case build.Status == state.BuildFailed:
-			cp.log.Warn("build failed", "service", svc.Label(), "build", build.Number, "reason", build.Message)
-			cp.commitStatus(svc, build.Commit, gitsource.StatusFailure, fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message))
-			cp.reportBuild(svc, build, gitsource.DeployFailure, fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message))
+			cp.buildFailed(svc, build)
 		case out.Deployed:
 			cp.log.Info("build succeeded; deploying", "service", svc.Label(), "build", build.Number,
 				"deploy", build.Deploy, "image", build.Image)
@@ -524,6 +529,14 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 		cp.releaseWaiting(ctx)
 	}
 	return errors.Join(errs...)
+}
+
+// buildFailed tells of a build that failed.
+func (cp *ControlPlane) buildFailed(svc state.Service, build state.Build) {
+	cp.log.Warn("build failed", "service", svc.Label(), "build", build.Number, "reason", build.Message)
+	desc := fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message)
+	cp.commitStatus(svc, build.Commit, gitsource.StatusFailure, desc)
+	cp.reportBuild(svc, build, gitsource.DeployFailure, desc)
 }
 
 // foundSite is the website a node says a build came to, if it can be one.

@@ -28,6 +28,8 @@ type gitSource struct {
 	WaitForCI        *bool `json:"wait_for_ci,omitempty"`
 	CITimeoutSeconds int   `json:"ci_timeout_seconds,omitempty"`
 	CIMinWaitSeconds int   `json:"ci_min_wait_seconds,omitempty"`
+	// TimeoutSeconds is how long a build may take, an hour if zero.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 }
 
 // buildSummary is a service's latest build.
@@ -219,6 +221,15 @@ Flags:
 }
 
 func listBuilds(c *client, args []string, stdout, stderr io.Writer) error {
+	// A service can have one of these names too: alone, it is that.
+	if len(args) > 1 {
+		switch args[0] {
+		case "cancel":
+			return cancelBuild(c, args[1:], stdout, stderr)
+		case "limit":
+			return buildLimit(c, args[1:], stdout, stderr)
+		}
+	}
 	fs := flag.NewFlagSet("builds", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	scope := addScopeFlags(fs)
@@ -227,7 +238,7 @@ func listBuilds(c *client, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("builds needs exactly one service name")
+		return errors.New("builds needs exactly one service name; to end a build: slip builds cancel NAME")
 	}
 	ref := scope.ref(fs.Arg(0))
 	if *logOf != 0 {

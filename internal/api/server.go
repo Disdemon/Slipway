@@ -244,6 +244,8 @@ type ControlPlane interface {
 	MoveDNS(ctx context.Context, project, env, name string) (controlplane.MoveDNS, error)
 	SetWatch(ctx context.Context, project, env, name string, watch []string) (controlplane.ServiceView, error)
 	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration) (controlplane.ServiceView, error)
+	SetBuildTimeout(ctx context.Context, project, env, name string, timeout time.Duration) (controlplane.ServiceView, error)
+	CancelBuild(ctx context.Context, project, env, name string, number int) (state.Build, error)
 	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string) (controlplane.ServiceView, error)
 	ListCronRuns(ctx context.Context, project, env, service, name string) ([]state.CronRun, error)
 	GetCronRun(ctx context.Context, project, env, service, name string, number int) (state.CronRun, error)
@@ -531,6 +533,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/move/dns", view(s.moveDNS))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/watch", deploy(s.setWatch))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/wait-for-ci", deploy(s.setCIGate))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/build-limit", deploy(s.setBuildLimit))
 	// Opening a database to the internet is an admin's call.
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/public", admin(s.setPublicAccess))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys", view(s.listDeploys))
@@ -548,6 +551,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", view(s.listBuilds))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/branches", deploy(s.listBranches))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds/{number}", view(s.getBuild))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds/{number}/cancel", deploy(s.cancelBuild))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/webhook", deploy(s.webhook))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploy-link", deploy(s.deployLink))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/deploy-link", deploy(s.newDeployLink))
@@ -1218,6 +1222,44 @@ func (s *server) getBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, b)
+}
+
+// cancelBuild and setBuildLimit end builds that do not end by themselves; see
+// docs/adr/0128-ending-builds.md.
+func (s *server) cancelBuild(w http.ResponseWriter, r *http.Request) {
+	number, err := strconv.Atoi(r.PathValue("number"))
+	if err != nil || number < 1 {
+		writeError(w, http.StatusBadRequest, "a build is a positive number")
+		return
+	}
+	b, err := s.cp.CancelBuild(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), number)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, b)
+}
+
+func (s *server) setBuildLimit(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		// TimeoutSeconds is how long a build may take; 0 is the default, an
+		// hour.
+		TimeoutSeconds *int `json:"timeout_seconds"`
+	}
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	if req.TimeoutSeconds == nil {
+		writeError(w, http.StatusBadRequest, "say how long a build may take: timeout_seconds, or 0 for an hour")
+		return
+	}
+	v, err := s.cp.SetBuildTimeout(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"),
+		time.Duration(*req.TimeoutSeconds)*time.Second)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 func (s *server) webhook(w http.ResponseWriter, r *http.Request) {

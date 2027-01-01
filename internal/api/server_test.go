@@ -64,26 +64,28 @@ type fakeControlPlane struct {
 	// shell opens terminal sessions; nil refuses them.
 	shell func(o controlplane.ShellOptions) (controlplane.ShellSession, error)
 	// cron* record what the cron routes were given.
-	cronEnv     string
-	cronCreated controlplane.CronJobRequest
-	cronPatched controlplane.CronJobPatch
-	cronDeleted string
-	scaledTo    int
-	watched     []string
-	ciWait      *bool
-	ciTimeout   time.Duration
-	ciMinWait   time.Duration
-	traces      controlplane.TraceQuery
-	logSearch   controlplane.LogSearchQuery
-	logSettings state.LogSettings
-	drainAdded  controlplane.DrainRequest
-	auditDays   int
-	upgradedBy  string
-	cpBackupOn  bool
-	gotTTL      time.Duration
-	gotUses     int
-	removed     string
-	setSpec     workload.Spec
+	cronEnv       string
+	cronCreated   controlplane.CronJobRequest
+	cronPatched   controlplane.CronJobPatch
+	cronDeleted   string
+	scaledTo      int
+	watched       []string
+	ciWait        *bool
+	ciTimeout     time.Duration
+	canceledBuild int
+	buildTimeout  *time.Duration
+	ciMinWait     time.Duration
+	traces        controlplane.TraceQuery
+	logSearch     controlplane.LogSearchQuery
+	logSettings   state.LogSettings
+	drainAdded    controlplane.DrainRequest
+	auditDays     int
+	upgradedBy    string
+	cpBackupOn    bool
+	gotTTL        time.Duration
+	gotUses       int
+	removed       string
+	setSpec       workload.Spec
 
 	ruledHost    string
 	rules        *state.EdgeRules

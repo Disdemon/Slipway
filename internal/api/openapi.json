@@ -4388,6 +4388,10 @@
       "description": "An https URL; normalized to end in .git.",
       "type": "string"
      },
+     "timeout_seconds": {
+      "description": "How long a build may take, an hour if zero. Zero on the way in keeps what the service has.",
+      "type": "integer"
+     },
      "wait_for_ci": {
       "description": "`wait_for_ci`, when true, holds a pushed commit's build until every check the git host reports on it has succeeded, and `ci_timeout_seconds` is how long it may take, an hour if zero. Nil on the way in keeps what the service has.",
       "type": [
@@ -21356,6 +21360,88 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/build-limit": {
+   "put": {
+    "description": "0 is the default, an hour.",
+    "operationId": "setHowLongBuildMayTake",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "timeout_seconds": 5400
+       },
+       "schema": {
+        "properties": {
+         "timeout_seconds": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Set how long a build may take",
+    "tags": [
+     "Deploys and builds"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/builds": {
    "get": {
     "operationId": "listBuilds",
@@ -21566,6 +21652,76 @@
      "Deploys and builds"
     ],
     "x-role": "Viewer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/builds/{number}/cancel": {
+   "post": {
+    "description": "One that waits or runs. The service keeps running what it runs.",
+    "operationId": "cancelBuild",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The build's number.",
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Build"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Cancel a build",
+    "tags": [
+     "Deploys and builds"
+    ],
+    "x-role": "Developer"
    }
   },
   "/api/v1/projects/{project}/services/{name}/code-fix": {
@@ -31288,6 +31444,8 @@
     "listBuilds",
     "listBranchesOfItsRepository",
     "showBuildAndItsLog",
+    "cancelBuild",
+    "setHowLongBuildMayTake",
     "setWhichPathsStartBuild",
     "setWhetherPushesWaitForCi",
     "showWebhookForPushes",

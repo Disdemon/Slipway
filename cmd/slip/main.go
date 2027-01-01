@@ -96,6 +96,8 @@ Commands:
                                        Build a service from git and deploy it
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
+  builds cancel <name> [number]        End a build that waits or runs
+  builds limit <name> [90m]            Show or set how long a service's builds may take
   logs [--project P] [-f] <name>       Show a service's output and follow it
   logs [--since 2h] [--grep T] [--field k=v] [--http|--all] <name>
                                        Search its stored logs and HTTP requests
