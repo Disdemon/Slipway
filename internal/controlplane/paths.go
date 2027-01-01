@@ -63,7 +63,7 @@ func (cp *ControlPlane) leadTo(r *agentv1.Route, nodeID string, svc state.Servic
 				r.LocalWorkloads = append(r.LocalWorkloads, name)
 			}
 		default:
-			if a := cp.reports.workloads(p.NodeID)[name].GetAddress(); a != "" {
+			if a := cp.reports.address(p.NodeID, name); a != "" {
 				r.RemoteUpstreams = append(r.RemoteUpstreams, net.JoinHostPort(a, port))
 			}
 		}

@@ -73,9 +73,9 @@ func TestMeshState(t *testing.T) {
 	// node-b serves db at an address: node-a is told.
 	genA := mustNode(t, cp, "node-a").Generation
 	report := &agentv1.ReportStatusRequest{Workloads: []*agentv1.WorkloadStatus{{Name: "default-db", Address: "10.240.16.66"}}}
-	before := cp.reports.workloads("node-b")
+	before := cp.reports.addressesOf("node-b")
 	cp.reports.set("node-b", report, time.Now())
-	cp.meshAddressesChanged(ctx, "node-b", before, report)
+	cp.meshAddressesChanged(ctx, "node-b", before)
 	if g := mustNode(t, cp, "node-a").Generation; g <= genA {
 		t.Fatalf("node-a not told of db's address: generation %d", g)
 	}

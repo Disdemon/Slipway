@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -206,7 +207,7 @@ func (s *PostgresStore) BumpGeneration(ctx context.Context, id string) (uint64, 
 }
 
 // DeleteNode implements Store.
-func (s *PostgresStore) DeleteNode(ctx context.Context, id string) (Change, error) {
+func (s *PostgresStore) DeleteNode(ctx context.Context, id string, how NodeRemoval) (Change, error) {
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
 		var main string
@@ -217,9 +218,18 @@ func (s *PostgresStore) DeleteNode(ctx context.Context, id string) (Change, erro
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
+		files := s.checkFilesStay(ctx, tx, id, how) // before leaveMoves forgets copies
 		left, err := s.leaveMoves(ctx, tx, id, time.Now())
-		if err != nil {
+		if err := cmp.Or(err, files); err != nil {
 			return err
+		}
+		if err := leaveUpgrades(ctx, tx, id, time.Now()); err != nil {
+			return err
+		}
+		if how.Destroyed {
+			if _, err := tx.Exec(ctx, "DELETE FROM left_databases WHERE node_id = $1", id); err != nil {
+				return err
+			}
 		}
 		tag, err := tx.Exec(ctx, "DELETE FROM nodes WHERE id = $1", id)
 		if err != nil {
@@ -434,7 +444,8 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	` + waitsColumn + `,
 	` + pathOfColumn + `,
 	s.autoscale, coalesce(s.drain_to, 0), s.drain_at, s.query_stats,
-	` + holesColumn + `, ` + failoverColumn + `, ` + upgradesColumn + `, s.password_changed_at
+	` + holesColumn + `, ` + failoverColumn + `, ` + upgradesColumn + `, s.password_changed_at,
+	s.needs_data, s.pending_passwords
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
@@ -459,7 +470,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
 	var maintenance, waiting, waits, pathOf, autoscale []byte
-	var holes, secondCopy, upgrades, site []byte
+	var holes, secondCopy, upgrades, site, pending []byte
 	var buildStarted *time.Time
 	var buildLog string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
@@ -472,7 +483,8 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
 		&svc.SleepAfter, &waiting, &svc.ReviewChanges, &waits, &pathOf,
-		&autoscale, &svc.DrainTo, &svc.DrainAt, &svc.QueryStats, &holes, &secondCopy, &upgrades, &svc.PasswordChangedAt)
+		&autoscale, &svc.DrainTo, &svc.DrainAt, &svc.QueryStats, &holes, &secondCopy, &upgrades, &svc.PasswordChangedAt,
+		&svc.NeedsData, &pending)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
@@ -555,6 +567,9 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	if svc.Upgrades, err = scanUpgrades(upgrades); err != nil {
 		return Service{}, fmt.Errorf("service %s upgrades: %w", svc.ID, err)
 	}
+	for i, u := range svc.Upgrades {
+		svc.Upgrades[i].Away = u.Status == UpgradeSucceeded && u.Cleanup != "" && u.NodeID != svc.NodeID
+	}
 	if len(svc.Moves) == 0 {
 		svc.Moves = nil
 	}
@@ -566,6 +581,11 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		svc.Secrets = nil
 	}
 	svc.SecretKeys = sortedKeys(svc.Secrets)
+	if pending != nil {
+		if err := s.keys.openJSON(scope, labelPendingPasswords, pending, &svc.PendingPasswords); err != nil {
+			return Service{}, fmt.Errorf("service %s new passwords: %w", svc.ID, err)
+		}
+	}
 	if resolved != nil {
 		if err := s.keys.openJSON(scope, labelResolved, resolved, &svc.Resolved); err != nil {
 			return Service{}, fmt.Errorf("service %s variables: %w", svc.ID, err)
@@ -872,14 +892,19 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 			}
 		}
 		// Its data volume: the one it has, or its own when it is new.
+		// Files that a deleted one of the same name left are not its own.
 		volume := DatabaseVolumeName(spec.Name)
-		if found && existing.Database != nil {
+		switch {
+		case settings.dataVolume != "":
+			volume = settings.dataVolume
+		case found:
 			if v := existing.dataVolume(); v != "" {
 				volume = v
 			}
-		}
-		if settings.dataVolume != "" {
-			volume = settings.dataVolume
+		default:
+			if volume, err = s.freshVolume(ctx, tx, project, env, volume, 0); err != nil {
+				return svc, change, err
+			}
 		}
 		if spec, err = databaseSpec(*settings.database, spec, volume); err != nil {
 			return svc, change, kindError(ErrInvalid, err)
@@ -1040,7 +1065,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		return svc, change, nil // nothing to do
 	}
 	if found && !meta.fromBuild && !meta.automatic && !meta.upgrade {
-		if err := steady(existing); err != nil {
+		if err := changeable(existing); err != nil {
 			return svc, change, err
 		}
 	}
@@ -1380,8 +1405,8 @@ func useVolumes(ctx context.Context, tx pgx.Tx, svc Service) error {
 }
 
 // leaveVolumes writes down the volumes of the services cond matches, which
-// are about to be deleted. Those saved before Slipway kept this list are not
-// in it yet.
+// are about to be deleted, and what opens the databases among them. Those
+// saved before Slipway kept this list are not in it yet.
 func (s *PostgresStore) leaveVolumes(ctx context.Context, tx pgx.Tx, cond string, args ...any) error {
 	services, err := s.listServices(ctx, tx, cond, args...)
 	if err != nil {
@@ -1392,7 +1417,7 @@ func (s *PostgresStore) leaveVolumes(ctx context.Context, tx pgx.Tx, cond string
 			return err
 		}
 	}
-	return nil
+	return s.keepLeft(ctx, tx, services, time.Now())
 }
 
 // DeleteService implements Store.
@@ -1403,7 +1428,7 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 		if err != nil {
 			return err
 		}
-		if err := steady(svc); err != nil {
+		if err := changeable(svc); err != nil {
 			return err
 		}
 		others, err := s.listServices(ctx, tx, "e.name = $1 AND p.name = $2 AND s.id <> $3", svc.Environment, project, svc.ID)
@@ -1424,6 +1449,12 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 			return kindError(ErrConflict, fmt.Errorf("%s refer to %s; change them first", strings.Join(users, ", "), name))
 		}
 		if err := keepSharedImages(ctx, tx, "b.service_id = $1", svc.ID); err != nil {
+			return err
+		}
+		if err := useVolumes(ctx, tx, svc); err != nil {
+			return err
+		}
+		if err := s.keepLeft(ctx, tx, []Service{svc}, time.Now()); err != nil {
 			return err
 		}
 		if svc.Failover.Active() {

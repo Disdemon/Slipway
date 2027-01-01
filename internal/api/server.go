@@ -41,7 +41,10 @@ type ControlPlane interface {
 	SetAuditRetention(ctx context.Context, days int) error
 	CreateJoinToken(ctx context.Context, ttl time.Duration, uses int) (controlplane.IssuedToken, error)
 	ListNodes(ctx context.Context) ([]controlplane.NodeStatus, error)
-	RemoveNode(ctx context.Context, id string) error
+	RemoveNode(ctx context.Context, id string, losing []string) error
+	NodeRemoval(ctx context.Context, id string) (controlplane.NodeRemoval, error)
+	LeftDatabases(ctx context.Context, project, env string) ([]state.LeftDatabase, error)
+	UseLeftDatabase(ctx context.Context, project, env, id, name, node string) (controlplane.ServiceView, error)
 	CreateProject(ctx context.Context, name string) (state.Project, error)
 	ListProjects(ctx context.Context) ([]state.Project, error)
 	DeleteProject(ctx context.Context, name string, services int) error
@@ -179,7 +182,7 @@ type ControlPlane interface {
 	TestAlertChannel(ctx context.Context, id string) error
 	SetAlertChannelRules(ctx context.Context, id string, rules []string) (controlplane.ChannelView, error)
 	SMTP(ctx context.Context) (controlplane.SMTPView, error)
-	DetachNode(ctx context.Context, id string) error
+	DetachNode(ctx context.Context, id string, losing []string) error
 	SetDomainCloudflare(ctx context.Context, project, host string, ch state.CloudflareChange) error
 	ClearCache(ctx context.Context, project, host string) error
 	ProjectDNS(ctx context.Context, project string) (controlplane.DNSStatus, error)
@@ -448,6 +451,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/join-tokens", admin(s.createJoinToken))
 	mux.HandleFunc("GET /api/v1/nodes", view(s.listNodes))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}", admin(s.removeNode))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/removal", admin(s.nodeRemoval))
 	mux.HandleFunc("PUT /api/v1/nodes/{id}/builder", admin(s.setBuilder))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", admin(s.unsetBuilder))
 	mux.HandleFunc("PUT /api/v1/nodes/{id}/tunnel", admin(s.enableTunnel))
@@ -717,6 +721,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/upgrade", deploy(s.cancelDatabaseUpgrade))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/upgrade/back", deploy(s.returnDatabaseUpgrade))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/upgrade/left", deploy(s.cleanDatabaseUpgrade))
+	mux.HandleFunc("GET /api/v1/projects/{project}/left-databases", deploy(s.leftDatabases))
+	mux.HandleFunc("POST /api/v1/projects/{project}/left-databases/{id}", deploy(s.useLeftDatabase))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/pool", deploy(s.pool))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pool", deploy(holdable(s.setPool)))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/pool", deploy(s.removePool))
@@ -866,7 +872,12 @@ func (s *server) removeNode(w http.ResponseWriter, r *http.Request) {
 		// Keep a cloud server running at its provider.
 		remove = s.cp.DetachNode
 	}
-	if err := remove(r.Context(), r.PathValue("id")); err != nil {
+	// The services whose files on it may be lost, as GET …/removal names them.
+	var losing []string
+	if v := r.URL.Query().Get("losing"); v != "" {
+		losing = strings.Split(v, ",")
+	}
+	if err := remove(r.Context(), r.PathValue("id"), losing); err != nil {
 		s.fail(w, err)
 		return
 	}

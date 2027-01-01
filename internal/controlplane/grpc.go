@@ -409,6 +409,10 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	cleanSystem(req.GetSystem())
 	cleanLogsStatus(req.GetLogs())
 	nodeID := nodeIDFrom(ctx)
+	if last := s.cp.reports.last(nodeID); last != nil && withoutWorkloads(req) {
+		// It has not looked at them yet, which is not that none run.
+		req.Generation, req.Workloads = last.GetGeneration(), last.GetWorkloads()
+	}
 	// Builds first: if one cannot be recorded, the agent sends the report
 	// again.
 	if err := s.cp.settleBuilds(ctx, nodeID, s.cp.reports.builds(nodeID), req); err != nil {
@@ -423,10 +427,10 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		s.cp.log.Warn("record cron run status", "node_id", nodeID, "err", err)
 		return nil, status.Error(codes.Unavailable, "could not record cron run status; send it again")
 	}
-	before := s.cp.reports.workloads(nodeID)
+	before, addresses := s.cp.reports.workloads(nodeID), s.cp.reports.addressesOf(nodeID)
 	prunedBefore, systemBefore := s.cp.reports.lastPrune(nodeID), s.cp.reports.system(nodeID)
 	changed := s.cp.reports.set(nodeID, req, s.cp.now())
-	s.cp.meshAddressesChanged(ctx, nodeID, before, req)
+	s.cp.meshAddressesChanged(ctx, nodeID, addresses)
 	if changed {
 		s.cp.events.Publish(Event{Kind: EventService, Node: nodeID})
 	}

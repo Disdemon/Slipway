@@ -25,6 +25,9 @@ const (
 	helperStart = 15 * time.Minute
 	// careOrder is how long a command that copies no data may take.
 	careOrder = 5 * time.Minute
+	// stuckWait is how long after the older version did not start it is tried
+	// again.
+	stuckWait = 5 * time.Minute
 	// countWait is how long counting may take.
 	countWait = 30 * time.Minute
 )
@@ -35,8 +38,62 @@ type careMemory struct {
 	mu   sync.Mutex
 	jobs map[string]context.CancelFunc
 	kick chan struct{}
+	// again is when something that did not work is tried again, and how long
+	// it waited.
+	again map[string]retry
 	// run replaces running a command in a service's container, in tests.
 	run func(ctx context.Context, service string, c dbcare.Command) (string, int, error)
+}
+
+type retry struct {
+	at   time.Time
+	wait time.Duration
+}
+
+// due reports whether to try something again that did not work: after wait,
+// and each time twice as long, up to an hour.
+func (m *careMemory) due(key string, now time.Time, wait time.Duration) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, known := m.again[key]
+	if known && now.Before(r.at) {
+		return false
+	}
+	if known {
+		wait = min(2*r.wait, time.Hour)
+	}
+	if m.again == nil {
+		m.again = map[string]retry{}
+	}
+	m.again[key] = retry{now.Add(wait), wait}
+	return known
+}
+
+// waiting reports whether the next try of something is not yet.
+func (m *careMemory) waiting(key string, now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return now.Before(m.again[key].at)
+}
+
+func (m *careMemory) settled(key string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.again, key)
+}
+
+// begin takes a job, unless somebody has it.
+func (m *careMemory) begin(key string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.jobs[key] != nil {
+		return false
+	}
+	if m.jobs == nil {
+		m.jobs = map[string]context.CancelFunc{}
+	}
+	m.jobs[key] = func() {}
+	return true
 }
 
 func (m *careMemory) wake() {
@@ -252,6 +309,9 @@ func (cp *ControlPlane) sweepCare(ctx context.Context) error {
 			cp.log.Warn("give a restored database its password", "service", svc.Label(), "err", err)
 		}
 	}
+	if err := cp.sweepPending(ctx); err != nil {
+		return err
+	}
 	services, err := cp.store.Upgrading(ctx, "")
 	if err != nil {
 		return err
@@ -316,6 +376,31 @@ func (cp *ControlPlane) tendUpgrade(ctx context.Context, svc state.Service, u st
 	}
 	undo := func(why string) error { return step(state.UpgradeUndoing, why, "") }
 	running := svc.Deploy.Status == state.DeploySucceeded && up(cp.reports.workloads(svc.NodeID)[svc.WorkloadName()])
+
+	if u.Status.Active() && svc.NodeID == "" {
+		// Its server was removed, and the data with it.
+		change, err := cp.store.DropUpgradeHelper(ctx, svc.ID, u.Number)
+		if err != nil {
+			return err
+		}
+		cp.notify(change)
+		return step(state.UpgradeFailed, "Its server was removed.", "")
+	}
+	stuck := "upgrade/" + jobOf(svc, u)
+	if !svc.StuckUpgrade(u) {
+		if svc.Deploy.Status == state.DeploySucceeded {
+			cp.care.settled(stuck)
+		}
+	} else if cp.care.due(stuck, cp.now(), stuckWait) {
+		// Nobody else may start it meanwhile, and what kept it from starting
+		// may be over, such as a full disk.
+		after, change, err := cp.store.RetryUpgrade(ctx, svc.ID, u.Number, cp.now())
+		if err != nil {
+			return err
+		}
+		cp.upgradeChanged(after, change)
+		return nil
+	}
 
 	switch u.Status {
 	case state.UpgradeStarting:
@@ -407,7 +492,7 @@ func (cp *ControlPlane) tendUpgrade(ctx context.Context, svc state.Service, u st
 	}
 
 	// It is over.
-	if u.PITR != nil {
+	if u.PITR != nil && svc.NodeID != "" {
 		if err := cp.freshLog(ctx, svc, u); err != nil {
 			return err
 		}

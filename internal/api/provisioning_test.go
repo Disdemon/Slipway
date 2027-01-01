@@ -61,7 +61,7 @@ func (f *fakeControlPlane) DisableTunnel(_ context.Context, nodeID string) error
 	return nil
 }
 
-func (f *fakeControlPlane) DetachNode(_ context.Context, id string) error {
+func (f *fakeControlPlane) DetachNode(_ context.Context, id string, _ []string) error {
 	f.prov.detached = append(f.prov.detached, id)
 	return nil
 }

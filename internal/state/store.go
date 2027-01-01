@@ -165,6 +165,12 @@ type Service struct {
 	Upgrades []Upgrade `json:"upgrades,omitempty"`
 	// PasswordChangedAt is when Slipway last changed a database's password.
 	PasswordChangedAt *time.Time `json:"password_changed_at,omitempty"`
+	// PendingPasswords are new ones that the database was told to take, until
+	// it is known whether it did.
+	PendingPasswords map[string]string `json:"-"`
+	// NeedsData is set while its next deploy must find its files on the
+	// server, rather than begin with none.
+	NeedsData bool `json:"-"`
 	// Stack names the Compose stack that made the service, if one did.
 	Stack string `json:"stack,omitempty"`
 	// ReviewChanges is true when changes made to its settings in the
@@ -368,8 +374,24 @@ type Store interface {
 	// BumpGeneration raises a node's generation by one and returns it.
 	BumpGeneration(ctx context.Context, id string) (uint64, error)
 	// DeleteNode removes a node and re-places the services it ran where
-	// that is safe.
-	DeleteNode(ctx context.Context, id string) (Change, error)
+	// that is safe. It refuses while there are files on it that how does not
+	// name.
+	DeleteNode(ctx context.Context, id string, how NodeRemoval) (Change, error)
+	// NodeFiles lists the services whose files are only on a node.
+	NodeFiles(ctx context.Context, id string) ([]StayingFiles, error)
+	// LeftDatabases lists the deleted databases of an environment whose files
+	// are still on a server, the newest first.
+	LeftDatabases(ctx context.Context, project, env string) ([]LeftDatabase, error)
+	// UseLeftDatabase makes a database named name, or as it was named, on the
+	// files that a deleted one left. nodeID says where they are, if its server
+	// was removed since.
+	UseLeftDatabase(ctx context.Context, project, env, id, name, nodeID string, now time.Time) (Service, Change, error)
+	// SaveAddresses records where a node's workloads are reached, by workload,
+	// in place of what it said before.
+	SaveAddresses(ctx context.Context, nodeID string, addresses map[string]string) error
+	// Addresses returns where workloads were reached last, by node and
+	// workload.
+	Addresses(ctx context.Context) (map[string]map[string]string, error)
 	// NodeServices returns a node and the services placed on it.
 	NodeServices(ctx context.Context, id string) (Node, []Service, error)
 
@@ -1155,6 +1177,17 @@ type Store interface {
 	// again on the new data; with keep only the latter.
 	UpgradeLog(ctx context.Context, serviceID string) ([]string, error)
 	LogAfresh(ctx context.Context, serviceID string, number int, keep bool, now time.Time) (Change, error)
+	// RetryUpgrade deploys the version again that an upgrade went back to,
+	// when that did not start.
+	RetryUpgrade(ctx context.Context, serviceID string, number int, now time.Time) (Service, Change, error)
+	// PendPasswords writes down the passwords a database is about to be told
+	// to take, so that they are known whatever happens next. ErrConflict: others
+	// are written down already.
+	PendPasswords(ctx context.Context, svc Service, secrets map[string]string) error
+	// PasswordsPending lists the databases with such passwords.
+	PasswordsPending(ctx context.Context) ([]Service, error)
+	// ForgetPending forgets them, once the database's passwords are known.
+	ForgetPending(ctx context.Context, serviceID string) error
 	// SetDatabasePasswords records the passwords a database has now, and
 	// deploys it and the services that use them.
 	SetDatabasePasswords(ctx context.Context, project, env, name string, secrets map[string]string, now time.Time) (Service, Change, error)

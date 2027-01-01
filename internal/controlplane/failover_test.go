@@ -381,7 +381,7 @@ func TestFailoverGivesUp(t *testing.T) {
 func TestFailoverReplacesALostServer(t *testing.T) {
 	g := newCopyRig(t)
 	g.turnOn()
-	if err := g.cp.RemoveNode(context.Background(), "n1"); !errors.Is(err, state.ErrConflict) {
+	if err := g.cp.RemoveNode(context.Background(), "n1", nil); !errors.Is(err, state.ErrConflict) {
 		t.Fatalf("removed the main copy's server: %v", err)
 	}
 	g.lose("n2")
@@ -409,7 +409,7 @@ func TestFailoverReplacesALostServer(t *testing.T) {
 	g.stage(state.FailoverOn)
 	// A server that was removed is replaced without its name.
 	g.lose("n3")
-	if err := g.cp.RemoveNode(context.Background(), "n3"); err != nil {
+	if err := g.cp.RemoveNode(context.Background(), "n3", nil); err != nil {
 		t.Fatal(err)
 	}
 	g.back("n2")

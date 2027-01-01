@@ -203,6 +203,7 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/projects/{project}/services/{name}/upgrade":                "database.upgrade_cancel",
 	"POST /api/v1/projects/{project}/services/{name}/upgrade/back":             "database.upgrade_back",
 	"DELETE /api/v1/projects/{project}/services/{name}/upgrade/left":           "database.upgrade_clean",
+	"POST /api/v1/projects/{project}/left-databases/{id}":                      "database.use_left",
 	"PUT /api/v1/projects/{project}/services/{name}/pool":                      "database.pool_on",
 	"DELETE /api/v1/projects/{project}/services/{name}/pool":                   "database.pool_off",
 	"PUT /api/v1/projects/{project}/services/{name}/pitr":                      "pitr.settings",

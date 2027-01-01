@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,5 +109,46 @@ func TestDatabaseCareEndpoints(t *testing.T) {
 	}
 	if rec := serve(t, f, http.MethodPost, db+"/upgrade", `{"version":"18"}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("a wrong name: %d", rec.Code)
+	}
+}
+
+func (f *fakeControlPlane) NodeRemoval(_ context.Context, id string) (controlplane.NodeRemoval, error) {
+	if id != "node-1" {
+		return controlplane.NodeRemoval{}, controlplane.ErrNotFound
+	}
+	return controlplane.NodeRemoval{Destroys: true, Files: []state.StayingFiles{{Label: "shop/db", Database: true}}}, nil
+}
+
+func (f *fakeControlPlane) LeftDatabases(_ context.Context, project, env string) ([]state.LeftDatabase, error) {
+	return []state.LeftDatabase{{ID: "left_1", Name: "db-" + project + "-" + env}}, nil
+}
+
+func (f *fakeControlPlane) UseLeftDatabase(_ context.Context, project, env, id, name, node string) (controlplane.ServiceView, error) {
+	if id != "left_1" {
+		return controlplane.ServiceView{}, controlplane.ErrNotFound
+	}
+	return controlplane.ServiceView{Service: state.Service{Project: project, Environment: env, Name: name, NodeID: node}}, nil
+}
+
+// What a server or a deleted database leaves behind is named before it goes,
+// and can be used again.
+func TestLeftDataRoutes(t *testing.T) {
+	f := &fakeControlPlane{}
+	if rec := serve(t, f, http.MethodGet, "/api/v1/nodes/node-1/removal", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"label":"shop/db"`) {
+		t.Fatalf("removal: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodDelete, "/api/v1/nodes/node-1?losing=shop%2Fdb,shop%2Ffiles", ""); rec.Code != http.StatusNoContent ||
+		!slices.Equal(f.losing, []string{"shop/db", "shop/files"}) {
+		t.Fatalf("remove: %d %q", rec.Code, f.losing)
+	}
+	left := "/api/v1/projects/shop/left-databases"
+	if rec := serve(t, f, http.MethodGet, left+"?environment=staging", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "db-shop-staging") {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, left+"/left_1", `{"name":"db2","node":"n1"}`); rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"name":"db2"`) {
+		t.Fatalf("use: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, left+"/nope", `{}`); rec.Code != http.StatusNotFound {
+		t.Fatalf("use an unknown one: %d", rec.Code)
 	}
 }

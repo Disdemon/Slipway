@@ -213,7 +213,7 @@ func TestSpreadReplicas(t *testing.T) {
 func TestRemovedNodeReplacesReplica(t *testing.T) {
 	s := replicaSetup(t, 3)
 	scale(t, s, "web", 2)
-	if _, err := s.DeleteNode(ctx, "n2"); err != nil {
+	if _, err := s.DeleteNode(ctx, "n2", NodeRemoval{}); err != nil {
 		t.Fatal(err)
 	}
 	svc, _ := s.GetService(ctx, "shop", "", "web")

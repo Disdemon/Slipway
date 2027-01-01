@@ -374,6 +374,17 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	if cp.imageDigest == nil {
 		cp.imageDigest = cp.lookupDigest
 	}
+	// Before any agent asks: a server told of no addresses would forget how
+	// to reach what runs on the others.
+	if store != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		known, err := store.Addresses(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("where workloads are reached: %w", err)
+		}
+		cp.reports.addresses = known
+	}
 	return cp, nil
 }
 
@@ -607,20 +618,45 @@ type NodeCloud struct {
 // RemoveNode deletes a node. Its open stream ends and its certificate is
 // refused from then on.
 // A server Slipway made at a cloud provider is destroyed there once its
-// services run elsewhere.
-func (cp *ControlPlane) RemoveNode(ctx context.Context, id string) error {
-	return cp.removeNode(ctx, id, false)
+// services run elsewhere. Those with files on it do not move: it is refused
+// unless losing names each of them.
+func (cp *ControlPlane) RemoveNode(ctx context.Context, id string, losing []string) error {
+	return cp.removeNode(ctx, id, losing, false)
 }
 
 // DetachNode removes a node like RemoveNode, but keeps a cloud server
 // running at its provider: Slipway forgets it.
-func (cp *ControlPlane) DetachNode(ctx context.Context, id string) error {
-	return cp.removeNode(ctx, id, true)
+func (cp *ControlPlane) DetachNode(ctx context.Context, id string, losing []string) error {
+	return cp.removeNode(ctx, id, losing, true)
 }
 
-func (cp *ControlPlane) removeNode(ctx context.Context, id string, keep bool) error {
-	server, moving := cp.beforeRemoveNode(ctx, id)
-	change, err := cp.store.DeleteNode(ctx, id)
+// NodeRemoval is what removing a server would do to the files on it.
+type NodeRemoval struct {
+	// Destroys is set when the server and its disk go too, unless it is kept.
+	Destroys bool `json:"destroys"`
+	// Files are the services whose files are only there.
+	Files []state.StayingFiles `json:"files"`
+}
+
+// NodeRemoval says what removing a node would do.
+func (cp *ControlPlane) NodeRemoval(ctx context.Context, id string) (NodeRemoval, error) {
+	if _, _, err := cp.store.NodeServices(ctx, id); err != nil {
+		return NodeRemoval{}, err
+	}
+	server, _, err := cp.beforeRemoveNode(ctx, id)
+	if err != nil {
+		return NodeRemoval{}, err
+	}
+	files, err := cp.store.NodeFiles(ctx, id)
+	return NodeRemoval{Destroys: server != nil, Files: files}, err
+}
+
+func (cp *ControlPlane) removeNode(ctx context.Context, id string, losing []string, keep bool) error {
+	server, moving, err := cp.beforeRemoveNode(ctx, id)
+	if err != nil {
+		return err
+	}
+	change, err := cp.store.DeleteNode(ctx, id, state.NodeRemoval{Losing: losing, Destroyed: server != nil && !keep})
 	if err != nil {
 		return err
 	}

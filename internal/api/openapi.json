@@ -5499,6 +5499,35 @@
     ],
     "type": "object"
    },
+   "LeftDatabase": {
+    "description": "A deleted database whose files are still on its server.",
+    "properties": {
+     "database": {
+      "$ref": "#/components/schemas/Database"
+     },
+     "deleted_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "node_id": {
+      "description": "The server with the files; empty once that was removed.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "database",
+     "deleted_at",
+     "id",
+     "name"
+    ],
+    "type": "object"
+   },
    "LeftOut": {
     "description": "A secret that is not as the store has it.",
     "properties": {
@@ -6714,6 +6743,27 @@
      "kept",
      "platform",
      "title"
+    ],
+    "type": "object"
+   },
+   "NodeRemoval": {
+    "description": "What removing a server would do to the files on it.",
+    "properties": {
+     "destroys": {
+      "description": "Set when the server and its disk go too, unless it is kept.",
+      "type": "boolean"
+     },
+     "files": {
+      "description": "The services whose files are only there.",
+      "items": {
+       "$ref": "#/components/schemas/StayingFiles"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "destroys",
+     "files"
     ],
     "type": "object"
    },
@@ -11324,6 +11374,46 @@
     ],
     "type": "object"
    },
+   "StayingFiles": {
+    "description": "A service with files on a server, which do not go with it when the server is removed.",
+    "properties": {
+     "backed_up_at": {
+      "description": "When it was last backed up, if it was.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "database": {
+      "type": "boolean"
+     },
+     "environment": {
+      "type": "string"
+     },
+     "label": {
+      "description": "Names the service, as people see it.",
+      "type": "string"
+     },
+     "old_copy": {
+      "description": "Set when the service runs elsewhere, and a move left a copy here that may be the only one with what is in it.",
+      "type": "boolean"
+     },
+     "project": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "environment",
+     "label",
+     "project",
+     "service"
+    ],
+    "type": "object"
+   },
    "Step": {
     "description": "One tool call of a plan. Only the arguments its tool reads are set.",
     "properties": {
@@ -12470,6 +12560,10 @@
    "Upgrade": {
     "description": "One move of a database to a newer version, or a practice of it.",
     "properties": {
+     "away": {
+      "description": "Set when the old data is on a server that the database has left since, so that it cannot go back to it.",
+      "type": "boolean"
+     },
      "cleanup": {
       "description": "The state of the data that is left over, CopyKept or CopyDeleting: the old data after an upgrade, the newer after going back.",
       "type": "string"
@@ -17382,6 +17476,7 @@
   },
   "/api/v1/nodes/{id}": {
    "delete": {
+    "description": "Refused while services have files on it, as those do not move by themselves: move or delete them first, or name them in losing.",
     "operationId": "removeServer",
     "parameters": [
      {
@@ -17397,6 +17492,14 @@
       "description": "true keeps a cloud server running at its provider.",
       "in": "query",
       "name": "keep",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The services whose files on it may be lost, as GET /nodes/{id}/removal labels them, separated by commas.",
+      "in": "query",
+      "name": "losing",
       "schema": {
        "type": "string"
       }
@@ -17820,6 +17923,50 @@
      }
     },
     "summary": "Clean up a server's old images",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/nodes/{id}/removal": {
+   "get": {
+    "description": "files are the services whose files are only there. destroys is set for a server Slipway made, whose disk goes too unless it is kept.",
+    "operationId": "seeWhatRemovingServerWouldDo",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NodeRemoval"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "See what removing a server would do",
     "tags": [
      "Servers"
     ],
@@ -19763,6 +19910,150 @@
     "summary": "Change an environment's settings",
     "tags": [
      "Projects and environments"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/left-databases": {
+   "get": {
+    "operationId": "listDeletedDatabasesWhoseFilesAreStillThere",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "databases": {
+           "items": {
+            "$ref": "#/components/schemas/LeftDatabase"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "databases"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List deleted databases whose files are still there",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/left-databases/{id}": {
+   "post": {
+    "description": "With its version, settings and passwords, on the server the files are on.",
+    "operationId": "makeDatabaseOnFilesDeletedOneLeft",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Its ID, as in the list.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "name": "db"
+       },
+       "schema": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "node": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It was made."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Make a database on the files a deleted one left",
+    "tags": [
+     "Databases, files and backups"
     ],
     "x-role": "Developer"
    }
@@ -31390,6 +31681,8 @@
     "cancelMoveToNewerVersion",
     "goBackToOlderVersion",
     "deleteDataMoveLeftBehind",
+    "listDeletedDatabasesWhoseFilesAreStillThere",
+    "makeDatabaseOnFilesDeletedOneLeft",
     "showDatabaseConnectionPool",
     "putConnectionPoolInFrontOfDatabase",
     "removeDatabaseConnectionPool",
@@ -31527,6 +31820,7 @@
     "listServers",
     "makeTokenToAddServer",
     "removeServer",
+    "seeWhatRemovingServerWouldDo",
     "letServerRunBuilds",
     "stopServerRunningBuilds",
     "letVisitorsInThroughCloudflareTunnel",

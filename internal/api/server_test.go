@@ -83,6 +83,7 @@ type fakeControlPlane struct {
 	gotTTL      time.Duration
 	gotUses     int
 	removed     string
+	losing      []string
 	setSpec     workload.Spec
 
 	ruledHost    string
@@ -262,9 +263,12 @@ func (f *fakeControlPlane) ListNodes(context.Context) ([]controlplane.NodeStatus
 	return []controlplane.NodeStatus{{Node: state.Node{ID: "node-1", Hostname: "web-1"}, Connected: true}}, nil
 }
 
-func (f *fakeControlPlane) RemoveNode(_ context.Context, id string) error {
+func (f *fakeControlPlane) RemoveNode(_ context.Context, id string, losing []string) error {
 	if id != "node-1" {
 		return controlplane.ErrNotFound
+	}
+	if id == "node-1" {
+		f.losing = losing
 	}
 	f.removed = id
 	return nil

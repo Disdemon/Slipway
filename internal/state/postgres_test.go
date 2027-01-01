@@ -419,7 +419,7 @@ func TestNodeRemoval(t *testing.T) {
 		t.Fatal("test setup: nothing on n1")
 	}
 
-	change, err := s.DeleteNode(ctx, "n1")
+	change, err := s.DeleteNode(ctx, "n1", NodeRemoval{Losing: []string{"default/db"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestNodeRemoval(t *testing.T) {
 	if !slices.Equal(change.Nodes, []string{"n2"}) {
 		t.Fatalf("change = %+v", change)
 	}
-	if _, err := s.DeleteNode(ctx, "n1"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.DeleteNode(ctx, "n1", NodeRemoval{}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
 }
@@ -449,7 +449,7 @@ func TestStatefulServiceWaitsUntilPinned(t *testing.T) {
 	if db.NodeID != "n1" {
 		t.Fatal("db not placed")
 	}
-	if _, err := s.DeleteNode(ctx, "n1"); err != nil {
+	if _, err := s.DeleteNode(ctx, "n1", NodeRemoval{Losing: []string{"default/db"}}); err != nil {
 		t.Fatal(err)
 	}
 	enroll(t, s, "n2", t0)

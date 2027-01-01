@@ -360,3 +360,40 @@ func (s *PostgresStore) RefreshResolved(ctx context.Context, reason string, now 
 	})
 	return change, err
 }
+
+// SaveAddresses implements Store.
+func (s *PostgresStore) SaveAddresses(ctx context.Context, nodeID string, addresses map[string]string) error {
+	names := slices.Sorted(maps.Keys(addresses))
+	values := make([]string, len(names))
+	for i, n := range names {
+		values[i] = addresses[n]
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "DELETE FROM workload_addresses WHERE node_id = $1", nodeID); err != nil {
+			return err
+		}
+		// A node that was removed just now has none to keep.
+		_, err := tx.Exec(ctx, `INSERT INTO workload_addresses (node_id, workload, address)
+			SELECT n.id, a.workload, a.address FROM nodes n, unnest($2::text[], $3::text[]) AS a (workload, address) WHERE n.id = $1`,
+			nodeID, names, values)
+		return err
+	})
+}
+
+// Addresses implements Store.
+func (s *PostgresStore) Addresses(ctx context.Context) (map[string]map[string]string, error) {
+	rows, err := s.pool.Query(ctx, "SELECT node_id, workload, address FROM workload_addresses")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]map[string]string{}
+	var node, workload, address string
+	_, err = pgx.ForEachRow(rows, []any{&node, &workload, &address}, func() error {
+		if out[node] == nil {
+			out[node] = map[string]string{}
+		}
+		out[node][workload] = address
+		return nil
+	})
+	return out, err
+}

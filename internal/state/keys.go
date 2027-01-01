@@ -29,6 +29,8 @@ const (
 	labelDeployLink    = "services.deploy_link_secret"
 	labelPublicKey     = "services.public_key"
 
+	labelPendingPasswords = "services.pending_passwords"
+
 	labelAppClientSecret  = "github_app.client_secret"
 	labelAppPrivateKey    = "github_app.private_key"
 	labelAppWebhookSecret = "github_app.webhook_secret"
