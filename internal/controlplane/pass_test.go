@@ -47,6 +47,13 @@ func (b brokenStore) SecretStores(ctx context.Context) ([]state.StoreToSync, err
 	return b.Store.SecretStores(ctx)
 }
 
+func (b brokenStore) CronAlerts(ctx context.Context) ([]state.CronAlert, error) {
+	if err := b.ask("cron alerts"); err != nil {
+		return nil, err
+	}
+	return b.Store.CronAlerts(ctx)
+}
+
 func (b brokenStore) EnrollNode(ctx context.Context, tokenID, secret string, now time.Time, n state.Node) (state.Change, error) {
 	if err := b.ask("enroll"); err != nil {
 		return state.Change{}, err

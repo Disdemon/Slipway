@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -292,5 +293,62 @@ func TestBytesText(t *testing.T) {
 		if got := bytesText(n); got != want {
 			t.Errorf("bytesText(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+// A rule that cannot be looked at keeps its alerts, and the others go on.
+func TestAlertsWithoutOneRule(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	cp, _ := observeSetup(t, &now)
+	ctx := t.Context()
+	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true, true, true)
+	away := errors.New("canceling statement due to statement timeout")
+	broken := true
+	cp.store = brokenStore{cp.store, func(what string) error {
+		if broken && (what == "secret stores" || what == "cron alerts") {
+			return away
+		}
+		return nil
+	}}
+	if _, _, err := cp.store.FireAlert(ctx, state.Alert{Rule: RuleCronFailed, Key: "job", Subject: "shop/web cron nightly", Project: "shop"}, now); err != nil {
+		t.Fatal(err)
+	}
+	firing := func() (out []string) {
+		t.Helper()
+		list, err := cp.ListAlerts(ctx, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range list {
+			out = append(out, a.Rule)
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	reportWeb(cp, agentv1.WorkloadState_WORKLOAD_STATE_FAILED, now)
+	for range 2 {
+		if err := cp.CheckAlerts(ctx); !errors.Is(err, away) {
+			t.Errorf("what went wrong is not told: %v", err)
+		}
+		now = now.Add(AlertGrace)
+	}
+	if got := firing(); !slices.Equal(got, []string{RuleCronFailed, RuleServiceDown}) {
+		t.Errorf("firing without two of the rules: %v", got)
+	}
+	broken = false
+	if err := cp.CheckAlerts(ctx); err != nil {
+		t.Error(err)
+	}
+	if got := firing(); !slices.Equal(got, []string{RuleServiceDown}) {
+		t.Errorf("firing once they are back: %v", got)
+	}
+
+	// How long a condition has held is not forgotten either.
+	var s alertState
+	s.held(now, map[string]bool{}, "uptime_down|check|1", time.Hour)
+	s.forgetOthers(map[string]bool{}, map[string]bool{RuleUptimeDown: true})
+	if !s.held(now.Add(time.Hour), map[string]bool{}, "uptime_down|check|1", time.Hour) {
+		t.Error("a round without the rule starts its wait again")
 	}
 }
