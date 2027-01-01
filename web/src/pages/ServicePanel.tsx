@@ -119,8 +119,10 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   // The service that failed and that this one waits for.
   const blocker = s.deploy.status === 'pending' ? s.waits?.find((w) => w.state === 'failed')?.service : undefined
 
-  // A healthy service says so beside its name; anything else gets a box.
-  const calm = health.tone === 'ok' || (health.tone === 'busy' && !health.detail)
+  // What is well or under way is said beside its name, in the same lines, so
+  // that a deploy moves nothing. Anything else gets a box.
+  const calm = health.tone === 'ok' || health.tone === 'busy'
+  const underWay = health.tone === 'busy' && !activeMove(s) ? health.detail : undefined
   const canRedeploy = !!s.spec.image && !activeMove(s)
   const redeploy: Action = {
     title: s.spec.once ? `Run ${s.name} again?` : `Redeploy ${s.name}?`,
@@ -187,15 +189,15 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-3">
               <h2 className="truncate text-xl font-semibold tracking-tight">{s.name}</h2>
-              {calm && <span className="shrink-0 text-xs"><Status tone={health.tone}>{health.label}</Status></span>}
+              <span role="status" title={calm ? health.label : undefined} className="max-w-[65%] shrink-0 text-xs empty:hidden">{calm && <Status tone={health.tone}>{health.label}</Status>}</span>
             </div>
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <div className="mt-1 flex min-w-0 items-center gap-x-3 gap-y-1 text-xs max-sm:flex-wrap">
               {s.domains[0] ? (
-                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
+                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-1 text-zinc-200 hover:text-accent-strong sm:max-w-[60%] sm:shrink-0">
                   <span className="truncate">{s.domains[0].host}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
               ) : s.path_of?.[0] ? (
-                <a href={`https://${s.path_of[0].host}${s.path_of[0].path}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
+                <a href={`https://${s.path_of[0].host}${s.path_of[0].path}`} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-1 text-zinc-200 hover:text-accent-strong sm:max-w-[60%] sm:shrink-0">
                   <span className="truncate">{s.path_of[0].host}{s.path_of[0].path}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
               ) : deploy && (!s.database || isStorage(s)) && !s.spec.once && (
@@ -203,7 +205,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
                   <Icon name="plus" className="size-3.5" />Add a domain
                 </button>
               )}
-              <span className="truncate text-zinc-500">{sourceOf(s) || 'no image yet'}</span>
+              <span className="truncate text-zinc-500 max-sm:basis-full" title={underWay || sourceOf(s)}>{underWay || sourceOf(s) || 'no image yet'}</span>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:w-full">
@@ -231,7 +233,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           </div>
           <span className="flex shrink-0 items-center"><FullButton /><CloseButton onClose={onClose} /></span>
         </div>
-        {!calm && (!activeMove(s) || activeMove(s)?.status === 'preparing') && <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
+        {!calm && !(activeMove(s) && activeMove(s)?.status !== 'preparing') && <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
           onDiagnose={deploy && health.tone === 'bad' && !plan ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined}
           onLimit={deploy && !plan && /out of memory/.test(health.detail ?? '') ? () => {
             go('settings')

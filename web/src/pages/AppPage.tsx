@@ -265,6 +265,30 @@ function Notes({ lines }: { lines: string[] }) {
   )
 }
 
+const addressName = (t: Template, key: string) => key === 'domain' ? t.name : key.replace(/_/g, '-')
+
+// useFreeAddresses finds an address that needs no DNS for each domain an app
+// must have, so that it can be deployed as it is.
+function useFreeAddresses(t: Template, project: string, env: string): Record<string, string> {
+  const [found, setFound] = useState<{ at: string; hosts: Record<string, string> }>({ at: '', hosts: {} })
+  const at = project && `${project}/${env}`
+  useEffect(() => {
+    const keys = t.inputs.filter((i) => i.kind === 'domain' && !i.optional && !i.default).map((i) => i.key)
+    if (!at || !keys.length) return
+    let stale = false
+    // The name of a new project may still be being typed.
+    const timer = window.setTimeout(() => {
+      Promise.all(keys.map(async (k) => [k, (await api.freeDomain(project, env, addressName(t, k)).catch(() => undefined))?.host ?? '']))
+        .then((list) => !stale && setFound({ at, hosts: Object.fromEntries(list) }))
+    }, 250)
+    return () => {
+      stale = true
+      window.clearTimeout(timer)
+    }
+  }, [t, at, project, env])
+  return found.at === at ? found.hosts : {}
+}
+
 const select = 'h-9 w-full rounded-lg border border-line-strong/70 bg-canvas px-2.5 text-sm text-zinc-100 hover:border-line-strong focus:border-accent focus:outline-none'
 
 function Deploy({ t }: { t: Template }) {
@@ -274,7 +298,7 @@ function Deploy({ t }: { t: Template }) {
   const [picked, setPicked] = useState(from.project)
   const [environment, setEnvironment] = useState(from.env || PRODUCTION)
   const [fresh, setFresh] = useState<string>()
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(t.inputs.map((i) => [i.key, i.default ?? ''])))
+  const [typed, setValues] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState<{ d: TemplateDeploy; project: string; env: string; hosts: string[]; ip?: string } | null>(null)
@@ -291,6 +315,8 @@ function Deploy({ t }: { t: Template }) {
   const taken = making ? undefined : data?.services.find((s) => s.project === picked && s.environment === env && [...t.services, ...(t.databases ?? [])].includes(s.name))
   const made = isOwn(t) ? [...new Set(Object.values(t.made ?? {}).flat())] : []
   const nameTaken = making && projects.some((p) => p.name === target)
+  const offered = useFreeAddresses(t, data ? target : '', env)
+  const values: Record<string, string> = Object.fromEntries(t.inputs.map((i) => [i.key, typed[i.key] ?? (i.default || offered[i.key] || '')]))
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -378,10 +404,11 @@ function Deploy({ t }: { t: Template }) {
               <Field label={i.optional ? `${i.label} (optional)` : i.label} hint={i.kind === 'domain' && values[i.key]?.endsWith('.sslip.io') ? domainHint(values[i.key]) : i.hint}>
                 <Input className="h-9" mono={i.kind === 'domain'} type={i.kind === 'email' ? 'email' : i.kind === 'secret' ? 'password' : 'text'} autoComplete={i.kind === 'secret' ? 'new-password' : undefined} value={values[i.key] ?? ''} required={!i.optional}
                   placeholder={i.kind === 'domain' ? `${i.key === 'domain' ? t.name : i.key.replace(/_domain\d*$/, '').replace(/_/g, '-')}.example.com` : i.kind === 'email' ? 'you@example.com' : ''}
-                  onChange={(e) => setValues({ ...values, [i.key]: i.kind === 'domain' ? e.target.value.toLowerCase() : e.target.value })} />
+                  onFocus={(e) => i.kind === 'domain' && typed[i.key] === undefined && e.target.select()}
+                  onChange={(e) => setValues((v) => ({ ...v, [i.key]: i.kind === 'domain' ? e.target.value.toLowerCase() : e.target.value }))} />
               </Field>
               {i.kind === 'domain' && !values[i.key] && target && (
-                <FreeAddress project={target} env={env} name={i.key === 'domain' ? t.name : i.key.replace(/_/g, '-')} onPick={(host) => setValues((v) => ({ ...v, [i.key]: host }))} />
+                <FreeAddress project={target} env={env} name={addressName(t, i.key)} onPick={(host) => setValues((v) => ({ ...v, [i.key]: host }))} />
               )}
             </div>
           ))}
