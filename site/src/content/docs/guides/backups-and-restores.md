@@ -31,16 +31,34 @@ slip backups restore --yes --project shop db 4
 slip backups download --project shop db 4    # print a link, good for 15 minutes
 ```
 
+- A backup of a PostgreSQL, MySQL or MariaDB server holds **every database** on it, not only the app's, and its line in the list names them. A restore brings all of them back, and makes those that are gone.
 - A schedule is hourly, daily or weekly, and keeps the last 7 by default.
 - Retention only removes scheduled backups. Backups you make by hand stay.
 - The server dumps the database inside its container and uploads it through a link slipd signs for that one file, so the bucket's keys stay with slipd.
-- A restore replaces the database's data with the backup. It loses what changed since.
-- A backup is made on the server's disk first, so it needs as much free disk as the compressed backup is large. It has six hours to finish.
+- A restore replaces the databases' data with the backup. It loses what changed since. Databases made after the backup are left alone.
+- A backup is made on the server's disk first, so it needs as much free disk as the compressed backup is large. For several PostgreSQL databases, add the size of the largest one's dump. It has six hours to finish.
+- If the connection to the bucket drops, the upload is sent again a few times. A scheduled backup that still fails is made again half an hour later, up to three times, before it waits for its next turn.
 - A backup over 1 GiB is uploaded in parts. If the connection drops, only the part it was sending is sent again. A server whose agent is older uploads in one go, which storage only takes up to 5 GiB: upgrade the server for larger ones.
 - If the bucket's key is limited to certain actions, also allow `s3:AbortMultipartUpload` and `s3:ListBucketMultipartUploads`. Slipway uses them to clean up after an upload that was cut off.
 - A failed backup sends the **backup_failed** alert. See [Logs, metrics and alerts](/guides/logs-metrics-alerts/).
 
 Objects are named `<prefix><project>/<environment>/<service>/<time>-<n>.<ext>.gz`, so you can browse and restore them by hand.
+
+**What is not in a database backup:** database users and their passwords. In PostgreSQL everything that is restored belongs to the database's own user. What other users may do comes back only while those users are there; if one is missing, the backup's line says so, and you give the rights again. A PostgreSQL database that lets nobody connect cannot be backed up, and the backup names it.
+
+Backups made before a server was upgraded to this version hold only the app's database. They restore as before.
+
+### Open one without Slipway
+
+A PostgreSQL backup of one database is a `pg_dump` in its custom format. One of several is a tar archive with such a file for each database, although its name also ends in `.dump.gz`:
+
+```sh
+gunzip shop.dump.gz
+tar -xf shop.dump                                # only if it holds several databases
+pg_restore --no-owner -d app app.dump
+```
+
+Characters such as spaces in a database's name are written as in a web address, `%20`. A MySQL or MariaDB backup is plain SQL with all databases in it: `gunzip -c shop.sql.gz | mysql`.
 
 ## Volume backups
 
@@ -57,6 +75,8 @@ slip backups restore --yes --project shop uploads 4
 - A file that disappears while a running service is copied is noted on the backup. A file that cannot be read fails it.
 - Once a week a backup also checks the repository. If the check fails, the backup is marked failed.
 - A restore **backs up what is there first**. If that safety backup fails, the restore changes nothing. Then it stops the service, replaces the volumes' contents and starts it again. To undo a restore, restore the safety backup.
+- If the server's agent restarts in the middle of a restore, the service stays stopped and the restore runs again. It does not start on files that are half there.
+- A failed backup of volumes sends the **backup_failed** alert too.
 - Safety backups are not counted in retention and are not removed by it.
 - Download gives a `.tar.gz` with a folder per volume. The service's server makes it, so it must be connected.
 - Deleting a service keeps its backups in the bucket.
@@ -88,7 +108,7 @@ Slipway's backup number is each snapshot's tag, such as `slipway-4`. Only read f
 Every database's newest backup is restored and checked each day.
 
 - The backup is restored into a throwaway container on the database's own server, with no network.
-- The drill checks that the copy has the same number of tables and about as many rows.
+- The drill checks that the copy has the same number of tables and about as many rows, in all its databases together.
 - You can add your own query that must return true or a number above 0.
 - A failed drill turns the badge red and sends **Restore drill failed**. The **Database** tab shows when a restore was last verified.
 
@@ -107,6 +127,7 @@ PostgreSQL databases can also be restored to any minute of the last 7 days by de
 
 - Slipway ships the write-ahead log to your bucket about every minute, and takes a base backup each night.
 - Turning it on restarts the database.
+- If a piece of the log never reached the bucket, the **Database** tab and `slip pitr` say which times you cannot restore to. Slipway then makes a new base backup at once, and every time after it can be restored to again.
 - A restore goes into a new database beside the old one, never over it.
 - `slip pitr switch` then points the services at the new database and redeploys them. The old database stays until you remove it.
 
@@ -126,4 +147,5 @@ slip pitr off --project shop db                        # what was shipped expire
 - [ADR-037: Volume backups](/adr/0037-volume-backups/)
 - [ADR-090: Volume backups with restic](/adr/0090-restic-volume-backups/)
 - [ADR-042: Restore drills and point-in-time recovery](/adr/0042-restore-drills-and-pitr/)
+- [ADR-127: Backups of every database on a server](/adr/0127-backups-of-every-database/)
 - [ADR-030: Control-plane backup](/adr/0030-control-plane-backup/)

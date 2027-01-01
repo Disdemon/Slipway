@@ -10982,7 +10982,10 @@ type BackupStatus struct {
 	// The snapshots of ResticJobResponse.forget that are gone now.
 	Forgotten []string `protobuf:"bytes,10,rep,name=forgotten,proto3" json:"forgotten,omitempty"`
 	// The repository was checked and is sound.
-	Checked       bool `protobuf:"varint,11,opt,name=checked,proto3" json:"checked,omitempty"`
+	Checked bool `protobuf:"varint,11,opt,name=checked,proto3" json:"checked,omitempty"`
+	// For a PostgreSQL, MySQL or MariaDB backup: the databases in it. An agent
+	// that says none backed up only the app's.
+	Databases     []string `protobuf:"bytes,12,rep,name=databases,proto3" json:"databases,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11092,6 +11095,13 @@ func (x *BackupStatus) GetChecked() bool {
 		return x.Checked
 	}
 	return false
+}
+
+func (x *BackupStatus) GetDatabases() []string {
+	if x != nil {
+		return x.Databases
+	}
+	return nil
 }
 
 // CronRun is one run of a cron job: a fresh container from a workload's
@@ -11738,7 +11748,10 @@ type GetBackupURLRequest struct {
 	Number   uint64                 `protobuf:"varint,2,opt,name=number,proto3" json:"number,omitempty"`
 	// For an upload: how many bytes it has. An agent that says so also uploads
 	// in parts when it is given a MultipartUpload. 0 when it does not say.
-	Size          uint64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	Size uint64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	// The agent restores and counts a backup of several databases. slipd gives
+	// no such backup to an agent that does not say so.
+	EveryDatabase bool `protobuf:"varint,4,opt,name=every_database,json=everyDatabase,proto3" json:"every_database,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11792,6 +11805,13 @@ func (x *GetBackupURLRequest) GetSize() uint64 {
 		return x.Size
 	}
 	return 0
+}
+
+func (x *GetBackupURLRequest) GetEveryDatabase() bool {
+	if x != nil {
+		return x.EveryDatabase
+	}
+	return false
 }
 
 type GetBackupURLResponse struct {
@@ -13641,7 +13661,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\tlast_sent\x18\x02 \x01(\x03R\blastSent\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x12\n" +
 	"\x04sent\x18\x04 \x01(\x04R\x04sent\x12\x18\n" +
-	"\adropped\x18\x05 \x01(\x04R\adropped\"\xe4\x02\n" +
+	"\adropped\x18\x05 \x01(\x04R\adropped\"\x82\x03\n" +
 	"\fBackupStatus\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x04R\x06number\x123\n" +
@@ -13654,7 +13674,8 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x05added\x18\t \x01(\x04R\x05added\x12\x1c\n" +
 	"\tforgotten\x18\n" +
 	" \x03(\tR\tforgotten\x12\x18\n" +
-	"\achecked\x18\v \x01(\bR\achecked\"\x92\x02\n" +
+	"\achecked\x18\v \x01(\bR\achecked\x12\x1c\n" +
+	"\tdatabases\x18\f \x03(\tR\tdatabases\"\x92\x02\n" +
 	"\aCronRun\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x10\n" +
 	"\x03job\x18\x02 \x01(\tR\x03job\x12\x16\n" +
@@ -13704,11 +13725,12 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x04R\x06number\".\n" +
 	"\x16GetBuildSourceResponse\x12\x14\n" +
-	"\x05chunk\x18\x01 \x01(\fR\x05chunk\"]\n" +
+	"\x05chunk\x18\x01 \x01(\fR\x05chunk\"\x84\x01\n" +
 	"\x13GetBackupURLRequest\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x04R\x06number\x12\x12\n" +
-	"\x04size\x18\x03 \x01(\x04R\x04size\"\x96\x01\n" +
+	"\x04size\x18\x03 \x01(\x04R\x04size\x12%\n" +
+	"\x0eevery_database\x18\x04 \x01(\bR\reveryDatabase\"\x96\x01\n" +
 	"\x14GetBackupURLResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12+\n" +
 	"\x03wal\x18\x02 \x03(\v2\x19.slipway.agent.v1.WALFileR\x03wal\x12?\n" +

@@ -34,6 +34,10 @@ func (d *fakeDocker) ListContainers(_ context.Context, labels map[string]string)
 }
 
 func (d *fakeDocker) Exec(_ context.Context, id string, cmd, _ []string, stdout, stderr io.Writer) (int, error) {
+	if cmd[len(cmd)-1] == "databases" {
+		io.WriteString(stdout, "db 617070\n") // app
+		return 0, nil
+	}
 	d.mu.Lock()
 	d.execs = append(d.execs, id+": "+strings.Join(cmd, " "))
 	d.mu.Unlock()

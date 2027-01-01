@@ -33,12 +33,11 @@ var engines = map[string]engine{
 		dump:       []string{"sh", "-c", `export PGPASSWORD="$POSTGRES_PASSWORD"; exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom`},
 		dumpName:   "pg_dump",
 		restoreDir: "/tmp", restoreFile: "slipway-restore.dump",
-		restore:     []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --single-transaction /tmp/slipway-restore.dump; s=$?; rm -f /tmp/slipway-restore.dump; exit $s`},
+		restore:     []string{"sh", "-c", pgRestore + `one "$@"`},
 		restoreName: "pg_restore",
 	},
 	"mysql": {
-		dump: []string{"sh", "-c", mysqlClient +
-			`mysqldump --defaults-extra-file=/tmp/slipway.cnf --single-transaction --routines --triggers --events --databases "$MYSQL_DATABASE"; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
+		dump:       []string{"sh", "-c", mysqlDump(mysqlClient, "mysqldump", "mysql")},
 		dumpName:   "mysqldump",
 		restoreDir: "/tmp", restoreFile: "slipway-restore.sql",
 		restore: []string{"sh", "-c", mysqlClient +
@@ -46,8 +45,7 @@ var engines = map[string]engine{
 		restoreName: "mysql",
 	},
 	"mariadb": {
-		dump: []string{"sh", "-c", mariadbClient +
-			`mariadb-dump --defaults-extra-file=/tmp/slipway.cnf --single-transaction --routines --triggers --events --databases "$MARIADB_DATABASE"; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
+		dump:       []string{"sh", "-c", mysqlDump(mariadbClient, "mariadb-dump", "mariadb")},
 		dumpName:   "mariadb-dump",
 		restoreDir: "/tmp", restoreFile: "slipway-restore.sql",
 		restore: []string{"sh", "-c", mariadbClient +
@@ -78,7 +76,7 @@ var engines = map[string]engine{
 // Commands are how an engine's database is dumped and loaded in its
 // container, for scripts that run without Slipway, such as slip eject's.
 type Commands struct {
-	// Dump writes the dump to stdout.
+	// Dump writes a dump of every database to stdout.
 	Dump []string
 	// The dump is copied to RestoreDir/RestoreFile, then Restore runs;
 	// with no Restore, the container is started again and loads the file
@@ -90,5 +88,8 @@ type Commands struct {
 // EngineCommands returns the commands for an engine, if it has them.
 func EngineCommands(engineName string) (Commands, bool) {
 	e, ok := engines[engineName]
+	if engineName == "postgres" {
+		e.dump, e.restore = []string{"sh", "-c", pgDumpAll}, []string{"sh", "-c", pgRestoreAll}
+	}
 	return Commands{Dump: e.dump, RestoreDir: e.restoreDir, RestoreFile: e.restoreFile, Restore: e.restore}, ok
 }

@@ -171,11 +171,18 @@ const pitrUsage = `usage:
   slip pitr switch --yes [...] <restored>                   Point the services that use the original at the
                                                              restored database, and redeploy them`
 
+// pitrGap is a time it cannot be restored to; until is nil while it lasts.
+type pitrGap struct {
+	From  time.Time  `json:"from"`
+	Until *time.Time `json:"until"`
+}
+
 type pitrView struct {
 	On            bool       `json:"on"`
 	Keep          int        `json:"keep"`
 	From          *time.Time `json:"from"`
 	Until         *time.Time `json:"until"`
+	Gaps          []pitrGap  `json:"gaps"`
 	Pending       int        `json:"pending"`
 	OldestPending *time.Time `json:"oldest_pending"`
 	Error         string     `json:"error"`
@@ -287,6 +294,14 @@ func pitrCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "It can restore to any time from %s to %s.\n", v.From.Local().Format(time.DateTime), v.Until.Local().Format(time.DateTime))
 	} else {
 		fmt.Fprintln(stdout, "It cannot restore yet: it waits for its first base backup and log.")
+	}
+	for _, g := range v.Gaps {
+		from := g.From.Local().Format(time.DateTime)
+		if g.Until != nil {
+			fmt.Fprintf(stdout, "Not to a time between %s and %s: part of the log from then is missing.\n", from, g.Until.Local().Format(time.DateTime))
+		} else {
+			fmt.Fprintf(stdout, "Part of the log after %s is missing. The next base backup, which Slipway makes now, goes on from there.\n", from)
+		}
 	}
 	fmt.Fprintf(stdout, "Shipped: %d segments, %s.", v.Segments, humanSize(v.Bytes))
 	if v.LastShipped != nil {

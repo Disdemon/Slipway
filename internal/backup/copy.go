@@ -110,9 +110,7 @@ new() { c=$1; shift; PGPASSWORD="$POSTGRES_PASSWORD" "$c" -w -U "$POSTGRES_USER"
 ask() { old psql -X -q -At -d "$1" -c "$2"; }
 all=$(ask "$m" "SELECT CASE WHEN datistemplate THEN 'template ' WHEN datallowconn AND datname ~ '^[A-Za-z0-9_][A-Za-z0-9_.-]*\$' THEN 'db ' ELSE 'odd ' END || translate(datname, chr(10) || chr(13), '  ')
   FROM pg_database WHERE datname NOT IN ('template0', 'template1') ORDER BY datname") || exit 3
-if [ "$m" != postgres ] && [ "$(ask postgres "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-  AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'
-  AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')" 2>/dev/null)" = 0 ]; then
+if [ "$m" != postgres ] && [ "$(ask postgres "` + pgHolds + `" 2>/dev/null)" = 0 ]; then
   all=$(printf '%s\n' "$all" | grep -vx 'db postgres')
 fi
 sort_out

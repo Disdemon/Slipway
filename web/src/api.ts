@@ -721,6 +721,9 @@ export type PITRView = {
   // from and until bound the times it can be restored to.
   from?: string
   until?: string
+  // gaps are times in between it cannot be restored to, as part of the log is
+  // missing. The last may still be open.
+  gaps?: { from: string; until?: string }[]
   pending: number
   oldest_pending?: string
   error?: string
@@ -739,6 +742,8 @@ export type Backup = {
   // counts is what a backup held when it was made, or what a drill's copy
   // held.
   counts?: { objects: number; rows: number }
+  // databases are those in the backup, or in the one a restore restores.
+  databases?: string[]
   target_time?: string
   // before-restore is the backup a volume restore makes of what is there.
   trigger: 'manual' | 'schedule' | 'before-restore'

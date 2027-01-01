@@ -364,13 +364,13 @@ func (r *Runner) resticRestore(ctx context.Context, job *agentv1.Backup) error {
 	if len(args) == n {
 		return errors.New("the backup has none of the volumes the service has now")
 	}
-	release, err := r.hold(ctx, job, fmt.Sprintf("stopped to restore backup #%d", job.GetNumber()))
+	release, err := r.holdRestore(ctx, job)
 	if err != nil {
 		return err
 	}
 	defer release()
 	if _, err = j.run(ctx, args...); err != nil {
-		return fmt.Errorf("the files are only partly restored: restore this backup again, or the one made just before it: %w", err)
+		return fmt.Errorf("%s: %w", partlyRestored, err)
 	}
 	return nil
 }

@@ -280,6 +280,10 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		return nil, err
 	}
 
+	if err := cp.cpBackupConditions(ctx, now, lasted, add); err != nil {
+		return nil, err
+	}
+
 	services, err := cp.store.ListServices(ctx, "", "")
 	if err != nil {
 		return nil, err
@@ -387,8 +391,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 			add(about(RuleImageHoles, fmt.Sprintf("The image of %s has %s that %s a fix.", svc.Label(), count(n, "critical hole"), haveOrHas(n))))
 		}
 
-		// Backup failed: a database's newest backup.
-		if svc.Database != nil {
+		// Backup failed: the newest of a database, or of volumes that are
+		// backed up.
+		if svc.Database != nil || svc.VolumeBackup != nil {
 			backups, err := cp.store.ListBackups(ctx, svc.Project, svc.Environment, svc.Name)
 			if err != nil {
 				return nil, err
@@ -405,6 +410,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 					add(about(RuleBackupFailed, msg+"."))
 				}
 				break
+			}
+			if svc.Database == nil {
+				continue
 			}
 			behind := book.rule(RulePITRBehind, svc.Project).wait()
 			if err := cp.drillConditions(ctx, svc, backups, behind, func(rule, msg string) { add(about(rule, msg)) }); err != nil {

@@ -465,6 +465,9 @@ func (cp *ControlPlane) alertPath(a state.Alert) string {
 	if a.Rule == RuleUpdate {
 		return "/settings#updates"
 	}
+	if a.Rule == RuleCPBackup {
+		return "/settings#backups"
+	}
 	if a.Rule == RuleUptimeDown || a.Rule == RuleCertExpiring {
 		return "/uptime"
 	}

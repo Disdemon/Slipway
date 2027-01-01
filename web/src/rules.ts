@@ -15,6 +15,7 @@ export const ruleNames: Record<string, string> = {
   secrets_stale: 'Secrets out of date',
   no_second_copy: 'Database without its second copy',
   backup_failed: 'Backup failed',
+  control_plane_backup: 'Control-plane backup failed',
   cron_failed: 'Cron job failed',
   cron_skipped: 'Cron job skipped',
   uptime_down: 'Site down',

@@ -182,7 +182,9 @@ func (cp *ControlPlane) pruneSources(ctx context.Context) error {
 	cutoff := cp.now().Add(-sourceGrace)
 	for _, e := range entries {
 		digest, ok := strings.CutSuffix(e.Name(), ".tar.gz")
-		if !ok || keep[digest] {
+		// An upload slipd stopped in the middle of.
+		cutOff := strings.HasPrefix(e.Name(), "upload-")
+		if !ok && !cutOff || keep[digest] {
 			continue
 		}
 		if fi, err := e.Info(); err != nil || fi.ModTime().After(cutoff) {
@@ -191,7 +193,7 @@ func (cp *ControlPlane) pruneSources(ctx context.Context) error {
 		if err := os.Remove(filepath.Join(cp.sources.dir, e.Name())); err != nil {
 			return err
 		}
-		cp.log.Info("uploaded source removed", "digest", digest)
+		cp.log.Info("uploaded source removed", "file", e.Name())
 	}
 	return nil
 }

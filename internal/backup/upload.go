@@ -10,13 +10,18 @@ import (
 	"net/http"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 )
 
-// Uploads: a small backup goes up in one request, a large one in parts. See
+// Uploads: a small backup goes up in one request, a large one in parts. What
+// fails is sent again a few times. See
 // docs/adr/0117-backups-in-parts.md.
 
-// partRetries are the waits before a part that failed is sent again.
+// partRetries are the waits before a part, or a small backup, that failed is
+// sent again.
 var partRetries = []time.Duration{2 * time.Second, 15 * time.Second, time.Minute}
 
 // abortTimeout bounds removing the parts of an upload that is given up. The
@@ -25,15 +30,25 @@ const abortTimeout = 10 * time.Second
 
 // upload puts the first size bytes of a gzipped backup where slipd says.
 func (r *Runner) upload(ctx context.Context, job *agentv1.Backup, body io.ReaderAt, size int64) error {
-	to, err := r.Upload(ctx, job.GetWorkload(), job.GetNumber(), size)
+	var to *agentv1.GetBackupURLResponse
+	err := r.again(ctx, func() (err error) {
+		to, err = r.Upload(ctx, job.GetWorkload(), job.GetNumber(), size)
+		switch status.Code(err) {
+		case codes.OK, codes.Unknown, codes.Unavailable, codes.DeadlineExceeded:
+			return err // slipd may just be out of reach
+		}
+		return refused{err}
+	})
 	if err != nil {
 		return fmt.Errorf("get the upload URL: %w", err)
 	}
 	if m := to.GetMultipart(); m != nil {
 		return r.uploadParts(ctx, m, body, size)
 	}
-	_, err = r.put(ctx, to.GetUrl(), body, 0, size)
-	return err
+	return r.again(ctx, func() error {
+		_, err := r.put(ctx, to.GetUrl(), body, 0, size)
+		return err
+	})
 }
 
 // refused is an answer of the storage that sending the same again will not

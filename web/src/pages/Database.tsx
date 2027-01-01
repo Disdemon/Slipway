@@ -331,7 +331,8 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
           body={<>The data in <Code>{name}</Code> is replaced with backup #{restore.number}, made <Time iso={restore.created_at} />.
             {d.engine === 'redis' ? ' Redis restarts to load it.'
               : d.engine === 'mongodb' ? ' Collections in the backup are dropped and loaded again; others, and the users, are left alone.'
-              : ' Tables in the backup are dropped and loaded again; others are left alone.'} Back it up first if you may want today's data.</>}
+              : ' Tables in the backup are dropped and loaded again; others are left alone.'}
+            {(restore.databases?.length ?? 0) > 1 && <> It holds {restore.databases!.length} databases, and all of them are restored: {restore.databases!.join(', ')}.</>} Back it up first if you may want today's data.</>}
           onConfirm={async () => {
             await api.restoreBackup(project, env, name, restore.number)
             backups.reload()
@@ -512,6 +513,12 @@ function PITRSection({ s, configured, onChanged }: { s: Service; configured: boo
                   Can restore to any time from {dayClock(v.from)} to {dayClock(v.until)}
                 </p>
               : <Status tone="busy">Waiting for the first base backup and log</Status>}
+            {v.gaps?.map((g) => (
+              <p key={g.from} className="text-xs text-amber-300">
+                {g.until ? <>Not to a time between {dayClock(g.from)} and {dayClock(g.until)}: part of the log from then is missing.</>
+                  : <>Part of the log after {dayClock(g.from)} is missing. The next base backup, which Slipway makes now, goes on from there.</>}
+              </p>
+            ))}
             <p className="text-xs text-zinc-500">
               {v.segments} segments shipped, {formatSize(v.bytes)}{v.last_shipped && <>; the newest <Time iso={v.last_shipped} /></>}.
               {v.pending > 0 && <> {v.pending} waiting{v.oldest_pending && <>, the oldest from <Time iso={v.oldest_pending} /></>}.</>}
@@ -612,6 +619,7 @@ function BackupRows({ list, active, onDownload, onRestore }: {
           <span className="shrink-0"><Status tone={statusTone[b.status]}>{backupLabel(b)}</Status></span>
           <span className="min-w-0 truncate text-xs text-zinc-500 max-sm:order-1 max-sm:basis-full sm:flex-1" title={b.key}>
             {b.status === 'succeeded' ? [formatSize(b.size),
+              b.kind === 'backup' && (b.databases?.length ?? 0) > 1 && `${b.databases!.length} databases: ${b.databases!.join(', ')}`,
               b.format === 'restic' && b.kind === 'backup' && (b.added ? `${formatSize(b.added)} added` : 'nothing new'),
               b.format === 'restic' && b.kind === 'backup' && 'encrypted', duration(b.created_at, b.finished_at)].filter(Boolean).join(' · ')
               : b.after && !b.finished_at ? `waits for #${b.after}` : b.status}

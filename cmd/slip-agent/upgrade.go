@@ -78,6 +78,15 @@ func (u *upgrader) handle(ctx context.Context, req *agentv1.WatchRequestsRespons
 	return ok
 }
 
+// clearDownloads removes the binaries of upgrades that were cut off while they
+// were fetched. It has to come before this agent fetches one.
+func clearDownloads(dataDir string) {
+	left, _ := filepath.Glob(filepath.Join(dataDir, "slip-agent-*.new"))
+	for _, name := range left {
+		_ = os.Remove(name)
+	}
+}
+
 // download fetches the new binary from slipd and checks it.
 func (u *upgrader) download(ctx context.Context, r *agentv1.UpgradeAgentRequest) (string, error) {
 	f, err := os.CreateTemp(u.dataDir, "slip-agent-*.new")

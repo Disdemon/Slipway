@@ -406,6 +406,13 @@ func (a *Agent) SendMetrics(ctx context.Context, req *agentv1.ReportMetricsReque
 	return err
 }
 
+// Connected reports whether slipd can be asked.
+func (a *Agent) Connected() bool {
+	a.clientMu.Lock()
+	defer a.clientMu.Unlock()
+	return a.client != nil
+}
+
 // BackupFiles returns where a point-in-time restore downloads its base
 // backup from, and the log segments it replays.
 func (a *Agent) BackupFiles(ctx context.Context, workload string, number uint64) (string, []*agentv1.WALFile, error) {
@@ -417,7 +424,7 @@ func (a *Agent) BackupFiles(ctx context.Context, workload string, number uint64)
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	resp, err := client.GetBackupURL(ctx, &agentv1.GetBackupURLRequest{Workload: workload, Number: number})
+	resp, err := client.GetBackupURL(ctx, &agentv1.GetBackupURLRequest{Workload: workload, Number: number, EveryDatabase: true})
 	if err != nil {
 		return "", nil, err
 	}
@@ -455,7 +462,7 @@ func (a *Agent) BackupUpload(ctx context.Context, workload string, number uint64
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	return client.GetBackupURL(ctx, &agentv1.GetBackupURLRequest{Workload: workload, Number: number, Size: uint64(size)})
+	return client.GetBackupURL(ctx, &agentv1.GetBackupURLRequest{Workload: workload, Number: number, Size: uint64(size), EveryDatabase: true})
 }
 
 // ResticJob asks the control plane what a restic backup or restore needs,
