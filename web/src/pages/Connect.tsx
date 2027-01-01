@@ -3,7 +3,7 @@ import type { Service, SharedVariables } from '../api'
 import { isStorage, privateHost } from '../cluster'
 import { ServiceTile } from '../logos'
 import { Button, Icon } from '../ui'
-import { connectVars, urlVar } from './Database'
+import { connectVars, urlVar } from '../engines'
 import { variablesOf } from './ServiceEditors'
 
 // Referring to another service's variables without knowing the syntax: the

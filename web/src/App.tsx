@@ -2,14 +2,15 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { AwayBanner, Broken, Leaving, NoAnswer } from './Away'
 import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type User } from './api'
 import { useCluster } from './cluster'
+import { fetchRest } from './later'
 import { LiveProvider, queries, useLive, useResource } from './live'
-import { loadPalette, SearchBox } from './SearchBox'
+import { SearchBox } from './SearchBox'
 import { Shortcuts } from './Shortcuts'
 import { dropDrafts, forgetTyped } from './drafts'
 import { leave, Link, navigate, useRoute } from './router'
 import { InboxButton, InboxPanel, useInbox } from './Inbox'
 import { MeContext } from './me'
-import { Alerts, AppPage, ApprovalsPage, AuditPage, ConnectPage, DuplicateHost, EverythingPage, Home, Login, Marketplace, MoveInPage, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
+import { Alerts, AppPage, ApprovalsPage, AuditPage, ConnectPage, DuplicateHost, EverythingPage, Home, Login, Marketplace, MoveInPage, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage } from './pages'
 import { TwoFactorBanner } from './TwoFactorBanner'
 import { BrandMark, keepBrand, useName } from './brand'
 import { loadPrefs, usePrefs } from './prefs'
@@ -104,7 +105,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   const [menu, setMenu] = useState(false)
   const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
   useEffect(() => setMenu(false), [where])
-  useEffect(() => fetchPages(loadPalette), [])
+  useEffect(fetchRest, [])
   useEffect(() => void loadPrefs(), [])
   const inbox = useInbox()
   const [inboxOpen, setInboxOpen] = useState(false)

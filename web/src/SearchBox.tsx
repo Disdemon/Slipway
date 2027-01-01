@@ -1,13 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { forget } from './asking'
-import { needed } from './needed'
+import { later } from './later'
 import { Overlay, typing } from './ui'
 
 // SearchBox opens the ⌘K palette. The palette is a file of its own, which
 // comes once the page is there; until then the box takes what is typed.
 
-export const loadPalette = () => import('./Palette')
-const Palette = lazy(() => needed(loadPalette).then((m) => ({ default: m.Palette })))
+const Palette = later(() => import('./Palette'), 'Palette')
 
 export function SearchBox({ onSignOut }: { onSignOut: () => void }) {
   const [open, setOpen] = useState(false)

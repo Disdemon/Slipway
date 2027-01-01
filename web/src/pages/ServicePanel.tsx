@@ -1,37 +1,30 @@
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type Service } from '../api'
 import { dropDrafts, useDraft } from '../drafts'
-import { isStorage, plural, privateHost, takesFrom } from '../cluster'
+import { activeMove, isStorage, plural, privateHost, takesFrom } from '../cluster'
 import { Contents } from '../Contents'
 import { pastedEnv, readEnv, writeEnv } from '../dotenv'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
-import { CronTab } from './Cron'
 import { AppOverview } from './AppOverview'
-import { DatabaseOverview } from './DatabaseOverview'
-import { AppLink, DatabaseTab, VolumeBackupsTab } from './Database'
-import { DataTab } from './Data'
-import { FilesTab } from './Files'
+import { AppLink, DatabaseOverview } from './DatabaseOverview'
 import { ConnectList, ValueInput } from './Connect'
 import { buildKey, Deployments, openBuild } from './Deployments'
 import { DeployLink } from './DeployLink'
-import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
-import { DomainsTab } from './Domains'
+import type { DiagnoseStart } from './Diagnosis'
 import { WakeButton } from './Sleep'
 import { ServiceMetricsTab } from './Metrics'
-import { activeMove, MoveStatus, ServerSection } from './Move'
 import { PanelFrame } from './PanelFrame'
 import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, replaceText, StopFirstEditor, siteText, StorageEditor, TraceEditor, traceText, variablesOf, WaitForEditor, WebsiteEditor } from './ServiceEditors'
-import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
 import { hasOverview as startsWithOverview, tabsOf } from '../find'
 import { changeOf, formOf, fromText, harmless, merge, newRow, paste, scopeOf, unsaved, type Form, type Row, type Saved } from '../variables'
 import { folderOf } from '../website'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
+import { later } from '../later'
 import { useRenewed, useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
-import { needed } from '../needed'
 import { setPrefs, usePrefs } from '../prefs'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { HolesTab, holesText } from './Holes'
@@ -39,8 +32,20 @@ import { Button, Code, Confirm, CopyButton, CopyIcon, IconButton, Empty, ErrorNo
 import { Editor } from '../Editor'
 import { canFollow } from '../traces'
 // The terminal loads only when opened: xterm.js is most of its weight.
-const ShellTab = lazy(() => needed(() => import('./Shell')).then((m) => ({ default: m.ShellTab })))
-import { SourceForm } from './SourceForm'
+// Most visits to a service need none of these.
+const ShellTab = later(() => import('./Shell'), 'ShellTab', true)
+const FilesTab = later(() => import('./Files'), 'FilesTab')
+const DataTab = later(() => import('./Data'), 'DataTab')
+const CronTab = later(() => import('./Cron'), 'CronTab')
+const LogsTab = later(() => import('./Diagnosis'), 'LogsTab')
+const DiagnosisTab = later(() => import('./Diagnosis'), 'DiagnosisTab')
+const DomainsTab = later(() => import('./Domains'), 'DomainsTab')
+const DatabaseTab = later(() => import('./Database'), 'DatabaseTab')
+const VolumeBackupsTab = later(() => import('./Database'), 'VolumeBackupsTab')
+const MoveStatus = later(() => import('./Move'), 'MoveStatus')
+const ServerSection = later(() => import('./Move'), 'ServerSection')
+const Duplicate = later(() => import('./Duplicate'), 'Duplicate')
+const SourceForm = later(() => import('./SourceForm'), 'SourceForm')
 
 type Action = { title: string; body: ReactNode; confirm: string; close?: string; danger?: boolean; disabled?: boolean; run: () => Promise<void> }
 
@@ -247,10 +252,10 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               : plan && hasOverview && tab !== 'overview' ? <Button size="sm" onClick={() => go('overview')}><Icon name="sparkle" className="size-3.5" />See the proposed fix</Button>
               : deploy && asleep(s) && <WakeButton s={s} onWoken={res.reload} onError={setWakeError} />} />}
         {asleep(s) && wakeError && <ErrorNote>{wakeError}</ErrorNote>}
-        <MoveStatus s={s} nodes={nodes} canEdit={deploy} onChanged={res.reload} onSettings={() => {
+        {!!s.moves?.length && <Suspense><MoveStatus s={s} nodes={nodes} canEdit={deploy} onChanged={res.reload} onSettings={() => {
           go('settings')
           window.setTimeout(() => document.getElementById('server')?.scrollIntoView({ block: 'start' }), 150)
-        }} />
+        }} /></Suspense>}
         {s.maintenance?.enabled && (
           <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-accent/50 bg-accent/10 px-3.5 py-2 text-sm">
             <Status tone="warn"><span className="font-medium">In maintenance: visitors get a 503 page</span></Status>
@@ -287,7 +292,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               broken={health.tone === 'bad'} onDiagnose={onDiagnose} onRollback={onRollback} onCancel={onCancel} />
           </div>
         )}
-        <Fragment key={renewed}>
+        <Suspense key={renewed} fallback={<div className="p-6"><Loading /></div>}>
           {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
           {tab === 'variables' && deploy && (
             <Variables key={s.id} service={next} siblings={siblings.map(staged)}
@@ -299,9 +304,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           )}
           {tab === 'logs' && <LogsTab s={s} />}
           {site && (tab === 'shell' || tab === 'files' || tab === 'security') && <div className="p-6"><Empty>{s.name} runs in no container: Slipway serves its files itself. There is nothing here to look into.</Empty></div>}
-          {tab === 'shell' && deploy && !site && (
-            <Suspense fallback={<Loading />}><ShellTab key={s.id} s={s} /></Suspense>
-          )}
+          {tab === 'shell' && deploy && !site && <ShellTab key={s.id} s={s} />}
           {tab === 'files' && !s.database && deploy && !site && <FilesTab key={s.id} s={s} />}
           {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
           {tab === 'security' && !site && <HolesTab s={s} deploy={deploy} onChanged={res.reload} />}
@@ -336,10 +339,10 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               navigate(projectPath(project, env))
             },
           })} />}
-        </Fragment>
+        </Suspense>
       </div>
 
-      {duplicating && <Duplicate s={s} onClose={() => setDuplicating(false)} />}
+      {duplicating && <Suspense><Duplicate s={s} onClose={() => setDuplicating(false)} /></Suspense>}
       {action && (
         <Confirm title={action.title} body={action.body} confirm={action.confirm} close={action.close} danger={action.danger} disabled={action.disabled}
           onConfirm={async () => {

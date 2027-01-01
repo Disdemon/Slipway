@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, type CopyStatus, type Node, type Service } from '../api'
 import { bytes } from '../charts'
+import { copied } from '../cluster'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link, navigate } from '../router'
@@ -11,8 +12,6 @@ import { Button, Confirm, ErrorNote, Field, Icon, Modal, Pill, Section, StatusDo
 
 const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
 
-// copied reports whether a database has a second copy, or one on its way.
-export const copied = (s: Service) => !!s.failover && s.failover.stage !== 'off'
 
 export const sentence = (t?: string) => (!t ? '' : /[.!?]$/.test(t) ? t : `${t}.`)
 
