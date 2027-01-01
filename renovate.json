@@ -222,6 +222,13 @@
       "schedule": [
         "before 6am on the first day of the month"
       ]
+    },
+    {
+      "description": "The Ubuntu that CI runs on. Several jobs install Slipway on it, so it stays one that deploy/install.sh supports: change it by hand, together with the installer",
+      "matchDatasources": [
+        "github-runners"
+      ],
+      "enabled": false
     }
   ]
 }
