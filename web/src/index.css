@@ -202,6 +202,16 @@ input[type="checkbox"]:not(.sr-only, .switch):checked::after {
   border-width: 0 2px 2px 0;
   transform: rotate(42deg);
 }
+/* Some of what it stands for is chosen. */
+input[type="checkbox"]:not(.sr-only, .switch):indeterminate { border-color: var(--color-accent); background-color: var(--color-accent); }
+input[type="checkbox"]:not(.sr-only, .switch):indeterminate::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 1px) 0.2rem auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent-ink);
+}
 input[type="radio"]:not(.sr-only):checked { box-shadow: inset 0 0 0 0.2rem var(--color-accent); background-color: var(--color-accent-ink); }
 input.switch.switch {
   position: relative;

@@ -6633,6 +6633,8 @@ export interface components {
             /** @description Those of a Compose file that Slipway runs, which start empty too. */
             databases?: components["schemas"]["StackDatabase"][];
             domains: string[];
+            /** @description The server it runs on, when that is another one of the old platform's than the one that was read. */
+            elsewhere?: string;
             /** @description Set for a database Slipway runs, and `port` is where the old one is open to other servers, if it is: its data is copied from there. */
             engine?: string;
             id: string;
@@ -6648,6 +6650,8 @@ export interface components {
             sealed?: string[];
             /** @description The name it gets here: of a service, or of a stack. */
             service: string;
+            /** @description Set for one that does not run there. Here it would start. */
+            stopped?: boolean;
             variables: number;
             /** @description Where it comes from: a repository, an image, an engine. */
             what: string;
@@ -6917,6 +6921,8 @@ export interface components {
             id: string;
             /** @description The server Slipway shares with the platform, if it does. */
             node?: string;
+            /** @description `notes` say what of the old platform itself belongs to no item. */
+            notes?: string[];
             platform: string;
             projects: (components["schemas"]["MoveinProject"] | null)[];
             version?: string;

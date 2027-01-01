@@ -141,6 +141,7 @@ later record supersedes an earlier one instead.
 | [133](0133-the-dashboards-own-address.md) | The dashboard's own address | Accepted |
 | [134](0134-a-restart-restarts.md) | A restart starts new containers | Accepted |
 | [135](0135-pushes-in-order.md) | Pushes take turns, and builds outlive a restart | Accepted |
+| [136](0136-folders-become-volumes.md) | An app's own folders on the server become volumes | Accepted |
 
 ## Template
 

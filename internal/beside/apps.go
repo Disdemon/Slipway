@@ -141,12 +141,8 @@ func (m *Manager) Folders(ctx context.Context, a App) (map[string]docker.Mount, 
 	// A service of a swarm of several servers may have moved to another one.
 	// What it left behind here is old.
 	if id := c.Labels["com.docker.swarm.service.id"]; err == nil && !c.Running() && id != "" {
-		away, err := m.Docker.SwarmServiceAway(ctx, id)
-		if err != nil {
+		if err := m.hereNow(ctx, a, id); err != nil {
 			return nil, err
-		}
-		if away {
-			return nil, fmt.Errorf("%s runs on another server of %s now, and its files are there. Have it run on this one, then try again", a, m.Title())
 		}
 	}
 	m.mu.Lock()
@@ -169,11 +165,53 @@ func (m *Manager) Folders(ctx context.Context, a App) (map[string]docker.Mount, 
 			return nil, err
 		}
 	}
-	known, ok := m.state.Folders[a.key()]
-	if !ok {
+	if known, ok := m.state.Folders[a.key()]; ok {
+		return maps.Clone(known), nil
+	}
+	// A swarm takes the container of an app that is stopped away, and its
+	// service still says which folders it has.
+	known, err := m.serviceFolders(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if known == nil {
 		return nil, fmt.Errorf("%s has no container at %s on this server, so nothing says where its files are. Start it there once, then try again", a, m.Title())
 	}
-	return maps.Clone(known), nil
+	return known, nil
+}
+
+// hereNow is an error if a service of the swarm runs on another server.
+func (m *Manager) hereNow(ctx context.Context, a App, service string) error {
+	away, err := m.Docker.SwarmServiceAway(ctx, service)
+	if err == nil && away {
+		err = fmt.Errorf("%s runs on another server of %s now, and its files are there. Have it run on this one, then try again", a, m.Title())
+	}
+	return err
+}
+
+// serviceFolders are the folders of an app that the swarm runs as a service;
+// nil if it runs none.
+func (m *Manager) serviceFolders(ctx context.Context, a App) (map[string]docker.Mount, error) {
+	list, err := m.Docker.SwarmServices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range list {
+		if a.Name == "" || !a.is(docker.Container{Labels: map[string]string{swarmService: s.Spec.Name}}) {
+			continue
+		}
+		if err := m.hereNow(ctx, a, s.ID); err != nil {
+			return nil, err
+		}
+		out := map[string]docker.Mount{}
+		for _, x := range s.Spec.TaskTemplate.ContainerSpec.Mounts {
+			if (x.Type == "volume" || x.Type == "bind") && x.Source != "" {
+				out[x.Target] = docker.Mount{Type: x.Type, Source: x.Source}
+			}
+		}
+		return out, nil
+	}
+	return nil, nil
 }
 
 // Same reports whether two names are of one app. Slipway's name for a part of a

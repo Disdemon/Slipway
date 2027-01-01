@@ -125,9 +125,11 @@ app web web.localhost
 app dot docs.web.localhost
 app dash docs-web.localhost
 app bot
+# One that was never deployed, or is stopped.
+dok application.create "{\"name\":\"rest\",\"appName\":\"rest\",\"environmentId\":\"$env\"}" >/dev/null
 pg="$(dok postgres.create "{\"name\":\"main-db\",\"appName\":\"main-db\",\"databaseName\":\"shop\",\"databaseUser\":\"shop\",\"databasePassword\":\"fakeoldpass\",\"dockerImage\":\"postgres:17\",\"environmentId\":\"$env\"}" | jq -r .postgresId)"
 dok postgres.deploy "{\"postgresId\":\"$pg\"}" >/dev/null
-file='services:\n  wiki:\n    image: nginx:1.27-alpine\n    restart: unless-stopped\n    volumes:\n      - wiki-files:/usr/share/nginx/html\nvolumes:\n  wiki-files: {}\n'
+file='services:\n  wiki:\n    image: nginx:1.27-alpine\n    restart: unless-stopped\n    volumes:\n      - wiki-files:/usr/share/nginx/html\n      - ../files/notes:/notes\nvolumes:\n  wiki-files: {}\n'
 wiki="$(dok compose.create "{\"name\":\"wiki\",\"appName\":\"wiki\",\"environmentId\":\"$env\",\"composeType\":\"docker-compose\",\"composeFile\":\"$file\"}" | jq -r .composeId)"
 dok compose.update "{\"composeId\":\"$wiki\",\"sourceType\":\"raw\",\"composeFile\":\"$file\"}" >/dev/null
 dok domain.create "{\"host\":\"wiki.localhost\",\"path\":\"/\",\"port\":80,\"https\":true,\"certificateType\":\"letsencrypt\",\"composeId\":\"$wiki\",\"serviceName\":\"wiki\",\"domainType\":\"compose\"}" >/dev/null
@@ -137,6 +139,8 @@ old() { on docker ps --format '{{.ID}} {{.Names}}' | awk -v n="$1" '$2 ~ "^" n "
 say() { c="$(old "$1")"; [ -n "$c" ] && on docker exec "$c" sh -c "echo '$2 $1' >/usr/share/nginx/html/index.html"; }
 psql_old() { on docker exec "$(old main-db)" psql -h 127.0.0.1 -U shop -d "$1" -v ON_ERROR_STOP=1 -tAc "$2"; }
 for s in web dot dash bot wiki; do retry 240 "$s never ran at Dokploy" say "$s" first; done
+# It keeps something in a folder of the server too.
+on docker exec "$(old wiki)" sh -c 'echo kept >/notes/one'
 retry 180 "the database never ran at Dokploy" psql_old shop "SELECT 1"
 psql_old shop "CREATE TABLE orders (id int); INSERT INTO orders SELECT generate_series(1, 42)" >/dev/null
 psql_old shop "CREATE DATABASE reports" >/dev/null
@@ -168,8 +172,9 @@ node="$(node .id | tr -d '"')"
 
 step "move in"
 survey="$(api POST /api/v1/move-in "{\"node\":\"$node\",\"key\":\"$key\"}")" || fail "read: $survey"
-items="$(echo "$survey" | jq -c '[.projects[0].environments[0].items[] | select(.name != "bot") | .id]')"
+items="$(echo "$survey" | jq -c '[.projects[0].environments[0].items[] | select(.name != "bot" and .name != "rest") | .id]')"
 [ "$(echo "$items" | jq length)" = 5 ] || fail "what it found: $survey"
+[ "$(echo "$survey" | jq -c '[.projects[0].environments[0].items[] | select(.stopped) | .name]')" = '["rest"]' ] || fail "what is stopped: $survey"
 made="$(api POST "/api/v1/move-in/$(echo "$survey" | jq -r .id)" "{\"project\":$(echo "$survey" | jq .projects[0].id),\"environment\":\"$env\",\"into\":\"shop\",\"items\":$items}")" || fail "make: $made"
 echo "$made" | jq -e 'length == 5 and all(.[]; .status == "made")' >/dev/null || fail "made: $made"
 running() { api GET "/api/v1/projects/shop/services/$1" | jq -e '.status.state == "running" and .status.current'; }
@@ -190,6 +195,19 @@ new_db() { on docker ps --format '{{.ID}} {{.Names}} {{.Image}}' | awk '$2 ~ /sl
 count() { on docker exec "$(new_db)" psql -h 127.0.0.1 -U shop -d "$1" -tAc "SELECT count(*) FROM $2"; }
 data() { [ "$(count shop orders)" = 42 ] && [ "$(count reports totals)" = 7 ]; }
 data || fail "the rows did not come over"
+new_wiki() { on docker ps --format '{{.ID}} {{.Names}}' | awk '$2 ~ /slipway/ && $2 ~ /wiki/ { print $1; exit }'; }
+notes() { [ "$(on docker exec "$(new_wiki)" cat /notes/one)" = kept ]; }
+retry 60 "the folder of the wiki did not come over" notes
+
+step "copy the database again, while something here has a transaction open in it"
+in_new() { on docker exec "$@" psql -h 127.0.0.1 -U shop -d shop -v ON_ERROR_STOP=1 -tAc "$sql"; }
+sql="DELETE FROM orders WHERE id > 40" && in_new "$(new_db)" >/dev/null
+sql="SELECT count(*) FROM orders; SELECT pg_sleep(900)" && in_new -d "$(new_db)"
+sleep 3
+api POST /api/v1/projects/shop/services/main-db/copy-old >/dev/null || fail "copy the database again"
+retry 60 "the copy waits for what has the database open: $(copy main-db .)" copy main-db '.status != "running"'
+copy main-db '.status == "succeeded"' >/dev/null || fail "the second copy of the database: $(copy main-db .)"
+data || fail "the rows did not come over again"
 for s in web dot dash wiki; do say "$s" second; done
 retry 30 "the old website does not answer" serves web.localhost "second web"
 

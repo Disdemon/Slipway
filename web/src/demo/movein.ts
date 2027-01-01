@@ -19,7 +19,7 @@ const onServer: MoveInSurvey['projects'] = [
     ] },
     { id: 'e2', name: 'staging', here: 'staging', items: [
       item('database', 'bakery-db', 'postgres:16', { engine: 'postgres', data: ['/var/lib/postgresql/data'] }),
-      item('app', 'Website', 'github.com/acme/bakery, staging', { domains: ['staging.bakery.example.com'], variables: 9 }),
+      item('app', 'Website', 'github.com/acme/bakery, staging', { domains: ['staging.bakery.example.com'], variables: 9, stopped: true, notes: ['It does not run there. Here it would start.'] }),
     ] },
   ] },
   { id: 'p2', name: 'Office tools', here: 'office-tools', environments: [{ id: 'e3', name: 'production', here: 'production', items: [

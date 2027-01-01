@@ -64,7 +64,10 @@ var pretend = map[string]string{
 	"dropdb":  `for n; do :; done; rm "$S/new/$n"; echo "dropped $n" >> "$S/log"`,
 	"pg_dump": `while [ $# -gt 0 ]; do case $1 in -d) n=$2 ;; --file=*) f=${1#--file=} ;; esac; shift; done; [ "$n" != unreadable ] && cp "$S/old/$n" "$f"`,
 	"pg_restore": `while [ $# -gt 0 ]; do case $1 in -d) n=$2 ;; esac; f=$1; shift; done
-if [ "$(cat "$f")" = bad ]; then echo "pg_restore: error: bad" >&2; exit 1; fi; cp "$f" "$S/new/$n"; echo "loaded $n" >> "$S/log"`,
+case $(cat "$f") in
+  bad) echo "pg_restore: error: bad" >&2; exit 1 ;;
+  busy*) if [ "$(cat "$S/tries" 2>/dev/null | wc -l)" -lt "$(cut -c5- "$f")" ]; then echo >> "$S/tries"; echo "ERROR:  deadlock detected" >&2; exit 1; fi ;;
+esac; cp "$f" "$S/new/$n"; echo "loaded $n" >> "$S/log"`,
 	"mysql": mysqlLike,
 	"mysqldump": `for n; do case $n in --help) exit ;; --result-file=*) f=${n#--result-file=} ;; esac; done
 [ "$n" != unreadable ] && cp "$S/old/$n" "$f"`,
@@ -194,6 +197,13 @@ func TestCopyEveryDatabase(t *testing.T) {
 			if notes, _ := CopySaid(out); code != CopyIncomplete || !slices.Equal(log, []string{"loaded:app"}) || !strings.Contains(strings.Join(notes, " "), "cannot copy them: odd one.") ||
 				!strings.Contains(strings.Join(notes, " "), "did not come along: TimeZone.") {
 				t.Errorf("exit %d, %v:\n%s", code, log, out)
+			}
+			// It and an app waited for each other: it is tried again, and not
+			// for ever.
+			for times, want := range map[string]int{"busy2": 0, "busy9": CopyUnwritten} {
+				if code, out, _, _ := copyRun(t, sh, "postgres", "", map[string]string{"app": times}, nil); code != want || strings.Count(out, "deadlock") != min(3, int(times[4]-'0')) {
+					t.Errorf("%s: exit %d:\n%s", times, code, out)
+				}
 			}
 			// Someone may have kept tables in the engine's own.
 			if code, out, log, _ := copyRun(t, sh, "postgres", "", map[string]string{"app": "one", "postgres": "x", "template_gis": "y"}, map[string]string{"new/postgres": "", "in_postgres": "3\n"}); code != 0 || !strings.Contains(out, "slipway-copy: templates template_gis\n") ||

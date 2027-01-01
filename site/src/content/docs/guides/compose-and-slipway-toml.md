@@ -34,7 +34,9 @@ Services can [share a domain](/guides/domains-and-https/#several-apps-on-one-dom
 
 A `postgres`, `mysql`, `mariadb`, `mongo` or `redis` service with a password becomes a database that Slipway runs and backs up. Its passwords become its secrets.
 
-Whatever Slipway cannot run is left out with a warning on the stack. Examples are mounted folders of the server, `healthcheck`, `networks` and build secrets read from files. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
+Whatever Slipway cannot run is left out with a warning on the stack. Examples are single files and system folders of the server, `healthcheck`, `networks` and build secrets read from files. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
+
+A folder of the server that belongs to an app, such as `./data:/app/data`, becomes a volume of a new app, which you can [back up](/guides/backups-and-restores/#volume-backups). It starts empty, and the warning on the stack names the folder. In a repository a folder beside the file is most likely part of the repository, so it becomes a volume only if it is called something like `data`, `storage`, `uploads`, `media` or `backups`. An app that is there already stays as it is. To give it one, use a named volume, such as `data:/app/data`.
 
 `depends_on` works as it does in Compose: with `condition: service_healthy` or `service_completed_successfully` the app [waits](/guides/deploying/#wait-for-other-apps). A service that others wait for to complete [runs once](/guides/deploying/#apps-that-run-once), as does one with `restart: "no"` that has no ports and that nothing depends on. Add `x-slipway-run-once: true` to say so of any other. A service with `deploy.replicas: 0` is left out. `deploy.update_config.order: stop-first` has the [old version stop before the new one starts](/guides/deploying/#apps-that-must-never-run-twice).
 

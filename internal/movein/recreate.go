@@ -522,6 +522,17 @@ func (it *Item) setDatabase(engine, image string, spec workload.Spec, vars []var
 	it.volume(it.Name+"-data", db.DataPath())
 }
 
+// serverFolder gives an app a volume in the place of a folder of the server, if
+// that is one of its own.
+func (it *Item) serverFolder(source, at string) {
+	if !compose.OwnFolder(source, at) {
+		it.note("%s is %s of the server there, which stays behind. Slipway gives apps nothing of the server itself: add a file to its config files here, or use a volume.", at, source)
+		return
+	}
+	it.note("%s is the folder %s of the server there. Here it is a volume.", at, source)
+	it.volume(path.Base(source), at)
+}
+
 // volume gives an app a volume, whose files stay behind.
 func (it *Item) volume(name, at string) {
 	if at = path.Clean(at); !path.IsAbs(at) || slices.ContainsFunc(it.app.spec.Volumes, func(v workload.Volume) bool { return v.Path == at }) {

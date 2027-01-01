@@ -479,14 +479,18 @@ func (a *coolifyApp) application(it *Item, vars []variable, st coolifyStorages) 
 	}
 	for _, m := range st.Persistent {
 		if m.HostPath != "" {
-			it.note("%s is the folder %s of the server there. Slipway gives apps no folders of the server: use a volume, or the server's own tools.", m.MountPath, m.HostPath)
+			it.serverFolder(m.HostPath, m.MountPath)
 			continue
 		}
 		it.volume(strings.TrimPrefix(m.Name, a.UUID+"-"), m.MountPath)
 	}
 	for _, f := range st.Files {
-		if f.IsDirectory || f.IsHostFile {
-			it.note("%s is the folder %s of the server there. Slipway gives apps no folders of the server: use a volume, or the server's own tools.", f.MountPath, f.Path)
+		if f.IsDirectory {
+			it.serverFolder(f.Path, f.MountPath)
+			continue
+		}
+		if f.IsHostFile {
+			it.note("%s is the file %s of the server there, which stays behind: add it to its config files here.", f.MountPath, f.Path)
 			continue
 		}
 		x.files = append(x.files, file{path.Clean("/" + f.MountPath), f.Content})

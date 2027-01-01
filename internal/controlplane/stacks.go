@@ -342,6 +342,26 @@ func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content,
 	// The stack's own come first, and are the .env file of one without.
 	maps.Copy(vars, st.Variables)
 	src.Env = vars
+	if st.Project != "" {
+		there, err := cp.store.ListServices(ctx, st.Project, st.Environment)
+		if err != nil && !errors.Is(err, state.ErrNotFound) {
+			return nil, nil, storeErr(err)
+		}
+		src.Volume = func(service, at string) (string, bool) {
+			for _, s := range there {
+				if s.Name != service || s.Stack != st.Name || !environmentMatches(s.Environment, st.Environment) {
+					continue
+				}
+				for _, v := range s.Spec.Volumes {
+					if v.Path == at {
+						return v.Name, true
+					}
+				}
+				return "", true
+			}
+			return "", false
+		}
+	}
 	f, err := compose.Load([]byte(content), vars)
 	if err != nil {
 		return nil, nil, invalidArg("the Compose file: %v", err)

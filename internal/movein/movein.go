@@ -49,6 +49,8 @@ type Survey struct {
 	// Host is the old server's, as far as its address tells.
 	Host     string     `json:"host"`
 	Projects []*Project `json:"projects"`
+	// Notes say what of the old platform itself belongs to no item.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // Project is a project of the old server.
@@ -97,6 +99,11 @@ type Item struct {
 	// Databases are those of a Compose file that Slipway runs, which start
 	// empty too.
 	Databases []StackDatabase `json:"databases,omitempty"`
+	// Stopped is set for one that does not run there. Here it would start.
+	Stopped bool `json:"stopped,omitempty"`
+	// Elsewhere is the server it runs on, when that is another one of the old
+	// platform's than the one that was read.
+	Elsewhere string `json:"elsewhere,omitempty"`
 	// Notes say what is different here, and Problem why it cannot be made.
 	Notes   []string `json:"notes"`
 	Problem string   `json:"problem,omitempty"`
@@ -104,6 +111,10 @@ type Item struct {
 	// names of others.
 	Apart string `json:"apart,omitempty"`
 
+	// Server is the other server it runs on, if it does, and ServerIP where
+	// that is.
+	Server   string `json:"-"`
+	ServerIP string `json:"-"`
 	// Hosts are the names the other items reach it by.
 	Hosts     []string  `json:"-"`
 	Addresses []Address `json:"-"`
@@ -410,6 +421,41 @@ const (
 	maxEnvironment = 20
 	maxService     = 32
 )
+
+// Seen says from which server the old platform is looked at: the one with
+// this address, or the platform's own. What runs on another one of its servers
+// has its data there.
+func (s *Survey) Seen(ip string) {
+	var all []*Item
+	for _, p := range s.Projects {
+		for _, e := range p.Environments {
+			all = append(all, e.Items...)
+		}
+	}
+	on := ip != "" && slices.ContainsFunc(all, func(it *Item) bool { return it.ServerIP == ip })
+	title := strings.ToUpper(s.Platform[:1]) + s.Platform[1:]
+	for _, it := range all {
+		switch {
+		case on && it.ServerIP == ip, !on && it.Server == "":
+			continue
+		case it.Server == "":
+			it.Elsewhere = title + "'s own server"
+			it.note("It runs on %s.", it.Elsewhere)
+		default:
+			it.Elsewhere = it.Server
+			if it.Port > 0 && it.OpenAt == "" {
+				it.OpenAt = it.ServerIP
+			}
+			it.note("It runs on another server of %s, %s.", title, it.Server)
+		}
+	}
+}
+
+// stopped notes that an item does not run there.
+func (it *Item) stopped() {
+	it.Stopped = true
+	it.note("It does not run there. Here it would start.")
+}
 
 // finish gives everything the name it gets here, and leaves out what is
 // empty.

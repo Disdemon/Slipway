@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -59,6 +60,9 @@ func TestMovingInOnTheSameServer(t *testing.T) {
 	if err := json.Unmarshal(b, &answers); err != nil {
 		t.Fatal(err)
 	}
+	// The cache runs on another server of Dokploy's.
+	const cache = "/api/redis.one?redisId=rd_demo0001"
+	answers[cache] = json.RawMessage(strings.Replace(string(answers[cache]), "{", `{"server": {"name": "worker-2", "ipAddress": "203.0.113.9"},`, 1))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a, ok := answers[r.URL.RequestURI()]
 		if !ok {
@@ -97,6 +101,13 @@ func TestMovingInOnTheSameServer(t *testing.T) {
 	}
 	if o, err := cp.store.OriginOf(ctx, db.ID); err != nil || o != (state.Origin{NodeID: "n1", Platform: "dokploy", Name: item.Hosts[0]}) {
 		t.Errorf("origin %+v %v", o, err)
+	}
+	away, err := cp.store.GetService(ctx, "shop", e.Here, "cache")
+	if err != nil || away.PinnedNode != "" {
+		t.Errorf("one from another server: %+v %v", away, err)
+	}
+	if _, err := cp.store.OriginOf(ctx, away.ID); !errors.Is(err, state.ErrNotFound) {
+		t.Errorf("its data is not on this one: %v", err)
 	}
 	for _, r := range res {
 		for _, d := range r.Databases {

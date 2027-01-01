@@ -3,7 +3,9 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -255,6 +257,44 @@ func TestMoveIn(t *testing.T) {
 		}
 		if tool, err := store.GetService(ctx, "each-other", "production", "uptime"); err != nil || tool.Spec.Env["API"] == "" {
 			t.Errorf("uptime %v %v", tool.Spec.Env, err)
+		}
+	})
+
+	// Whoever closes the page finds all of it made, with what was left out.
+	t.Run("nobody waits", func(t *testing.T) {
+		locked = false
+		survey, err := cp.ReadMoveIn(ctx, MoveInRequest{Platform: "railway", Address: moveintest.Railway(t, "../movein/testdata/railway.json", "the-key").URL, Key: "the-key"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := survey.Projects[0]
+		req := MoveInMake{Project: p.ID, Environment: p.Environments[0].ID, Into: "nobody-waits"}
+		closing, closed := context.WithCancel(ctx)
+		time.AfterFunc(20*time.Millisecond, closed)
+		first, err := cp.MakeMoveIn(closing, survey.ID, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := cp.MakeMoveIn(ctx, survey.ID, req)
+		if err != nil || len(again) != len(first) {
+			t.Fatalf("%+v %v", again, err)
+		}
+		noted := 0
+		for i, r := range again {
+			if first[i].Status != MoveInMade {
+				continue
+			}
+			noted += len(r.Notes)
+			if r.Status != MoveInExists || !slices.Equal(r.Notes, first[i].Notes) || !maps.Equal(r.Domains, first[i].Domains) || r.Service != first[i].Service {
+				t.Errorf("first %+v, then %+v", first[i], r)
+			}
+		}
+		if noted == 0 {
+			t.Error("nothing was left out, so this tests nothing")
+		}
+		// It does not begin for somebody who is gone already.
+		if _, err := cp.MakeMoveIn(closing, survey.ID, MoveInMake{Project: p.ID, Environment: "none"}); !errors.Is(err, context.Canceled) {
+			t.Errorf("it began: %v", err)
 		}
 	})
 

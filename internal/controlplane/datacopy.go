@@ -194,7 +194,9 @@ func (cp *ControlPlane) startCopy(ctx context.Context, svc state.Service, from s
 		started, done := copyActions(svc)
 		cp.auditSystem(ctx, started, svc.Project, svc.Environment, svc.Name, map[string]any{"service": svc.ID, "from": d.From})
 		end := d
-		end.Status, end.Message = run(ctx)
+		if !cp.pass(func() { end.Status, end.Message = run(ctx) }) {
+			end.Status, end.Message = CopyFailed, "Slipway made a mistake, which its log describes. "+partial
+		}
 		at := cp.now()
 		end.FinishedAt = &at
 		details := map[string]any{"service": svc.ID, "from": d.From, "status": end.Status}

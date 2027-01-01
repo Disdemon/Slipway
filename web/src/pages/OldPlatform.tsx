@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type Node, type OldPlatform, type OldPlatformApp } from '../api'
+import { useCluster } from '../cluster'
 import { queries, useResource } from '../live'
 import { useCan } from '../me'
 import { Link, servicePath } from '../router'
@@ -125,10 +126,16 @@ export function OldPlatformSteps({ n }: { n: Node }) {
     const t = window.setInterval(() => { reload(); void queries.invalidateQueries({ queryKey: ['cluster'] }) }, 1500)
     return () => window.clearInterval(t)
   }, [busy, reload])
+  const services = useCluster().data?.services
   if (!p) return at.error ? <ErrorNote>{title} cannot be looked at right now. {at.error}</ErrorNote> : <p className="text-xs text-zinc-500">Looking at what {title} still runs…</p>
   const only = p.apps.filter((a) => !a.service)
   const moved = p.apps.length - only.length
   const uncopied = notCopied(p)
+  // What came from there, keeps something and has no backups here.
+  const bare = p.apps.filter((a) => {
+    const s = a.service && services?.find((x) => x.project === a.project && x.environment === a.environment && x.name === a.service)
+    return s && (s.database ? !s.database.backup : !!s.spec.volumes?.length && !s.volume_backup)
+  })
   const on = async () => {
     setError('')
     try { await api.changeOldPlatform(n.id, { do: 'on' }); reload() } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
@@ -156,7 +163,8 @@ export function OldPlatformSteps({ n }: { n: Node }) {
         onConfirm={async () => { await api.changeOldPlatform(n.id, { do: 'off' }); reload() }}
         body={<div className="space-y-3">
           <p>{title} and all it still runs on this server stop. Nothing is deleted, and you can turn it on again. Your apps in Slipway keep running.</p>
-          <p>Its scheduled jobs and backups stop too. See that your databases have <Link to="/everything/backups" className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">backups here</Link>.</p>
+          <p>Its scheduled jobs and backups stop too. {bare.length === 0 && <>See that your databases have <Link to="/everything/backups" className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">backups here</Link>.</>}</p>
+          {bare.length > 0 && <NotCopied apps={bare} label="These have no backups here yet. Give them a schedule first:" />}
           {uncopied.length > 0 && <NotCopied apps={uncopied} bad label="Their data was never copied. You can only copy it while the old ones run." />}
           {only.length > 0 && <><p className="text-amber-200">These run only there, and stop too. Look for the ones without a domain, such as bots and workers.</p><Apps apps={only} tone="warn" /></>}
         </div>} />}

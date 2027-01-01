@@ -70,7 +70,7 @@ export function MoveInPage() {
   const start = (survey: MoveInSurvey) => setWork({
     survey, free: true, results: {}, started: false,
     into: Object.fromEntries(survey.projects.map((p) => [p.id, p.here])),
-    off: survey.projects.flatMap((p) => p.environments.flatMap((e) => e.items.filter((i) => i.problem).map((i) => refOf(p.id, e.id, i.id)))),
+    off: survey.projects.flatMap((p) => p.environments.flatMap((e) => e.items.filter((i) => i.problem || i.stopped).map((i) => refOf(p.id, e.id, i.id)))),
   })
   if (me && !can(me, 'admin')) return <div className="p-10 text-zinc-400">Only Admins can move apps in from somewhere else.</div>
   const title = work && platforms.find((p) => p.id === work.survey.platform)?.title
@@ -231,6 +231,7 @@ function Chooser({ work, setWork }: { work: Work; setWork: (f: (w: Work | null) 
         </div>
       </div>}
       {error && <ErrorNote>{error}</ErrorNote>}
+      {!!survey.notes?.length && <ul className="space-y-0.5 rounded-2xl border border-line bg-panel px-5 py-3 text-xs text-zinc-400">{survey.notes.map((n) => <Note key={n}>{n}</Note>)}</ul>}
       {survey.projects.map((p) => p.environments.some((e) => e.items.length > 0) && (
         <ProjectPart key={p.id} p={p} old={survey} into={work.into[p.id]} locked={!!busy || all.some((x) => x.p === p && settled(x.ref))}
           onInto={(v) => change({ into: { ...work.into, [p.id]: v } })} off={off} onToggle={toggle} busy={busy} results={results} leads={leads} />
@@ -306,8 +307,10 @@ function useLeads(results: Record<string, MoveInResult>, node?: string): Leads {
   return res.data ?? {}
 }
 
-function ItemRow({ it, old, place, leads, on, waiting, busy, result: r, onToggle }: { it: MoveInItem; old: Old; place: string; leads: Leads; on: boolean; waiting: boolean; busy: boolean; result?: MoveInResult; onToggle: (on: boolean) => void }) {
+function ItemRow({ it, old: from, place, leads, on, waiting, busy, result: r, onToggle }: { it: MoveInItem; old: Old; place: string; leads: Leads; on: boolean; waiting: boolean; busy: boolean; result?: MoveInResult; onToggle: (on: boolean) => void }) {
   const made = r && r.status !== 'failed'
+  // One on another server of theirs is not beside this one.
+  const old = it.elsewhere ? { ...from, node: undefined } : from
   const notes = [...it.notes, ...(r?.notes ?? [])]
   const shown = notes.length > 5 ? 4 : 5
   const facts = [
@@ -334,6 +337,8 @@ function ItemRow({ it, old, place, leads, on, waiting, busy, result: r, onToggle
             {made && r.service ? <Link to={servicePath(r.project, r.environment, r.service)} className="text-sm font-medium hover:underline">{it.name}</Link> : <span className="text-sm font-medium">{it.name}</span>}
             {it.service !== it.name.toLowerCase() && <span className="text-xs text-zinc-500">named {it.service} here</span>}
             <span className="min-w-0 font-mono text-xs text-zinc-500 wrap-anywhere">{it.what}</span>
+            {!r && it.stopped && <span className="text-xs"><Pill tone="idle">Stopped there</Pill></span>}
+            {!r && it.elsewhere && <span className="text-xs"><Pill tone="idle">On {it.elsewhere}</Pill></span>}
             {!r && !waiting && !it.problem && it.data.length > 0 && !old.node && <span className="text-xs" title={`Not copied: ${it.data.join(', ')}`}><Pill tone="warn">{it.kind === 'database' ? 'Starts empty' : 'Files stay behind'}</Pill></span>}
             {!r && !waiting && !it.problem && inside.length > 0 && !old.node && <span className="text-xs"><Pill tone="warn">{inside.length === 1 ? 'Its database starts empty' : 'Its databases start empty'}</Pill></span>}
           </div>
@@ -408,9 +413,10 @@ function OldFiles({ at }: { at: { project: string; env: string; name: string } }
   )
 }
 
-// CopyWhy says why a copy failed, where it was started.
+// CopyWhy says why a copy failed, or what of it did not come over, where it was
+// started.
 function CopyWhy({ copy }: { copy?: DataCopy }) {
-  return copy?.status === 'failed' && copy.message ? <span className="max-w-80 text-right text-xs text-rose-300">{sentence(copy.message)}</span> : null
+  return copy && copy.status !== 'running' && copy.message ? <span className={`max-w-80 whitespace-pre-wrap text-right text-xs wrap-anywhere ${copy.status === 'failed' ? 'text-rose-300' : 'text-amber-200'}`}>{sentence(copy.message)}</span> : null
 }
 
 // CopyButton brings a database's data over from the old server.

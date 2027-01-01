@@ -256,9 +256,13 @@ func (cp *ControlPlane) TakePorts(ctx context.Context, nodeID string, take bool)
 		// The answer has to get through first.
 		time.Sleep(cp.portsAfter)
 		failed := ""
-		if err := cp.takePorts(ctx, nodeID, take); err != nil {
-			failed = cleanMessage(err.Error())
-			cp.log.Warn("the ports did not change hands on a shared server", "node_id", nodeID, "err", err)
+		if !cp.pass(func() {
+			if err := cp.takePorts(ctx, nodeID, take); err != nil {
+				failed = cleanMessage(err.Error())
+				cp.log.Warn("the ports did not change hands on a shared server", "node_id", nodeID, "err", err)
+			}
+		}) {
+			failed = "Slipway made a mistake, which its log describes. Look who has the ports now before you try again"
 		}
 		cp.ports.end(nodeID, failed)
 		cp.emitNode(EventNode, nodeID)

@@ -29,8 +29,10 @@ const (
 	moveInKept = time.Hour
 	// maxMoveIns is how many stay at once; the oldest goes first.
 	maxMoveIns = 4
-	// moveInTimeout bounds reading a server, or making one environment.
+	// moveInTimeout bounds reading a server, and makeTimeout making one
+	// environment.
 	moveInTimeout = 5 * time.Minute
+	makeTimeout   = 30 * time.Minute
 	// repoChecks is how many repositories are looked at at once.
 	repoChecks = 6
 )
@@ -49,6 +51,10 @@ type moveIn struct {
 	survey *movein.Survey
 	// node is the one the old platform runs on, if Slipway shares it.
 	node string
+	// turn has one environment made at a time. made is what became of each
+	// item, with turn held: whoever asked may not have seen it.
+	turn chan struct{}
+	made map[string]MoveInResult
 }
 
 func (m *moveIns) add(s *movein.Survey, node string, now time.Time) (string, error) {
@@ -63,7 +69,8 @@ func (m *moveIns) add(s *movein.Survey, node string, now time.Time) (string, err
 	if len(m.kept) >= maxMoveIns {
 		m.kept = slices.Delete(m.kept, 0, len(m.kept)-maxMoveIns+1)
 	}
-	m.kept = append(m.kept, &moveIn{id: id, until: now.Add(moveInKept), survey: s, node: node})
+	m.kept = append(m.kept, &moveIn{id: id, until: now.Add(moveInKept), survey: s, node: node,
+		turn: make(chan struct{}, 1), made: map[string]MoveInResult{}})
 	time.AfterFunc(moveInKept, func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -135,6 +142,13 @@ func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (Move
 		}
 		return MoveInSurvey{}, err
 	}
+	at := ""
+	if req.Node != "" {
+		if all, err := cp.nodeAddresses(ctx); err == nil {
+			at = cmp.Or(all[req.Node].IPv4, all[req.Node].IPv6)
+		}
+	}
+	s.Seen(at)
 	cp.lookOver(ctx, s)
 	id, err := cp.moveIns.add(s, req.Node, cp.now())
 	if err != nil {
@@ -354,14 +368,25 @@ type moving struct {
 }
 
 // MakeMoveIn makes what was read of one environment. What exists already
-// stays as it is, so that it can be asked again after a failure.
+// stays as it is, so that it can be asked again after a failure. It goes on when
+// whoever asked closes the page: half made, an app would have no domains, and
+// nothing would say where its data is.
 func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMake) ([]MoveInResult, error) {
 	kept := cp.moveIns.get(id, cp.now())
 	if kept == nil {
 		return nil, invalidArg("what was read is gone after an hour, or when Slipway restarts: read the old server again")
 	}
 	s := kept.survey
-	ctx, cancel := context.WithTimeout(ctx, moveInTimeout)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	select {
+	case kept.turn <- struct{}{}:
+		defer func() { <-kept.turn }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), makeTimeout)
 	defer cancel()
 	var env *movein.Environment
 	into := req.Into
@@ -386,6 +411,9 @@ func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMak
 		m := &moving{it: it, project: into, env: env.Here, node: kept.node, platform: s.Platform, services: map[string]string{}}
 		if it.Apart != "" {
 			m.project = it.Apart
+		}
+		if it.Elsewhere != "" {
+			m.node = "" // its data and its ports are on another server
 		}
 		m.res = &MoveInResult{ID: it.ID, Project: m.project, Environment: m.env}
 		if it.Problem != "" {
@@ -464,6 +492,13 @@ func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMak
 			m.res.Message = ""
 		} else {
 			failed++
+		}
+		if was, ok := kept.made[m.it.ID]; ok && m.res.Status == MoveInExists && was.Project == m.project {
+			was.Status = MoveInExists
+			*m.res = was
+		}
+		if m.res.Status == MoveInMade {
+			kept.made[m.it.ID] = *m.res
 		}
 		out = append(out, *m.res)
 	}

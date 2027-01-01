@@ -3,6 +3,7 @@ package movein
 import (
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -99,7 +100,10 @@ func TestWhatStaysBehindIsNamed(t *testing.T) {
 	it = &Item{Name: "stack"}
 	read(`{"sourceType": "raw", "composeFile": "services:\n  a:\n    image: a\n    volumes: ['/srv/media:/media', '../files/conf:/conf', 'named:/data', '/var/run/docker.sock:/var/run/docker.sock']\nvolumes:\n  named:\n",
 		"mounts": [{"type": "file", "filePath": "conf/a.ini", "content": "x"}, {"type": "bind", "hostPath": "/srv/x", "mountPath": "/x"}]}`).compose(it, vars)
-	check(it, "/media is /srv/media on the server there", "/x is added to it in Dokploy, from /srv/x")
+	if !slices.Contains(it.Data, "/media") || !slices.Contains(it.Data, "/data") || slices.Contains(it.Data, "/conf") {
+		t.Errorf("files that do not come along: %v", it.Data)
+	}
+	check(it, "/x is added to it in Dokploy, from /srv/x")
 	if s := strings.Join(it.Notes, "\n"); strings.Contains(s, "docker.sock") || strings.Contains(s, "/conf") || strings.Contains(s, "named") {
 		t.Errorf("notes of what comes along:\n%s", s)
 	}

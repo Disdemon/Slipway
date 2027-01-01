@@ -40,7 +40,13 @@ const (
 	// oldNone is that there was no copy to finish.
 	oldNone   = 4
 	oldNoRoom = 5
+	// oldEmpty is that there is not a single file to copy. Replacing what is
+	// here with nothing helps nobody.
+	oldEmpty = 6
 )
+
+// ErrOldEmpty is that the old app has no files, so that nothing changed.
+var ErrOldEmpty = errors.New("there is not a single file in its folders there, so nothing was copied and nothing here changed")
 
 // heldByCopy says why a workload is stopped.
 const heldByCopy = "stopped while its files are copied"
@@ -91,6 +97,7 @@ while [ -d "$n/$i" ]; do
   if [ ! -d "$o/$i" ]; then echo "the old one has a single file there, not a folder"; exit 3; fi
   i=$((i + 1))
 done
+if [ -z "$(find "$o" -mindepth 2 ! -type d | head -n 1)" ]; then exit 6; fi
 need=$(du -sk "$o" | cut -f1)
 # A file with holes in it takes its full size once copied.
 full=$(find "$o" -type f -exec stat -c %s {} + | awk '{ s += $1 } END { printf "%.0f", s / 1024 }')
@@ -282,19 +289,10 @@ func (r *Runner) settleOld(ctx context.Context, j oldJob) (OldCopy, error) {
 		return OldCopy{}, err
 	}
 	again := OldCopy{State: "failed", Message: "The server's agent restarted while the files were copied. Nothing here changed. Copy them again."}
-	// Docker would make a volume that was deleted meanwhile.
-	if l, ok := d.(interface {
-		ListVolumes(ctx context.Context, labels map[string]string) ([]docker.Volume, error)
-	}); ok {
-		list, err := l.ListVolumes(ctx, nil)
-		if err != nil {
-			return OldCopy{}, err
-		}
-		for _, v := range j.Volumes {
-			if !slices.ContainsFunc(list, func(x docker.Volume) bool { return x.Name == v }) {
-				return OldCopy{State: "failed", Message: "The volume the files were copied to was deleted meanwhile."}, nil
-			}
-		}
+	if gone, err := goneVolumes(ctx, d, j.Volumes); err != nil {
+		return OldCopy{}, err
+	} else if len(gone) > 0 {
+		return OldCopy{State: "failed", Message: "The volume the files were copied to was deleted meanwhile."}, nil
 	}
 	code, logs, err := r.runOldCopy(ctx, d, j.Workload, "settle", nil, j.Volumes)
 	switch {
@@ -309,6 +307,24 @@ func (r *Runner) settleOld(ctx context.Context, j oldJob) (OldCopy, error) {
 		return again, nil
 	}
 	return OldCopy{}, fmt.Errorf("it ended with %d: %s", code, lastLines(logs))
+}
+
+// goneVolumes are those of volumes that this server does not have. Docker would
+// make them, and empty.
+func goneVolumes(ctx context.Context, d VolumeDocker, volumes []string) ([]string, error) {
+	l, ok := d.(interface {
+		ListVolumes(ctx context.Context, labels map[string]string) ([]docker.Volume, error)
+	})
+	if !ok || len(volumes) == 0 {
+		return nil, nil
+	}
+	list, err := l.ListVolumes(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(volumes), func(v string) bool {
+		return slices.ContainsFunc(list, func(x docker.Volume) bool { return x.Name == v })
+	}), nil
 }
 
 // dropOldCopy removes a container that still copies files to a workload.
@@ -379,13 +395,23 @@ func (r *Runner) CopyOld(ctx context.Context, workload string, folders []OldFold
 	}
 	job := &agentv1.Backup{Workload: workload}
 	var from []docker.Mount
+	var theirs []string
 	begun := oldJob{Workload: workload, Note: note}
 	for i, f := range folders {
 		job.Volumes = append(job.Volumes, &agentv1.BackupVolume{Name: fmt.Sprint(i), Volume: f.Volume})
 		from, begun.Volumes = append(from, f.From), append(begun.Volumes, f.Volume)
+		if f.From.Type == "volume" {
+			theirs = append(theirs, f.From.Source)
+		}
 	}
 	if err := checkVolumes(job); err != nil {
 		return err
+	}
+	// The old platform may have cleaned up the volumes of what is stopped.
+	if gone, err := goneVolumes(ctx, d, theirs); err != nil {
+		return err
+	} else if len(gone) > 0 {
+		return fmt.Errorf("the old app's volume %s is no longer on this server, so there is nothing to copy. Nothing here changed", strings.Join(gone, ", "))
 	}
 	// Docker would make a missing volume, and without the labels Slipway
 	// knows its own by.
@@ -439,6 +465,9 @@ func (r *Runner) CopyOld(ctx context.Context, workload string, folders []OldFold
 	case code == 0:
 		settled = true
 		return nil
+	case code == oldEmpty:
+		settled = true
+		return ErrOldEmpty
 	case code == oldNoRoom:
 		settled = true
 		return errors.New(strings.Join(append(notes, "Nothing here changed."), " "))

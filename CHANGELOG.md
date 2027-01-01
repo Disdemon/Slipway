@@ -61,6 +61,24 @@ that somebody typed into one.
   the other hosts no longer stay on "pending" when a newer push took over.
 - **Cleaning the built-in registry no longer fails builds**, and it deletes the images of
   apps you removed.
+- **Slipway goes back to the last working version once.** When that one failed too, it was deployed
+  again and again.
+
+### Moving in from Dokploy and Coolify
+
+- **An app's own folders on the server become volumes**, in Compose files too. They were left out
+  before, and what people saved there was lost at the next deploy. **Copy files** brings them over.
+  Apps you have already stay as they are.
+- **A copy no longer waits for ever for an app that has the new database open.** After five
+  seconds that app is signed out, and signs in again by itself.
+- **Database files are not copied while the database runs**, which damaged them. Nothing is
+  replaced either when the old folder is empty or its volume is gone.
+- **You see what is stopped at Dokploy**, and it is not ticked, as it would start here. What runs
+  on another server of Dokploy says so, and so do commands it runs on a schedule on the server.
+- **The switch says whether the old app still runs and how old the copy is.** Before you turn
+  Dokploy off, Slipway names what has no backups here.
+- **What a copy left out is shown on the Move in page**, and not only on the page of each app.
+- **Recreating goes on when you close the page.** Apps without their domains were left behind.
 
 ### Dashboard
 

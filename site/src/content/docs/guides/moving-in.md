@@ -27,10 +27,10 @@ Slipway can run beside Dokploy or Coolify, take over from it, and then remove it
 
 4. **Move your apps in.** [Make a key](#1-make-a-key), open **Move in** and choose the one beside Slipway. Then [read it](#2-read-what-is-there) and [recreate](#3-recreate-it) what you want. Visitors still reach the old apps.
 5. **Copy the data.** Press **Copy data** beside a database and **Copy files** beside an app. It is copied on the server, and nothing is opened to the internet. The old ones are only read. Then try the apps, at the address under **Try it**.
-6. **Switch one app after the other.** Stop the old app in Dokploy or Coolify, but leave its database running. Press **Copy again**, then **Switch here** beside its domain. Visitors come to the new one within seconds, and your DNS stays as it is. The app is offline from the stop to the switch, which takes about as long as the first copy did. An app that saves nothing needs no stop and no copy. **Apps that use the same database have to be stopped, copied and switched together**, or they write to two different ones.
+6. **Switch one app after the other.** Turn off **Auto Deploy** of the old app, or a push starts it again. Then stop it in Dokploy or Coolify, but leave its database running. Press **Copy again**, then **Switch here** beside its domain. Slipway says whether the old app still runs, and how old the copy is. Visitors come to the new one within seconds, and your DNS stays as it is. The app is offline from the stop to the switch, which takes about as long as the first copy did. An app that saves nothing needs no stop and no copy. **Apps that use the same database have to be stopped, copied and switched together**, or they write to two different ones.
 7. **Turn on the cron jobs.** Turn off the schedules of the app there first. Then turn them on here, in its **Cron jobs** tab.
 8. **Let Slipway take the ports.** When everything has moved, open the server's page and press **Take over ports 80 and 443**. The old proxy stops, and Slipway goes on with its certificates. All sites are away for a few seconds. If it does not work, the old proxy gets the ports back.
-9. **Turn the old platform off.** The same page lists what is only there, and whose data was never copied. Press **Turn Dokploy off**. All of it stops, which frees its memory, and nothing is deleted. Its scheduled backups stop as well, so turn on [backups here](/guides/databases/) first. **Turn it on again** undoes it.
+9. **Turn the old platform off.** The same page lists what is only there, and whose data was never copied. Press **Turn Dokploy off**. All of it stops, which frees its memory, and nothing is deleted. Its scheduled backups stop as well. Slipway names the databases and apps that have no [backups here](/guides/databases/) yet. **Turn it on again** undoes it.
 10. **Delete it.** Wait about a week, so that a weekly job or a worker without a domain is missed in time. Then press **Delete Dokploy** and choose which of its data goes too. What you copied is ticked, and what you did not copy stays unless you tick it. This cannot be undone.
 
 If something is wrong after a switch, press **Switch back** and start the old app again. What people saved in the new one in the meantime stays there, and the old one will not have it. If you keep the switch, do not copy again: that replaces what people saved since.
@@ -42,19 +42,21 @@ Good to know:
 - Once Slipway has the ports, domains that are only at the old platform answer nobody, also the one of its dashboard. The page lists them before. Open Dokploy at port 3000 of the server's IP address then, and Coolify at port 8000. Look before whether that works, as a firewall may be in the way. **Give the ports back** undoes it. If Slipway's dashboard itself does not come back, run `sudo slip-agent ports back` on the server.
 - Slipway sends every visitor to HTTPS. If a domain had none before and is behind Cloudflare, set the SSL mode there to **Full** before Slipway takes the ports. With **Flexible**, its visitors go round in circles.
 - Coolify has to use Traefik as its proxy, which is what it installs. With Caddy it does not work.
+- While a database is copied, an app here that has it open in the middle of something is signed out of it after five seconds, as it would hold up the copy. It signs in again by itself.
+- A database that an app runs by itself, from an image Slipway has no databases for, is copied as files. Stop it there first: Slipway does not copy such files while they change.
 - With a Compose file, the old platform stops the database together with the app, and then it cannot be copied. Stop only the app instead, on the server: find its container with `docker ps` and use `docker stop NAME`.
 - Backups that Dokploy or Coolify made on this server are in its folder. Copy them elsewhere before you delete it.
 - If you removed the old platform yourself, run the installer once more with `--beside none`.
 - Changed your mind about Slipway? [Remove it](/start/install/#remove-slipway): the old platform gets the ports back first.
 
-`slip nodes beside <node-id>` does all of this from the command line.
+`slip nodes beside <node-id>` shows which domains lead where. From the command line you can also switch them, have Slipway take the ports, and turn the old platform off or delete it. Moving in and copying are in the dashboard.
 
 The sections below go into more detail. On the same server, leave out "Bring the files over" and "Switch".
 
 ## 1. Make a key
 
 - **Railway:** make a token on [the Tokens page](https://railway.com/account/tokens) of your account. With **No workspace** Slipway sees all your projects, with a workspace only the projects of that one. A project token is not enough.
-- **Dokploy:** make an API key in its settings, as an owner or admin, with **Full access**. With less, Dokploy hides the passwords and Slipway stops. Leave **rate limiting** off, as Slipway asks once for each app.
+- **Dokploy:** make an API key in its settings, as an owner or admin, with **Full access**. With less, Dokploy hides the passwords and Slipway stops. A key reads one organization, so repeat this for each. Leave **rate limiting** off, as Slipway asks once for each app.
 - **Coolify:** turn on **API access** in its settings. Then make an API token that may `read` and `read:sensitive`, as an admin of the team. A token reads one team, so repeat this for each.
 
 Delete the key when you are done. Slipway uses it once and does not keep it.
@@ -65,14 +67,16 @@ In Slipway, press **New project** and then **Move them in**. The search box find
 
 You see every project with its apps, databases and Compose files. Under each one is what will be different here. Untick what should stay, and change the names of the projects if you like.
 
+What is stopped at Dokploy is not ticked, as it would start here. If Dokploy has several servers, what runs on another one says so: its data has to come [from there](#4-copy-the-databases). Commands that Dokploy runs on a schedule on the server itself or in a database are listed, and end with Dokploy.
+
 ## 3. Recreate it
 
-Press **Recreate here**. Slipway makes the databases first, then the apps, then the Compose files, and starts them right away with the variables they have. Leave out what must not run in two places at once, such as an app that sends mail by itself, and bring it over when you switch. Something that fails says why. Fix that and press **Try the rest again**: what is there already stays as it is.
+Press **Recreate here**. Slipway makes the databases first, then the apps, then the Compose files, and starts them right away with the variables they have. Leave out what must not run in two places at once, such as an app that sends mail by itself, and bring it over when you switch. You can close the page meanwhile. Something that fails says why. Fix that and press **Try the rest again**: what is there already stays as it is.
 
 | Comes along | Stays behind |
 |---|---|
 | Projects and environments | Files in volumes |
-| Apps from Git and from images, with their build settings | Folders of the server that an app used |
+| Apps from Git and from images, with their build settings | Single files and system folders of the server that an app used |
 | Variables, shared variables and secrets | Backups and their settings |
 | Databases, with their users and passwords | The data in them, until you [copy it](#4-copy-the-databases) |
 | Compose files, with their `.env` | Deploy history, logs and members |
@@ -80,6 +84,8 @@ Press **Recreate here**. Slipway makes the databases first, then the apps, then 
 | Scheduled commands, turned off | |
 
 Variables that named another app or database there now name the one here. If a password of a database is in them, it becomes a [reference](/guides/environments-and-variables/), so it stays right when you change it.
+
+A folder of the server that an app keeps its files in, such as `../files/data`, becomes a volume here. On the same server, **Copy files** brings its files too.
 
 An app that was built with Nixpacks is built with Railpack here. The start and build commands come along, but look at the first build of those apps.
 

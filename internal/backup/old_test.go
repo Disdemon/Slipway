@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -54,7 +55,7 @@ func TestCopyOldScript(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				for _, d := range []string{"new/0", "new/1"} {
+				for _, d := range []string{"new/0", "new/1", "old/0", "old/1"} {
 					if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 						t.Fatal(err)
 					}
@@ -84,6 +85,11 @@ func TestCopyOldScript(t *testing.T) {
 			}
 			code, out, got := run("copy", before, "", "")
 			check("a copy", code, 0, out, got, old)
+			theirs := old
+			old = nil
+			code, out, got = run("copy", before, "", "")
+			check("nothing there", code, oldEmpty, out, got, before)
+			old = theirs
 			code, out, got = run("copy", before, "df", "echo head; echo x 10000000 0 2097000 0% /")
 			check("no room", code, oldNoRoom, out, got, before)
 			if notes, _ := CopySaid(out); len(notes) != 1 || !strings.Contains(notes[0], "2.0 GB of it has to stay free") {
@@ -157,7 +163,7 @@ func (d *oldDocker) ListVolumes(context.Context, map[string]string) ([]docker.Vo
 
 func newOldRunner(t *testing.T, codes ...int) (*Runner, *oldDocker) {
 	r, v, _ := newVolumeRunner(t)
-	d := &oldDocker{fakeVolumeDocker: v, codes: codes, volumes: []docker.Volume{{Name: "slipway-shop-content"}}}
+	d := &oldDocker{fakeVolumeDocker: v, codes: codes, volumes: []docker.Volume{{Name: "slipway-shop-content"}, {Name: "theirs"}}}
 	r.Docker, r.TempDir = d, t.TempDir()
 	return r, d
 }
@@ -186,6 +192,17 @@ func TestCopyOld(t *testing.T) {
 		if err := r.CopyOld(ctx, "shop-db", oldFolders, ""); err == nil || !strings.Contains(err.Error(), want) || held(r) || !slices.Contains(d.started, "c1") {
 			t.Errorf("%d: %v, started %v", code, err, d.started)
 		}
+	}
+
+	// Nothing to copy leaves what is here as it is.
+	r, d = newOldRunner(t, oldEmpty)
+	if err := r.CopyOld(ctx, "shop-db", oldFolders, ""); !errors.Is(err, ErrOldEmpty) || held(r) {
+		t.Errorf("without a file: %v", err)
+	}
+	r, d = newOldRunner(t)
+	d.volumes = d.volumes[:1]
+	if err := r.CopyOld(ctx, "shop-db", oldFolders, ""); err == nil || !strings.Contains(err.Error(), "theirs is no longer on this server") || len(d.created) != 0 || held(r) {
+		t.Errorf("a volume that is gone: %v, created %v", err, d.created)
 	}
 
 	// Two do not stop the same one.

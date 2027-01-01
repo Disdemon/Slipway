@@ -256,6 +256,24 @@ func (o *oldApps) runs(ctx context.Context, folders []backup.OldFolder) (bool, e
 	return false, nil
 }
 
+// databaseFolders are where the images of databases keep their files.
+var databaseFolders = []string{"/var/lib/postgresql", "/home/postgres/pgdata", "/var/lib/mysql", "/var/lib/mariadb", "/data/db", "/bitnami/postgresql",
+	"/bitnami/mysql", "/bitnami/mariadb", "/bitnami/mongodb", "/var/lib/clickhouse", "/var/lib/influxdb", "/var/lib/influxdb2", "/var/opt/mssql",
+	"/usr/share/elasticsearch/data", "/usr/share/opensearch/data", "/var/lib/cassandra", "/var/lib/scylla", "/cockroach/cockroach-data",
+	"/opt/couchdb/data", "/var/lib/rabbitmq", "/qdrant/storage", "/meili_data", "/var/lib/questdb"}
+
+// databaseFolder is one of the folders that a database keeps its files in, or
+// "".
+func databaseFolder(folders []*agentv1.OldFolder) string {
+	for _, f := range folders {
+		at := strings.TrimSuffix(f.GetPath(), "/")
+		if slices.ContainsFunc(databaseFolders, func(d string) bool { return at == d || strings.HasPrefix(at, d+"/") }) {
+			return at
+		}
+	}
+	return ""
+}
+
 // leftThere are the folders of the old app that nothing here gets, by where the
 // app has them.
 func leftThere(old map[string]docker.Mount, folders []*agentv1.OldFolder) []string {
@@ -282,13 +300,22 @@ func (o *oldApps) copyFiles(ctx context.Context, app beside.App, r *agentv1.OldA
 		return nil, err
 	}
 	var folders []backup.OldFolder
-	var missing []string
+	var missing, single []string
 	for _, f := range r.GetFolders() {
-		if from, ok := old[f.GetPath()]; ok {
-			folders = append(folders, backup.OldFolder{From: from, Volume: f.GetVolume()})
-		} else {
+		from, ok := old[f.GetPath()]
+		if !ok {
 			missing = append(missing, f.GetPath())
+			continue
 		}
+		// A volume here has a folder's place, and the rest can still come.
+		if at, err := os.Stat(from.Source); from.Type == "bind" && err == nil && !at.IsDir() {
+			single = append(single, f.GetPath())
+			continue
+		}
+		folders = append(folders, backup.OldFolder{From: from, Volume: f.GetVolume()})
+	}
+	if len(folders) == 0 && len(single) > 0 {
+		return nil, fmt.Errorf("%s is a single file there, not a folder. Remove that volume from the app here, and add the file to its config files", strings.Join(single, ", "))
 	}
 	if len(folders) == 0 {
 		return nil, fmt.Errorf("%s keeps no files at %s in its container there", app, strings.Join(missing, ", "))
@@ -299,6 +326,18 @@ func (o *oldApps) copyFiles(ctx context.Context, app beside.App, r *agentv1.OldA
 	}
 	if len(missing) > 0 {
 		notes = append(notes, "The old one keeps nothing at "+strings.Join(missing, ", ")+", so that stayed as it is.")
+	}
+	if len(single) > 0 {
+		notes = append(notes, "Not copied, as it is a single file there and not a folder: "+strings.Join(single, ", ")+". Remove that volume from the app here, and add the file to its config files.")
+	}
+	// A database writes to several files at once, which a copy would catch at
+	// different moments.
+	if at := databaseFolder(r.GetFolders()); at != "" {
+		if on, err := o.runs(ctx, folders); err != nil {
+			return nil, err
+		} else if on {
+			return nil, fmt.Errorf("%s is a database that runs, and %s holds its files. Copied now they would be damaged. Stop it at %s, copy its files, and start it there again if its visitors still need it", app, at, o.manager.Title())
+		}
 	}
 	if on, err := o.runs(ctx, folders); err != nil {
 		return nil, err
@@ -320,7 +359,9 @@ func (o *oldApps) copyFiles(ctx context.Context, app beside.App, r *agentv1.OldA
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), oldCopyTimeout)
 		defer cancel()
 		end := done
-		if err := o.backups.CopyOld(ctx, r.GetWorkload(), folders, done.GetMessage()); err != nil {
+		if err := o.backups.CopyOld(ctx, r.GetWorkload(), folders, done.GetMessage()); errors.Is(err, backup.ErrOldEmpty) {
+			end = &agentv1.OldAppReply{State: "succeeded", Message: "There is not a single file in its folders there, so nothing was copied and what is here stayed."}
+		} else if err != nil {
 			end = &agentv1.OldAppReply{State: "failed", Message: err.Error()}
 		}
 		o.mu.Lock()

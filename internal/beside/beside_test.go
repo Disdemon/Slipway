@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -680,6 +681,22 @@ func TestReachesAndRemembersTheOldApp(t *testing.T) {
 	}
 	if _, err := m.Folders(ctx, App{Name: "never-seen"}); err == nil {
 		t.Error("folders of an app nobody saw")
+	}
+	// It was stopped before Slipway first asked, and its service says where
+	// its files are.
+	var s docker.SwarmService
+	if err := json.Unmarshal([]byte(`{"ID":"s2","Spec":{"Name":"never-seen","TaskTemplate":{"ContainerSpec":{"Mounts":[
+		{"Type":"volume","Source":"never-seen-data","Target":"/data"},{"Type":"bind","Source":"/srv/x","Target":"/x"},{"Type":"tmpfs","Target":"/tmp"}]}}}}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	d.services, d.away = append(d.services, s), false
+	want := map[string]docker.Mount{"/data": {Type: "volume", Source: "never-seen-data"}, "/x": {Type: "bind", Source: "/srv/x"}}
+	if f, err := m.Folders(ctx, App{Name: "never-seen"}); err != nil || !maps.Equal(f, want) {
+		t.Errorf("folders of a service that is stopped: %v %v", f, err)
+	}
+	d.away = true
+	if _, err := m.Folders(ctx, App{Name: "never-seen"}); err == nil || !strings.Contains(err.Error(), "another server") {
+		t.Errorf("folders of a service that runs elsewhere: %v", err)
 	}
 }
 

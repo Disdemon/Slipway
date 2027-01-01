@@ -140,7 +140,7 @@ func TestRead(t *testing.T) {
 			}
 
 			up := items["uptime"].Recreate(at)
-			if up.Spec.Image != "louislam/uptime-kuma:1" || len(up.Spec.Volumes) != 1 || up.Spec.Volumes[0].Path != "/app/data" ||
+			if up.Spec.Image != "louislam/uptime-kuma:1" || len(up.Spec.Volumes) != 2 || up.Spec.Volumes[0].Path != "/app/data" || up.Spec.Volumes[1].Path != "/host-logs" ||
 				len(up.Spec.Files) != 1 || up.Spec.Env[up.Spec.Files[0].Variable] != "debug: false\n" {
 				t.Errorf("uptime: %+v", up.Spec)
 			}
@@ -323,5 +323,76 @@ func TestSources(t *testing.T) {
 	it.setDatabase(state.EnginePostgres, "pgvector/pgvector:pg17", workload.Spec{}, nil, map[string]string{"POSTGRES_USER": "a"}, map[string]string{"POSTGRES_PASSWORD": "b"})
 	if s := it.Recreate(nil); it.Kind != KindApp || s.Spec.Image != "pgvector/pgvector:pg17" || s.Options.InitialSecrets["POSTGRES_PASSWORD"] != "b" || len(s.Spec.Volumes) != 1 {
 		t.Errorf("%+v", s)
+	}
+}
+
+// What is stopped there, runs on another server, or belongs to Dokploy itself
+// is told before anything is made.
+func TestWhatDokployDoesBesides(t *testing.T) {
+	survey := func(version string) (*Survey, map[string]*Item) {
+		t.Helper()
+		s, err := Read(context.Background(), Dokploy, old(t, Dokploy, func(m map[string]json.RawMessage) {
+			put := func(at, field, value string) {
+				if !strings.Contains(string(m[at]), field) {
+					t.Fatalf("%s has no %s", at, field)
+				}
+				m[at] = json.RawMessage(strings.Replace(string(m[at]), field, value, 1))
+			}
+			m["/api/settings.getDokployVersion"] = json.RawMessage(`"` + version + `"`)
+			put("/api/application.one?applicationId=app_image001", `"applicationStatus": "done"`, `"applicationStatus": "idle"`)
+			put("/api/compose.one?composeId=cmp_demo0001", `"composeStatus": "done"`, `"composeStatus": "idle"`)
+			put("/api/redis.one?redisId=rd_demo0001", `"applicationStatus": "done"`, `"applicationStatus": "done", "serverId": "srv1", "server": {"name": "worker-2", "ipAddress": "203.0.113.9"}`)
+			m["/api/schedule.list?id=slipway&scheduleType=dokploy-server"] = json.RawMessage(`[{"name": "prune", "cronExpression": "0 3 * * *", "command": "docker system prune -f"}, {"name": "unused", "enabled": false}]`)
+			m["/api/schedule.list?id=pg_demo0001&scheduleType=postgres"] = json.RawMessage(`[{"name": "vacuum", "cronExpression": "0 4 * * 0", "command": "vacuumdb --all"}]`)
+		}).URL, "the-key", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]*Item{}
+		for _, it := range s.Projects[0].Environments[0].Items {
+			out[it.Service] = it
+		}
+		return s, out
+	}
+
+	s, items := survey("v0.32.2")
+	for name, it := range items {
+		if want := name == "uptime" || name == "analytics"; it.Stopped != want {
+			t.Errorf("%s stopped: %v", name, it.Stopped)
+		}
+	}
+	if n := strings.Join(s.Notes, " "); !strings.Contains(n, "prune") || strings.Contains(n, "unused") {
+		t.Errorf("its own schedules: %q", n)
+	}
+	if n := strings.Join(items["main-db"].Notes, " "); !strings.Contains(n, "vacuumdb --all") || !strings.Contains(n, "0 4 * * 0") {
+		t.Errorf("a database's schedule: %q", n)
+	}
+	s.Seen("198.51.100.1")
+	for name, it := range items {
+		if want := map[bool]string{true: "worker-2"}[name == "cache"]; it.Elsewhere != want {
+			t.Errorf("%s is elsewhere: %q", name, it.Elsewhere)
+		}
+	}
+	if items["cache"].OpenAt != "203.0.113.9" {
+		t.Errorf("the cache is at %q", items["cache"].OpenAt)
+	}
+
+	// Slipway beside one of its other servers.
+	s, items = survey("v0.32.2")
+	s.Seen("203.0.113.9")
+	if items["cache"].Elsewhere != "" || items["api"].Elsewhere != "Dokploy's own server" {
+		t.Errorf("seen from the other server: %q %q", items["cache"].Elsewhere, items["api"].Elsewhere)
+	}
+
+	if _, items = survey("v0.31.13"); strings.Contains(strings.Join(items["main-db"].Notes, " "), "vacuumdb") {
+		t.Error("an older one was asked what it does not know")
+	}
+}
+
+func TestNewer(t *testing.T) {
+	for v, want := range map[string]bool{"v0.32.0": true, "0.32.2": true, "v1.0.0": true, "v0.31.13": false, "canary": false, "": false, "v0": false} {
+		if got := newer(v, 0, 32); got != want {
+			t.Errorf("%q: %v", v, got)
+		}
 	}
 }

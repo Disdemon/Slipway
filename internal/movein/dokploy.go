@@ -163,6 +163,15 @@ type dokployApp struct {
 	Backups []struct {
 		Enabled *bool `json:"enabled"`
 	} `json:"backups"`
+	// Status of an app or a database, and of a Compose file: idle, running, done
+	// or error. Idle is one that was stopped, or never deployed.
+	Status        string `json:"applicationStatus"`
+	ComposeStatus string `json:"composeStatus"`
+	// Server is the one it runs on, when that is not Dokploy's own.
+	Server *struct {
+		Name string `json:"name"`
+		IP   string `json:"ipAddress"`
+	} `json:"server"`
 	DatabaseName     string `json:"databaseName"`
 	DatabaseUser     string `json:"databaseUser"`
 	DatabasePassword string `json:"databasePassword"`
@@ -194,6 +203,21 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 	}
 	s := &Survey{}
 	_ = c.get(ctx, "/api/settings.getDokployVersion", &s.Version)
+	// Databases have schedules since 0.32.
+	databaseSchedules := newer(s.Version, 0, 32)
+	// Commands that Dokploy runs on its own server belong to no app. Any id does.
+	var own []dokploySchedule
+	if c.get(ctx, "/api/schedule.list?id=slipway&scheduleType=dokploy-server", &own) == nil {
+		var names []string
+		for _, sc := range own {
+			if sc.Enabled == nil || *sc.Enabled {
+				names = append(names, sc.Name)
+			}
+		}
+		if len(names) > 0 {
+			s.Notes = append(s.Notes, "Dokploy runs commands of its own on the server on a schedule, and they end with it: "+strings.Join(names, ", ")+". Make them jobs of the server itself, or cron jobs of an app here.")
+		}
+	}
 	type job struct {
 		env  *Environment
 		kind string
@@ -253,7 +277,8 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 			return err
 		}
 		apps[i] = &a
-		if j.kind == "application" || j.kind == "compose" {
+		switch j.kind {
+		case "application", "compose":
 			if err := c.get(ctx, "/api/schedule.list?id="+url.QueryEscape(j.id)+"&scheduleType="+j.kind, &schedules[i]); err != nil {
 				if ctx.Err() != nil {
 					return err
@@ -261,6 +286,10 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 				if !errors.Is(err, errNotFound) { // from before it had schedules
 					j.it.note("Its schedules could not be read.")
 				}
+			}
+		default:
+			if databaseSchedules {
+				_ = c.get(ctx, "/api/schedule.list?id="+url.QueryEscape(j.id)+"&scheduleType="+j.kind, &schedules[i])
 			}
 		}
 		return nil
@@ -296,7 +325,19 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 		default:
 			a.database(j.it, j.kind, vars)
 		}
-		if j.it.Problem == "" {
+		if a.Status == "idle" || a.ComposeStatus == "idle" {
+			j.it.stopped()
+		}
+		if a.Server != nil {
+			j.it.Server, j.it.ServerIP = cmp.Or(a.Server.Name, a.Server.IP), a.Server.IP
+		}
+		if j.it.Kind == KindDatabase {
+			for _, sc := range schedules[i] {
+				if sc.Enabled == nil || *sc.Enabled {
+					j.it.note("Dokploy runs %q in it on the schedule %s, which ends with Dokploy. Here an app's cron job can do that.", short(sc.Command), sc.Cron)
+				}
+			}
+		} else if j.it.Problem == "" {
 			for _, sc := range schedules[i] {
 				if sc.Enabled != nil && !*sc.Enabled {
 					j.it.note("The schedule %s is off there, so it was left out.", sc.Name)
@@ -307,6 +348,17 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 		}
 	}
 	return s, nil
+}
+
+// newer reports whether a version such as v0.32.2 is at least major.minor.
+func newer(version string, major, minor int) bool {
+	parts := strings.Split(strings.TrimPrefix(version, "v"), ".")
+	if len(parts) < 2 {
+		return false
+	}
+	a, err1 := strconv.Atoi(parts[0])
+	b, err2 := strconv.Atoi(parts[1])
+	return err1 == nil && err2 == nil && (a > major || a == major && b >= minor)
 }
 
 type dokploySchedule struct {
@@ -532,7 +584,7 @@ func (a *dokployApp) application(it *Item, vars func(string) []variable) {
 		case m.Type == "file":
 			x.files = append(x.files, file{path.Clean("/" + m.MountPath), m.Content})
 		default:
-			it.note("%s is the folder %s of the server there. Slipway gives apps no folders of the server: use a volume, or the server's own tools.", m.MountPath, m.HostPath)
+			it.serverFolder(m.HostPath, m.MountPath)
 		}
 	}
 	if a.HealthCheck != nil && len(a.HealthCheck.Test) > 0 {

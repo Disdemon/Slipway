@@ -4,7 +4,7 @@ import { healthOf, useCluster } from '../cluster'
 import { queries, useResource } from '../live'
 import { useCan } from '../me'
 import { Link, servicePath } from '../router'
-import { Button, Confirm, ErrorNote, Pill, StatusDot, toast } from '../ui'
+import { ago, Button, Confirm, ErrorNote, Pill, StatusDot, toast } from '../ui'
 import { NotCopied, notCopied, OldPlatformSteps } from './OldPlatform'
 import { Panel } from './Server'
 
@@ -50,21 +50,37 @@ function SwitchAsk({ node, d, onConfirm, onClose }: { node: Node; d: BesideDomai
   const copies = useResource(['copies-of', d.host, names], () => Promise.all(beside.map(async (s) => ({ name: s.name, copy: await api.copyOf(s.project, s.environment, s.name).catch(() => undefined) }))))
   const kept = copies.data?.filter((c) => c.copy?.old) ?? []
   const empty = kept.filter((c) => c.copy?.status !== 'succeeded').map((c) => c.name)
+  const since = kept.map((c) => c.copy?.status === 'succeeded' ? c.copy.finished_at ?? '' : '').filter(Boolean).sort()[0]
+  // Whether the old app runs, again and again: it is stopped or started in
+  // another window while this one is open.
+  const [look, setLook] = useState(0)
+  useEffect(() => {
+    const t = window.setInterval(() => setLook((n) => n + 1), 4000)
+    return () => window.clearInterval(t)
+  }, [])
+  const theirs = useResource(['old-platform', node.id, String(!!node.beside!.off)], () => api.oldPlatform(node.id), { again: look }).data
+    ?.apps.filter((a) => app && a.project === app.project && a.environment === app.environment && a.service === app.name) ?? []
+  const runs = theirs.some((a) => a.running)
   if (d.here) return (
     <Confirm title={`Switch ${d.host} back?`} confirm="Switch back"
-      body={<p>Its visitors go to the app at {there} again, within seconds. Start that one first if you stopped it. Whatever was saved here since the switch stays here: the old app will not have it.</p>}
+      body={<div className="space-y-3"><p>Its visitors go to the app at {there} again, within seconds. Start that one first if you stopped it. Whatever was saved here since the switch stays here: the old app will not have it.</p>{theirs.length > 0 && !runs && <p className="text-amber-200">The app at {there} does not run now, so visitors would meet an error.</p>}</div>}
       onConfirm={onConfirm} onClose={onClose} />
   )
   const down = health && health.tone !== 'ok'
   const paths = node.beside!.lost_paths?.filter((p) => p.startsWith(`${d.host}/`)) ?? []
   return (
-    <Confirm title={`Switch ${d.host} here?`} confirm="Switch here" danger={down || empty.length > 0} disabled={beside.length > 0 && copies.loading}
+    <Confirm title={`Switch ${d.host} here?`} confirm="Switch here" danger={down || empty.length > 0 || runs && kept.length > 0} disabled={beside.length > 0 && copies.loading}
       body={<div className="space-y-3">
         <p>Its visitors come to {app ? <b className="font-medium text-zinc-200">{app.name}</b> : 'Slipway'} here within seconds. You can switch it back, but the old app will not have what is saved here in the meantime.</p>
         {down && <p className="text-amber-200">{app!.name} is not running yet: {health.label}. Visitors would meet an error.</p>}
         {paths.length > 0 && <p className="text-amber-200">Another app at {there} answers {and(paths)}. The whole domain comes here, so nobody reaches that app any more. Move it in first, and give it that path of the domain.</p>}
         {empty.length > 0 && <p className="text-amber-200">Nothing was copied from {there} yet for {and(empty)}, so visitors may find {empty.length === 1 ? 'it' : 'them'} empty.</p>}
-        {kept.length > 0 && <p>Stop the app at {there} and copy once more first, or what it saved since the last copy stays behind. Apps that use the same database have to be stopped and switched together.</p>}
+        {kept.length > 0 && <>
+          {runs ? <p className="text-amber-200">The app at {there} still runs, and what it saves after the last copy stays behind. {theirs.some((a) => a.part) ? <>It is in a Compose file, which {there} stops as a whole, with its database. So stop only its container, on the server, with <code className="rounded bg-zinc-800 px-1 py-0.5 font-mono text-xs text-zinc-200">docker stop</code>.</> : <>Stop it there, but leave its database running.</>} Then copy once more, and switch.{since && <> The last copy was {ago(since)}.</>}</p>
+            : theirs.length > 0 ? since && <p>The app at {there} is stopped, and the last copy was {ago(since)}. If it still ran then, copy once more first.</p>
+              : <p>Stop the app at {there} and copy once more first, or what it saved since the last copy stays behind.</p>}
+          <p>Apps that use the same database have to be stopped and switched together.</p>
+        </>}
       </div>}
       onConfirm={onConfirm} onClose={onClose} />
   )

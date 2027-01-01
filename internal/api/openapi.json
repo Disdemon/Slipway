@@ -5510,6 +5510,10 @@
       },
       "type": "array"
      },
+     "elsewhere": {
+      "description": "The server it runs on, when that is another one of the old platform's than the one that was read.",
+      "type": "string"
+     },
      "engine": {
       "description": "Set for a database Slipway runs, and `port` is where the old one is open to other servers, if it is: its data is copied from there.",
       "type": "string"
@@ -5550,6 +5554,10 @@
      "service": {
       "description": "The name it gets here: of a service, or of a stack.",
       "type": "string"
+     },
+     "stopped": {
+      "description": "Set for one that does not run there. Here it would start.",
+      "type": "boolean"
      },
      "variables": {
       "type": "integer"
@@ -6347,6 +6355,13 @@
      "node": {
       "description": "The server Slipway shares with the platform, if it does.",
       "type": "string"
+     },
+     "notes": {
+      "description": "`notes` say what of the old platform itself belongs to no item.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      },
      "platform": {
       "type": "string"

@@ -45,13 +45,17 @@ func TestCopyInDocker(t *testing.T) {
 		// more adds another database to the old one, and a user; readMore
 		// reads it here, and said is what has to be said of it then.
 		more, readMore string
-		said           []string
+		// hold has a transaction open on the table here, as an app that
+		// already runs may, for longer than the copy waits.
+		hold string
+		said []string
 	}{{
 		engine: state.EnginePostgres, image: "postgres:16-alpine",
 		env: []string{"POSTGRES_USER=shop", "POSTGRES_DB=shopdb", "POSTGRES_PASSWORD=" + pw}, src: Source{Port: 5432, Username: "shop", Database: "shopdb"},
 		ready: psql + `'SELECT 1'`, write: psql + `"CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ('rex')"`,
 		other: psql + `"CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ('tom')"`, read: psql + `'SELECT name FROM pets'`,
 		more:     psql + `"CREATE ROLE anna LOGIN" && ` + psql + `"CREATE DATABASE \"stats-2\"" && PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d stats-2 -Atc "CREATE EXTENSION pg_trgm; CREATE TABLE seen (name TEXT); INSERT INTO seen VALUES ('bella')"`,
+		hold:     psql + `'SELECT name FROM pets; SELECT pg_sleep(900)'`,
 		readMore: `PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d stats-2 -Atc 'SELECT name FROM seen'`, said: []string{"came along too: stats-2.", "anna"},
 	}, {
 		engine: state.EngineMySQL, image: "mysql:8.0",
@@ -59,6 +63,7 @@ func TestCopyInDocker(t *testing.T) {
 		ready: mysql + `'SELECT 1'`, write: mysql + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("rex")'`,
 		other: mysql + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("tom")'`, read: mysql + `'SELECT name FROM pets' 2>/dev/null`,
 		more:     mysql + "'CREATE USER anna; CREATE DATABASE `stats-2` COLLATE utf8mb4_bin; CREATE TABLE `stats-2`.seen (name TEXT); INSERT INTO `stats-2`.seen VALUES (\"bella\")'",
+		hold:     mysql + `'START TRANSACTION; SELECT name FROM pets; SELECT SLEEP(900)'`,
 		readMore: mysql + "'SELECT name FROM `stats-2`.seen' 2>/dev/null", said: []string{"came along too: stats-2.", "anna"},
 	}, {
 		engine: state.EngineMariaDB, image: "mariadb:10.11",
@@ -66,6 +71,7 @@ func TestCopyInDocker(t *testing.T) {
 		ready: maria + `'SELECT 1'`, write: maria + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("rex")'`,
 		other: maria + `'CREATE TABLE pets (name TEXT); INSERT INTO pets VALUES ("tom")'`, read: maria + `'SELECT name FROM pets'`,
 		more:     maria + "'CREATE USER anna; CREATE DATABASE `stats-2` COLLATE utf8mb4_bin; CREATE TABLE `stats-2`.seen (name TEXT); INSERT INTO `stats-2`.seen VALUES (\"bella\")'",
+		hold:     maria + `'START TRANSACTION; SELECT name FROM pets; SELECT SLEEP(900)'`,
 		readMore: maria + "'SELECT name FROM `stats-2`.seen'", said: []string{"came along too: stats-2.", "anna"},
 	}, {
 		engine: state.EngineMongoDB, image: "mongo:7",
@@ -197,9 +203,27 @@ func TestCopyInDocker(t *testing.T) {
 			// The second time, all are there already.
 			src.Database = ""
 			for range 2 {
+				held := make(chan error, 1)
+				if c.hold != "" {
+					go func() {
+						_, err := sh(own, c.hold)
+						held <- err
+					}()
+					time.Sleep(3 * time.Second)
+				}
 				code, out := run(src)
 				if code != 0 {
 					t.Fatalf("exit %d: %s", code, out)
+				}
+				if c.hold != "" {
+					select {
+					case err := <-held:
+						if err == nil {
+							t.Error("nothing ended the session that held the copy up")
+						}
+					case <-time.After(20 * time.Second):
+						t.Error("the session that held the copy up is still there")
+					}
 				}
 				if got, err := sh(own, c.read); err != nil || got != "rex" {
 					t.Errorf("after the copy: %q %v", got, err)

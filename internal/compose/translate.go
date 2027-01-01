@@ -27,8 +27,19 @@ type Source struct {
 	// and bind mounts; nil when there are no files to read, as for a pasted
 	// file.
 	ReadFile func(name string) ([]byte, error)
+	// Volume, if set, is the volume a service that is there already has at a
+	// path, and whether it is there. One that has none has run without that
+	// folder of the server, maybe in several copies, which a volume would end.
+	Volume func(service, at string) (name string, there bool)
 	// Env are the variables the file was given: what its .env file has.
 	Env map[string]string
+}
+
+func (s Source) volume(service, at string) (string, bool) {
+	if s.Volume == nil {
+		return "", false
+	}
+	return s.Volume(service, path.Clean(at))
 }
 
 // Plan is one Slipway service a Compose file or a slipway.toml makes.
@@ -218,8 +229,26 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			}
 		}
 
+		// The names volumes have in the file come first.
+		var taken []string
 		for _, m := range s.Volumes {
+			if m.Kind == "volume" {
+				taken = append(taken, ServiceName(m.Source))
+			}
+		}
+		for _, m := range s.Volumes {
+			folder := ""
+			if m.Kind == "bind" {
+				folder = volumeFor(m, src, taken)
+				if has, there := src.volume(p.Name, m.Target); folder != "" && there {
+					folder = has
+				}
+			}
 			switch {
+			case folder != "":
+				taken = append(taken, folder)
+				p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: folder, Path: path.Clean(m.Target), ReadOnly: m.ReadOnly})
+				warn(s.Name, "%s is the folder %s of the server in the file. Here it is a volume, %s, which has none of that folder's files yet", m.Target, m.Source, folder)
 			case m.Kind == "bind" && src.ReadFile == nil:
 				warn(s.Name, "volume %s:%s is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files", m.Source, m.Target)
 			case m.Kind == "bind":
