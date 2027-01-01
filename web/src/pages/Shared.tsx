@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { api, type EnvChange, type Service, type SharedVariables } from '../api'
 import { plural } from '../cluster'
+import { useUnsaved } from '../drafts'
 import { stagedShared, waits } from '../held'
 import { useResource } from '../live'
 import { useCan } from '../me'
-import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, toast, Switch } from '../ui'
+import { projectPath } from '../router'
+import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, toast, toastNote, Switch } from '../ui'
 import { ValueInput } from './Connect'
 import { ConnectStore, StoreStrip } from './SecretStore'
 
@@ -36,12 +38,7 @@ export function SharedCard({ project, env, services }: { project: string; env: s
   const theirs = new Set(store?.names)
   const left = Object.fromEntries((store?.left_out ?? []).map((l) => [l.name, l.why]))
   const used = (key: string) => v?.used_by?.[key] ?? []
-  const without = (r: Row): EnvChange => {
-    if (r.secret) return { secrets: { [r.key]: null } }
-    const env = { ...v?.env }
-    delete env[r.key]
-    return { env }
-  }
+  const without = (r: Row): EnvChange => ({ [r.secret ? 'secrets' : 'change_env']: { [r.key]: null } })
   const save = async (change: EnvChange, done: string) => {
     const out = await api.setShared(project, env, change)
     toast([out.held ? `${done}, not deployed yet` : done, ...(out.notes ?? [])].join('. '))
@@ -61,11 +58,11 @@ export function SharedCard({ project, env, services }: { project: string; env: s
       {res.error && <div className="px-5 pt-4"><ErrorNote>{res.error}</ErrorNote></div>}
       {store && <StoreStrip store={store} usedBy={res.data?.used_by ?? {}} project={project} env={env} sync={deploy} admin={admin} onChange={res.reload} onEdit={() => setConnecting(true)} />}
       {v && editing === '' && (
-        <div className="px-5 pt-4"><SharedForm review={!!v.review_changes} services={services} taken={rows.map((r) => r.key)} env={v.env ?? {}} used={[]} onSave={save} onClose={() => setEditing(null)} /></div>
+        <div className="px-5 pt-4"><SharedForm at={projectPath(project, env, '/settings')} review={!!v.review_changes} services={services} taken={rows.map((r) => r.key)} used={[]} onSave={save} onClose={() => setEditing(null)} /></div>
       )}
       <ul className="mt-4 divide-y divide-line border-t border-line empty:hidden">
         {rows.map((r) => (editing === r.key && v ? (
-          <li key={r.key} className="px-5 py-4"><SharedForm review={!!v.review_changes} row={r} services={services} taken={[]} env={v.env ?? {}} used={used(r.key)} onSave={save} onClose={() => setEditing(null)} /></li>
+          <li key={r.key} className="px-5 py-4"><SharedForm at={projectPath(project, env, '/settings')} review={!!v.review_changes} row={r} services={services} taken={[]} used={used(r.key)} onSave={save} onClose={() => setEditing(null)} /></li>
         ) : (
           <li key={r.key} title={v && waits(v, `variable:${r.key}`) ? 'Saved, not deployed yet' : undefined}
             className={`flex items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm max-sm:flex-wrap ${v && waits(v, `variable:${r.key}`) ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''}`}>
@@ -86,7 +83,7 @@ export function SharedCard({ project, env, services }: { project: string; env: s
                 {left[r.key] === 'set_here' && <Button size="sm" variant="ghost" disabled={editing !== null} onClick={() => setSwitching(r)}>Use Infisical’s value</Button>}
                 <Button size="sm" variant="ghost" aria-label={`Change ${r.key}`} disabled={editing !== null} onClick={() => setEditing(r.key)}>Change</Button>
                 <Button size="sm" variant="ghost" aria-label={`Remove ${r.key}`} disabled={editing !== null}
-                  onClick={() => (used(r.key).length ? toast(`${names(used(r.key))} still ${used(r.key).length === 1 ? 'uses' : 'use'} ${r.key}. Take it out of the service’s Variables tab first.`) : setRemoving(r))}>Remove</Button>
+                  onClick={() => (used(r.key).length ? toastNote(`${names(used(r.key))} still ${used(r.key).length === 1 ? 'uses' : 'use'} ${r.key}. Take it out of the service’s Variables tab first.`) : setRemoving(r))}>Remove</Button>
               </span>
             )}
           </li>
@@ -117,14 +114,14 @@ export function SharedCard({ project, env, services }: { project: string; env: s
 }
 
 // SharedForm adds a shared variable, or gives one a new value.
-function SharedForm({ review, row, services, taken, env, used, onSave, onClose }: {
+function SharedForm({ at, review, row, services, taken, used, onSave, onClose }: {
+  // at is the page the form is on.
+  at: string
   // review is true when saving waits for review.
   review: boolean
   row?: Row
   services: Service[]
   taken: string[]
-  // env are all the plain ones: saving replaces them together.
-  env: Record<string, string>
   used: string[]
   onSave: (change: EnvChange, done: string) => Promise<void>
   onClose: () => void
@@ -136,6 +133,7 @@ function SharedForm({ review, row, services, taken, env, used, onSave, onClose }
   const secret = marked ?? /(_|^)(KEY|TOKEN|SECRET|PASSWORD|PASS|PRIVATE)(_|$)/i.test(key)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  useUnsaved(row ? value !== row.value : !!(key || value), { at, what: 'a shared variable' })
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return setError('A name is letters, digits and underscores, and does not start with a digit.')
@@ -144,7 +142,7 @@ function SharedForm({ review, row, services, taken, env, used, onSave, onClose }
     setBusy(true)
     setError('')
     try {
-      await onSave(secret ? { secrets: { [key]: value } } : { env: { ...env, [key]: value } }, `Saved ${key}`)
+      await onSave(secret ? { secrets: { [key]: value } } : { change_env: { [key]: value } }, `Saved ${key}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setBusy(false)

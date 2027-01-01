@@ -1,8 +1,9 @@
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type Service } from '../api'
+import { dropDrafts, useDraft } from '../drafts'
 import { isStorage, plural, privateHost } from '../cluster'
 import { Contents } from '../Contents'
-import { readEnv } from '../dotenv'
+import { readEnv, writeEnv } from '../dotenv'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { AppOverview } from './AppOverview'
@@ -23,11 +24,13 @@ import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor,
 import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
+import { changeOf, formOf, fromText, merge, newRow, scopeOf, unsaved, type Form, type Row, type Saved } from '../variables'
 import { folderOf } from '../website'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
 import { useRenewed, useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
+import { needed } from '../needed'
 import { setPrefs, usePrefs } from '../prefs'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { HolesTab, holesText } from './Holes'
@@ -35,7 +38,7 @@ import { Button, Code, Confirm, CopyButton, Empty, ErrorNote, Host, Icon, Input,
 import { Editor } from '../Editor'
 import { canFollow } from '../traces'
 // The terminal loads only when opened: xterm.js is most of its weight.
-const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
+const ShellTab = lazy(() => needed(() => import('./Shell')).then((m) => ({ default: m.ShellTab })))
 
 type Action = { title: string; body: ReactNode; confirm: string; danger?: boolean; run: () => Promise<void> }
 
@@ -268,11 +271,11 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
         <Fragment key={renewed}>
           {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
           {tab === 'variables' && deploy && (
-            // A change only builds get makes no deploy, so build_vars is part of the key.
-            <Variables key={`${s.deploy.number}:${(next.secret_keys ?? []).join(',')}:${JSON.stringify(next.build_vars ?? {})}:${(s.held?.changes ?? []).filter((c) => c.kind === 'variable').map((c) => c.id + c.at).join()}`} service={next} siblings={siblings.map(staged)}
+            <Variables key={s.id} service={next} siblings={siblings.map(staged)}
               onSave={async (change) => {
-                await api.setEnv(project, env, name, change)
+                const now = await api.setEnv(project, env, name, change)
                 saved()
+                return staged(now)
               }} />
           )}
           {tab === 'logs' && <LogsTab s={s} />}
@@ -297,6 +300,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
             run: async () => {
               await api.deleteService(project, env, name)
               toast(`Deleted ${name}`)
+              dropDrafts(projectPath(project, env))
               navigate(projectPath(project, env))
             },
           })} />}
@@ -453,38 +457,14 @@ function HealthStrip({ tone, label, detail, onDiagnose, onLimit, extra }: { tone
 // Variables edits a service's variables and secrets together. Changes are
 // staged, and deploy at once with one button.
 
-type VarRow = {
-  id: number
-  key: string
-  value: string
-  secret: boolean
-  // stored is set for a secret Slipway already has; its value is unknown.
-  stored: boolean
-  replace: boolean
-  removed: boolean
-  // orig is set for a row the service had when the panel opened.
-  orig: boolean
-  // scope is unset on a new row, which keeps what its name already has.
-  scope?: BuildScope
-}
-
 const scopeLabels: Record<BuildScope, string> = { runtime: 'Running app', build: 'App and build', 'build-only': 'Build only' }
 
-const scopeOf = (s: Service, key: string): BuildScope => s.build_vars?.[key] ?? 'runtime'
-
-function initialRows(s: Service): VarRow[] {
-  let id = 0
-  const vars = variablesOf(s)
-  const plain = Object.entries(vars.env).sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, value]) => ({ id: id++, key, value, secret: false, stored: false, replace: false, removed: false, orig: true, scope: scopeOf(s, key) }))
-  const secrets = vars.secrets.map((key) => ({ id: id++, key, value: '', secret: true, stored: true, replace: false, removed: false, orig: true, scope: scopeOf(s, key) }))
-  return [...plain, ...secrets]
-}
+const savedOf = (s: Service): Saved => ({ ...variablesOf(s), scopes: s.build_vars ?? {} })
 
 // ReadOnlyVariables shows a Viewer the variables, and only the names of
 // secrets.
 function ReadOnlyVariables({ s }: { s: Service }) {
-  const vars = variablesOf(s)
+  const vars = savedOf(s)
   const env = Object.entries(vars.env).sort(([a], [b]) => a.localeCompare(b))
   const secrets = [...vars.secrets].sort()
   return (
@@ -495,10 +475,10 @@ function ReadOnlyVariables({ s }: { s: Service }) {
       ) : (
         <dl className="divide-y divide-line rounded-xl border border-line font-mono text-xs">
           {env.map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(s, k)} /></dt><dd className="break-all text-zinc-400">{v}</dd></div>
+            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(vars, k)} /></dt><dd className="break-all text-zinc-400">{v}</dd></div>
           ))}
           {secrets.map((k) => (
-            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(s, k)} /></dt><dd className="text-zinc-500">secret</dd></div>
+            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(vars, k)} /></dt><dd className="text-zinc-500">secret</dd></div>
           ))}
         </dl>
       )}
@@ -511,73 +491,78 @@ function ScopeNote({ scope }: { scope: BuildScope }) {
   return <span className="ml-2 font-sans text-xs text-zinc-500">{scopeLabels[scope]}</span>
 }
 
-function Variables({ service: s, siblings, onSave }: { service: Service; siblings: Service[]; onSave: (c: EnvChange) => Promise<void> }) {
-  const [rows, setRows] = useState<VarRow[]>(() => initialRows(s))
+// rawOf is what the raw editor starts with: all but the secrets.
+const rawOf = (f: Form) => writeEnv(f.rows.filter((r) => !r.secret && !r.removed && r.key.trim()).map((r) => ({ key: r.key.trim(), value: r.value })))
+
+// Typing is what the Variables tab holds: its rows, the text of the raw editor
+// while that is open, the variables it has seen last, and the names of those
+// somebody else changed while they were being changed here.
+type Typing = { form: Form; raw: string | null; seen: string; clashes: string[] }
+
+function Variables({ service: s, siblings, onSave }: { service: Service; siblings: Service[]; onSave: (c: EnvChange) => Promise<Service> }) {
+  const now = savedOf(s)
+  const seen = JSON.stringify(now)
+  const [kept, setKept] = useDraft<Typing>(`variables:${s.id}`, {
+    at: servicePath(s.project, s.environment, s.name), what: `the variables of ${s.name}`,
+    typed: ({ form, raw }) => form.rows.some((r) => unsaved(r, form.saved)) || (raw !== null && raw !== rawOf(form)),
+  }, () => ({ form: formOf(now), raw: null, seen, clashes: [] }))
+  const { form, raw } = kept
+  const { rows, saved } = form
+  // A deploy or somebody else may change the variables meanwhile: that is
+  // taken in around what was typed. Text typed in the raw editor stays as it
+  // is until it is used, so there it is done apart.
+  const open = raw !== null && raw !== rawOf(form)
+  const whole = useMemo(() => {
+    const typed = open ? fromText(form, readEnv(raw)) : form
+    return seen === kept.seen ? { form: typed, clashes: [] } : merge(typed, JSON.parse(seen) as Saved)
+  }, [form, raw, open, seen, kept.seen])
+  const known = [...new Set([...kept.clashes, ...whole.clashes])]
+  const take = (raw: string | null) => setKept({ form: whole.form, raw, seen, clashes: known })
+  if (seen !== kept.seen && !open) take(raw === null ? null : rawOf(whole.form))
+  const setRows = (f: (rows: Row[]) => Row[]) => setKept((t) => ({ ...t, form: { ...t.form, rows: f(t.form.rows) } }))
+  const setRaw = (raw: string | null) => setKept((t) => ({ ...t, raw }))
   const [reveal, setReveal] = useState<Set<number>>(new Set())
-  const [raw, setRaw] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const nextId = useRef(rows.length)
-  const update = (id: number, patch: Partial<VarRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  const update = (id: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  const startOver = (saved: Saved) => {
+    setKept({ form: formOf(saved), raw: null, seen, clashes: [] })
+    setReveal(new Set())
+    setError('')
+  }
   // A new row's name field takes the focus.
   const [focus, setFocus] = useState(-1)
   const add = (secret: boolean, key = '', value = '') => {
-    setFocus(nextId.current)
-    setRaw(null)
-    setRows((rs) => [...rs, { id: nextId.current++, key, value, secret, stored: false, replace: false, removed: false, orig: false }])
+    setFocus(whole.form.next)
+    if (raw !== null) take(null)
+    setKept((t) => ({ ...t, form: { ...t.form, next: t.form.next + 1, rows: [...t.form.rows, newRow(t.form.next, { key, value, secret })] } }))
   }
-  const live = rows.filter((r) => !r.removed)
-  const saved = variablesOf(s).env
+  const live = whole.form.rows.filter((r) => !r.removed)
   const hideable = live.filter((r) => !r.stored || r.replace)
   const allShown = hideable.length > 0 && hideable.every((r) => reveal.has(r.id))
 
   const { change, count, problem, rebuilds } = useMemo(() => {
-    const env: Record<string, string> = {}
-    const secrets: Record<string, string | null> = {}
+    const form = whole.form
+    const { change, names } = changeOf(form)
     const files = (s.spec.files ?? []).map((f) => f.variable)
     let problem = ''
-    const live = rows.filter((r) => !r.removed && r.key.trim())
+    const live = form.rows.filter((r) => !r.removed && r.key.trim())
     const keys = live.map((r) => r.key.trim())
     const dup = keys.find((k, i) => keys.indexOf(k) !== i)
     if (dup) problem = `${dup} is listed twice.`
-    for (const r of rows) {
+    for (const r of live) {
       const k = r.key.trim()
-      if (!k) continue
       if (!problem && /[=\s]/.test(k)) problem = `${k}: a name cannot contain = or spaces.`
       if (!problem && files.includes(k)) problem = `${k} holds the content of a config file. Change it in Settings.`
       if (!problem && k.startsWith('SLIPWAY_')) problem = `${k}: names starting with SLIPWAY_ are Slipway's.`
-      if (r.secret) {
-        if (r.stored && r.removed) secrets[k] = null
-        else if (!r.removed && (!r.stored || r.replace)) {
-          if (!r.value && !problem) problem = `Give ${k} a value.`
-          else secrets[k] = r.value
-        }
-      } else if (!r.removed) env[k] = r.value
+      if (!problem && r.secret && (!r.stored || r.replace) && !r.value) problem = `Give ${k} a value.`
+      const builds = change.build?.[k] ?? 'runtime'
+      if (!problem && builds !== 'runtime' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) problem = `${k}: a build variable's name is letters, digits and underscores.`
     }
-    const before = variablesOf(s).env
-    const envChanged = Object.keys(env).length !== Object.keys(before).length || Object.entries(env).some(([k, v]) => before[k] !== v)
-    const build: Record<string, BuildScope> = {}
-    for (const r of live) {
-      const k = r.key.trim()
-      if (r.scope === undefined || r.scope === scopeOf(s, k)) continue
-      build[k] = r.scope
-      if (!problem && r.scope !== 'runtime' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) problem = `${k}: a build variable's name is letters, digits and underscores.`
-    }
-    const changed = new Set([
-      ...Object.keys(secrets),
-      ...Object.keys(env).filter((k) => before[k] !== env[k]),
-      ...Object.keys(before).filter((k) => !(k in env)),
-      ...Object.keys(build),
-    ])
-    const change: EnvChange = {}
-    // Saving replaces them all, so the contents of files go along.
-    const contents = Object.fromEntries(Object.entries(s.spec.env ?? {}).filter(([k]) => files.includes(k)))
-    if (envChanged) change.env = { ...contents, ...env }
-    if (Object.keys(secrets).length) change.secrets = secrets
-    if (Object.keys(build).length) change.build = build
-    const rebuilds = !!s.git && [...changed].some((k) => scopeOf(s, k) !== 'runtime' || (build[k] ?? 'runtime') !== 'runtime')
-    return { change, count: changed.size, problem, rebuilds }
-  }, [rows, s])
+    const rebuilds = !!s.git && names.some((k) => scopeOf(form.saved, k) !== 'runtime' || (change.build?.[k] ?? 'runtime') !== 'runtime')
+    return { change, count: names.length, problem, rebuilds }
+  }, [whole, s])
+  const clashes = known.filter((k) => k in (change.change_env ?? {}) || k in (change.secrets ?? {}))
   // Slipway's own rollback of a failed deploy does not hold builds back.
   const rolledBack = !!s.git && !!s.deploy.rollback_of && !s.deploy.automatic
   // Names marked for the build that this environment gives no value, as in
@@ -587,21 +572,11 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
   // Those removed by a change that waits: the running app still has them.
   const gone = (s.held?.changes ?? []).filter((c) => c.kind === 'variable' && c.action === 'remove' && !rows.some((r) => r.key.trim() === c.name)).map((c) => c.name)
 
-  const applyRaw = (text: string) => {
-    const plain: VarRow[] = []
-    for (const { key, value } of readEnv(text)) {
-      const scope = rows.find((r) => r.key.trim() === key)?.scope
-      plain.push({ id: nextId.current++, key, value, secret: false, stored: false, replace: false, removed: false, orig: false, scope })
-    }
-    setRows((rs) => [...plain, ...rs.filter((r) => r.secret)])
-    setRaw(null)
-  }
-
   const save = async () => {
     setBusy(true)
     setError('')
     try {
-      await onSave(change)
+      startOver(savedOf(await onSave(change)))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -618,17 +593,15 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
   const others = siblings.filter((x) => x.name !== s.name)
   const shared = useResource(['shared', s.project, s.environment], () => api.shared(s.project, s.environment)).data
   const hasShared = !!shared && Object.keys(shared.env ?? {}).length + (shared.secret_keys ?? []).length > 0
-  // The raw editor has all but the secrets.
-  const asRaw = () => rows.filter((r) => !r.secret && !r.removed && r.key).map((r) => `${r.key}=${r.value}`).join('\n')
   const hidden = rows.filter((r) => r.secret && !r.removed).length
   const cell = 'h-8 min-w-0 text-ellipsis rounded-md border border-transparent bg-transparent px-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none'
 
   return (
     <div className="flex min-h-full flex-col">
       <div className="flex-1 space-y-6 p-6">
-        <Section title={plural(rows.filter((r) => !r.removed).length, 'variable')} hint="for this service in this environment" actions={
+        <Section title={plural(live.length, 'variable')} hint="for this service in this environment" actions={
           <>
-            <Button size="sm" variant="ghost" onClick={() => setRaw(raw === null ? asRaw() : null)}>
+            <Button size="sm" variant="ghost" onClick={() => (raw === null ? setRaw(rawOf(form)) : take(null))}>
               <Icon name="code" className="size-3.5" /> {raw === null ? 'Raw editor' : 'Table'}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => add(true)}><Icon name="lock" className="size-3.5" /> New secret</Button>
@@ -639,10 +612,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
             <div className="space-y-2">
               <Editor value={raw} onChange={setRaw} language="ini" wrap aria-label="Variables as KEY=VALUE lines"
                 className="min-h-46 w-full rounded-xl border border-line bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
-              <div className="flex items-center justify-between gap-3 text-xs text-zinc-500">
-                <span>One KEY=VALUE per line, like a .env file.{hidden > 0 && ` ${plural(hidden, 'secret')} ${hidden === 1 ? 'is' : 'are'} not shown here and ${hidden === 1 ? 'stays as it is' : 'stay as they are'}.`}</span>
-                <Button size="sm" variant="accent" disabled={raw === asRaw()} onClick={() => applyRaw(raw)}>Update variables</Button>
-              </div>
+              <p className="text-xs text-zinc-500">One KEY=VALUE per line, like a .env file.{hidden > 0 && ` ${plural(hidden, 'secret')} ${hidden === 1 ? 'is' : 'are'} not shown here and ${hidden === 1 ? 'stays as it is' : 'stay as they are'}.`}</p>
             </div>
           ) : rows.length + gone.length === 0 ? (
             <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">
@@ -662,20 +632,20 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
               {rows.map((r) => {
                 // What only points at another service hides nothing, and what is
                 // being typed is seen by who types it.
-                const shown = reveal.has(r.id) || (!r.secret && (!r.orig || harmless(r.value)))
+                const shown = reveal.has(r.id) || (!r.secret && (r.from === undefined || harmless(r.value)))
                 const editable = !r.stored || r.replace
                 const waiting = waits(s, `variable:${r.key}`)
-                const unsaved = !r.orig || r.replace || r.removed || (!r.stored && saved[r.key] !== r.value) || (r.scope !== undefined && r.scope !== scopeOf(s, r.key))
+                const mine = unsaved(r, saved)
                 return (
-                  <li key={r.id} title={unsaved ? 'Not saved yet' : waiting ? 'Saved, not deployed yet' : undefined}
-                    className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:rounded-b-xl last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 ${unsaved ? 'bg-accent/[0.07]' : ''} ${unsaved || waiting ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''} ${r.removed ? '[&>*]:opacity-40' : ''}`}>
+                  <li key={r.id} title={mine ? 'Not saved yet' : waiting ? 'Saved, not deployed yet' : undefined}
+                    className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:rounded-b-xl last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 ${mine ? 'bg-accent/[0.07]' : ''} ${mine || waiting ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''} ${r.removed ? '[&>*]:opacity-40' : ''}`}>
                     <span className="flex w-5 shrink-0 justify-center" title={r.secret ? 'Secret: never shown again, never copied to other environments or previews' : undefined}>
                       {r.secret && <Icon name="lock" className="size-3.5 text-amber-300/80" />}
                     </span>
                     <input aria-label="Name" value={r.key} placeholder="NAME" readOnly={r.stored} autoFocus={r.id === focus}
                       onChange={(e) => update(r.id, { key: e.target.value.replace(/\s/g, '') })}
-                      className={`${cell} ${waiting && !unsaved ? 'w-[calc(38%-5.5rem)]' : 'w-[38%]'} shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
-                    {waiting && !unsaved && <span className="w-20 shrink-0 text-right"><Pill tone="accent">not deployed</Pill></span>}
+                      className={`${cell} ${waiting && !mine ? 'w-[calc(38%-5.5rem)]' : 'w-[38%]'} shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
+                    {waiting && !mine && <span className="w-20 shrink-0 text-right"><Pill tone="accent">not deployed</Pill></span>}
                     {editable ? (
                       <ValueInput aria-label={`Value of ${r.key || 'variable'}`} value={r.value} others={others} shared={shared}
                         placeholder={r.replace ? 'new value' : others.length ? 'value, or ${ for another service\'s' : 'value'} type={shown ? 'text' : 'password'}
@@ -683,9 +653,9 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                     ) : (
                       <span className="flex-1 px-2 max-sm:order-2 max-sm:ml-7 font-mono text-xs tracking-widest text-zinc-500">••••••••</span>
                     )}
-                    {(s.git || scopeOf(s, r.key.trim()) !== 'runtime') && (
+                    {(s.git || scopeOf(saved, r.key.trim()) !== 'runtime') && (
                       <select aria-label={`What uses ${r.key || 'the variable'}`} title="Who gets it: the running app, its build, or both" disabled={r.removed}
-                        value={r.scope ?? scopeOf(s, r.key.trim())} onChange={(e) => update(r.id, { scope: e.target.value as BuildScope })}
+                        value={r.scope ?? scopeOf(saved, r.key.trim())} onChange={(e) => update(r.id, { scope: e.target.value as BuildScope })}
                         className="h-7 w-32 shrink-0 rounded-md max-sm:order-4 max-sm:ml-7 max-sm:w-auto border border-transparent bg-transparent px-1 text-xs text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
                         {(Object.keys(scopeLabels) as BuildScope[]).map((id) => <option key={id} value={id}>{scopeLabels[id]}</option>)}
                       </select>
@@ -704,7 +674,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                         <IconButton label={r.secret ? 'Make it a plain variable' : 'Make it a secret'} icon="lock" active={r.secret} onClick={() => update(r.id, { secret: !r.secret })} />
                       )}
                       <IconButton label={r.removed ? 'Keep' : 'Remove'} icon={r.removed ? 'undo' : 'trash'} onClick={() => {
-                        if (!r.orig) setRows((rs) => rs.filter((x) => x.id !== r.id))
+                        if (r.from === undefined) setRows((rs) => rs.filter((x) => x.id !== r.id))
                         else update(r.id, { removed: !r.removed })
                       }} />
                     </span>
@@ -745,7 +715,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
             ? <p className="text-xs text-zinc-500">Nothing else runs in {s.environment} yet. A database or another app you add there shows up here.</p>
             : (
               <>
-                <ConnectList others={others} saved={Object.values(saved)} taken={live.map((r) => r.key.trim())} values={live.map((r) => ({ key: r.key, value: r.value }))} onAdd={(vars) => vars.forEach((v) => add(false, v.key, v.value))} />
+                <ConnectList others={others} saved={Object.values(saved.env)} taken={live.map((r) => r.key.trim())} values={live.map((r) => ({ key: r.key, value: r.value }))} onAdd={(vars) => vars.forEach((v) => add(false, v.key, v.value))} />
                 <p className="mt-2 text-xs text-zinc-500">To use any other value of a service, type <Code>{'${'}</Code> and pick it from the list. It stays up to date when that service changes.</p>
               </>
             )}
@@ -772,13 +742,18 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       {(count > 0 || error) && (
         <div className="sticky bottom-0 z-10 border-t border-accent/30 bg-panel/95 px-4 py-3 backdrop-blur sm:px-6">
           {error && <div className="mb-2"><ErrorNote>{error}</ErrorNote></div>}
+          {clashes.length > 0 && (
+            <p role="status" className="mb-2 text-xs text-amber-300">
+              Somebody else changed {clashes.map((k, i) => <span key={k}>{i > 0 && (i === clashes.length - 1 ? ' and ' : ', ')}<span className="font-mono">{k}</span></span>)} while you were typing. {s.review_changes ? 'Saving' : 'Deploying'} replaces that with yours; Discard shows theirs.
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-sm max-sm:basis-full">
               <span className="font-medium">{count} {s.review_changes ? 'unsaved change' : 'change'}{count === 1 ? '' : 's'}</span>
               {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">{s.review_changes ? 'saving does not deploy yet' : !rebuilds ? 'go live together, once the new version is healthy' : rolledBack ? 'saved, but not built: you rolled back to an older version' : 'rebuild the app, then go live together'}</span>}
             </span>
             <div className="ml-auto flex gap-2">
-              <Button size="sm" variant="ghost" onClick={() => { setRows(initialRows(s)); setError('') }}>Discard</Button>
+              <Button size="sm" variant="ghost" onClick={() => startOver(now)}>Discard</Button>
               <Button size="sm" variant="accent" busy={busy} disabled={!!problem || count === 0} onClick={save}>{s.review_changes ? 'Save' : <><Icon name="rocket" className="size-3.5" /> Deploy changes</>}</Button>
             </div>
           </div>
@@ -815,7 +790,10 @@ function BuildWith({ git }: { git: GitSource }) {
 function WatchPaths({ s }: { s: Service }) {
   const canEdit = useCan('developer')
   const [saved, setSaved] = useState((s.git?.watch ?? []).join('\n'))
-  const [value, setValue] = useState(saved)
+  const [typed, setValue] = useDraft<string | null>(`watch:${s.id}`, {
+    at: servicePath(s.project, s.environment, s.name), what: `the watch paths of ${s.name}`, typed: (v) => v !== null && v !== saved,
+  }, () => null)
+  const value = typed ?? saved
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const save = async () => {
@@ -825,7 +803,7 @@ function WatchPaths({ s }: { s: Service }) {
       const view = await api.setWatch(s.project, s.environment ?? '', s.name, value.split('\n').map((p) => p.trim()).filter(Boolean))
       const next = (view.git?.watch ?? []).join('\n')
       setSaved(next)
-      setValue(next)
+      setValue(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -1028,8 +1006,12 @@ function ImageEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
 // traffic (ADR-048).
 function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean; onSaved: () => void }) {
   const current = s.spec.pre_deploy
-  const [command, setCommand] = useState(current?.command ?? '')
-  const [minutes, setMinutes] = useState(current?.timeout_seconds ? String(current.timeout_seconds / 60) : '')
+  const was = { command: current?.command ?? '', minutes: current?.timeout_seconds ? String(current.timeout_seconds / 60) : '' }
+  const [typed, setTyped] = useDraft<Partial<typeof was>>(`pre-deploy:${s.id}`, {
+    at: servicePath(s.project, s.environment, s.name), what: `the pre-deploy command of ${s.name}`,
+    typed: (v) => (v.command ?? was.command) !== was.command || (v.minutes ?? was.minutes) !== was.minutes,
+  }, () => ({}))
+  const { command, minutes } = { ...was, ...typed }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const seconds = minutes.trim() === '' ? 0 : Math.round(Number(minutes) * 60)
@@ -1040,6 +1022,7 @@ function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean
     setError('')
     try {
       await api.setPreDeploy(s.project, s.environment, s.name, { command: command.trim(), timeout_seconds: command.trim() ? seconds : 0 })
+      setTyped({})
       onSaved()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -1058,9 +1041,9 @@ function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean
     <form className="rounded-xl border border-line px-4 py-3 text-sm" onSubmit={(e) => { e.preventDefault(); if (changed && valid && !busy) void save() }}>
       <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
         <Input mono value={command} disabled={busy} aria-label="Pre-deploy command" placeholder="npm run migrate"
-          onChange={(e) => setCommand(e.target.value)} />
+          onChange={(e) => setTyped({ ...typed, command: e.target.value })} />
         <Input type="number" min={0.1} max={60} step="any" value={minutes} disabled={busy || !command.trim()} aria-label="Timeout in minutes"
-          placeholder="10" onChange={(e) => setMinutes(e.target.value)} className="w-20 shrink-0" />
+          placeholder="10" onChange={(e) => setTyped({ ...typed, minutes: e.target.value })} className="w-20 shrink-0" />
         <span className="shrink-0 text-xs text-zinc-500">min</span>
         <Button size="sm" type="submit" disabled={!changed || !valid || busy}>{busy ? 'Saving…' : saveText(s)}</Button>
       </div>

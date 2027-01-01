@@ -4,7 +4,7 @@ import { fullDay } from '../clock'
 import { useCluster } from '../cluster'
 import { useResource } from '../live'
 import { Link } from '../router'
-import { Button, Card, Code, Confirm, Empty, ErrorNote, Icon, Page, Time, type IconName } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Icon, Page, Time, type IconName } from '../ui'
 import { BackupStorageCard } from './Database'
 import { ControlPlaneBackupCard } from './ControlPlaneBackup'
 import { AICard } from './Diagnosis'
@@ -79,6 +79,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
   const projects = useCluster().data?.projects ?? []
   const [created, setCreated] = useState<{ name: string; token: string } | null>(null)
   const [error, setError] = useState('')
+  const [creating, setCreating] = useState(false)
   const [revoke, setRevoke] = useState<Token | null>(null)
   const [changing, setChanging] = useState(false)
   const [changed, setChanged] = useState(false)
@@ -87,6 +88,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
   const create = async (e: FormEvent) => {
     e.preventDefault()
     setError('')
+    setCreating(true)
     try {
       const t = await api.createToken(name, { read_only: readOnly, projects: project ? [project] : undefined, expires_in_days: days || undefined })
       setCreated({ name: t.name, token: t.token })
@@ -95,6 +97,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
+    setCreating(false)
   }
 
   const at = useSection(admin)
@@ -135,7 +138,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
               <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} placeholder="Name, such as github-actions"
                 aria-label="Token name"
                 className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
-              <Button type="submit" variant="primary">Create token</Button>
+              <Button type="submit" variant="primary" busy={creating}>Create token</Button>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
               <select value={readOnly ? 'read' : 'write'} onChange={(e) => setReadOnly(e.target.value === 'read')} aria-label="What the token can do"
@@ -163,7 +166,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
               <div className="flex gap-2">
                 <input readOnly value={created.token} onFocus={(e) => e.currentTarget.select()} aria-label="New token"
                   className="min-w-0 flex-1 rounded-md border border-line bg-canvas px-2 py-1 font-mono text-xs" />
-                <Button onClick={() => navigator.clipboard?.writeText(created.token)}>Copy</Button>
+                <CopyButton text={created.token} size="md" variant="secondary" />
               </div>
             </div>
           )}

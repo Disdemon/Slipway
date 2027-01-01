@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Project, type Service } from '../api'
+import { changed } from '../changed'
 import { useCluster } from '../cluster'
+import { readEnv, writeEnv } from '../dotenv'
 import { minutesText } from '../diagnose'
 import { sleepChoices } from './Sleep'
 import { useCan } from '../me'
@@ -86,7 +88,7 @@ export function PreviewForm({ project: p, onClose, onSaved, next, values }: { pr
   const [max, setMax] = useState(String(was?.max ?? 5))
   const [hours, setHours] = useState(Math.round((was?.ttl_seconds ?? 72 * 3600) / 3600))
   const [sleep, setSleep] = useState(was?.sleep_after_minutes ?? 0)
-  const [vars, setVars] = useState([...Object.entries(was?.env ?? {}).map(([k, v]) => `${k}=${v}`), ...(values ?? []).filter((k) => !(k in (was?.env ?? {}))).map((k) => `${k}=`)].join('\n'))
+  const [vars, setVars] = useState(writeEnv([...Object.entries(was?.env ?? {}), ...(values ?? []).filter((k) => !(k in (was?.env ?? {}))).map((k) => [k, ''])].map(([key, value]) => ({ key, value }))))
   const [more, setMore] = useState(!!vars || !!values)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -105,18 +107,20 @@ export function PreviewForm({ project: p, onClose, onSaved, next, values }: { pr
     e.preventDefault()
     setError('')
     const env: Record<string, string> = {}
-    for (const line of vars.split('\n')) {
-      const t = line.trim()
-      if (!t || t.startsWith('#')) continue
-      const i = t.indexOf('=')
-      if (i < 1) return setError(`“${t}” is not NAME=value.`)
-      const v = t.slice(i + 1).trim()
+    for (const { key, value, line } of readEnv(vars)) {
+      if (!key || !line.includes('=')) return setError(`“${line}” is not NAME=value.`)
       // Those left empty stay as they were: not set.
-      if (v || !values) env[t.slice(0, i).trim()] = v
+      if (value || !values) env[key] = value
     }
     setBusy(true)
     try {
-      await api.setPreviews(p.name, { base, domain: host, max: Number(max), ttl_seconds: hours * 3600, env, sleep_after_minutes: sleep })
+      const now = { base, domain: host, max: Number(max), ttl_seconds: hours * 3600, env, sleep_after_minutes: sleep }
+      if (was) {
+        await api.changePreviews(p.name, changed({
+          ...now, base: was.base || PRODUCTION, domain: was.domain, max: was.max, env: was.env ?? {}, sleep_after_minutes: was.sleep_after_minutes ?? 0,
+          ttl_seconds: Math.round(was.ttl_seconds / 3600) * 3600,
+        }, now))
+      } else await api.setPreviews(p.name, now)
       onSaved()
       if (!next) onClose()
     } catch (err) {

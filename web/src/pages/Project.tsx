@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Environment, type Node, type Project, type Service } from '../api'
+import { dropDrafts } from '../drafts'
 import { RulesCard } from './AlertRules'
 import { ServiceTile } from '../logos'
 import { PreviewsCard } from './Previews'
@@ -72,7 +73,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <span className="hidden text-zinc-500 @5xl:block">/</span>
         <h1 className="min-w-14 truncate text-sm font-semibold" title={project.name}>{project.name}</h1>
         <span className="text-zinc-500">/</span>
-        <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} onPreview={deploy ? () => setNewPreview(true) : undefined} onCopy={deploy ? () => setCopying(true) : undefined} />
+        <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={deploy ? () => setNewEnv(true) : undefined} onPreview={deploy ? () => setNewPreview(true) : undefined} onCopy={deploy ? () => setCopying(true) : undefined} />
         <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 @4xl:order-none @4xl:mx-0 @4xl:ml-1 @4xl:h-full @4xl:w-auto @5xl:ml-4`} value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
           tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'traces', label: 'Traces' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
@@ -179,7 +180,7 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew, onPreview, o
   current: string
   services: Service[]
   nodes: Node[]
-  onNew: () => void
+  onNew?: () => void
   onPreview?: () => void
   onCopy?: () => void
 }) {
@@ -218,8 +219,8 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew, onPreview, o
               {previews.map(row)}
             </>
           )}
-          <MenuRule />
-          <MenuItem onClick={() => { onNew() }}><span className="flex w-4 justify-center"><Icon name="plus" className="size-3.5" /></span>New environment</MenuItem>
+          {onNew && <MenuRule />}
+          {onNew && <MenuItem onClick={() => { onNew() }}><span className="flex w-4 justify-center"><Icon name="plus" className="size-3.5" /></span>New environment</MenuItem>}
           {onPreview && <MenuItem onClick={() => { onPreview() }}><span className="flex w-4 justify-center"><Icon name="eye" className="size-3.5" /></span>New preview of a branch or image</MenuItem>}
           {onCopy && lasting.length > 1 && <MenuItem onClick={() => { onCopy() }}><span className="flex w-4 justify-center"><Icon name="copy" className="size-3.5" /></span>Copy changes to another environment</MenuItem>}
         </div>
@@ -435,7 +436,9 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv, onChanged
           onConfirm={async () => {
             if (removeEnv.preview) await api.removePreview(p.name, removeEnv.name)
             else await api.deleteEnvironment(p.name, removeEnv.name)
-            if (removeEnv.name === env) navigate(projectPath(p.name, PRODUCTION, '/settings'))
+            if (removeEnv.name !== env) return
+            dropDrafts(projectPath(p.name))
+            navigate(projectPath(p.name, PRODUCTION, '/settings'))
           }}
           onClose={() => setRemoveEnv(null)} />
       )}
@@ -452,6 +455,7 @@ function DeleteProject({ project: p, services, onClose }: { project: Project; se
   const [error, setError] = useState('')
   const kept = services.some((s) => s.spec.volumes?.length)
   const databases = services.filter((s) => s.database)
+  const previews = (p.environments ?? []).filter((e) => e.preview).length
   const label = (s: Service) => (s.environment === PRODUCTION ? s.name : `${s.environment}/${s.name}`)
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -460,6 +464,7 @@ function DeleteProject({ project: p, services, onClose }: { project: Project; se
     try {
       await api.deleteProject(p.name, services.length)
       toast(`Deleted ${p.name}`)
+      dropDrafts('/')
       navigate('/')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -483,10 +488,11 @@ function DeleteProject({ project: p, services, onClose }: { project: Project; se
             </Field>
           </>
         )}
+        {previews > 0 && <p role="status" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-amber-200">It still has {previews === 1 ? 'a preview' : `${previews} previews`}. Turn off previews on this page first: that removes {previews === 1 ? 'it' : 'them'}.</p>}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="danger" type="submit" busy={busy} disabled={services.length > 0 && typed.trim() !== p.name}>Delete {p.name}</Button>
+          <Button variant="danger" type="submit" busy={busy} disabled={previews > 0 || services.length > 0 && typed.trim() !== p.name}>Delete {p.name}</Button>
         </div>
       </form>
     </Modal>

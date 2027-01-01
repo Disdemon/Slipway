@@ -499,6 +499,9 @@ export class APIError extends Error {
   }
 }
 
+// noAnswer is for when slipd is not there, or only the proxy before it is.
+const noAnswer = 'Slipway does not answer right now. Try again in a moment.'
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (method !== 'GET') headers['X-Slipway-Request'] = '1'
@@ -508,14 +511,14 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: 'same-origin',
-  })
+  }).catch(() => { throw new APIError(noAnswer, 0) })
   if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     // A 403 with a gate means a password change or two-factor setup must
     // come first; looking at the session again shows that screen.
     if ((res.status === 401 && !path.startsWith('/api/v1/auth/')) || (res.status === 403 && data.gate)) onUnauthorized()
-    throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, data.totp_required === true, data)
+    throw new APIError(data.error ?? (res.status >= 502 && res.status <= 504 ? noAnswer : `slipd answered ${res.status}`), res.status, data.totp_required === true, data)
   }
   return data as T
 }
@@ -663,11 +666,10 @@ const withQuery = (path: string, params: URLSearchParams) => `${path}${path.incl
 // held asks slipd to keep a change for review where the environment does so.
 const held = (path: string) => withQuery(path, new URLSearchParams({ review: 'auto' }))
 
-// EnvChange changes a service's variables: env replaces the plain ones, and
-// secrets sets those named, removing the ones set to null.
 // PutService creates or replaces a service: its spec, domains and source.
+// new refuses a name that is taken already.
 export type PutService = Partial<Spec> & {
-  domains?: Domain[]; git?: GitSource; pinned_node?: string; database?: Database
+  new?: boolean; domains?: Domain[]; git?: GitSource; pinned_node?: string; database?: Database
   build_vars?: Record<string, Exclude<BuildScope, 'runtime'>>
   // Only for a new service.
   secrets?: Record<string, string>
@@ -985,7 +987,8 @@ export type AlertChannel = {
   secret?: string
 }
 
-export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null>; build?: Record<string, BuildScope> }
+// EnvChange changes variables: those named, and no others. null removes one.
+export type EnvChange = { change_env?: Record<string, string | null>; secrets?: Record<string, string | null>; build?: Record<string, BuildScope> }
 
 // SharedVariables are what an environment's services can refer to as
 // ${{shared.NAME}}; used_by names the services that do. notes come back from
@@ -1317,8 +1320,12 @@ const alertRulesPath = (project?: string) =>
 
 export const api = {
   session: async (): Promise<{ user?: User; setup_needed: boolean; totp_setup_required?: boolean; sign_in?: SignInOptions; brand?: Brand }> => {
-    const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
-    return res.json()
+    const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin', signal: AbortSignal.timeout(10_000) }).catch(() => { throw new APIError(noAnswer, 0) })
+    const data = await res.json().catch(() => ({}))
+    // Being signed out is a 401 with an answer in it. Anything else is not
+    // slipd, or slipd in trouble, and says nothing about who is signed in.
+    if (typeof data.setup_needed !== 'boolean') throw new APIError(data.error ?? noAnswer, res.status)
+    return data
   },
   login: (email: string, password: string, code?: string, passkey?: PasskeyAnswer) =>
     call<{ user: User }>('POST', '/api/v1/auth/login', { email, password, ...(code ? { code } : {}), ...(passkey ? { passkey } : {}) }),
@@ -1335,7 +1342,9 @@ export const api = {
   removeDevice: (id: string) => call<void>('DELETE', `/api/v1/devices/${encodeURIComponent(id)}`),
   testDevice: (id: string) => call<void>('POST', `/api/v1/devices/${encodeURIComponent(id)}/test`),
   sso: () => call<SSOSettings>('GET', '/api/v1/sso'),
-  saveSSOProvider: (id: SSOProviderID, p: SSOProviderInput) => call<SSOProvider>('PUT', `/api/v1/sso/${id}`, p),
+  addSSOProvider: (id: SSOProviderID, p: SSOProviderInput) => call<SSOProvider>('PUT', `/api/v1/sso/${id}`, p),
+  // A PATCH takes only what changes; the rest stays as it is.
+  changeSSOProvider: (id: SSOProviderID, p: Partial<SSOProviderInput>) => call<SSOProvider>('PATCH', `/api/v1/sso/${id}`, p),
   deleteSSOProvider: (id: SSOProviderID) => call<void>('DELETE', `/api/v1/sso/${id}`),
   totpStatus: () => call<{ enabled: boolean; recovery_codes: number }>('GET', '/api/v1/auth/totp'),
   totpSetup: () => call<TOTPSetup>('POST', '/api/v1/auth/totp/setup'),
@@ -1363,8 +1372,8 @@ export const api = {
     call<{ user: User; totp_setup_required?: boolean }>('POST', '/api/v1/auth/password', { current_password: current, password }),
   members: () => call<{ members: User[] }>('GET', '/api/v1/members').then((r) => r.members),
   addMember: (m: NewMember) => call<User>('POST', '/api/v1/members', m),
-  updateMember: (id: string, m: { role: Role; all_projects: boolean; projects: string[] }) =>
-    call<User>('PUT', `/api/v1/members/${encodeURIComponent(id)}`, m),
+  updateMember: (id: string, m: { role?: Role; all_projects?: boolean; projects?: string[] }) =>
+    call<User>('PATCH', `/api/v1/members/${encodeURIComponent(id)}`, m),
   resetMemberPassword: (id: string, password: string) =>
     call<User>('POST', `/api/v1/members/${encodeURIComponent(id)}/password`, { password }),
   resetMemberTOTP: (id: string) => call<void>('DELETE', `/api/v1/members/${encodeURIComponent(id)}/totp`),
@@ -1488,8 +1497,9 @@ export const api = {
   cancelMove: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cancel'), { force }),
   cleanUpMoves: (project: string, env: string, name: string, seen: string[]) => call<Service>('POST', svc(project, env, name, '/move/cleanup'), { force: seen.length > 0, seen }),
   moveDNS: (project: string, env: string, name: string) => call<MoveDNS>('GET', svc(project, env, name, '/move/dns')),
-  setVolumeBackup: (project: string, env: string, name: string, v: VolumeBackup) =>
-    call<Service>('PUT', svc(project, env, name, '/volume-backup'), { schedule: v.schedule ?? '', keep: v.keep, stop: v.stop }),
+  // changeBackupSchedule is for all that is backed up, databases too.
+  changeBackupSchedule: (project: string, env: string, name: string, v: VolumeBackup) =>
+    call<Service>('PATCH', svc(project, env, name, '/backup-schedule'), v),
   setPublicAccess: (project: string, env: string, name: string, enabled: boolean, allow: string[] = []) =>
     call<Service>('PUT', svc(project, env, name, '/public'), { enabled, allow }),
   startBuild: (project: string, env: string, name: string) => call<Build>('POST', svc(project, env, name, '/builds')),
@@ -1576,8 +1586,8 @@ export const api = {
   copyFrom: (project: string, env: string, name: string, from: S['Source']) => call<DataCopy>('POST', svc(project, env, name, '/copy-from'), from),
   drillNow: (project: string, env: string, name: string, backup?: number) =>
     call<Backup>('POST', svc(project, env, name, '/drills'), backup ? { backup } : {}),
-  setDrill: (project: string, env: string, name: string, d: DrillSettings) =>
-    call<Service>('PUT', svc(project, env, name, '/drill'), d),
+  setDrill: (project: string, env: string, name: string, d: Partial<DrillSettings>) =>
+    call<Service>('PATCH', svc(project, env, name, '/drill'), d),
   pitr: (project: string, env: string, name: string) => call<PITRView>('GET', svc(project, env, name, '/pitr')),
   setPITR: (project: string, env: string, name: string, on: boolean, keep?: number) =>
     call<Service>('PUT', svc(project, env, name, '/pitr'), on ? { on, keep } : { on }),
@@ -1733,7 +1743,7 @@ export const api = {
   acceptHoles: (project: string, env: string, name: string, req: { holes: string[]; accept: boolean; deploy?: number }) =>
     call<S['ImageScanView']>('POST', svc(project, env, name, '/scan/accept'), req),
   logSettings: () => call<LogSettings>('GET', '/api/v1/log-settings'),
-  setLogSettings: (s: { retention_days: number; max_mb: number; http_logs: boolean }) => call<LogSettings>('PUT', '/api/v1/log-settings', s),
+  setLogSettings: (s: { retention_days?: number; max_mb?: number; http_logs?: boolean }) => call<LogSettings>('PATCH', '/api/v1/log-settings', s),
   logDrains: () => call<{ drains: LogDrain[] }>('GET', '/api/v1/log-drains').then((r) => r.drains),
   addLogDrain: (d: LogDrainInput) => call<LogDrain>('POST', '/api/v1/log-drains', d),
   deleteLogDrain: (id: string) => call<void>('DELETE', `/api/v1/log-drains/${encodeURIComponent(id)}`),
@@ -1861,6 +1871,7 @@ export const api = {
     call<Ejected>('POST', `${proj(project)}/eject`, { environment: env, with_secrets: withSecrets }),
 
   setPreviews: (project: string, settings: PreviewSettings) => call<Project>('PUT', `${proj(project)}/previews`, settings),
+  changePreviews: (project: string, settings: Partial<PreviewSettings>) => call<Project>('PATCH', `${proj(project)}/previews`, settings),
   disablePreviews: (project: string) => call<Project>('DELETE', `${proj(project)}/previews`),
   // createPreview makes a preview of a branch or an image, or brings the one
   // there is up to date and starts its time over.
@@ -1893,8 +1904,8 @@ export const api = {
   createProbe: (name: string) => call<Probe & { token: string }>('POST', '/api/v1/uptime/probes', { name }),
   removeProbe: (id: string) => call<void>('DELETE', `/api/v1/uptime/probes/${encodeURIComponent(id)}`),
   statusPages: () => call<{ pages: StatusPage[] }>('GET', '/api/v1/status-pages').then((r) => r.pages),
-  saveStatusPage: (p: StatusPageInput, id?: number) =>
-    call<StatusPage>(id ? 'PUT' : 'POST', id ? `/api/v1/status-pages/${id}` : '/api/v1/status-pages', p),
+  addStatusPage: (p: StatusPageInput) => call<StatusPage>('POST', '/api/v1/status-pages', p),
+  updateStatusPage: (id: number, p: Partial<StatusPageInput>) => call<StatusPage>('PATCH', `/api/v1/status-pages/${id}`, p),
   removeStatusPage: (id: number) => call<void>('DELETE', `/api/v1/status-pages/${id}`),
   incidents: () => call<{ incidents: Incident[] }>('GET', '/api/v1/incidents').then((r) => r.incidents),
   openIncident: (pageID: number, i: { title: string; impact: Incident['impact']; status: IncidentStatus; message: string }) =>

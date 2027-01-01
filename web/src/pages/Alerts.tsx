@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { RulesCard } from './AlertRules'
 import { api, type Alert, type AlertChannel, type AlertRule, type SMTPSettings } from '../api'
 import { useResource } from '../live'
+import { useCan } from '../me'
 import { Link, servicePath } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, StatusDot, Time, duration, localTimes, Loading, Page } from '../ui'
 
@@ -51,6 +52,7 @@ const kinds: Record<Kind, KindInfo> = {
 const kindGroups = ['Chat', 'Phone and on call', 'Other']
 
 export function Alerts() {
+  const admin = useCan('admin')
   const alerts = useResource(['alerts', false], () => api.alerts())
   const list = alerts.data ?? []
   const firing = list.filter((a) => a.firing)
@@ -61,11 +63,11 @@ export function Alerts() {
 
       <div className="grid items-start gap-6 3xl:grid-cols-2">
       <div className="contents 3xl:grid 3xl:gap-6">
-      <Card title={<>Firing <span className="ml-1 text-xs font-normal text-zinc-500">{firing.length}</span></>}>
+      {!alerts.data ? !alerts.error && <Card title="Firing"><Loading rows={2} /></Card> : <Card title={<>Firing <span className="ml-1 text-xs font-normal text-zinc-500">{firing.length}</span></>}>
         {firing.length === 0
           ? <div className="flex items-center gap-2 px-5 py-4 text-sm text-zinc-400"><Icon name="check" className="size-4 text-emerald-400" /> Nothing is wrong right now.</div>
           : <ul className="divide-y divide-line">{firing.map((a) => <AlertRow key={a.id} a={a} />)}</ul>}
-      </Card>
+      </Card>}
       {resolved.length > 0 && (
         <Card title="Resolved" className="order-1">
           <ul className="divide-y divide-line">{resolved.slice(0, 50).map((a) => <AlertRow key={a.id} a={a} />)}</ul>
@@ -73,7 +75,7 @@ export function Alerts() {
       )}
       </div>
       <div className="grid min-w-0 gap-6">
-        <ChannelsCard />
+        {admin ? <ChannelsCard /> : <Card title="Channels"><p className="px-5 py-4 text-sm text-zinc-400">An admin sets where alerts are sent, such as a chat or email.</p></Card>}
         <RulesCard />
       </div>
       </div>
@@ -160,7 +162,9 @@ function ChannelsCard() {
   const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
   return (
     <Card title="Channels" actions={list.length > 0 && !adding && <Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add a channel</Button>}>
-      {list.length === 0 && !channels.loading && <Empty>No channels yet: alerts are only shown here.</Empty>}
+      {channels.error && <div className="px-5 pt-4"><ErrorNote>{channels.error}</ErrorNote></div>}
+      {!channels.data && !channels.error && <Loading rows={2} />}
+      {channels.data?.length === 0 && <Empty>No channels yet: alerts are only shown here.</Empty>}
       {list.length > 0 && (
         <ul className="divide-y divide-line">
           {list.map((c) => (
@@ -191,7 +195,7 @@ function ChannelsCard() {
           ))}
         </ul>
       )}
-      {(adding || (list.length === 0 && !channels.loading) || created) && <form onSubmit={add} className={`space-y-3 px-5 py-4 ${list.length ? 'border-t border-line' : ''}`}>
+      {(adding || channels.data?.length === 0 || created) && <form onSubmit={add} className={`space-y-3 px-5 py-4 ${list.length ? 'border-t border-line' : ''}`}>
         <h3 className="text-sm font-medium text-zinc-100">Add a channel</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Send to">

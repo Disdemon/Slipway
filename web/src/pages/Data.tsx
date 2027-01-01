@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type DataColumn, type DataPage, type DataResult, type DataRequest, type DataTable, type Service } from '../api'
 import { bytes } from '../charts'
+import { typedKey } from '../drafts'
 import { Button, Confirm, CopyButton, ErrorNote, Icon, Input, Loading, Modal, toast, Switch } from '../ui'
 import { Editor } from '../Editor'
 import { Link, servicePath } from '../router'
@@ -409,7 +410,7 @@ const csv = (r: DataResult) => [r.columns ?? [], ...(r.rows ?? [])]
 function Query({ s, tables, onChanged }: { s: Service; tables: DataTable[]; onChanged: () => void }) {
   const { project, environment: env, name } = s
   // What was written stays while the browser tab is open.
-  const store = `slipway:query:${s.id}`
+  const store = `${typedKey}query:${s.id}`
   const [sql, setSQL] = useState(() => sessionStorage.getItem(store) ?? '')
   const [write, setWrite] = useState(false)
   const [busy, setBusy] = useState(false)
