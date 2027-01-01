@@ -51,8 +51,8 @@ const (
 func (cp *ControlPlane) NewGRPCServer() *grpc.Server {
 	srv := grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(cp.TLSConfig())),
-		grpc.ChainUnaryInterceptor(cp.unaryAuth),
-		grpc.ChainStreamInterceptor(cp.streamAuth),
+		grpc.ChainUnaryInterceptor(cp.unaryPanics, cp.unaryAuth),
+		grpc.ChainStreamInterceptor(cp.streamPanics, cp.streamAuth),
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: KeepaliveTime, Timeout: KeepaliveTimeout}),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: KeepaliveTime / 2, PermitWithoutStream: true}),
 	)

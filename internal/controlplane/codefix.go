@@ -223,7 +223,7 @@ func (cp *ControlPlane) WriteFix(ctx context.Context, project, env, name string,
 	go func(plan state.Plan) {
 		defer cp.statusWG.Done()
 		defer cancel()
-		cp.finishFix(wctx, settings, svc, d, plan)
+		cp.pass(func() { cp.finishFix(wctx, settings, svc, d, plan) })
 	}(plan)
 	plan.Doing = cp.writers.doing(plan.ID)
 	return plan, nil

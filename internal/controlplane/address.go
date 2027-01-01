@@ -541,7 +541,7 @@ func addressClient(domain string, at []netip.Addr) *http.Client {
 // before, which works as long as it is not removed.
 func (cp *ControlPlane) moveWebhooks() {
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
@@ -577,7 +577,7 @@ func (cp *ControlPlane) moveWebhooks() {
 				}
 			}
 		}
-	}()
+	})
 }
 
 // moveAppWebhook changes where GitHub delivers the app's events, unless

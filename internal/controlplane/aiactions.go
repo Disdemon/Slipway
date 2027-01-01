@@ -415,12 +415,12 @@ func (cp *ControlPlane) startPlan(ctx context.Context, p state.Plan, decidedBy, 
 	cp.log.Info("AI plan approved", "plan", p.ID, "by", decidedBy, "auto", auto)
 	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		rctx, cancel := context.WithTimeout(context.Background(), PlanVerifyTimeout+time.Minute)
 		defer cancel()
 		cp.runPlan(rctx, p, actor)
-	}()
+	})
 	return p, nil
 }
 
@@ -634,12 +634,12 @@ func (cp *ControlPlane) UndoPlan(ctx context.Context, project string, id int64, 
 	}
 	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		rctx, cancel := context.WithTimeout(context.Background(), PlanVerifyTimeout+time.Minute)
 		defer cancel()
 		cp.runUndo(rctx, p, by)
-	}()
+	})
 	return p, nil
 }
 

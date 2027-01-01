@@ -115,7 +115,7 @@ func (cp *ControlPlane) DeleteGitConnection(ctx context.Context, id string) erro
 	}
 	f := cp.newForge(c.Provider, c.BaseURL, c.Token)
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -124,7 +124,7 @@ func (cp *ControlPlane) DeleteGitConnection(ctx context.Context, id string) erro
 				cp.log.Warn("remove webhook", "repository", h.Repository, "err", err)
 			}
 		}
-	}()
+	})
 	return nil
 }
 
@@ -166,7 +166,7 @@ func (cp *ControlPlane) hookConnection(c state.GitConnection) {
 		return
 	}
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
@@ -180,7 +180,7 @@ func (cp *ControlPlane) hookConnection(c state.GitConnection) {
 				cp.ensureHook(ctx, c, r, false)
 			}
 		}
-	}()
+	})
 }
 
 // hookRepository adds Slipway's webhook, in the background, to a
@@ -199,7 +199,7 @@ func (cp *ControlPlane) hookRepo(repository string, refresh bool) {
 		return
 	}
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -208,7 +208,7 @@ func (cp *ControlPlane) hookRepo(repository string, refresh bool) {
 			return
 		}
 		cp.ensureHook(ctx, c, repository, refresh)
-	}()
+	})
 }
 
 func (cp *ControlPlane) ensureHook(ctx context.Context, c state.GitConnection, repository string, refresh bool) {

@@ -108,25 +108,25 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 // were sent.
 func (cp *ControlPlane) Run(ctx context.Context) {
 	sending := make(chan struct{})
-	go func() { defer close(sending); cp.alertSendLoop(ctx) }()
+	go func() { defer close(sending); cp.keep(ctx, cp.alertSendLoop) }()
 	defer func() { <-sending }()
-	cp.refreshVariables(ctx)
-	go cp.cronLoop(ctx)
-	go cp.pruneLoop(ctx)
-	go cp.resumeUpgrade(ctx)
-	go cp.checkReleases(ctx)
-	go cp.scheduleControlPlaneBackups(ctx)
-	go cp.fetchCataloguesLoop(ctx)
-	go cp.cloudLoop(ctx)
-	go cp.dnsLoop(ctx)
-	go cp.cacheLoop(ctx)
-	go cp.certLoop(ctx)
-	go cp.addressLoop(ctx)
-	go cp.runCI(ctx)
-	go cp.scanLoop(ctx)
-	go cp.secretStoreLoop(ctx)
-	go cp.failoverLoop(ctx)
-	go cp.careLoop(ctx)
+	cp.pass(func() { cp.refreshVariables(ctx) })
+	go cp.keep(ctx, cp.cronLoop)
+	go cp.keep(ctx, cp.pruneLoop)
+	go cp.keep(ctx, cp.resumeUpgrade)
+	go cp.keep(ctx, cp.checkReleases)
+	go cp.keep(ctx, cp.scheduleControlPlaneBackups)
+	go cp.keep(ctx, cp.fetchCataloguesLoop)
+	go cp.keep(ctx, cp.cloudLoop)
+	go cp.keep(ctx, cp.dnsLoop)
+	go cp.keep(ctx, cp.cacheLoop)
+	go cp.keep(ctx, cp.certLoop)
+	go cp.keep(ctx, cp.addressLoop)
+	go cp.keep(ctx, cp.runCI)
+	go cp.keep(ctx, cp.scanLoop)
+	go cp.keep(ctx, cp.secretStoreLoop)
+	go cp.keep(ctx, cp.failoverLoop)
+	go cp.keep(ctx, cp.careLoop)
 	previews := time.NewTicker(PreviewSweepInterval)
 	defer previews.Stop()
 	backups := time.NewTicker(BackupSweepInterval)
@@ -157,35 +157,35 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			cp.log.Error("check alerts", "err", err)
 		}
 	}
-	sweepPreviews()
-	sweepBackups()
+	cp.pass(sweepPreviews)
+	cp.pass(sweepBackups)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-previews.C:
-			sweepPreviews()
+			cp.pass(sweepPreviews)
 		case <-backups.C:
-			sweepBackups()
+			cp.pass(sweepBackups)
 		case <-replicas.C:
-			cp.sweepReplicas(ctx)
-			cp.sweepMoves(ctx)
-			cp.sweepBuilds(ctx)
-			cp.releaseWaiting(ctx)
-			cp.sweepAutoscale(ctx)
+			cp.pass(func() { cp.sweepReplicas(ctx) })
+			cp.pass(func() { cp.sweepMoves(ctx) })
+			cp.pass(func() { cp.sweepBuilds(ctx) })
+			cp.pass(func() { cp.releaseWaiting(ctx) })
+			cp.pass(func() { cp.sweepAutoscale(ctx) })
 		case <-alerts.C:
-			checkAlerts()
+			cp.pass(checkAlerts)
 		case <-uptimeTick.C:
-			evaluateUptime()
+			cp.pass(evaluateUptime)
 		case <-cp.alertNow:
-			checkAlerts()
+			cp.pass(checkAlerts)
 		}
 	}
 }
 
 // cronLoop starts cron runs on their own time: one that is CronLate is missed.
 func (cp *ControlPlane) cronLoop(ctx context.Context) {
-	every(ctx, CronInterval, func() {
+	cp.every(ctx, CronInterval, func() {
 		if err := cp.sweepCron(ctx); err != nil && ctx.Err() == nil {
 			cp.log.Error("start cron runs", "err", err)
 		}
@@ -195,7 +195,7 @@ func (cp *ControlPlane) cronLoop(ctx context.Context) {
 // pruneLoop deletes what is old, which takes a while when much of it is in the
 // backup storage.
 func (cp *ControlPlane) pruneLoop(ctx context.Context) {
-	every(ctx, time.Hour, func() {
+	cp.every(ctx, time.Hour, func() {
 		if err := cp.pruneObservations(ctx); err != nil && ctx.Err() == nil {
 			cp.log.Error("delete old metrics, history and alerts", "err", err)
 		}
@@ -203,19 +203,6 @@ func (cp *ControlPlane) pruneLoop(ctx context.Context) {
 			cp.log.Error("delete uploaded sources", "err", err)
 		}
 	})
-}
-
-// every does something now and then again and again until ctx ends.
-func every(ctx context.Context, d time.Duration, do func()) {
-	tick := time.NewTicker(d)
-	defer tick.Stop()
-	for ctx.Err() == nil {
-		do()
-		select {
-		case <-ctx.Done():
-		case <-tick.C:
-		}
-	}
 }
 
 // pullRequest makes, updates or removes the preview of svc's project for a
@@ -421,7 +408,7 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 		return
 	}
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -470,7 +457,7 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 				cp.log.Warn("record preview comment", "preview", p.Label(), "err", err)
 			}
 		}
-	}()
+	})
 }
 
 // previewCommentBody is the pull request comment for a preview.

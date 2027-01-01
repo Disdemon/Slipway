@@ -130,12 +130,12 @@ func (cp *ControlPlane) sweepFailovers(ctx context.Context) error {
 	for _, svc := range services {
 		slots <- struct{}{}
 		wg.Add(1)
-		go func() {
+		go cp.pass(func() {
 			defer func() { <-slots; wg.Done() }()
 			if err := cp.tendFailover(ctx, svc); err != nil && ctx.Err() == nil {
 				cp.log.Warn("look after a second copy", "service", svc.Label(), "stage", svc.Failover.Stage, "err", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	return nil

@@ -598,7 +598,7 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		return
 	}
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -618,5 +618,5 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		if err != nil {
 			cp.log.Warn("set commit status", "service", svc.Label(), "commit", commit, "err", err)
 		}
-	}()
+	})
 }

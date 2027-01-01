@@ -565,7 +565,7 @@ func (cp *ControlPlane) githubDeployment(svc state.Service, number int, id int64
 		return
 	}
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -595,7 +595,7 @@ func (cp *ControlPlane) githubDeployment(svc state.Service, number int, id int64
 		if err := cp.github.SetDeploymentStatus(ctx, token, owner, repo, id, st); err != nil {
 			cp.log.Warn("set GitHub deployment status", "service", svc.Label(), "deployment", id, "err", err)
 		}
-	}()
+	})
 }
 
 // serviceURL is a service's first public address, if it has one.

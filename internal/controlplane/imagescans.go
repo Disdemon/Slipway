@@ -141,11 +141,11 @@ func (cp *ControlPlane) startScan(ctx context.Context, svc state.Service, gate b
 		return false
 	}
 	cp.emit(EventDeploy, svc.Project, svc.Environment, svc.Name)
-	go func() {
+	go cp.pass(func() {
 		defer cp.emit(EventDeploy, svc.Project, svc.Environment, svc.Name)
 		defer cp.scans.end(node.NodeID, svc.ID)
 		cp.scan(ctx, svc, node, gate)
-	}()
+	})
 	return true
 }
 

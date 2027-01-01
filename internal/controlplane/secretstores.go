@@ -99,10 +99,10 @@ func (cp *ControlPlane) sweepSecretStores(ctx context.Context) error {
 		}
 		slots <- struct{}{}
 		wg.Add(1)
-		go func() {
+		go cp.pass(func() {
 			defer func() { <-slots; wg.Done() }()
 			_, _ = cp.syncSecretStore(ctx, t) // recorded with the store
-		}()
+		})
 	}
 	wg.Wait()
 	return nil
