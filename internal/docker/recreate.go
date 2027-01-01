@@ -71,17 +71,22 @@ func (c *Client) ContainerSpec(ctx context.Context, id string) (json.RawMessage,
 	for n, ep := range all.NetworkSettings.Networks {
 		// Docker adds the container's own ID, which a new one does not have.
 		spec.Networks[n] = slices.DeleteFunc(ep.Aliases, func(a string) bool { return strings.HasPrefix(all.ID, a) })
-		if a := string(ep.IPAMConfig); a != "" && a != "null" && a != "{}" {
-			spec.Addresses[n] = ep.IPAMConfig
-		}
 		if builtIn(n) {
 			continue
 		}
-		var made madeNetwork
-		if err := c.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(n), nil, nil, &made); err != nil && !errors.Is(err, ErrNotFound) {
+		var is struct {
+			madeNetwork
+			Scope string
+		}
+		if err := c.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(n), nil, nil, &is); err != nil && !errors.Is(err, ErrNotFound) {
 			return nil, fmt.Errorf("inspect network %s: %w", n, err)
 		} else if err == nil {
-			spec.Made[n] = made
+			spec.Made[n] = is.madeNetwork
+		}
+		// On a swarm's network Docker tells the address it gave as one that was
+		// asked for. Something else may have it by the time this is made again.
+		if a := string(ep.IPAMConfig); a != "" && a != "null" && a != "{}" && is.Scope != "swarm" {
+			spec.Addresses[n] = ep.IPAMConfig
 		}
 	}
 	var err error

@@ -24,7 +24,12 @@ step() { echo "--- $(date +%T) $*"; }
 fail() {
 	echo "FAIL: $*" >&2
 	tail -n 30 "$work/visits.log" >&2 2>/dev/null || true
+	for h in $domain web.localhost docs.web.localhost docs-web.localhost wiki.localhost; do
+		echo "== what a visitor of $h gets" >&2
+		curl -sS -k -i --max-time 5 --resolve "$h:443:${ip:-}" "https://$h/" 2>&1 | head -n 14 | cut -c1-200 >&2 || true
+	done
 	on docker ps -a >&2 || true
+	on sh -c 'docker ps -aq | xargs docker inspect --format "{{.Name}} {{.State.Status}} {{json .Mounts}} {{json .NetworkSettings.Networks}}"' 2>&1 | cut -c1-1500 >&2 || true
 	on docker service ls >&2 || true
 	on sh -c 'tail -n 60 /etc/dokploy/traefik/dynamic/*.yml; cat /var/lib/slip-agent/beside.json*' >&2 || true
 	on docker logs --tail 40 dokploy-traefik >&2 || true

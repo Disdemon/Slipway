@@ -68,6 +68,32 @@ func TestANetworkIsMadeAgain(t *testing.T) {
 	}
 }
 
+// Docker tells the address it gave on a swarm's network as if it had been asked
+// for. Asking for it again would be wrong once something else has it.
+func TestAnAddressOfASwarmIsNotKept(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		switch strings.TrimPrefix(r.URL.Path, "/v1.44") {
+		case "/containers/app/json":
+			fmt.Fprint(w, `{"Id":"abc","Name":"/app","NetworkSettings":{"Networks":{"dokploy-network":{"IPAMConfig":{"IPv4Address":"10.0.1.4"}},"own":{"IPAMConfig":{"IPv4Address":"172.30.0.9"}}}}}`)
+		case "/networks/dokploy-network":
+			fmt.Fprint(w, `{"Driver":"overlay","Scope":"swarm","Attachable":true}`)
+		default:
+			fmt.Fprint(w, `{"Driver":"bridge","Scope":"local"}`)
+		}
+	})
+	raw, err := c.ContainerSpec(t.Context(), "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec containerSpec
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Addresses) != 1 || spec.Addresses["own"] == nil || !spec.Made["dokploy-network"].Attachable || len(spec.Networks) != 2 {
+		t.Errorf("%s", raw)
+	}
+}
+
 // What an agent wrote down before it kept the networks still works.
 func TestRecreateFromAnOldSpec(t *testing.T) {
 	var body struct {
