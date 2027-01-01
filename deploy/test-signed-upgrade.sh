@@ -7,7 +7,7 @@
 set -eu
 from="${1:?usage: test-signed-upgrade.sh FROM TO}"
 to="${2:?usage: test-signed-upgrade.sh FROM TO}"
-releases="https://github.com/Disdemon/DokForge/releases"
+releases="https://github.com/${GITHUB_REPOSITORY:-Disdemon/DokForge}/releases"
 domain="dokforge.localhost"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

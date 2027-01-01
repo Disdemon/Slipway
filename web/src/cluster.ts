@@ -26,6 +26,9 @@ export function worst(list: Service[], nodes: Map<string, Node> | Node[]): Healt
 
 const databases = /(^|\/)(postgres|postgis|mysql|mariadb|mongo|redis|valkey|keydb|clickhouse|cockroach|timescale|memcached|elasticsearch|opensearch|minio)\b/i
 
+// literal is a text as a regular expression that finds just that text.
+export const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 // isStorage says that a service is file storage: DokForge runs it as it runs a
 // database, but it keeps files, over HTTP.
 export const isStorage = (s: Service) => s.database?.engine === 'garage'

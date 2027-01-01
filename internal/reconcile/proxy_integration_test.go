@@ -526,8 +526,19 @@ func hammerReloads(t *testing.T, targets map[string]string, sni string, changes 
 // edgeAttempt opens a connection to addr, makes a TLS handshake for sni
 // offering proto, and one request for path on it, and says which step
 // failed. Over HTTP/2 it uses Go's client, which retries a request the
-// server refused unanswered, as browsers and curl do.
+// server refused unanswered, as browsers and curl do. They also connect again
+// when a new connection closes before they sent a request on it, which an old
+// server does to one that arrives as it stops; Go's client gives up then, so
+// this connects again for it, once.
 func edgeAttempt(addr, sni, proto, path string) (string, error) {
+	phase, err := edgeTry(addr, sni, proto, path)
+	if err != nil && strings.Contains(err.Error(), "http2: client conn could not be established") {
+		return edgeTry(addr, sni, proto, path)
+	}
+	return phase, err
+}
+
+func edgeTry(addr, sni, proto, path string) (string, error) {
 	dial := func(ctx context.Context, network, _ string) (net.Conn, error) {
 		d := net.Dialer{Timeout: 5 * time.Second}
 		return d.DialContext(ctx, network, addr)

@@ -34,7 +34,8 @@ func TestEnginesInDocker(t *testing.T) {
 		write, wipe, read string
 		want              string
 	}
-	mongo := `mongosh --quiet --host 127.0.0.1 -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin app --eval `
+	// Not 127.0.0.1, where the server answers that only sets MongoDB up.
+	mongo := `mongosh --quiet --host "$(hostname)" -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin app --eval `
 	maria := `mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE" -N -e `
 	for _, c := range []check{{
 		engine: state.EngineMongoDB,

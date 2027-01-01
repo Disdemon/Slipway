@@ -87,8 +87,9 @@ func TestInDocker(t *testing.T) {
 				state.EnginePostgres: `pg_isready -h 127.0.0.1 -U app`,
 				state.EngineMySQL:    `mysqladmin -h 127.0.0.1 --protocol=TCP -uroot -p"$MYSQL_ROOT_PASSWORD" ping`,
 				state.EngineMariaDB:  `mariadb-admin -h 127.0.0.1 --protocol=TCP -uroot -p"$MARIADB_ROOT_PASSWORD" ping`,
-				state.EngineMongoDB:  `mongosh --quiet --host 127.0.0.1 -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval 'if (!db.hello().isWritablePrimary) throw new Error("not primary")'`,
-				state.EngineRedis:    `REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep PONG`,
+				// Not 127.0.0.1, where the server answers that only sets MongoDB up.
+				state.EngineMongoDB: `mongosh --quiet --host "$(hostname)" -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval 'if (!db.hello().isWritablePrimary) throw new Error("not primary")'`,
+				state.EngineRedis:   `REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep PONG`,
 			}[engine]
 			for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
 				err := sh(ready)

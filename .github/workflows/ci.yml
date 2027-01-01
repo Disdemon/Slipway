@@ -158,7 +158,7 @@ jobs:
       - name: Install and use DokForge
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: sudo deploy/test-install.sh dist "$BRANCH"
+        run: sudo --preserve-env=GITHUB_REPOSITORY deploy/test-install.sh dist "$BRANCH"
 
   # Installs DokForge on a server that has Dokploy's proxy, and moves over from
   # it. See deploy/test-beside.sh.
@@ -215,7 +215,7 @@ jobs:
         run: |
           release() { # FOLDER VERSION
             mkdir -p "$1"
-            for c in dokd dok-agent; do
+            for c in dokd dok-agent dok; do
               CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/DokForge/internal/version.Version=$2" \
                 -o "$1/$c-linux-amd64" "./cmd/$c"
             done
@@ -223,10 +223,12 @@ jobs:
           }
           release dist-next v99.0.0-test
           release dist-next-later v99.0.5-test
+          # What it upgrades until there is a release of DokForge.
+          release dist-next-first v0.6.0-test
       - name: Download images from a mirror of Docker Hub
         run: sudo deploy/ci-docker-mirror.sh
       - name: Upgrade the newest release
-        run: sudo deploy/test-upgrade.sh dist-next
+        run: sudo --preserve-env=GITHUB_REPOSITORY deploy/test-upgrade.sh dist-next
 
   # Breaks things around running apps on a fresh runner: kills dokd during a
   # deploy, cuts dokd off from the agent, fills the disk. Two apps are probed

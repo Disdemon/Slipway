@@ -1,25 +1,28 @@
 #!/bin/sh
-# End-to-end test of leaving a real Dokploy on one server, run by CI (see
-# .github/workflows/dokploy.yml and docs/adr/0120, 0124 and 0137). A container
-# with systemd is the server. Dokploy's own installer runs in it; its API makes
-# apps, a database and a Compose app. Then, with visitors coming all the time:
+# End-to-end test of leaving a real Dokploy or Coolify on one server, run by CI
+# (see .github/workflows/dokploy.yml and docs/adr/0120, 0124 and 0137). A
+# container with systemd is the server. The platform's own installer runs in it;
+# its API makes apps, a database and a Compose app, which leave-dokploy.sh and
+# leave-coolify.sh know how to do. Then, with visitors coming all the time:
 # install DokForge beside it, move in, copy the data, switch some domains by
 # hand, move the other apps over with one press, which is broken off twice, let
-# Dokploy clean up, go back and move over again, take over the ports with the
-# agent killed halfway, give them back, take them again, restart the server,
-# turn Dokploy off, on and off, and delete it. In the end the server has only
-# DokForge.
-# Needs root, Docker and jq. Downloads Dokploy.
-# Usage: sudo deploy/test-dokploy.sh DIST [DOKPLOY_VERSION]
+# the platform clean up, go back and move over again, take over the ports with
+# the agent killed halfway, give them back, take them again, restart the server,
+# turn the platform off, on and off, and delete it. In the end the server has
+# only DokForge.
+# Needs root, Docker and jq. Downloads the platform.
+# Usage: sudo deploy/test-leave.sh dokploy|coolify DIST [VERSION]
 set -eu
-dist="$(realpath "${1:?usage: test-dokploy.sh DIST [DOKPLOY_VERSION]}")"
-version="${2:-latest}"
+platform="${1:?usage: test-leave.sh dokploy|coolify DIST [VERSION]}"
+dist="$(realpath "${2:?usage: test-leave.sh dokploy|coolify DIST [VERSION]}")"
+version="${3:-latest}"
 here="$(realpath "$(dirname "$0")")"
 domain="dokforge.localhost"
 work="$(mktemp -d)"
 trap 'kill "$(cat "$work/visits.pid" 2>/dev/null)" 2>/dev/null || true; docker rm -f server >/dev/null 2>&1 || true; docker volume rm server-docker >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 on() { docker exec server "$@"; }
+case "$platform" in dokploy | coolify) ;; *) echo "$platform is neither dokploy nor coolify" >&2; exit 1 ;; esac
 step() { echo "--- $(date +%T) $*"; }
 fail() {
 	echo "FAIL: $*" >&2
@@ -30,9 +33,9 @@ fail() {
 	done
 	on docker ps -a >&2 || true
 	on sh -c 'docker ps -aq | xargs docker inspect --format "{{.Name}} {{.State.Status}} {{json .Mounts}} {{json .NetworkSettings.Networks}}"' 2>&1 | cut -c1-1500 >&2 || true
-	on docker service ls >&2 || true
-	on sh -c 'tail -n 60 /etc/dokploy/traefik/dynamic/*.yml; cat /var/lib/dok-agent/beside.json*' >&2 || true
-	on docker logs --tail 40 dokploy-traefik >&2 || true
+	on sh -c 'tail -n 60 "$1"/dokforge.yml; cat /var/lib/dok-agent/beside.json*' - "$routes" >&2 || true
+	on docker logs --tail 40 "$proxy" >&2 || true
+	report >&2 || true
 	on journalctl -u dokd -u dok-agent --no-pager -n 150 >&2 || true
 	exit 1
 }
@@ -52,18 +55,14 @@ api() { # METHOD PATH [BODY]: a request to DokForge's dashboard
 	curl --fail-with-body -sS -k --max-time 60 --resolve "$domain:443:$ip" -b "$work/jar" -c "$work/jar" \
 		-H "X-Dokforge-Request: 1" -H "Content-Type: application/json" -X "$1" "https://$domain$2" ${3:+--data "$3"}
 }
-dok() { # PROCEDURE BODY: a request to Dokploy, as its owner
-	curl --fail-with-body -sS --max-time 300 -b "$work/dokjar" -c "$work/dokjar" -H "Content-Type: application/json" \
-		${key:+-H "x-api-key: $key"} "http://$ip:3000/api/$1" --data "$2" || fail "Dokploy's $1"
-}
-node() { api GET /api/v1/nodes | jq -e ".nodes[0] | $1"; }
-platform() { api GET "/api/v1/nodes/$node/beside/platform" | jq -e "$1"; }
+has() { api GET /api/v1/nodes | jq -e ".nodes[0] | $1"; }
+has_old() { api GET "/api/v1/nodes/$node/beside/platform" | jq -e "$1"; }
 ports() { [ "$(api POST "/api/v1/nodes/$node/beside/ports" "{\"take\":$1}" | jq .beside.moving)" = true ] || fail "ports: $1"; }
-settled() { node "(.beside.moving | not) and .beside.ports == $1 and (.beside.failed | not)"; }
+settled() { has "(.beside.moving | not) and .beside.ports == $1 and (.beside.failed | not)"; }
 change() { # BODY: and wait for it
 	out="$(api POST "/api/v1/nodes/$node/beside/platform" "$1")" || fail "$1: $out"
-	retry 300 "$1 never ended: $(platform .)" platform '.doing == null or .doing == ""'
-	failed="$(platform '.failed // ""' || true)"
+	retry 300 "$1 never ended: $(has_old .)" has_old '.doing == null or .doing == ""'
+	failed="$(has_old '.failed // ""' || true)"
 	[ "$failed" = '""' ] || fail "$1: $failed"
 }
 # mine is that all that moved answers, from DokForge.
@@ -80,6 +79,11 @@ longest() {
 	tail -n "+$1" "$work/visits.log" | awk '$2 == "ok" { if (last && $1 - last > max) max = $1 - last; last = $1 } END { printf "%d\n", max + 0.5 }'
 }
 
+password="$(openssl rand -hex 12)Aa1!"
+key="" # for the API of the platform
+# shellcheck source=deploy/leave-dokploy.sh source=deploy/leave-coolify.sh
+. "$here/leave-$platform.sh"
+
 # Nothing here may ask Let's Encrypt for a certificate of a made-up domain.
 for name in letsencrypt.org zerossl.com; do
 	iptables -I DOCKER-USER -p tcp --dport 443 -m string --algo bm --string "$name" -j REJECT
@@ -89,7 +93,7 @@ modprobe -a vxlan ip_vs wireguard br_netfilter || true
 step "a server"
 docker build -q -t dokforge-test-server - >/dev/null <<'EOF'
 FROM ubuntu:24.04
-RUN apt-get update -q && apt-get install -yq --no-install-recommends systemd systemd-sysv dbus ca-certificates curl jq iproute2 iptables openssl procps kmod cron gnupg gawk >/dev/null \
+RUN apt-get update -q && apt-get install -yq --no-install-recommends systemd systemd-sysv dbus openssh-server ca-certificates curl jq iproute2 iptables openssl procps kmod cron gnupg gawk >/dev/null \
  && systemctl mask systemd-resolved systemd-networkd systemd-udevd getty.target console-getty.service && rm -rf /var/lib/apt/lists/*
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
@@ -100,55 +104,23 @@ docker run -d --privileged --cgroupns=private --name server --hostname server --
 ip="$(docker inspect server --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
 booted() { case "$(on systemctl is-system-running 2>/dev/null || true)" in running | degraded) ;; *) return 1 ;; esac; }
 retry 60 "the server never started" booted
-# It is a server, as far as Dokploy's installer can tell.
+# It is a server, as far as an installer can tell.
 on rm -f /.dockerenv
 on sh -c 'mkdir -p /etc/docker && echo "{\"registry-mirrors\":[\"https://mirror.gcr.io\"]}" >/etc/docker/daemon.json'
 
-step "Dokploy $version"
-curl -fsSL --retry 3 https://dokploy.com/install.sh -o "$work/dokploy.sh"
-docker cp -q "$work/dokploy.sh" server:/root/dokploy.sh
-docker exec -e DOKPLOY_VERSION="$version" -e ADVERTISE_ADDR="$ip" server bash /root/dokploy.sh >"$work/dokploy.log" 2>&1 || { cat "$work/dokploy.log" >&2; fail "Dokploy's installer"; }
-retry 240 "Dokploy does not answer" curl -fsS --max-time 5 "http://$ip:3000/api/auth/ok"
+step "$title $version"
+start_platform
+retry 240 "$title does not answer" answers
 # Something else on the server, which neither of the two may touch.
 on docker run -d --name other --restart always -v other-data:/data nginx:1.27-alpine >/dev/null
 
-key=""
-password="$(openssl rand -hex 12)Aa1!"
-dok auth/sign-up/email "{\"name\":\"CI\",\"lastName\":\"Test\",\"email\":\"ci@example.com\",\"password\":\"$password\"}" >/dev/null
-project="$(dok project.create '{"name":"Shop","description":""}')"
-env="$(echo "$project" | jq -r .environment.environmentId)"
-org="$(echo "$project" | jq -r .project.organizationId)"
-key="$(dok user.createApiKey "{\"name\":\"ci\",\"rateLimitEnabled\":false,\"metadata\":{\"organizationId\":\"$org\"}}" | jq -r .key)"
-[ -n "$key" ] && [ "$key" != null ] || fail "no API key"
-
-app() { # NAME [DOMAIN]: an nginx with its files in a volume
-	id="$(dok application.create "{\"name\":\"$1\",\"appName\":\"$1\",\"environmentId\":\"$env\"}" | jq -r .applicationId)"
-	dok application.saveDockerProvider "{\"applicationId\":\"$id\",\"dockerImage\":\"nginx:1.27-alpine\",\"username\":\"\",\"password\":\"\",\"registryUrl\":\"\"}" >/dev/null
-	dok mounts.create "{\"type\":\"volume\",\"volumeName\":\"$1-files\",\"mountPath\":\"/usr/share/nginx/html\",\"serviceType\":\"application\",\"serviceId\":\"$id\"}" >/dev/null
-	[ -z "${2:-}" ] || dok domain.create "{\"host\":\"$2\",\"path\":\"/\",\"port\":80,\"https\":true,\"certificateType\":\"letsencrypt\",\"applicationId\":\"$id\",\"domainType\":\"application\"}" >/dev/null
-	dok application.deploy "{\"applicationId\":\"$id\"}" >/dev/null
-}
-app web web.localhost
-app dot docs.web.localhost
-app dash docs-web.localhost
-app bot
-# One that was never deployed, or is stopped.
-dok application.create "{\"name\":\"rest\",\"appName\":\"rest\",\"environmentId\":\"$env\"}" >/dev/null
-pg="$(dok postgres.create "{\"name\":\"main-db\",\"appName\":\"main-db\",\"databaseName\":\"shop\",\"databaseUser\":\"shop\",\"databasePassword\":\"fakeoldpass\",\"dockerImage\":\"postgres:17\",\"environmentId\":\"$env\"}" | jq -r .postgresId)"
-dok postgres.deploy "{\"postgresId\":\"$pg\"}" >/dev/null
-file='services:\n  wiki:\n    image: nginx:1.27-alpine\n    restart: unless-stopped\n    volumes:\n      - wiki-files:/usr/share/nginx/html\n      - ../files/notes:/notes\nvolumes:\n  wiki-files: {}\n'
-wiki="$(dok compose.create "{\"name\":\"wiki\",\"appName\":\"wiki\",\"environmentId\":\"$env\",\"composeType\":\"docker-compose\",\"composeFile\":\"$file\"}" | jq -r .composeId)"
-dok compose.update "{\"composeId\":\"$wiki\",\"sourceType\":\"raw\",\"composeFile\":\"$file\"}" >/dev/null
-dok domain.create "{\"host\":\"wiki.localhost\",\"path\":\"/\",\"port\":80,\"https\":true,\"certificateType\":\"letsencrypt\",\"composeId\":\"$wiki\",\"serviceName\":\"wiki\",\"domainType\":\"compose\"}" >/dev/null
-dok compose.deploy "{\"composeId\":\"$wiki\"}" >/dev/null
-
-old() { on docker ps --format '{{.ID}} {{.Names}}' | awk -v n="$1" '$2 ~ "^" n "-" && $2 !~ /dokforge/ { print $1; exit }'; }
+make_apps
 say() { c="$(old "$1")"; [ -n "$c" ] && on docker exec "$c" sh -c "echo '$2 $1' >/usr/share/nginx/html/index.html"; }
 psql_old() { on docker exec "$(old main-db)" psql -h 127.0.0.1 -U shop -d "$1" -v ON_ERROR_STOP=1 -tAc "$2"; }
-for s in web dot dash bot wiki; do retry 240 "$s never ran at Dokploy" say "$s" first; done
+for s in web dot dash bot wiki; do retry 240 "$s never ran at $title" say "$s" first; done
 # It keeps something in a folder of the server too.
 on docker exec "$(old wiki)" sh -c 'echo kept >/notes/one'
-retry 180 "the database never ran at Dokploy" psql_old shop "SELECT 1"
+retry 180 "the database never ran at $title" psql_old shop "SELECT 1"
 psql_old shop "CREATE TABLE orders (id int); INSERT INTO orders SELECT generate_series(1, 42)" >/dev/null
 psql_old shop "CREATE DATABASE reports" >/dev/null
 psql_old reports "CREATE TABLE totals (id int); INSERT INTO totals SELECT generate_series(1, 7)" >/dev/null
@@ -165,24 +137,25 @@ done) >"$work/visits.log" &
 echo $! >"$work/visits.pid"
 
 step "a look before installing, which changes nothing"
-on sh /deploy/install.sh --check --beside dokploy --domain "$domain" --binaries /dist --unsigned >"$work/check.log" 2>&1 || { cat "$work/check.log" >&2; fail "the look finds a problem"; }
+on sh /deploy/install.sh --check --beside "$platform" --domain "$domain" --binaries /dist --unsigned >"$work/check.log" 2>&1 || { cat "$work/check.log" >&2; fail "the look finds a problem"; }
 cat "$work/check.log"
 [ "$(on docker ps --format '{{.Names}}' | sort)" = "$others" ] || fail "the look changed what runs"
 on test ! -e /usr/local/bin/dokd || fail "the look installed something"
 
 step "install beside it"
-on sh /deploy/install.sh --binaries /dist --unsigned --domain "$domain" --beside dokploy >"$work/install.log" 2>&1 || { tail -n 40 "$work/install.log" >&2; fail "the installer"; }
-retry 90 "the dashboard does not answer through Dokploy's proxy" at "$domain" /healthz
+on sh /deploy/install.sh --binaries /dist --unsigned --domain "$domain" --beside "$platform" >"$work/install.log" 2>&1 || { tail -n 40 "$work/install.log" >&2; fail "the installer"; }
+retry 90 "the dashboard does not answer through $title's proxy" at "$domain" /healthz
 api POST /api/v1/auth/setup "{\"code\":\"$(on cat /var/lib/dokd/setup-code)\",\"email\":\"ci@example.com\",\"password\":\"$password\"}" >/dev/null || fail "setup"
-retry 60 "the server does not say it is shared" node '.beside.title == "Dokploy" and (.beside.others | index("web.localhost"))'
-node="$(node .id | tr -d '"')"
+retry 60 "the server does not say it is shared" has ".beside.title == \"$title\" and (.beside.others | index(\"web.localhost\"))"
+node="$(has .id | tr -d '"')"
 
 step "move in"
 survey="$(api POST /api/v1/move-in "{\"node\":\"$node\",\"key\":\"$key\"}")" || fail "read: $survey"
-items="$(echo "$survey" | jq -c '[.projects[0].environments[0].items[] | select(.name != "bot" and .name != "rest") | .id]')"
+found="$(echo "$survey" | jq -c '.projects[] | select(.name == "Shop")')"
+items="$(echo "$found" | jq -c '[.environments[0].items[] | select(.name != "bot" and .name != "rest") | .id]')"
 [ "$(echo "$items" | jq length)" = 5 ] || fail "what it found: $survey"
-[ "$(echo "$survey" | jq -c '[.projects[0].environments[0].items[] | select(.stopped) | .name]')" = '["rest"]' ] || fail "what is stopped: $survey"
-made="$(api POST "/api/v1/move-in/$(echo "$survey" | jq -r .id)" "{\"project\":$(echo "$survey" | jq .projects[0].id),\"environment\":\"$env\",\"into\":\"shop\",\"items\":$items}")" || fail "make: $made"
+[ "$(echo "$found" | jq -c '[.environments[0].items[] | select(.stopped) | .name]')" = '["rest"]' ] || fail "what is stopped: $survey"
+made="$(api POST "/api/v1/move-in/$(echo "$survey" | jq -r .id)" "{\"project\":$(echo "$found" | jq .id),\"environment\":$(echo "$found" | jq '.environments[0].id'),\"into\":\"shop\",\"items\":$items}")" || fail "make: $made"
 echo "$made" | jq -e 'length == 5 and all(.[]; .status == "made")' >/dev/null || fail "made: $made"
 running() { api GET "/api/v1/projects/shop/services/$1" | jq -e '.status.state == "running" and .status.current'; }
 services="$(api GET /api/v1/projects/shop/services | jq -r '.services[].name')"
@@ -222,7 +195,7 @@ step "switch the domains, one by one"
 from="$(lines)"
 for h in docs.web docs-web; do
 	# It is stopped while its files are copied.
-	retry 90 "the app of $h did not start again after the copy" node ".beside.domains | map(.host) | index(\"$h.localhost\")"
+	retry 90 "the app of $h did not start again after the copy" has ".beside.domains | map(.host) | index(\"$h.localhost\")"
 	api POST "/api/v1/nodes/$node/beside/domains" "{\"host\":\"$h.localhost\",\"here\":true}" >/dev/null || fail "switch $h"
 	retry 60 "$h never came here" sh -c "curl -sS -k --max-time 5 --resolve $h.localhost:443:$ip https://$h.localhost/ | grep -q ^first"
 done
@@ -268,7 +241,7 @@ move_over() { # Both, and then they say again that they are the ones at DokForge
 	for s in web wiki; do
 		from="$(lines)"
 		press "$s"
-		ends "$s" done
+		ends "$s" "done"
 		serves "$s.localhost" "second $s" || fail "$s did not bring what was saved last"
 		[ -z "$(old "$s")" ] || fail "the old $s still runs"
 		on docker exec "$(new "$s")" sh -c "echo 'first $s' >/usr/share/nginx/html/index.html"
@@ -282,20 +255,14 @@ data || fail "the last order did not come along"
 [ -n "$(old main-db)" ] || fail "the old database was stopped"
 mine
 
-# Dokploy cleans up each night, and its owner may press these any time.
-cleanup() {
-	dok settings.cleanStoppedContainers '{}' >/dev/null
-	dok settings.cleanAll '{}' >/dev/null
-	# Its button for volumes asks for the password; this is what it runs.
-	on docker volume prune --all --force >/dev/null
-	sleep 15 # It answers before it is done.
-}
-step "Dokploy cleans up, and starts its proxy again"
+# It cleans up each night, and its owner may press that any time. So may they
+# start its proxy again.
+step "$title cleans up, and starts its proxy again"
 cleanup
-dok settings.reloadTraefik '{}' >/dev/null
+restart_proxy
 sleep 5
 mine
-data || fail "a clean-up of Dokploy took the data"
+data || fail "a clean-up of $title took the data"
 
 step "go back after that clean-up, and move over again"
 for s in web wiki; do
@@ -309,14 +276,14 @@ mine
 
 step "take over the ports, with the agent killed halfway"
 from="$(lines)"
-# At different moments: as it begins, and while Dokploy's proxy stops or has stopped.
+# At different moments: as it begins, and while the other proxy stops or has stopped.
 for after in 1 2 5; do
 	ports true
 	sleep "$after"
 	on systemctl kill -s KILL dok-agent
 	sleep 2
-	retry 180 "the ports never settled, killed after $after s" node '.connected and .beside and (.beside.moving | not)'
-	if node .beside.ports >/dev/null 2>&1; then
+	retry 180 "the ports never settled, killed after $after s" has '.connected and .beside and (.beside.moving | not)'
+	if has .beside.ports >/dev/null 2>&1; then
 		echo "killed after $after s: DokForge has them"
 		ports false
 		retry 180 "the ports never went back" settled false
@@ -331,16 +298,16 @@ mine
 echo "nobody was served for $(longest "$from") seconds at most"
 [ "$(longest "$from")" -le 40 ] || fail "too long without an answer"
 
-step "Dokploy cleans up while its proxy is stopped"
+step "$title cleans up while its proxy is stopped"
 cleanup
 mine
-data || fail "a clean-up of Dokploy took the data"
+data || fail "a clean-up of $title took the data"
 
 step "give the ports back, and take them again"
 ports false
 retry 180 "the ports never went back" settled false
 mine
-[ "$(on docker inspect dokploy-traefik --format '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}')" = "true always" ] || fail "Dokploy's proxy is not as it was"
+[ "$(on docker inspect "$proxy" --format '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}')" = "true $proxy_restarts" ] || fail "$title's proxy is not as it was"
 from="$(lines)"
 ports true
 retry 180 "DokForge never had the ports again" settled true
@@ -351,7 +318,7 @@ echo "nobody was served for $(longest "$from") seconds at most"
 restart() {
 	docker restart -t 60 server >/dev/null
 	retry 120 "the server never started again" booted
-	retry 180 "the dashboard did not come back" node .connected
+	retry 180 "the dashboard did not come back" has .connected
 }
 step "the server restarts"
 restart
@@ -359,18 +326,18 @@ mine 180
 retry 60 "the ports changed hands" settled true
 data || fail "data is missing after a restart"
 
-step "what Dokploy still has"
-platform . | jq -c '.apps[] | {name, service, copied_at, note, running}'
-platform '[.apps[] | select(.service == null or .service == "") | .name] | length == 1 and (.[0] | startswith("bot"))' >/dev/null || fail "not only the bot is only there"
-platform '[.apps[] | select(.service) | .copied_at] | all' >/dev/null || fail "a copy is not noted"
+step "what $title still has"
+has_old . | jq -c '.apps[] | {name, service, copied_at, note, running}'
+has_old "[.apps[] | select(.service == null or .service == \"\") | .name] | length == 1 and (.[0] | startswith(\"$(name_of bot)\"))" >/dev/null || fail "not only the bot is only there"
+has_old '[.apps[] | select(.service) | .copied_at] | all' >/dev/null || fail "a copy is not noted"
 
 theirs() { on docker ps --format '{{.Names}}' | grep -v dokforge | grep -vx other || true; }
-step "turn Dokploy off, on, and off"
+step "turn $title off, on, and off"
 change '{"do":"off"}'
 [ -z "$(theirs)" ] || fail "still running: $(theirs)"
 mine
 change '{"do":"on"}'
-retry 180 "Dokploy did not come back" curl -fsS --max-time 5 "http://$ip:3000/api/auth/ok"
+retry 180 "$title did not come back" answers
 retry 120 "its bot did not come back" old bot
 mine
 change '{"do":"off"}'
@@ -379,16 +346,16 @@ restart
 mine 180
 
 step "delete it"
-volumes="$(platform '([.apps[] | select(.copied_at) | .volumes[]] + [.core[].volumes[]]) | unique')"
+volumes="$(has_old '([.apps[] | select(.copied_at) | .volumes[]] + [.core[].volumes[]]) | unique')"
 change "{\"do\":\"delete\",\"volumes\":$(echo "$volumes" | jq -c .),\"folder\":true}"
 mine
-retry 60 "the server still says it is shared" node '.beside == null and .former.title == "Dokploy"'
+retry 60 "the server still says it is shared" has '.beside == null and .former.title == "'"$title"'"'
 on docker ps -a --format '{{.Names}}'
-left="$(on sh -c 'docker ps -a --format "{{.Names}}"; docker network ls --format "{{.Name}}"; docker volume ls -q; docker image ls --format "{{.Repository}}"; ls /etc | sed s,^,/etc/,; ls /etc/systemd/system' | grep -i -e dokploy -e traefik || true)"
+left="$(on sh -c 'docker ps -a --format "{{.Names}}"; docker network ls --format "{{.Name}}"; docker volume ls -q; docker image ls --format "{{.Repository}}"; ls -d /etc/* /data/*; ls /etc/systemd/system' 2>/dev/null | grep -iE "$traces" || true)"
 [ -z "$left" ] || fail "left behind: $left"
 [ "$(on docker info --format '{{.Swarm.LocalNodeState}}')" = inactive ] || fail "the swarm is still there"
-if on docker volume inspect web-files >/dev/null 2>&1; then fail "the old data is still there, although it was to go"; fi
-on docker volume inspect bot-files other-data >/dev/null || fail "data that nobody asked to delete is gone"
+if on docker volume inspect "$(files_of web)" >/dev/null 2>&1; then fail "the old data is still there, although it was to go"; fi
+on docker volume inspect "$(files_of bot)" other-data >/dev/null || fail "data that nobody asked to delete is gone"
 [ "$(on docker inspect other --format '{{.State.Running}}')" = true ] || fail "the other container does not run"
 
 step "only DokForge, after another restart"
@@ -398,4 +365,4 @@ data || fail "data is missing in the end"
 on sh /deploy/install.sh --binaries /dist --unsigned >"$work/again.log" 2>&1 || { tail -n 40 "$work/again.log" >&2; fail "an update of DokForge afterwards"; }
 mine 120
 kill "$(cat "$work/visits.pid")"
-echo "$(grep -c ok "$work/visits.log") visits were answered. Dokploy is gone, and everything it ran is at DokForge."
+echo "$(grep -c ok "$work/visits.log") visits were answered. $title is gone, and everything it ran is at DokForge."

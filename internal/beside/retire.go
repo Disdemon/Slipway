@@ -182,7 +182,10 @@ func (m *Manager) look(ctx context.Context) ([]Thing, []string, error) {
 		case t.Core:
 		case m.Platform.Label != "" && c.Labels[m.Platform.Label] != "",
 			project != "" && (under(c.Labels[composeDir], m.Platform.Folder) || deployed(project)):
-			if project != "" {
+			switch {
+			case alone(c):
+				t.App = App{Name: project}
+			case project != "":
 				t.App = App{Name: project, Part: c.Labels[composeService]}
 			}
 		default:

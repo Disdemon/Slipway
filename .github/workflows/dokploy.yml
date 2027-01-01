@@ -1,14 +1,16 @@
-# Leaves a real Dokploy on one server, with visitors coming all the time, until
-# the server has only DokForge. See deploy/test-dokploy.sh. A new Dokploy may
-# change what DokForge meets, so its newest release is tried each week.
-name: Leaving Dokploy
+# Leaves a real Dokploy and a real Coolify on one server, with visitors coming
+# all the time, until the server has only DokForge. See deploy/test-leave.sh. A
+# new release of theirs may change what DokForge meets, so the newest ones are
+# tried each week.
+name: Leaving another platform
 
 on:
   pull_request:
     paths:
       - .github/workflows/dokploy.yml
       - deploy/install.sh
-      - deploy/test-dokploy.sh
+      - deploy/test-leave.sh
+      - deploy/leave-*.sh
       - cmd/dok-agent/**
       - internal/backup/**
       - internal/beside/**
@@ -23,6 +25,14 @@ on:
   schedule:
     - cron: "30 4 * * 2"
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Which one to leave
+        type: choice
+        options: [both, dokploy, coolify]
+      version:
+        description: Its version
+        default: latest
 
 permissions:
   contents: read
@@ -39,7 +49,8 @@ jobs:
       fail-fast: false
       matrix:
         # An older one too: many servers do not have the newest.
-        dokploy: ${{ fromJSON(github.event_name == 'pull_request' && '["v0.32.2","v0.31.13"]' || '["latest"]') }}
+        leave: ${{ fromJSON(github.event_name == 'pull_request' && '["dokploy v0.32.2","dokploy v0.31.13","coolify 4.7.13"]' || inputs.platform == 'dokploy' && '["dokploy"]' || inputs.platform == 'coolify' && '["coolify"]' || '["dokploy","coolify"]') }}
+    name: ${{ matrix.leave }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -53,5 +64,10 @@ jobs:
           done
       - name: Download images from a mirror of Docker Hub
         run: sudo deploy/ci-docker-mirror.sh
-      - name: Move from Dokploy ${{ matrix.dokploy }} to DokForge
-        run: sudo deploy/test-dokploy.sh dist ${{ matrix.dokploy }}
+      - name: Move from ${{ matrix.leave }} to DokForge
+        env:
+          LEAVE: ${{ matrix.leave }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          read -r platform version <<<"$LEAVE"
+          sudo deploy/test-leave.sh "$platform" dist "${version:-${VERSION:-latest}}"

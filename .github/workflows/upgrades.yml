@@ -73,7 +73,7 @@ jobs:
       - name: Upgrade it
         env:
           RELEASE: ${{ matrix.release }}
-        run: sudo deploy/test-upgrade.sh dist-next "$RELEASE"
+        run: sudo --preserve-env=GITHUB_REPOSITORY deploy/test-upgrade.sh dist-next "$RELEASE"
 
   signed:
     needs: releases
@@ -88,4 +88,4 @@ jobs:
         env:
           FROM: ${{ needs.releases.outputs.before }}
           TO: ${{ needs.releases.outputs.newest }}
-        run: sudo deploy/test-signed-upgrade.sh "$FROM" "$TO"
+        run: sudo --preserve-env=GITHUB_REPOSITORY deploy/test-signed-upgrade.sh "$FROM" "$TO"

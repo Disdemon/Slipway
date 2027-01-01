@@ -627,6 +627,13 @@ func TestFindsTheOldApps(t *testing.T) {
 	}
 	named := func(n string) docker.Container { return docker.Container{Names: []string{"/" + n}} }
 	const project, service = "com.docker.compose.project", "com.docker.compose.service"
+	// Coolify writes a Compose file for an app, whose service is called what
+	// the container is.
+	coolify := func(uuid, name string) docker.Container {
+		c := labels("coolify.managed", "true", "coolify.name", uuid, project, uuid, service, name)
+		c.Names = []string{"/" + name}
+		return c
+	}
 	for _, tc := range []struct {
 		app  App
 		c    docker.Container
@@ -642,6 +649,13 @@ func TestFindsTheOldApps(t *testing.T) {
 		{App{"abc123", ""}, named("abc123"), true},
 		{App{"abc123", ""}, named("abc123-web"), false},
 		{App{"abc123", ""}, named("abc1234"), false},
+		{App{"abc123", ""}, named("abc123-20270104T170412"), true},
+		{App{"abc123", ""}, named("abc123-pr-7"), false},
+		{App{"abc123", ""}, coolify("abc123", "abc123-20270104T170412"), true},
+		{App{"abc123", ""}, coolify("abc123", "shop"), true},
+		{App{"abc123", ""}, coolify("other", "shop"), false},
+		{App{"abc123", ""}, coolify("abc123-pr-7", "abc123-pr-7"), false},
+		{App{"abc123", "web"}, coolify("abc123", "abc123-20270104T170412"), false},
 	} {
 		if got := tc.app.is(tc.c); got != tc.want {
 			t.Errorf("%v is %v %v: %v", tc.app, tc.c.Names, tc.c.Labels, got)

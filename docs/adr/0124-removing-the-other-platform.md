@@ -49,9 +49,9 @@ server gives the ports back without the dashboard, which is itself reached throu
 and changes nothing. `install.sh --remove` gives the ports back first and then removes DokForge,
 and only that. Data stays, unless `--delete-data` is there.
 
-**A real Dokploy is the test.** `deploy/test-dokploy.sh` installs one with its own installer, and
-leaves it with visitors coming all the time, on each pull request that touches this, and each week
-with its newest release.
+**A real Dokploy and a real Coolify are the test.** `deploy/test-leave.sh` installs one with its own
+installer, and leaves it with visitors coming all the time, on each pull request that touches this,
+and each week with its newest release.
 
 ## Consequences
 
@@ -59,7 +59,7 @@ with its newest release.
 - Turning off stops apps that were left there, also those without a domain, such as bots. They are
   listed before.
 - DokForge has to know how Dokploy and Coolify name their things. Something they add later may be
-  left behind; the weekly test shows that for Dokploy. There is no such test for Coolify.
+  left behind; the weekly test shows that.
 - Backups the platform made on the server are in its folder, and go with it if the folder does.
 
 ## Alternatives considered

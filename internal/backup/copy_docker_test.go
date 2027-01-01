@@ -29,7 +29,8 @@ func TestCopyInDocker(t *testing.T) {
 	// MySQL's own entrypoint fails on a password with a quote or a backslash.
 	const mysqlPW = `old#Pass $word`
 	mongo := func(user, pass string) string {
-		return `mongosh --quiet --host 127.0.0.1 -u "$` + user + `" -p "$` + pass + `" --authenticationDatabase admin app --eval `
+		// Not 127.0.0.1, where the server answers that only sets MongoDB up.
+		return `mongosh --quiet --host "$(hostname)" -u "$` + user + `" -p "$` + pass + `" --authenticationDatabase admin app --eval `
 	}("MONGO_INITDB_ROOT_USERNAME", "MONGO_INITDB_ROOT_PASSWORD")
 	psql := `PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc `
 	mysql := `mysql -h127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -N -e `

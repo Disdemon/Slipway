@@ -96,7 +96,7 @@ jobs:
           # Fail now, not at the last step, if the release has no notes.
           notes="$(deploy/release-notes.sh "$version")"
           printf '%s\n' "$notes"
-          if [ "$GITHUB_REF_TYPE" = tag ] && printf '%s' "$notes" | grep -q 'TODO(release)'; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && grep -q 'TODO(release)' <<<"$notes"; then
             echo "CHANGELOG.md still has a TODO(release) for $version" >&2
             exit 1
           fi

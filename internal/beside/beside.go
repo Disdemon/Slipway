@@ -63,7 +63,8 @@ var Platforms = []Platform{
 		Units: []string{"dokploy-traefik.timer", "dokploy-traefik.service"}, Folder: "/etc/dokploy", Deployed: []string{"/etc/dokploy/compose"}, Swarm: true},
 	{ID: "coolify", Title: "Coolify", Proxy: "coolify-proxy", Dir: "/data/coolify/proxy/dynamic", Certificates: "/data/coolify/proxy/acme.json",
 		Networks: []string{"coolify", "coolify-overlay"}, HTTP: "http", HTTPS: "https", Resolver: "letsencrypt", Core: "coolify",
-		Parts:  []string{"coolify-db", "coolify-redis", "coolify-realtime", "coolify-sentinel"},
+		Parts: []string{"coolify-db", "coolify-redis", "coolify-realtime", "coolify-sentinel", "coolify-log-drain",
+			"coolify-proxy-logrotate", "coolify-proxy-error-pages"},
 		Folder: "/data/coolify", Deployed: []string{"/data/coolify/applications", "/data/coolify/services", "/data/coolify/databases"}, Label: "coolify.managed"},
 }
 

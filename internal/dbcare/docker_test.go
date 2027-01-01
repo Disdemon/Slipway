@@ -26,7 +26,8 @@ func TestCareInDocker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mongo := `mongosh --quiet --host 127.0.0.1 -u "$U" -p "$P" --authenticationDatabase admin app --eval `
+	// Not 127.0.0.1, where the server answers that only sets MongoDB up.
+	mongo := `mongosh --quiet --host "$(hostname)" -u "$U" -p "$P" --authenticationDatabase admin app --eval `
 	for _, c := range []struct {
 		engine, from, to string
 		// client runs statements as $U with $P, over the network.

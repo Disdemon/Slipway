@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type OwnTemplateChoice, type OwnTemplateValue } from '../api'
-import { plural } from '../cluster'
+import { literal, plural } from '../cluster'
 import { useResource } from '../live'
 import { Link, marketPath, navigate } from '../router'
 import { Button, Card, ErrorNote, Field, Icon, Input, Loading, Modal, Time, toast } from '../ui'
@@ -78,7 +78,7 @@ export function SaveTemplate({ project, env, onSaved, onClose }: { project: stri
     }
   }
   // A domain inside a variable is replaced as well.
-  const moves = (v: OwnTemplateValue) => draft.domains.some((h) => new RegExp(`(^|[^a-z0-9.-])${h.replace(/\./g, '\\.')}($|[^a-z0-9.-])`, 'i').test(v.value ?? ''))
+  const moves = (v: OwnTemplateValue) => draft.domains.some((h) => new RegExp(`(^|[^a-z0-9.-])${literal(h)}($|[^a-z0-9.-])`, 'i').test(v.value ?? ''))
   const asks = draft.values.filter((v) => choiceOf(v) === 'ask').length
   const askedFor = [draft.domains.length === 1 ? 'a domain' : draft.domains.length ? `${draft.domains.length} domains` : '', asks ? plural(asks, 'value') : ''].filter(Boolean).join(' and ')
   const row = (v: OwnTemplateValue) => (

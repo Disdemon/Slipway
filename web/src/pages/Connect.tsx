@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { Service, SharedVariables } from '../api'
-import { isStorage, privateHost } from '../cluster'
+import { isStorage, literal, privateHost } from '../cluster'
 import { ServiceTile } from '../logos'
 import { Button, Icon } from '../ui'
 import { connectVars, urlVar } from '../engines'
@@ -52,7 +52,7 @@ export function ConnectList({ others, values, saved, taken, onAdd }: {
       {others.map((o) => {
         const c = connection(o)
         // By reference, or by its private address written out.
-        const used = values.find((v) => new RegExp(`\\$\\{\\{\\s*${o.name}\\.`).test(v.value) || new RegExp(`(^|[/@])${privateHost(o).replace(/\./g, '\\.')}(?![\\w.-])`).test(v.value))
+        const used = values.find((v) => new RegExp(`\\$\\{\\{\\s*${literal(o.name)}\\.`).test(v.value) || new RegExp(`(^|[/@])${literal(privateHost(o))}(?![\\w.-])`).test(v.value))
         // A second DATABASE_URL gets the service's name in front.
         const upper = o.name.toUpperCase().replace(/-/g, '_')
         const own = `${upper}_URL`

@@ -7,8 +7,11 @@
 # working, and that it can follow. At last this code upgrades itself, and is cut
 # off as by a reboot. NEXT holds dokd and dok-agent of this code, with a
 # version newer than any release, and SHA256SUMS; NEXT-later holds the same with
-# a still newer version, and without it that last part is left out. Needs root,
-# Docker, jq, WireGuard in the kernel, and free ports 80, 443 and 7443.
+# a still newer version, and without it that last part is left out. Until there
+# is a release of DokForge, NEXT-first stands in for it: this code, as the
+# release it will be, so that nobody is left with one that cannot upgrade
+# itself. Needs root, Docker, jq, WireGuard in the kernel, and free ports 80, 443
+# and 7443.
 # Usage: sudo deploy/test-upgrade.sh NEXT [vX.Y.Z]
 set -eu
 next="$(realpath "${1:?usage: test-upgrade.sh NEXT [vX.Y.Z]}")"
@@ -20,7 +23,12 @@ if [ -z "$from" ]; then
 fi
 case "$from" in
 # Called Slipway then. Nobody had it installed, so nothing upgrades from it.
-v0.[0-5].*) echo "SKIPPED: there is no release of DokForge yet to upgrade; $from is from before it" && exit 0 ;;
+v0.[0-5].*)
+	first="$next-first"
+	[ -d "$first" ] || { echo "there is no release of DokForge yet to upgrade, and no $first to stand in for it" >&2; exit 1; }
+	from="$("$first/dokd-linux-amd64" -version | awk '{ print $2 }')"
+	;;
+*) first="" ;;
 esac
 # How long the app may be away, in milliseconds. A release with another
 # version of Caddy replaces the edge proxy, which holds ports 80 and 443.
@@ -109,11 +117,17 @@ report() {
 	grep -v ' ok$' "$shm/probe" | head -n 10
 }
 
-log "--- install $from from GitHub"
-curl -fsSL -o "$old/install.sh" "$releases/download/$from/install.sh" || fail "download $from's installer"
 edge="$(sh deploy/test-address.sh)"
-# shellcheck disable=SC2086 # none, or two arguments
-sh "$old/install.sh" --version "$from" --domain "$domain" $edge || fail "install $from"
+if [ -n "$first" ]; then
+	log "--- install $from, which is this code"
+	# shellcheck disable=SC2086 # none, or two arguments
+	sh deploy/install.sh --binaries "$first" --unsigned --domain "$domain" $edge || fail "install $from"
+else
+	log "--- install $from from GitHub"
+	curl -fsSL -o "$old/install.sh" "$releases/download/$from/install.sh" || fail "download $from's installer"
+	# shellcheck disable=SC2086 # none, or two arguments
+	sh "$old/install.sh" --version "$from" --domain "$domain" $edge || fail "install $from"
+fi
 [ "$(running_version)" = "$from" ] || fail "dokd runs $(running_version), not $from"
 cp /usr/local/bin/dok-agent "$old/dok-agent"
 code="$(cat /var/lib/dokd/setup-code)" || fail "no setup code file"

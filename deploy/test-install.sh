@@ -20,6 +20,7 @@
 set -eu
 dist="$(realpath "${1:?usage: test-install.sh DIST BRANCH}")"
 branch="${2:?usage: test-install.sh DIST BRANCH}"
+repository="https://github.com/${GITHUB_REPOSITORY:-Disdemon/DokForge}"
 domain="dokforge.localhost"
 arch="$(dpkg --print-architecture)"
 jar="$(mktemp)"
@@ -255,7 +256,7 @@ api POST "/api/v1/nodes/$node1/updates/check" | grep -q "\"name\":\"Ubuntu $(sed
 
 echo "--- a build on one server runs on the other"
 api PUT "/api/v1/nodes/$node1/builder" >/dev/null || fail "make this server a builder"
-api PUT /api/v1/projects/shop/services/site "{\"git\":{\"repository\":\"https://github.com/Disdemon/DokForge\",\"branch\":\"$branch\",\"context\":\"internal/build/testdata/site\"},\"pinned_node\":\"$node2\"}" >/dev/null ||
+api PUT /api/v1/projects/shop/services/site "{\"git\":{\"repository\":\"$repository\",\"branch\":\"$branch\",\"context\":\"internal/build/testdata/site\"},\"pinned_node\":\"$node2\"}" >/dev/null ||
 	fail "create shop/site from git"
 site_serves() { inside shop-app dokforge-shop wget -q -T 3 -O - http://site.shop.internal:8080/ | grep -q "built by dokforge"; }
 retry 150 "shop/site never served its build from node2" site_serves
@@ -282,7 +283,7 @@ registry_status() {
 [ "$(registry_status here 5445 POST /v2/shop-site/blobs/uploads/)" = 202 ] || fail "the builder cannot write to its own registry"
 
 echo "--- a repository without a Dockerfile builds with Railpack"
-api PUT /api/v1/projects/shop/services/hello "{\"git\":{\"repository\":\"https://github.com/Disdemon/DokForge\",\"branch\":\"$branch\",\"context\":\"internal/build/testdata/zero\"}}" >/dev/null ||
+api PUT /api/v1/projects/shop/services/hello "{\"git\":{\"repository\":\"$repository\",\"branch\":\"$branch\",\"context\":\"internal/build/testdata/zero\"}}" >/dev/null ||
 	fail "create shop/hello from git"
 # It listens on $PORT, which the image sets to 80.
 show_build=/api/v1/projects/shop/services/hello/builds/1
@@ -292,7 +293,7 @@ show_build=
 
 echo "--- a Compose file in the repository deploys as a stack"
 api POST /api/v1/projects '{"name":"tools"}' >/dev/null || fail "create project tools"
-stack="$(api PUT /api/v1/projects/tools/stacks/demo "{\"git\":{\"repository\":\"https://github.com/Disdemon/DokForge\",\"branch\":\"$branch\",\"path\":\"internal/compose/testdata/compose.yaml\"}}")" ||
+stack="$(api PUT /api/v1/projects/tools/stacks/demo "{\"git\":{\"repository\":\"$repository\",\"branch\":\"$branch\",\"path\":\"internal/compose/testdata/compose.yaml\"}}")" ||
 	fail "deploy the stack tools/demo"
 printf '%s\n' "$stack" | jq -e '.services == ["kv", "page", "pg"]' >/dev/null || fail "stack services: $stack"
 printf '%s\n' "$stack" | jq -e '[.warnings[] | select(startswith("kv: runs as written"))] | length == 1' >/dev/null ||

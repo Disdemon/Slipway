@@ -49,15 +49,27 @@ func (a App) is(c docker.Container) bool {
 		part, ok := strings.CutPrefix(service, a.Name+"_")
 		return ok && partName(part) == partName(a.Part)
 	}
-	if project := c.Labels["com.docker.compose.project"]; project == a.Name && a.Part != "" {
-		return partName(c.Labels["com.docker.compose.service"]) == partName(a.Part)
-	}
 	if a.Part != "" {
-		return false
+		return c.Labels[composeProject] == a.Name && partName(c.Labels[composeService]) == partName(a.Part)
 	}
-	// Coolify adds when it started an app to its name.
+	if alone(c) {
+		return c.Labels[composeProject] == a.Name
+	}
 	rest, ok := strings.CutPrefix(c.Name(), a.Name)
-	return ok && (rest == "" || strings.HasPrefix(rest, "-") && strings.Trim(rest, "-0123456789") == "")
+	return ok && startedRe.MatchString(rest)
+}
+
+// startedRe is what Coolify adds to an app's name: when it started it, as
+// 170412093015 or, since 4.7, as 20270104T170412.
+var startedRe = regexp.MustCompile(`^(-[0-9-]+(T[0-9]+)?)?$`)
+
+// alone reports whether a container is all there is of an app or database of
+// Coolify's. It writes a Compose file for each, named after the app, with one
+// service that is called what the container is: that can be a name its owner
+// chose.
+func alone(c docker.Container) bool {
+	return c.Labels["coolify.managed"] != "" && c.Labels[composeService] != "" && c.Labels[composeService] == c.Name() &&
+		(c.Labels["coolify.name"] != "" || c.Labels[composeService] == c.Labels[composeProject])
 }
 
 // find is the app's newest container, one that runs before one that does not.
