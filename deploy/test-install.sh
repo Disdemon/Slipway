@@ -14,7 +14,7 @@
 # release, which must roll back with its database, then to DIST-next, which
 # must reach this server's agent too. Last, lose this server and restore the
 # control plane onto a fresh install from its backup. Needs root, Docker,
-# jq, curl with --aws-sigv4, WireGuard in the kernel, free ports 80, 443,
+# jq, curl, WireGuard in the kernel, free ports 80, 443,
 # 7443 and 9000, and BRANCH pushed to GitHub.
 # Usage: sudo deploy/test-install.sh DIST BRANCH
 set -eu
@@ -36,6 +36,7 @@ fail() {
 	if docker inspect s3 >/dev/null 2>&1; then
 		echo "--- the S3 server" >&2
 		docker logs --tail 30 s3 >&2 || true
+		make_bucket >&2 || true # what it answers
 	fi
 	if docker inspect node2 >/dev/null 2>&1; then
 		echo "--- node2's agent" >&2
@@ -544,10 +545,12 @@ echo "--- the control plane backs itself up"
 s3_key=slipwayci s3_secret=slipwayci-secret-key
 docker run -d --name s3 -p 127.0.0.1:9000:9000 -e RUSTFS_ACCESS_KEY="$s3_key" -e RUSTFS_SECRET_KEY="$s3_secret" \
 	-e RUSTFS_VOLUMES=/data -e RUSTFS_ADDRESS=:9000 rustfs/rustfs:1.0.7 >/dev/null || fail "start the S3 server"
-make_bucket() { curl -fsS -m 5 --aws-sigv4 "aws:amz:us-east-1:s3" --user "$s3_key:$s3_secret" -X PUT http://127.0.0.1:9000/slipway; }
-# It hung once while it started, before it answered anything.
-bucket_soon() { for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do make_bucket && return; sleep 2; done; docker restart s3; return 1; }
-retry 4 "the S3 server never made the bucket" bucket_soon
+# Ubuntu 22.04's own curl cannot sign a request for S3 as it has to be.
+make_bucket() {
+	docker run --rm --network host curlimages/curl:8.24.0 -sS --fail-with-body -m 5 \
+		--aws-sigv4 "aws:amz:us-east-1:s3" --user "$s3_key:$s3_secret" -X PUT http://127.0.0.1:9000/slipway
+}
+retry 60 "the S3 server never made the bucket" make_bucket
 api PUT /api/v1/backup-storage "{\"endpoint\":\"http://127.0.0.1:9000\",\"bucket\":\"slipway\",\"prefix\":\"ci\",\"path_style\":true,\"access_key\":\"$s3_key\",\"secret_key\":\"$s3_secret\"}" >/dev/null ||
 	fail "set the backup storage"
 show_build=/api/v1/control-plane-backup
