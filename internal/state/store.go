@@ -1086,7 +1086,8 @@ type Store interface {
 	ExpiredBackups(ctx context.Context, serviceID string, keep int) ([]Backup, error)
 	// DeleteBackupRecord forgets a backup, and restores of it.
 	DeleteBackupRecord(ctx context.Context, serviceID string, number int) error
-	// FailStaleBackups fails backups queued before a time and not finished.
+	// FailStaleBackups fails backups begun before a time and not finished,
+	// and those their node did not get to.
 	FailStaleBackups(ctx context.Context, before, now time.Time) (Change, error)
 
 	// Restore drills and point-in-time recovery; see
@@ -1103,7 +1104,8 @@ type Store interface {
 	// SetQueryStats turns a database's counting of its statements on or
 	// off, which restarts it.
 	SetQueryStats(ctx context.Context, project, env, name string, on bool, now time.Time) (Service, Change, error)
-	// DueBaseBackups returns the databases due a base backup.
+	// DueBaseBackups returns the databases due a base backup, also as part of
+	// the log is missing since the last.
 	DueBaseBackups(ctx context.Context, now time.Time) ([]Service, error)
 	// PITRService finds a database with point-in-time recovery on by the
 	// node that runs it and its workload.
@@ -1112,8 +1114,9 @@ type Store interface {
 	RecordWAL(ctx context.Context, serviceID string, r WALReport, now time.Time) error
 	// GetPITRStatus returns how a database's point-in-time recovery stands.
 	GetPITRStatus(ctx context.Context, serviceID string) (PITRStatus, error)
-	// BaseFor returns the base backup a restore to target starts from.
-	BaseFor(ctx context.Context, serviceID string, target *time.Time) (Backup, error)
+	// BaseFor returns the base backup a restore to target starts from, and
+	// when the last of the log it can replay was archived.
+	BaseFor(ctx context.Context, serviceID string, target *time.Time) (Backup, time.Time, error)
 	// WALForRestore returns the segments a restore from base replays.
 	WALForRestore(ctx context.Context, serviceID string, base int, target *time.Time) ([]WALSegment, error)
 	// ExpiredPITR returns the base backups and segments a database no

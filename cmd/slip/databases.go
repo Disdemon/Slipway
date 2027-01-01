@@ -100,6 +100,7 @@ type backupView struct {
 	Format     string     `json:"format"`
 	Added      int64      `json:"added"`
 	Message    string     `json:"message"`
+	Databases  []string   `json:"databases"`
 	CreatedAt  time.Time  `json:"created_at"`
 	FinishedAt *time.Time `json:"finished_at"`
 }
@@ -223,6 +224,9 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		if b.Format == "restic" && b.Status == "succeeded" {
 			size += " (" + humanSize(b.Added) + " added)"
+		}
+		if b.Kind == "backup" && len(b.Databases) > 1 {
+			note = strings.TrimSpace(fmt.Sprintf("%d databases: %s. %s", len(b.Databases), strings.Join(b.Databases, ", "), b.Message))
 		}
 		if b.Kind == "restore" {
 			note = strings.TrimSpace(fmt.Sprintf("of #%d %s", b.RestoreOf, b.Message))

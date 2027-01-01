@@ -69,7 +69,7 @@ func TestPITRCLI(t *testing.T) {
 				_, _ = io.WriteString(w, `{"on":false,"keep":0,"segments":0,"bytes":0,"pending":0}`)
 				return
 			}
-			_, _ = io.WriteString(w, `{"on":true,"keep":7,"from":"2026-12-10T00:00:00Z","until":"2026-12-13T09:00:00Z","segments":120,
+			_, _ = io.WriteString(w, `{"on":true,"keep":7,"from":"2026-12-10T00:00:00Z","until":"2026-12-13T09:00:00Z","gaps":[{"from":"2026-12-11T00:00:00Z","until":"2026-12-11T02:00:00Z"},{"from":"2026-12-13T09:00:00Z"}],"segments":120,
 				"bytes":2048,"pending":2,"oldest_pending":"2026-12-13T09:01:00Z","error":"storage answered 403 Forbidden"}`)
 		case "PUT /api/v1/projects/shop/services/db/pitr":
 			sent = nil
@@ -89,7 +89,7 @@ func TestPITRCLI(t *testing.T) {
 	defer srv.Close()
 	out, code := runCLI(t, srv, "pitr", "--project", "shop", "db")
 	if code != 0 || !strings.Contains(out, "keeping 7 days") || !strings.Contains(out, "120 segments, 2.0 KiB") ||
-		!strings.Contains(out, "Waiting to ship: 2 segments") || !strings.Contains(out, "Shipping failed: storage answered 403") {
+		!strings.Contains(out, "Waiting to ship: 2 segments") || strings.Count(out, "is missing") != 2 || !strings.Contains(out, "Shipping failed: storage answered 403") {
 		t.Fatalf("status: %d %s", code, out)
 	}
 	if out, code = runCLI(t, srv, "pitr", "on", "--project", "shop", "--keep", "14", "db"); code != 0 || sent["on"] != true || sent["keep"] != float64(14) {

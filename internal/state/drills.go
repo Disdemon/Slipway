@@ -248,6 +248,9 @@ type PITRStatus struct {
 	// recover yet.
 	From  *time.Time `json:"from,omitempty"`
 	Until *time.Time `json:"until,omitempty"`
+	// Gaps are the times from From on that it cannot recover to, as part of
+	// the log is missing.
+	Gaps []PITRGap `json:"gaps,omitempty"`
 	// Pending segments wait in the spool; the oldest since OldestPending.
 	Pending       int        `json:"pending"`
 	OldestPending *time.Time `json:"oldest_pending,omitempty"`
@@ -416,14 +419,30 @@ const (
 
 // DueBaseBackups implements Store: the databases with point-in-time
 // recovery on whose newest base backup is a day old, or failed a while ago,
-// or which have none.
+// or has part of the log after it missing, or which have none.
 func (s *PostgresStore) DueBaseBackups(ctx context.Context, now time.Time) ([]Service, error) {
-	return s.listServices(ctx, s.pool,
-		notMoving+` AND s.pitr IS NOT NULL AND s.node_id IS NOT NULL AND (s.restored_from IS NULL OR (s.restored_from->>'ready')::boolean)
+	ready := notMoving + ` AND s.pitr IS NOT NULL AND s.node_id IS NOT NULL AND (s.restored_from IS NULL OR (s.restored_from->>'ready')::boolean)
 		 AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.status IN ('queued', 'running'))
-		 AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.kind = 'base'
-		   AND ((b.status = 'succeeded' AND b.created_at > $1) OR (b.status = 'failed' AND b.created_at > $2)))`,
-		now.Add(-BaseEvery), now.Add(-BaseRetry))
+		 AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.kind = 'base' AND b.created_at > $2)`
+	fresh := ` EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.kind = 'base' AND b.status = 'succeeded' AND b.created_at > $1)`
+	due, err := s.listServices(ctx, s.pool, ready+" AND NOT"+fresh, now.Add(-BaseEvery), now.Add(-BaseRetry))
+	if err != nil {
+		return nil, err
+	}
+	rest, err := s.listServices(ctx, s.pool, ready+" AND"+fresh, now.Add(-BaseEvery), now.Add(-BaseRetry))
+	if err != nil {
+		return nil, err
+	}
+	for _, svc := range rest {
+		broken, err := s.logBroken(ctx, svc.ID)
+		if err != nil {
+			return nil, err
+		}
+		if broken {
+			due = append(due, svc)
+		}
+	}
+	return due, nil
 }
 
 // PITRService implements Store: a database with point-in-time recovery on
@@ -469,31 +488,21 @@ func (s *PostgresStore) RecordWAL(ctx context.Context, serviceID string, r WALRe
 // GetPITRStatus implements Store.
 func (s *PostgresStore) GetPITRStatus(ctx context.Context, serviceID string) (PITRStatus, error) {
 	var st PITRStatus
-	var caughtUp, lastShipped *time.Time
 	err := s.pool.QueryRow(ctx,
-		`SELECT coalesce(p.pending, 0), p.oldest_pending, coalesce(p.error, ''), p.caught_up_at, p.reported_at,
+		`SELECT coalesce(p.pending, 0), p.oldest_pending, coalesce(p.error, ''), p.reported_at,
 		   (SELECT count(*) FROM wal_segments w WHERE w.service_id = $1),
 		   (SELECT coalesce(sum(size), 0) FROM wal_segments w WHERE w.service_id = $1),
-		   (SELECT max(archived_at) FROM wal_segments w WHERE w.service_id = $1),
-		   (SELECT min(b.finished_at) FROM backups b WHERE b.service_id = $1 AND b.kind = 'base' AND b.status = 'succeeded')
+		   (SELECT max(archived_at) FROM wal_segments w WHERE w.service_id = $1)
 		 FROM (SELECT 1) one LEFT JOIN pitr_status p ON p.service_id = $1`, serviceID).
-		Scan(&st.Pending, &st.OldestPending, &st.Error, &caughtUp, &st.ReportedAt, &st.Segments, &st.Bytes, &lastShipped, &st.From)
+		Scan(&st.Pending, &st.OldestPending, &st.Error, &st.ReportedAt, &st.Segments, &st.Bytes, &st.LastShipped)
 	if err != nil {
 		return st, err
 	}
-	st.LastShipped = lastShipped
-	// Everything archived before the spool was last empty is in the bucket,
-	// and Postgres archives what it writes within archiveTimeout; with
-	// segments waiting, only up to the newest that left.
-	st.Until = lastShipped
-	if st.Pending == 0 && caughtUp != nil {
-		if t := caughtUp.Add(-archiveTimeout); st.Until == nil || t.After(*st.Until) {
-			st.Until = &t
-		}
+	windows, err := s.pitrWindows(ctx, serviceID)
+	if err != nil {
+		return st, err
 	}
-	if st.From == nil || st.Until == nil || st.Until.Before(*st.From) {
-		st.From, st.Until = nil, nil
-	}
+	st.span(windows)
 	last, err := scanBackup(s.pool.QueryRow(ctx,
 		"SELECT "+backupCols+" FROM backups b WHERE b.service_id = $1 AND b.kind = 'base' ORDER BY b.number DESC LIMIT 1", serviceID))
 	switch {
@@ -503,68 +512,6 @@ func (s *PostgresStore) GetPITRStatus(ctx context.Context, serviceID string) (PI
 		return st, err
 	}
 	return st, nil
-}
-
-// BaseFor implements Store: the newest base backup of a database that had
-// finished by target, or the newest of all for no target.
-func (s *PostgresStore) BaseFor(ctx context.Context, serviceID string, target *time.Time) (Backup, error) {
-	q := "SELECT " + backupCols + " FROM backups b WHERE b.service_id = $1 AND b.kind = 'base' AND b.status = 'succeeded'"
-	args := []any{serviceID}
-	if target != nil {
-		q += " AND b.finished_at <= $2"
-		args = append(args, *target)
-	}
-	b, err := scanBackup(s.pool.QueryRow(ctx, q+" ORDER BY b.finished_at DESC LIMIT 1", args...))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return b, kindError(ErrInvalid, errors.New("no base backup had finished by then; pick a later time"))
-	}
-	return b, err
-}
-
-// walMargin covers the clocks of the node and slipd when a base backup does
-// not name its first segment, and the log after a target, which recovery
-// needs to find the first commit past it.
-const (
-	walMargin = 10 * time.Minute
-	walAfter  = time.Hour
-)
-
-// WALForRestore implements Store: the segments a point-in-time restore from
-// a base backup replays, oldest first: from the base's first, through an
-// hour past the target (or all, for no target). Timeline histories all go.
-func (s *PostgresStore) WALForRestore(ctx context.Context, serviceID string, baseNumber int, target *time.Time) ([]WALSegment, error) {
-	base, err := scanBackup(s.pool.QueryRow(ctx, "SELECT "+backupCols+" FROM backups b WHERE b.service_id = $1 AND b.number = $2 AND b.kind = 'base'",
-		serviceID, baseNumber))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, kindError(ErrNotFound, fmt.Errorf("base backup #%d is gone", baseNumber))
-	}
-	if err != nil {
-		return nil, err
-	}
-	q := `SELECT name, object_key, size, archived_at FROM wal_segments
-	      WHERE service_id = $1 AND name NOT LIKE '%.backup' AND (name LIKE '%.history' OR `
-	args := []any{serviceID}
-	if base.WALStart != "" {
-		q += "name >= $2"
-		args = append(args, base.WALStart)
-	} else {
-		q += "archived_at >= $2"
-		args = append(args, base.CreatedAt.Add(-walMargin))
-	}
-	q += ")"
-	if target != nil {
-		q += fmt.Sprintf(" AND (name LIKE '%%.history' OR archived_at <= $%d)", len(args)+1)
-		args = append(args, target.Add(walAfter))
-	}
-	rows, err := s.pool.Query(ctx, q+" ORDER BY name", args...)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (WALSegment, error) {
-		var w WALSegment
-		err := row.Scan(&w.Name, &w.Key, &w.Size, &w.ArchivedAt)
-		return w, err
-	})
 }
 
 // ExpiredPITR implements Store: a database's base backups and segments it

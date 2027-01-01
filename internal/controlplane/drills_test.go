@@ -197,4 +197,46 @@ func TestDrillsAndPITR(t *testing.T) {
 	if _, err := cp.SwitchDatabase(ctx, "shop", "", "web"); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("switch to web: %v", err)
 	}
+
+	// A segment that never arrived: no time after it can be restored to until
+	// the next base backup, which is made at once, and it says so.
+	ends := now.Add(-6 * time.Minute)
+	shipped := func(name string) {
+		t.Helper()
+		if _, err := svc.ShipWAL(node, &agentv1.ShipWALRequest{Workload: "shop-db", Shipped: []*agentv1.ShippedWAL{{Name: name, Size: 10, ArchivedAt: timestamppb.New(now)}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(20 * time.Minute)
+	shipped("000000010000000000000005")
+	alerts = nil
+	db, _ = store.GetService(ctx, "shop", "", "db")
+	if err := cp.drillConditions(ctx, db, nil, PITRBehind, func(rule, msg string) { alerts = append(alerts, rule+": "+msg) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(alerts) != 1 || !strings.HasPrefix(alerts[0], RulePITRBehind+": Part of shop/db's write-ahead log is missing") {
+		t.Fatalf("alerts %v", alerts)
+	}
+	if err := cp.SweepBackups(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if j = jobs(); len(j) != 1 || j[0].GetKind() != agentv1.BackupKind_BACKUP_KIND_BASE {
+		t.Fatalf("no new base backup: %v", j)
+	}
+	now = now.Add(time.Minute)
+	report(&agentv1.BackupStatus{Number: j[0].GetNumber(), State: agentv1.BackupState_BACKUP_STATE_SUCCEEDED, WalStart: "000000010000000000000006"})
+	now = now.Add(time.Minute)
+	shipped("000000010000000000000006")
+	between := now.Add(-5 * time.Minute)
+	if _, err := cp.RestoreToTime(ctx, "shop", "", "db", PITRRestoreRequest{Time: &between}); !errors.Is(err, ErrInvalidArgument) || !strings.Contains(err.Error(), "is missing") {
+		t.Fatalf("in the gap: %v", err)
+	}
+	// The last time before it replays all there is, and not past it.
+	if restored, err = cp.RestoreToTime(ctx, "shop", "", "db", PITRRestoreRequest{Name: "db-early", Time: &ends}); err != nil || restored.RestoredFrom.Base == int(j[0].GetNumber()) {
+		t.Fatalf("before the gap: %+v %v", restored.RestoredFrom, err)
+	}
+	early2, err := store.ListBackups(ctx, "shop", "", "db-early")
+	if err != nil || len(early2) != 1 || early2[0].TargetTime != nil {
+		t.Fatalf("job %+v %v", early2, err)
+	}
 }

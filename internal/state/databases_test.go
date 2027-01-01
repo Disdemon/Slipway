@@ -314,15 +314,67 @@ func TestBackups(t *testing.T) {
 		t.Fatalf("list %+v %v", list, err)
 	}
 
+	// One that failed is tried again after half an hour, three times, and then
+	// at its next turn.
+	try := func(at time.Time, due bool) {
+		t.Helper()
+		list, err := s.DueBackups(ctx, at)
+		if err != nil || (len(list) == 1) != due {
+			t.Fatalf("at %v: due %+v %v", at, list, err)
+		}
+		if !due {
+			return
+		}
+		b, _, err := s.QueueBackup(ctx, "shop", "", "db", BackupRequest{Kind: KindBackup, Trigger: BackupSchedule}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpdateBackup(ctx, "n1", "shop-db", b.Number, BackupUpdate{Status: BackupFailed}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := now
+	try(at, true)
+	for range 3 {
+		try(at.Add(BackupRetry-time.Minute), false)
+		at = at.Add(BackupRetry)
+		try(at, true)
+	}
+	try(at.Add(23*time.Hour), false)
+	now = at.Add(24 * time.Hour)
+	try(now, true)
+	now = now.Add(BackupRetry)
+	done, _, err := s.QueueBackup(ctx, "shop", "", "db", BackupRequest{Kind: KindBackup, Trigger: BackupSchedule}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateBackup(ctx, "n1", "shop-db", done.Number, BackupUpdate{Status: BackupSucceeded, Databases: []string{"app", "stats"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	try(now.Add(23*time.Hour), false)
+
+	// It says which databases it holds, and so does a restore of it.
+	again, _, err := s.QueueBackup(ctx, "shop", "", "db", BackupRequest{Kind: KindRestore, RestoreOf: done.Number}, now)
+	if err != nil || !slices.Equal(again.Databases, []string{"app", "stats"}) {
+		t.Fatalf("restore %+v %v", again, err)
+	}
+	if got, _ := s.GetBackup(ctx, "shop", "", "db", done.Number); !slices.Equal(got.Databases, again.Databases) {
+		t.Fatalf("backup %+v", got)
+	}
+	if _, err := s.UpdateBackup(ctx, "n1", "shop-db", again.Number, BackupUpdate{Status: BackupSucceeded}, now); err != nil {
+		t.Fatal(err)
+	}
+
 	// A backup its node never finishes fails.
-	if _, _, err := s.QueueBackup(ctx, "shop", "", "db", manual, now); err != nil {
+	stuck, _, err := s.QueueBackup(ctx, "shop", "", "db", manual, now)
+	if err != nil {
 		t.Fatal(err)
 	}
 	change, err = s.FailStaleBackups(ctx, now.Add(time.Hour), now.Add(time.Hour))
 	if err != nil || !slices.Equal(change.Nodes, []string{"n1"}) {
 		t.Fatalf("stale %v %v", change, err)
 	}
-	if got, _ := s.GetBackup(ctx, "shop", "", "db", 6); got.Status != BackupFailed || got.Message == "" {
+	if got, _ := s.GetBackup(ctx, "shop", "", "db", stuck.Number); got.Status != BackupFailed || got.Message == "" {
 		t.Fatalf("stale backup %+v", got)
 	}
 }
@@ -374,4 +426,51 @@ func TestMongoStart(t *testing.T) {
 	if c := d.tlsCommand()[2]; !strings.Contains(c, "(until mongosh --quiet") || !strings.Contains(c, "--tlsMode") {
 		t.Error(c)
 	}
+}
+
+// A server does one backup at a time: one that waited for another, or that
+// began late, is not given up for that.
+func TestStaleBackups(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveBackupStorage(ctx, BackupStorage{Endpoint: "https://s3.example.com", Bucket: "b", AccessKey: "a", SecretKey: "s"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"db", "stats"} {
+		if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: name}, ServiceOptions{Database: &Database{Engine: "postgres"}}, t0); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.QueueBackup(ctx, "shop", "", name, BackupRequest{Kind: KindBackup}, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report := func(name string, status BackupStatus, at time.Time) {
+		t.Helper()
+		if _, err := s.UpdateBackup(ctx, "n1", "shop-"+name, 1, BackupUpdate{Status: status}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const limit = 6 * time.Hour
+	check := func(at time.Time, db, stats BackupStatus) {
+		t.Helper()
+		if _, err := s.FailStaleBackups(ctx, at.Add(-limit), at); err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range map[string]BackupStatus{"db": db, "stats": stats} {
+			if b, err := s.GetBackup(ctx, "shop", "", name, 1); err != nil || b.Status != want {
+				t.Fatalf("%s at %v: %s, want %s (%v)", name, at, b.Status, want, err)
+			}
+		}
+	}
+	report("db", BackupRunning, t0.Add(time.Hour))
+	check(t0.Add(limit+30*time.Minute), BackupRunning, BackupQueued)
+	report("db", BackupSucceeded, t0.Add(limit+40*time.Minute))
+	report("stats", BackupRunning, t0.Add(limit+40*time.Minute))
+	// Reported again, as after a restart: it began when it began.
+	report("stats", BackupRunning, t0.Add(limit+2*time.Hour))
+	check(t0.Add(2*limit+30*time.Minute), BackupSucceeded, BackupRunning)
+	check(t0.Add(2*limit+41*time.Minute), BackupSucceeded, BackupFailed)
 }

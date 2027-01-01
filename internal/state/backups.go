@@ -112,6 +112,10 @@ type Backup struct {
 	// Counts is what a database backup counted right after it was made, or
 	// what a drill's copy held; nil when not counted.
 	Counts *Counts `json:"counts,omitempty"`
+	// Databases are the databases in a backup of a PostgreSQL, MySQL or
+	// MariaDB server, or in the one a restore or drill restores. Empty for one
+	// that has only the app's.
+	Databases []string `json:"databases,omitempty"`
 	// WALStart is the first write-ahead log segment a base backup needs.
 	WALStart string `json:"-"`
 	// TargetTime is the time a point-in-time restore recovers to; nil for
@@ -186,7 +190,8 @@ type BackupOutcome struct {
 
 const backupCols = `b.service_id, b.number, b.kind, b.trigger, b.status, b.engine, b.object_key,
 	coalesce(b.restore_of, 0), coalesce(b.after_number, 0), b.size, b.message, b.created_at, b.finished_at,
-	b.objects, b.rows, b.wal_start, b.target_time, coalesce(b.source_service_id, ''), b.format, b.snapshot, b.added, b.forget`
+	b.objects, b.rows, b.wal_start, b.target_time, coalesce(b.source_service_id, ''), b.format, b.snapshot, b.added, b.forget,
+	b.databases`
 
 func scanBackup(row pgx.Row) (Backup, error) {
 	var b Backup
@@ -194,7 +199,8 @@ func scanBackup(row pgx.Row) (Backup, error) {
 	var objects, rows *int64
 	err := row.Scan(&b.ServiceID, &b.Number, &kind, &b.Trigger, &status, &b.Engine, &b.Key,
 		&b.RestoreOf, &b.After, &b.Size, &b.Message, &b.CreatedAt, &b.FinishedAt,
-		&objects, &rows, &b.WALStart, &b.TargetTime, &b.SourceID, &b.Format, &b.Snapshot, &b.Added, &b.Forget)
+		&objects, &rows, &b.WALStart, &b.TargetTime, &b.SourceID, &b.Format, &b.Snapshot, &b.Added, &b.Forget,
+		&b.Databases)
 	b.Kind, b.Status = BackupKind(kind), BackupStatus(status)
 	if objects != nil && rows != nil {
 		b.Counts = &Counts{Objects: *objects, Rows: *rows}
@@ -378,7 +384,7 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 		if err != nil {
 			return b, change, err
 		}
-		b.Key, b.RestoreOf = from.Key, from.Number
+		b.Key, b.RestoreOf, b.Databases = from.Key, from.Number, from.Databases
 	case KindBase:
 		if svc.Database == nil || svc.Database.Engine != EnginePostgres || svc.PITR == nil {
 			return b, change, kindError(ErrInvalid, fmt.Errorf("%s does not have point-in-time recovery on", svc.Label()))
@@ -416,7 +422,7 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 		if from.Format == FormatRestic && !restic {
 			return b, change, kindError(ErrInvalid, fmt.Errorf("the agent on %s's server is too old to restore backup #%d; upgrade it first", svc.Label(), from.Number))
 		}
-		b.Key, b.RestoreOf, b.Format, b.Snapshot = from.Key, from.Number, from.Format, from.Snapshot
+		b.Key, b.RestoreOf, b.Format, b.Snapshot, b.Databases = from.Key, from.Number, from.Format, from.Snapshot, from.Databases
 		if b.Engine == EngineVolumes {
 			// What is in the volumes now is backed up first, so a restore
 			// can be undone; the restore waits for that backup.
@@ -444,10 +450,10 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 func insertBackup(ctx context.Context, tx pgx.Tx, b Backup) error {
 	_, err := tx.Exec(ctx,
 		`INSERT INTO backups (service_id, number, kind, trigger, status, engine, object_key, restore_of, after_number, created_at,
-		                      target_time, source_service_id, format, snapshot, forget)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, 0), nullif($9, 0), $10, $11, nullif($12, ''), $13, $14, coalesce($15::text[], '{}'))`,
+		                      target_time, source_service_id, format, snapshot, forget, databases)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, 0), nullif($9, 0), $10, $11, nullif($12, ''), $13, $14, coalesce($15::text[], '{}'), coalesce($16::text[], '{}'))`,
 		b.ServiceID, b.Number, b.Kind, b.Trigger, b.Status, b.Engine, b.Key, b.RestoreOf, b.After, b.CreatedAt,
-		b.TargetTime, b.SourceID, b.Format, b.Snapshot, b.Forget)
+		b.TargetTime, b.SourceID, b.Format, b.Snapshot, b.Forget, b.Databases)
 	return err
 }
 
@@ -523,6 +529,8 @@ type BackupUpdate struct {
 	Size    int64
 	// Counts is what a backup counted, or a drill's copy held.
 	Counts *Counts
+	// Databases are those a backup holds.
+	Databases []string
 	// WALStart is the first log segment a base backup needs.
 	WALStart string
 	// Snapshot and Added are a restic backup's; Forgotten are the snapshots
@@ -565,6 +573,9 @@ func (s *PostgresStore) UpdateBackup(ctx context.Context, nodeID, workloadName s
 		if upd.WALStart != "" {
 			b.WALStart = upd.WALStart
 		}
+		if b.Kind == KindBackup && len(upd.Databases) > 0 {
+			b.Databases = upd.Databases
+		}
 		if b.Format == FormatRestic && b.Kind == KindBackup {
 			b.Snapshot, b.Added = upd.Snapshot, upd.Added
 		}
@@ -579,8 +590,10 @@ func (s *PostgresStore) UpdateBackup(ctx context.Context, nodeID, workloadName s
 		}
 		if _, err := tx.Exec(ctx,
 			`UPDATE backups SET status = $3, message = $4, size = $5, finished_at = $6, objects = $7, rows = $8, wal_start = $9,
-			   snapshot = $10, added = $11 WHERE service_id = $1 AND number = $2`,
-			serviceID, number, b.Status, b.Message, b.Size, b.FinishedAt, objects, rows, b.WALStart, b.Snapshot, b.Added); err != nil {
+			   snapshot = $10, added = $11, databases = coalesce($12::text[], '{}'),
+			   started_at = coalesce(started_at, $13) WHERE service_id = $1 AND number = $2`,
+			serviceID, number, b.Status, b.Message, b.Size, b.FinishedAt, objects, rows, b.WALStart, b.Snapshot, b.Added,
+			b.Databases, now); err != nil {
 			return err
 		}
 		// A record goes once its snapshot is gone, and only then. Only the
@@ -630,9 +643,16 @@ func (s *PostgresStore) UpdateBackup(ctx context.Context, nodeID, workloadName s
 	return out, err
 }
 
+// A scheduled backup that failed is tried again BackupRetry later, up to
+// backupRetries times, and then waits for its next turn.
+const (
+	BackupRetry   = 30 * time.Minute
+	backupRetries = 3
+)
+
 // DueBackups implements Store: the databases and services with volumes
-// whose schedule says a backup is due, which are running on a node and not
-// backing up already.
+// whose schedule says a backup is due, or whose last scheduled one failed a
+// while ago, which are running on a node and not backing up already.
 func (s *PostgresStore) DueBackups(ctx context.Context, now time.Time) ([]Service, error) {
 	rows, err := s.pool.Query(ctx,
 		serviceSelect+` WHERE (s.database->>'backup' IS NOT NULL OR s.volume_backup->>'schedule' IS NOT NULL) AND s.node_id IS NOT NULL
@@ -652,13 +672,18 @@ func (s *PostgresStore) DueBackups(ctx context.Context, now time.Time) ([]Servic
 		if !ok {
 			continue
 		}
-		var last *time.Time
+		// The newest scheduled one, and how many failed since one worked.
+		var last, finished *time.Time
+		var failed int
 		if err := s.pool.QueryRow(ctx,
-			"SELECT max(created_at) FROM backups WHERE service_id = $1 AND kind = 'backup' AND trigger = 'schedule'",
-			svc.ID).Scan(&last); err != nil {
+			`WITH b AS (SELECT * FROM backups WHERE service_id = $1 AND kind = 'backup' AND trigger = 'schedule')
+			 SELECT max(created_at), max(finished_at), (SELECT count(*) FROM b f WHERE f.status = 'failed'
+			   AND f.number > coalesce((SELECT max(number) FROM b g WHERE g.status = 'succeeded'), 0)) FROM b`,
+			svc.ID).Scan(&last, &finished, &failed); err != nil {
 			return nil, err
 		}
-		if last == nil || !last.Add(every).After(now) {
+		retry := failed%(backupRetries+1) != 0 && finished != nil && !finished.Add(BackupRetry).After(now)
+		if last == nil || !last.Add(every).After(now) || retry {
 			due = append(due, svc)
 		}
 	}
@@ -686,15 +711,19 @@ func (s *PostgresStore) DeleteBackupRecord(ctx context.Context, serviceID string
 	return err
 }
 
-// FailStaleBackups implements Store: backups queued or running since
-// before a time, whose node never finished them, fail.
+// FailStaleBackups implements Store: backups running since before a time,
+// whose node never finished them, fail. So do those that waited since before
+// then while their node began nothing else: it does one at a time.
 func (s *PostgresStore) FailStaleBackups(ctx context.Context, before, now time.Time) (Change, error) {
 	var change Change
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx,
 			`UPDATE backups b SET status = 'failed', finished_at = $2,
 			   message = 'its node did not finish it in time'
-			 FROM services s WHERE s.id = b.service_id AND b.status IN ('queued', 'running') AND b.created_at < $1
+			 FROM services s WHERE s.id = b.service_id AND b.status IN ('queued', 'running')
+			   AND CASE WHEN b.status = 'running' THEN coalesce(b.started_at, b.created_at)
+			     ELSE greatest(b.created_at, (SELECT max(o.started_at) FROM backups o JOIN services t ON t.id = o.service_id
+			       WHERE t.node_id = s.node_id)) END < $1
 			 RETURNING coalesce(s.node_id, '')`, before, now)
 		if err != nil {
 			return err

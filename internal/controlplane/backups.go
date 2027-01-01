@@ -246,6 +246,9 @@ func backupState(s agentv1.BackupState) (state.BackupStatus, bool) {
 	return "", false
 }
 
+// maxDatabases bounds how many databases a backup is said to hold.
+const maxDatabases = 1000
+
 func backupKey(b *agentv1.BackupStatus) string {
 	return fmt.Sprintf("%s#%d", b.GetWorkload(), b.GetNumber())
 }
@@ -264,6 +267,11 @@ func (cp *ControlPlane) settleBackups(ctx context.Context, nodeID string, prev m
 		}
 		upd := state.BackupUpdate{Status: st, Message: b.GetMessage(), Size: int64(b.GetSize()), WALStart: b.GetWalStart(),
 			Snapshot: b.GetSnapshot(), Added: int64(b.GetAdded()), Forgotten: b.GetForgotten(), Checked: b.GetChecked()}
+		for _, name := range b.GetDatabases() {
+			if name = clean(name); name != "" && len(upd.Databases) < maxDatabases {
+				upd.Databases = append(upd.Databases, name)
+			}
+		}
 		if c := b.GetCounts(); c != nil && st == state.BackupSucceeded {
 			upd.Counts = &state.Counts{Objects: int64(c.GetObjects()), Rows: int64(c.GetRows())}
 		}
@@ -324,6 +332,11 @@ func (s *agentService) GetBackupURL(ctx context.Context, req *agentv1.GetBackupU
 	}
 	if b.Format == state.FormatRestic {
 		return nil, status.Error(codes.FailedPrecondition, "this backup needs a newer agent: upgrade the server")
+	}
+	// An older agent would load an archive of several PostgreSQL databases as
+	// one, and count only the app's database in a drill.
+	if len(b.Databases) > 1 && !req.GetEveryDatabase() && (b.Kind == state.KindDrill || b.Kind == state.KindRestore && b.Engine == state.EnginePostgres) {
+		return nil, status.Error(codes.FailedPrecondition, "this backup holds several databases and needs a newer agent: upgrade the server")
 	}
 	if size := int64(req.GetSize()); b.Kind == state.KindBackup || b.Kind == state.KindBase {
 		if size < 0 || size > maxParts*s3.MaxPut {

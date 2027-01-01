@@ -22,7 +22,7 @@ func TestDatabaseCommands(t *testing.T) {
 			_, _ = io.WriteString(w, `{"project":"shop","environment":"production","name":"db","database":{"engine":"postgres","version":"17"}}`)
 		case "GET /api/v1/projects/shop/services/db/backups":
 			_, _ = io.WriteString(w, `{"backups":[{"number":2,"kind":"restore","status":"succeeded","trigger":"manual","restore_of":1,"created_at":"2026-12-09T12:00:00Z"},
-				{"number":1,"kind":"backup","status":"succeeded","trigger":"schedule","size":2048,"created_at":"2026-12-09T11:00:00Z"}]}`)
+				{"number":1,"kind":"backup","status":"succeeded","trigger":"schedule","size":2048,"databases":["app","stats"],"created_at":"2026-12-09T11:00:00Z"}]}`)
 		case "POST /api/v1/projects/shop/services/db/backups/1/restore":
 			restored = r.URL.RawQuery
 			_, _ = io.WriteString(w, `{"number":2,"kind":"restore"}`)
@@ -41,7 +41,7 @@ func TestDatabaseCommands(t *testing.T) {
 		t.Fatalf("db create: %d %v\n%s", code, put, out)
 	}
 	out, code = runCLI(t, srv, "backups", "--project", "shop", "db")
-	if code != 0 || !strings.Contains(out, "2.0 KiB") || !strings.Contains(out, "of #1") {
+	if code != 0 || !strings.Contains(out, "2.0 KiB") || !strings.Contains(out, "of #1") || !strings.Contains(out, "2 databases: app, stats.") {
 		t.Fatalf("backups: %d\n%s", code, out)
 	}
 	if out, code = runCLI(t, srv, "backups", "restore", "--project", "shop", "db", "1"); code == 0 || !strings.Contains(out, "--yes") || restored != "" {

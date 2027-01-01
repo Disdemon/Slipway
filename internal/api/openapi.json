@@ -617,6 +617,13 @@
       "format": "date-time",
       "type": "string"
      },
+     "databases": {
+      "description": "The databases in a backup of a PostgreSQL, MySQL or MariaDB server, or in the one a restore or drill restores. Empty for one that has only the app's.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "engine": {
       "type": "string"
      },
@@ -740,6 +747,13 @@
      "created_at": {
       "format": "date-time",
       "type": "string"
+     },
+     "databases": {
+      "description": "The databases in a backup of a PostgreSQL, MySQL or MariaDB server, or in the one a restore or drill restores. Empty for one that has only the app's.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      },
      "engine": {
       "type": "string"
@@ -7400,6 +7414,27 @@
     ],
     "type": "object"
    },
+   "PITRGap": {
+    "description": "A time a database cannot be brought back to, between two it can.",
+    "properties": {
+     "from": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "until": {
+      "description": "Nil while it lasts: until the next base backup.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "from"
+    ],
+    "type": "object"
+   },
    "PITRRequest": {
     "description": "`on` or off, and how many days back it can recover to.",
     "properties": {
@@ -7455,6 +7490,13 @@
        "string",
        "null"
       ]
+     },
+     "gaps": {
+      "description": "The times from `from` on that it cannot recover to, as part of the log is missing.",
+      "items": {
+       "$ref": "#/components/schemas/PITRGap"
+      },
+      "type": "array"
      },
      "keep": {
       "type": "integer"
