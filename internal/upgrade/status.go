@@ -118,7 +118,7 @@ func PlanPath(dataDir string) string { return filepath.Join(Dir(dataDir), planFi
 
 // ReadStatus returns the last upgrade, or nil if there has been none.
 func ReadStatus(dataDir string) (*Status, error) {
-	data, err := os.ReadFile(filepath.Join(Dir(dataDir), statusFile))
+	data, err := fileutil.ReadFile(filepath.Join(Dir(dataDir), statusFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
