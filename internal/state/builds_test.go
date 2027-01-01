@@ -396,3 +396,31 @@ func TestProjectsKeepApart(t *testing.T) {
 	}
 	put(t, s, "shop-staging", files, "")
 }
+
+// A server is given its jobs in parts, the running ones always, so that a long
+// queue does not make what it is sent, or its reports, too large.
+func TestActiveBuildsAreBounded(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, _, err := s.SetBuilder(ctx, "n1", &BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := putGit(t, s, workload.Spec{Name: "web"}, GitSource{Repository: "https://github.com/acme/web"}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.QueueBuild(ctx, svc.ID, BuildRequest{Commit: strings.Repeat("1", 40), Trigger: TriggerManual}, t0); err != nil {
+		t.Fatal(err)
+	}
+	// More like it, the last of them running.
+	if _, err := s.pool.Exec(ctx, `INSERT INTO builds
+		SELECT (jsonb_populate_record(b, jsonb_build_object('number', i, 'created_at', $1::timestamptz + i * interval '1 minute',
+			'status', CASE WHEN i = 80 THEN 'running' ELSE 'queued' END))).*
+		FROM builds b, generate_series(2, 80) i`, t0); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := s.ActiveBuilds(ctx, "n1")
+	if err != nil || len(jobs) != MaxJobsSent || jobs[0].Number != 80 || jobs[1].Number != 1 || jobs[2].Number != 2 {
+		t.Fatalf("%d jobs, %v", len(jobs), err)
+	}
+}

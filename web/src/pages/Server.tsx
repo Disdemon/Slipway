@@ -36,6 +36,9 @@ const providers: Record<string, string> = { hetzner: 'Hetzner', digitalocean: 'D
 export const providerName = (p: string) => providers[p] ?? p
 
 
+// span says how long a number of seconds is, roughly.
+const span = (s: number) => s < 2 * 3600 ? plural(Math.round(s / 60), 'minute') : s < 48 * 3600 ? plural(Math.round(s / 3600), 'hour') : plural(Math.round(s / 86400), 'day')
+
 // tight are the services about to run out of the memory they may use.
 const tight = (here: Service[]) => here.filter((s) => s.in_use && s.spec.memory_bytes && s.in_use.memory > 0.9 * s.spec.memory_bytes)
 
@@ -51,6 +54,9 @@ export function remarks(n: Node, here: Service[], nodes: Node[]): { bad: boolean
   if (failing.length) out.push({ bad: true, say: failing.length === 1 ? inTrouble(failing, 'failing') : `${plural(failing.length, 'service')} failing` })
   if (c && c.disk_total > 0 && c.disk_used > 0.9 * c.disk_total) out.push({ bad: true, say: 'its disk is almost full' })
   if (c && c.memory_used > 0.9 * c.memory_total) out.push({ bad: true, say: 'its memory is almost full' })
+  if (n.state_too_large) out.push({ bad: true, say: `the settings of its services are too large to send (${size(n.state_too_large)}), so it gets no changes` })
+  const ahead = n.clock_ahead_seconds ?? 0
+  if (ahead) out.push({ bad: false, say: `its clock is ${span(Math.abs(ahead))} ${ahead > 0 ? 'ahead' : 'behind'}` })
   const close = tight(here)
   if (close.length) out.push({ bad: false, say: close.length === 1 ? `${close[0].name} is close to its memory limit` : `${close.length} apps are close to their memory limits` })
   if (c?.warning) out.push({ bad: false, say: 'more memory or CPU is set aside than it has' })

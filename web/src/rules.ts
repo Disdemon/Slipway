@@ -5,6 +5,7 @@ export const ruleNames: Record<string, string> = {
   restart_loop: 'Restart loop',
   node_offline: 'Server offline',
   disk_full: 'Disk almost full',
+  clock_off: 'Wrong clock',
   memory_high: 'Memory near limit',
   cpu_high: 'CPU high',
   out_of_memory: 'Out of memory',

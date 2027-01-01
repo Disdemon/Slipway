@@ -36,7 +36,7 @@ type fakeRuntime struct {
 	failPull  bool
 	// failRemove makes RemoveContainer fail, as while Docker restarts.
 	failRemove bool
-	networks  map[string]bool
+	networks   map[string]bool
 	// crash makes containers of these images exit with code 1 once started.
 	crash map[string]bool
 	// crashOnce makes them exit once started, then Docker restarts them and

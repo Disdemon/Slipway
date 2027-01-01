@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/desiredstate"
@@ -29,6 +30,13 @@ import (
 const (
 	// renewBefore is how long before expiry the node renews its certificate.
 	renewBefore = 120 * 24 * time.Hour
+	// defaultRenewCheck is how often it looks while a connection lasts.
+	defaultRenewCheck = 6 * time.Hour
+
+	// reportRetry is the wait before a status report is sent again, and
+	// every reportTries failures in a row the log says so.
+	reportRetry = 5 * time.Second
+	reportTries = 12
 
 	minBackoff = time.Second
 	maxBackoff = time.Minute
@@ -44,6 +52,10 @@ const (
 // this node, for example because it was removed. The node must join again.
 var ErrRejected = errors.New("the control plane rejected this node; join again with a new token")
 
+// errRenewed ends a session that the control plane accepted only to renew an
+// expired certificate.
+var errRenewed = errors.New("the node certificate had expired and was renewed; connecting again with the new one")
+
 // Agent keeps a node's desired state in step with the control plane.
 type Agent struct {
 	dataDir string
@@ -52,10 +64,15 @@ type Agent struct {
 
 	id *Identity
 
-	certMu sync.RWMutex // guards id.Cert
+	certMu     sync.RWMutex // guards id.Cert
+	renewCheck time.Duration
 
 	stateMu sync.RWMutex
 	current *agentv1.DesiredState
+	// toldAt and toldHere are slipd's clock and this server's, when the
+	// newest state arrived.
+	toldAt, toldHere time.Time
+
 	changed chan struct{} // closed and replaced on every accepted state
 	updates chan struct{} // signalled on every accepted state, for the reconciler
 
@@ -90,6 +107,7 @@ func New(dataDir string, info *agentv1.NodeInfo, log *slog.Logger) (*Agent, erro
 		changed:    make(chan struct{}),
 		updates:    make(chan struct{}, 1),
 		statusWake: make(chan struct{}, 1),
+		renewCheck: defaultRenewCheck,
 	}
 	if err := a.loadCache(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Warn("ignoring cached desired state", "err", err)
@@ -194,9 +212,15 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 	a.setClient(client)
 	defer a.setClient(nil)
 
-	if err := a.renewIfDue(ctx, client); err != nil {
-		// Keep going on the current certificate; the next session retries.
+	expired := a.certExpired()
+	switch err := a.renewIfDue(ctx, client); {
+	case err != nil && expired:
+		return false, fmt.Errorf("renew the expired node certificate: %w", err)
+	case err != nil:
+		// Keep going on the current certificate; it is tried again.
 		a.log.Warn("certificate renewal failed", "err", err)
+	case expired:
+		return false, errRenewed
 	}
 
 	var known uint64
@@ -225,6 +249,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		Sites:           true,
 		Traces:          true,
 		Dashboard:       a.Dashboard,
+		MaxStateBytes:   maxStateBytes,
 	})
 	if err != nil {
 		return false, err
@@ -235,10 +260,15 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 	defer stopReports()
 	go a.reportStatus(reportCtx, client)
 	go a.serveRequests(reportCtx, client)
+	go a.keepRenewed(reportCtx, client)
 
 	for {
 		msg, err := stream.Recv()
 		if err != nil {
+			if !received && status.Code(err) == codes.Unauthenticated && a.renew(ctx, client) == nil {
+				// By slipd's clock it had expired, though not by this one.
+				return false, errRenewed
+			}
 			return received, err
 		}
 		if err := a.accept(msg.GetState()); err != nil {
@@ -371,6 +401,7 @@ func (a *Agent) SendMetrics(ctx context.Context, req *agentv1.ReportMetricsReque
 	if client == nil {
 		return ErrNotConnected
 	}
+	req.SentAt = timestamppb.Now()
 	_, err := client.ReportMetrics(ctx, req)
 	return err
 }
@@ -490,6 +521,9 @@ func (a *Agent) accept(signed *agentv1.SignedDesiredState) error {
 		return fmt.Errorf("cache desired state: %w", err)
 	}
 	a.current = ds
+	if at := ds.GetIssuedAt(); at != nil {
+		a.toldAt, a.toldHere = at.AsTime(), time.Now()
+	}
 	close(a.changed)
 	a.changed = make(chan struct{})
 	signal(a.updates)
@@ -497,22 +531,44 @@ func (a *Agent) accept(signed *agentv1.SignedDesiredState) error {
 	return nil
 }
 
+// Now is the time by slipd's clock, going by when it signed the newest state
+// that arrived, or this server's own before one has. What slipd plans, such as
+// when a cron run may start, goes by slipd's clock, and a server's own may be
+// wrong, or be put right meanwhile.
+func (a *Agent) Now() time.Time {
+	a.stateMu.RLock()
+	defer a.stateMu.RUnlock()
+	if a.toldAt.IsZero() {
+		return time.Now()
+	}
+	return a.toldAt.Add(time.Since(a.toldHere))
+}
+
 // reportStatus sends each new status to the control plane for as long as the
 // session lasts. A failed send is retried after a short wait.
 func (a *Agent) reportStatus(ctx context.Context, client agentv1.AgentServiceClient) {
-	const retry = 5 * time.Second
 	var sent *agentv1.ReportStatusRequest
+	failed := 0
 	for {
 		var retryC <-chan time.Time
 		if st := a.latestStatus(); st != nil && !proto.Equal(st, sent) {
-			if _, err := client.ReportStatus(ctx, st); err != nil {
+			if _, err := client.ReportStatus(ctx, fitReport(st, maxReportBytes)); err != nil {
 				if ctx.Err() != nil {
 					return
 				}
-				a.log.Debug("status report failed", "err", err)
-				retryC = time.After(retry)
+				// slipd may only be busy; but while it takes no reports, no
+				// deploy, build or backup here ends.
+				if failed++; failed%reportTries == 0 {
+					a.log.Warn("the control plane does not take this server's status reports", "tries", failed, "err", err)
+				} else {
+					a.log.Debug("status report failed", "err", err)
+				}
+				retryC = time.After(reportRetry)
 			} else {
-				sent = st
+				if failed >= reportTries {
+					a.log.Info("the control plane takes status reports again", "tries", failed)
+				}
+				sent, failed = st, 0
 			}
 		}
 		select {
@@ -572,14 +628,40 @@ func (a *Agent) tlsConfig() *tls.Config {
 	}
 }
 
-func (a *Agent) renewIfDue(ctx context.Context, client agentv1.AgentServiceClient) error {
+func (a *Agent) certExpires() time.Time {
 	a.certMu.RLock()
-	expires := a.id.Cert.Leaf.NotAfter
-	a.certMu.RUnlock()
-	if time.Until(expires) > renewBefore {
+	defer a.certMu.RUnlock()
+	return a.id.Cert.Leaf.NotAfter
+}
+
+func (a *Agent) certExpired() bool { return time.Now().After(a.certExpires()) }
+
+// keepRenewed renews the certificate when it is due while a session lasts,
+// which can be longer than a certificate does. slipd ends the connection in
+// time for the new one to be used.
+func (a *Agent) keepRenewed(ctx context.Context, client agentv1.AgentServiceClient) {
+	t := time.NewTicker(a.renewCheck)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if err := a.renewIfDue(ctx, client); err != nil && ctx.Err() == nil {
+			a.log.Warn("certificate renewal failed", "err", err, "expires_at", a.certExpires())
+		}
+	}
+}
+
+func (a *Agent) renewIfDue(ctx context.Context, client agentv1.AgentServiceClient) error {
+	if time.Until(a.certExpires()) > renewBefore {
 		return nil
 	}
+	return a.renew(ctx, client)
+}
 
+func (a *Agent) renew(ctx context.Context, client agentv1.AgentServiceClient) error {
 	key, csr, err := pki.NewNodeKey()
 	if err != nil {
 		return err

@@ -160,6 +160,7 @@ type ControlPlane struct {
 	seconds    copyMemory
 	care       careMemory
 	reports    *reports
+	troubles   *nodeTroubles
 	links      linkCounting
 	events     *Broker
 	// waits is what the servers were last told that pending deploys wait
@@ -358,6 +359,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		started:       cfg.Now(),
 		hub:           newHub(),
 		reports:       newReports(),
+		troubles:      newNodeTroubles(),
 		events:        NewBroker(),
 		upgrades:      newUpgrades(cfg.Upgrades, cfg.DataDir),
 		cpBackups:     newCPBackups(cfg.Backups, cfg.DataDir),
@@ -384,11 +386,19 @@ func (cp *ControlPlane) CAFingerprint() string { return cp.ca.Fingerprint() }
 // certificates are optional at this layer so Enroll can work without one; the
 // gRPC interceptors require one for every other call.
 func (cp *ControlPlane) TLSConfig() *tls.Config {
-	pool := newCertPool(cp.ca)
 	return &tls.Config{
-		MinVersion:     tls.VersionTLS13,
-		ClientAuth:     tls.VerifyClientCertIfGiven,
-		ClientCAs:      pool,
+		MinVersion: tls.VersionTLS13,
+		// Checked below rather than by the library, which would turn away a
+		// server whose certificate has expired before it can ask for a new one.
+		// That it holds the certificate's key is proven either way.
+		ClientAuth: tls.RequestClientCert,
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 {
+				return nil
+			}
+			_, _, err := pki.VerifyNodeLate(cp.ca.Cert, cs.PeerCertificates[0], cp.now(), CertGrace)
+			return err
+		},
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return cp.currentServerCert() },
 	}
 }
@@ -540,6 +550,12 @@ type NodeStatus struct {
 	Beside *NodeBeside `json:"beside,omitempty"`
 	// Former is the one that was there and was deleted.
 	Former *NodeFormer `json:"former,omitempty"`
+	// ClockAheadSeconds is how far the node's clock is ahead of slipd's,
+	// negative when it is behind; absent when it is right, or not known.
+	ClockAheadSeconds int64 `json:"clock_ahead_seconds,omitempty"`
+	// StateTooLarge is the size in bytes of all its settings, when they are
+	// too large to send: the node gets no changes until they are smaller.
+	StateTooLarge int64 `json:"state_too_large,omitempty"`
 }
 
 // nodeStatus adds what slipd knows of a node's connection and reports.
@@ -547,7 +563,9 @@ func (cp *ControlPlane) nodeStatus(n state.Node) NodeStatus {
 	connected, lastSeen := cp.hub.status(n.ID)
 	return NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID), LastCleanup: cleanupFrom(cp.reports.lastPrune(n.ID)),
 		System: systemFrom(cp.reports.system(n.ID)), Beside: cp.ports.on(n.ID, nodeBeside(cp.reports.last(n.ID).GetProxy(), n.Switched)),
-		Former: nodeFormer(cp.reports.last(n.ID).GetProxy())}
+		Former:            nodeFormer(cp.reports.last(n.ID).GetProxy()),
+		ClockAheadSeconds: int64(cp.troubles.clockAhead(n.ID, cp.now()) / time.Second),
+		StateTooLarge:     cp.troubles.tooLarge(n.ID)}
 }
 
 // ProxyStatus is the state of a node's edge proxy.
@@ -628,6 +646,7 @@ func (cp *ControlPlane) removeNode(ctx context.Context, id string, keep bool) er
 	cp.kickDNS()
 	cp.hub.notify(id)
 	cp.reports.forget(id)
+	cp.troubles.forget(id)
 	cp.notify(change)
 	cp.emitNode(EventNode, id)
 	cp.emit(EventService, "", "", "")

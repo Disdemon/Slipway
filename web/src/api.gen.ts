@@ -6771,6 +6771,8 @@ export interface components {
             builder?: components["schemas"]["BuilderSettings"] | null;
             /** @description Nil until the node has sent metrics. */
             capacity?: components["schemas"]["NodeCapacity"] | null;
+            /** @description How far the node's clock is ahead of slipd's, negative when it is behind; absent when it is right, or not known. */
+            clock_ahead_seconds?: number;
             /** @description Set when Slipway made the server at a provider; removing the node destroys it there. */
             cloud?: components["schemas"]["NodeCloud"] | null;
             connected: boolean;
@@ -6789,6 +6791,8 @@ export interface components {
             os: string;
             /** @description What the node last reported about its edge proxy. */
             proxy?: components["schemas"]["ProxyStatus"] | null;
+            /** @description The size in bytes of all its settings, when they are too large to send: the node gets no changes until they are smaller. */
+            state_too_large?: number;
             /** @description Nil until the node has said what it runs. */
             system?: components["schemas"]["NodeSystem"] | null;
             /** @description Set when visitors come to the node through Cloudflare. */

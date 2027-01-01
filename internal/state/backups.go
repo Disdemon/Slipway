@@ -488,7 +488,7 @@ func (s *PostgresStore) ActiveBackups(ctx context.Context, nodeID string) ([]Bac
 		 WHERE s.node_id = $1 AND b.status IN ('queued', 'running')
 		   AND (b.after_number IS NULL OR EXISTS (SELECT 1 FROM backups a
 		        WHERE a.service_id = b.service_id AND a.number = b.after_number AND a.status = 'succeeded'))
-		 ORDER BY b.created_at, b.service_id, b.number`, nodeID)
+		 ORDER BY b.status <> 'running', b.created_at, b.service_id, b.number LIMIT $2`, nodeID, MaxJobsSent)
 	if err != nil {
 		return nil, err
 	}

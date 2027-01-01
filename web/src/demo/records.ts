@@ -184,6 +184,7 @@ const rules: Rule[] = [
   rule('restart_loop', 'Restart loop', (n, s) => `A container restarted ${n} or more times in ${period(s)}.`, { unit: 'restarts', threshold: 3, for_seconds: 600 }),
   rule('node_offline', 'Server offline', (_, s) => `A server's agent has not been connected${longer(s)}.`, { scope: 'server', for_seconds: 60 }),
   rule('disk_full', 'Disk almost full', (n, s) => `A server's disk is more than ${n}% full${longer(s)}.`, { scope: 'server', unit: 'percent', threshold: 90, for_seconds: 0 }),
+  rule('clock_off', 'Wrong clock', (_, s) => `A server's clock is more than 1 minute off${longer(s)}.`, { scope: 'server', for_seconds: 600 }),
   rule('memory_high', 'Memory near limit', (n, s) => `A service uses more than ${n}% of its memory limit${longer(s)}.`, { unit: 'percent', threshold: 90, for_seconds: 0 }),
   rule('cpu_high', 'CPU high', (n, s) => `A service uses more than ${n}% of its CPU${longer(s)}: of its limit, or of its server's CPUs if it has none.`, { unit: 'percent', threshold: 90, for_seconds: 600 }),
   rule('out_of_memory', 'Out of memory', () => 'A service, or part of it, ran out of memory and was stopped. The alert ends after 30 minutes without it happening again.'),

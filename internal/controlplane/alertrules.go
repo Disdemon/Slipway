@@ -22,6 +22,7 @@ const (
 	RuleRestartLoop  = "restart_loop"
 	RuleNodeOffline  = "node_offline"
 	RuleDiskFull     = "disk_full"
+	RuleClockOff     = "clock_off"
 	RuleMemoryHigh   = "memory_high"
 	RuleCPUHigh      = "cpu_high"
 	RuleBackupFailed = "backup_failed"
@@ -158,6 +159,11 @@ var AlertRules = defaultRules([]AlertRule{
 		hold:  &holdRange{max: maxHold},
 		describe: func(n int, d time.Duration) string {
 			return fmt.Sprintf("A server's disk is more than %d%% full%s.", n, after(d))
+		}},
+	{ID: RuleClockOff, Name: "Wrong clock", Scope: ScopeServer,
+		hold: &holdRange{def: 10 * time.Minute, max: maxHold},
+		describe: func(_ int, d time.Duration) string {
+			return "A server's clock is more than " + periodText(ClockOff) + " off" + after(d) + "."
 		}},
 	{ID: RuleMemoryHigh, Name: "Memory near limit", Scope: ScopeProject,
 		limit: percentRule(MemoryHigh),

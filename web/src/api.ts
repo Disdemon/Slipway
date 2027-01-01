@@ -339,6 +339,11 @@ export type OldPlatform = S['OldPlatform']
 export type OldPlatformApp = S['OldPlatformApp']
 export type Node = {
   id: string
+  // How far its clock is ahead of Slipway's, or behind when negative; not
+  // there when it is right.
+  clock_ahead_seconds?: number
+  // The size of its services' settings when they are too large to send.
+  state_too_large?: number
   hostname: string
   os: string
   arch: string
