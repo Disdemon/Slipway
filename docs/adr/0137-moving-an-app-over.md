@@ -51,7 +51,11 @@ service's definition in case the other platform removed it.
 
 **What was stopped cannot be cleaned away.** Dokploy deletes stopped containers, unused images and,
 if told to, unused volumes every day. So the agent holds the images and volumes of stopped apps with
-containers of its own, until the other platform is deleted. The containers and the network of a
+containers of its own, until the other platform is deleted. It does so before it stops the app: a
+first version looked every 20 seconds, and a clean-up in between took the data. Slipway's own
+volumes are held all the time for the same reason, as a deploy may stop the old version first. Should
+a volume be gone all the same, the app does not go back: Docker would make an empty one, and the app
+would seem to have lost everything. The containers and the network of a
 Compose app it does not hold: it writes down what they were made with, and makes them again if they
 are gone when the app starts.
 

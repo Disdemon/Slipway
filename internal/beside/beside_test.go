@@ -38,6 +38,7 @@ type fakeDocker struct {
 	details  map[string]docker.ContainerDetails
 	err      error
 	away     bool
+	gone     []string // volumes that were deleted
 
 	// Apart from mu, which those who call it may hold.
 	callMu sync.Mutex
@@ -124,6 +125,12 @@ func (f *fakeDocker) Recreate(_ context.Context, spec json.RawMessage) (string, 
 	c.State = "created"
 	f.list = append(f.list, c)
 	return c.ID, nil
+}
+func (f *fakeDocker) GetVolume(_ context.Context, name string) (docker.Volume, error) {
+	if slices.Contains(f.gone, name) {
+		return docker.Volume{}, fmt.Errorf("volume %s: %w", name, docker.ErrNotFound)
+	}
+	return docker.Volume{Name: name}, nil
 }
 func (f *fakeDocker) Reattach(_ context.Context, id string, _ json.RawMessage) error {
 	f.call("reattach " + id)

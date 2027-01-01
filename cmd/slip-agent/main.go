@@ -543,6 +543,11 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		if self, err := os.Executable(); err == nil {
 			keeper.Program = strings.TrimSuffix(self, " (deleted)") // as Linux calls it after an upgrade
 		}
+		neighbour.Secure = func(ctx context.Context) error {
+			ctx, cancel := context.WithTimeout(ctx, time.Minute)
+			defer cancel()
+			return keeper.Secure(ctx)
+		}
 		go keeper.Run(ctx)
 		go neighbour.Watch(ctx)
 	}

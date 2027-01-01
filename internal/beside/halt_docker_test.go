@@ -14,13 +14,13 @@ import (
 )
 
 // An app made with Compose starts again after each clean-up that Docker has:
-// those delete its stopped containers, its network, or both.
+// those delete its stopped containers, its network, its volumes, or all of it.
 func TestAnAppStartsAgainAfterACleanUp(t *testing.T) {
 	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
 		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to clean up in Docker")
 	}
 	// Not named like Slipway's own, which it leaves alone.
-	const project, network = "test-slipway-wiki", "test-slipway-wiki_default"
+	const project, network, volume = "test-slipway-wiki", "test-slipway-wiki_default", "test-slipway-wiki_files"
 	run := func(args ...string) string {
 		t.Helper()
 		out, err := exec.Command("docker", args...).CombinedOutput()
@@ -31,12 +31,16 @@ func TestAnAppStartsAgainAfterACleanUp(t *testing.T) {
 	}
 	clean := func() {
 		_ = exec.Command("docker", "rm", "-f", project+"-app-1", project+"-vpn-1", project+"-tool-1").Run()
+		held, _ := exec.Command("docker", "ps", "-aq", "--filter", "volume="+volume).Output()
+		_ = exec.Command("docker", append([]string{"rm", "-f"}, strings.Fields(string(held))...)...).Run()
 		_ = exec.Command("docker", "network", "rm", network).Run()
+		_ = exec.Command("docker", "volume", "rm", volume).Run()
 	}
 	clean()
 	t.Cleanup(clean)
 	label := "label=" + composeProject + "=" + project
 	run("network", "create", "--label", composeProject+"="+project, "--subnet", "10.213.77.0/24", network)
+	run("volume", "create", "--label", composeProject+"="+project, volume)
 	part := func(name string, more ...string) {
 		t.Helper()
 		args := append([]string{"run", "-d", "--init", "--name", project + "-" + name + "-1", "--restart", "unless-stopped",
@@ -44,7 +48,8 @@ func TestAnAppStartsAgainAfterACleanUp(t *testing.T) {
 		run(append(args, "alpine:3.22", "sleep", "infinity")...)
 	}
 	part("vpn", "--network", network, "--network-alias", "gate")
-	part("app", "--network", network, "--network-alias", "wiki", "--ip", "10.213.77.9")
+	part("app", "--network", network, "--network-alias", "wiki", "--ip", "10.213.77.9", "--volume", volume+":/files")
+	run("exec", project+"-app-1", "sh", "-c", "echo kept >/files/one")
 	part("tool", "--network", "container:"+project+"-vpn-1")
 
 	d, err := docker.NewFromEnv()
@@ -55,6 +60,13 @@ func TestAnAppStartsAgainAfterACleanUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// As the agent does, but nothing makes a pass: what is deleted right after
+	// the app stopped must be safe already.
+	keeper := &Keeper{Docker: d, Theirs: func() (images, volumes []string) {
+		_, volumes = m.Halted()
+		return nil, volumes // the image is another test's, too
+	}, Log: slog.New(slog.DiscardHandler)}
+	m.Secure = keeper.Secure
 	parts := []App{{project, "vpn"}, {project, "app"}, {project, "tool"}}
 	works := func(when string) {
 		t.Helper()
@@ -69,6 +81,9 @@ func TestAnAppStartsAgainAfterACleanUp(t *testing.T) {
 		if out := run("exec", project+"-tool-1", "ping", "-c1", "-W2", "wiki"); !strings.Contains(out, "10.213.77.9") {
 			t.Errorf("%s: the app has another address: %s", when, out)
 		}
+		if got := run("exec", project+"-app-1", "cat", "/files/one"); got != "kept" {
+			t.Errorf("%s: its file says %q", when, got)
+		}
 		if got := run("network", "ls", "-q", "--filter", label); len(strings.Fields(got)) != 1 {
 			t.Errorf("%s: the networks of the app are %q", when, got)
 		}
@@ -79,6 +94,7 @@ func TestAnAppStartsAgainAfterACleanUp(t *testing.T) {
 		"the network was deleted":  {{"network", "prune", "-f", "--filter", label}},
 		"the containers, too":      {{"container", "prune", "-f", "--filter", label}, {"network", "prune", "-f", "--filter", label}},
 		"the containers, but only": {{"container", "prune", "-f", "--filter", label}},
+		"all, with the volumes":    {{"container", "prune", "-f", "--filter", label}, {"network", "prune", "-f", "--filter", label}, {"volume", "prune", "-a", "-f", "--filter", label}},
 	} {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()

@@ -154,24 +154,75 @@ func TestWhatAHaltedAppNeedsIsKept(t *testing.T) {
 			r.list[i].ImageID = "sha256:wiki"
 		}
 	}
-	if err := m.Halt(t.Context(), App{Name: "wiki", Part: "app"}, time.Minute); err != nil {
-		t.Fatal(err)
-	}
-	d := &keeperDocker{}
+	d := &keeperDocker{volumes: []docker.Volume{{Name: "wiki_data"}}}
 	k := &Keeper{Docker: d, Needed: func() bool { return true }, Theirs: m.Halted, Program: os.Args[0], Log: slog.New(slog.DiscardHandler)}
-	pass := func(want ...string) {
+	holds := func(when string, want ...string) {
+		t.Helper()
+		if got := d.held(); !slices.Equal(got, want) {
+			t.Errorf("%s: held %v, want %v", when, got, want)
+		}
+	}
+	pass := func(when string, want ...string) {
 		t.Helper()
 		if err := k.pass(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if got := d.held(); !slices.Equal(got, want) {
-			t.Errorf("held %v, want %v", got, want)
-		}
+		holds(when, want...)
 	}
-	pass("image:sha256:wiki", "wiki_data")
-	pass("image:sha256:wiki", "wiki_data")
-	if err := m.Unhalt(t.Context(), App{Name: "wiki", Part: "app"}); err != nil {
+	need := []string{"image:sha256:wiki", "wiki_data"}
+	m.Secure = func(ctx context.Context) error {
+		if slices.ContainsFunc(r.calls, func(c string) bool { return strings.HasPrefix(c, "stop ") }) {
+			t.Error("it stopped before its data was safe")
+		}
+		if err := k.Secure(ctx); err != nil {
+			return err
+		}
+		pass("while it still runs", need...)
+		return nil
+	}
+	wiki := App{Name: "wiki", Part: "app"}
+	if err := m.Halt(t.Context(), wiki, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	pass()
+	holds("as soon as it stopped", need...)
+	pass("later", need...)
+	if err := m.Unhalt(t.Context(), wiki); err != nil {
+		t.Fatal(err)
+	}
+	pass("once it runs again")
+}
+
+func TestAnAppWhoseDataIsNotSafeKeepsRunning(t *testing.T) {
+	m, r := theirServer(t)
+	m.Secure = func(context.Context) error { return errors.New("no disk space") }
+	r.calls = nil
+	err := m.Halt(t.Context(), App{Name: "wiki", Part: "app"}, time.Minute)
+	if err == nil || !strings.Contains(err.Error(), "so it was not stopped: no disk space") {
+		t.Errorf("err = %v", err)
+	}
+	if slices.ContainsFunc(r.calls, func(c string) bool { return strings.HasPrefix(c, "stop ") || strings.HasPrefix(c, "scale ") }) {
+		t.Errorf("it was stopped: %v", r.calls)
+	}
+}
+
+// An app that starts without its data looks as if it had lost everything, and
+// may write a new beginning over what its owner could still bring back.
+func TestAnAppWhoseDataWasDeletedDoesNotStartEmpty(t *testing.T) {
+	m, r := theirServer(t)
+	wiki := App{Name: "wiki", Part: "app"}
+	if err := m.Halt(t.Context(), wiki, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	r.gone, r.calls = []string{"wiki_data"}, nil
+	if err := m.Unhalt(t.Context(), wiki); err == nil || !strings.Contains(err.Error(), "its volume wiki_data was deleted there") {
+		t.Errorf("err = %v", err)
+	}
+	if len(r.calls) != 0 {
+		t.Errorf("it did %v", r.calls)
+	}
+	// Its owner put it back.
+	r.gone = nil
+	if err := m.Unhalt(t.Context(), wiki); err != nil {
+		t.Fatal(err)
+	}
 }

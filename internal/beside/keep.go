@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/docker"
@@ -15,10 +16,11 @@ import (
 
 // Other platforms clean up after themselves with Docker's own prune commands,
 // which know nothing of Slipway: "clean volumes" in Dokploy deletes every
-// volume that no container has. A service that is stopped has none, so its data
-// would go. Such a volume gets a tiny container that holds on to it. So do the
-// volumes and the images of an old app that Slipway stopped, or there would be
-// no way back to it after a night.
+// volume that no container has. A service that is stopped has none, nor has one
+// whose container is just being replaced, so its data would go. So each volume
+// of Slipway gets a tiny container that holds on to it, for as long as the other
+// platform is there. So do the volumes and the images of an old app that Slipway
+// stopped, or there would be no way back to it after a night.
 
 const (
 	// keepImage runs the container that holds a volume.
@@ -48,8 +50,8 @@ type KeeperDocker interface {
 	RemoveContainerVolumes(ctx context.Context, id string) error
 }
 
-// Keeper keeps the volumes of Slipway that nothing uses from being cleaned up
-// by another platform on the server.
+// Keeper keeps the volumes of Slipway from being cleaned up by another platform
+// on the server.
 type Keeper struct {
 	Docker KeeperDocker
 	// Needed is whether the other platform is still there; nil is yes.
@@ -59,6 +61,9 @@ type Keeper struct {
 	Theirs  func() (images, volumes []string)
 	Program string
 	Log     *slog.Logger
+
+	// mu is held by a pass: two would hold the same volume twice.
+	mu sync.Mutex
 }
 
 // Run looks after the volumes until ctx ends.
@@ -67,7 +72,7 @@ func (k *Keeper) Run(ctx context.Context) {
 	defer t.Stop()
 	for {
 		if err := k.pass(ctx); err != nil && ctx.Err() == nil {
-			k.Log.Warn("volumes that nothing uses are not protected from the other platform's clean-up", "err", err)
+			k.Log.Warn("volumes are not protected from the other platform's clean-up", "err", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -77,65 +82,112 @@ func (k *Keeper) Run(ctx context.Context) {
 	}
 }
 
-func (k *Keeper) pass(ctx context.Context) error {
-	containers, err := k.Docker.ListAllContainers(ctx)
+// Secure holds on to what the old apps need that are stopped, or are about to
+// be. It returns once all of it is safe: a clean-up does not wait for the next
+// pass.
+func (k *Keeper) Secure(ctx context.Context) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.Needed != nil && !k.Needed() {
+		return nil
+	}
+	held, err := k.held(ctx)
 	if err != nil {
 		return err
 	}
-	held := map[string]docker.Container{}
-	used := map[string]bool{}
-	for _, c := range containers {
-		if v := c.Labels[docker.LabelKeeps]; v != "" {
-			held[v] = c
-			continue
+	want := map[string]bool{}
+	if k.Theirs != nil {
+		images, theirs := k.Theirs()
+		for _, v := range theirs {
+			want[v] = true
 		}
-		// One that is stopped does not count: it is cleaned up first.
-		if c.Running() {
-			for _, m := range c.Mounts {
-				if m.Type == "volume" {
-					used[m.Name] = true
-				}
-			}
+		for _, i := range images {
+			want[keepsImage+i] = true
 		}
 	}
-	idle := map[string]bool{}
+	return k.holdAll(ctx, want, held)
+}
+
+func (k *Keeper) pass(ctx context.Context) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	held, err := k.held(ctx)
+	if err != nil {
+		return err
+	}
+	want := map[string]bool{}
 	if k.Needed == nil || k.Needed() {
-		if k.Theirs != nil {
-			images, volumes := k.Theirs()
-			for _, v := range volumes {
-				idle[v] = !used[v]
-			}
-			for _, i := range images {
-				idle[keepsImage+i] = true
-			}
-		}
 		volumes, err := k.Docker.ListVolumes(ctx, nil)
 		if err != nil {
 			return err
 		}
+		there := map[string]bool{}
 		for _, v := range volumes {
-			if strings.HasPrefix(v.Name, volumePrefix) && !used[v.Name] {
-				idle[v.Name] = true
+			there[v.Name] = true
+			if strings.HasPrefix(v.Name, volumePrefix) {
+				want[v.Name] = true
+			}
+		}
+		if k.Theirs != nil {
+			images, volumes := k.Theirs()
+			for _, v := range volumes {
+				// Docker would make one that is gone again, but empty.
+				if there[v] {
+					want[v] = true
+				}
+			}
+			for _, i := range images {
+				want[keepsImage+i] = true
 			}
 		}
 	}
 	for v, c := range held {
-		if idle[v] && c.Running() {
-			delete(idle, v)
+		if want[v] && c.Running() {
 			continue
 		}
-		remove := k.Docker.RemoveContainer
-		if strings.HasPrefix(v, keepsImage) {
-			remove = k.Docker.RemoveContainerVolumes // some images ask for volumes
-		}
-		if err := remove(ctx, c.ID); err != nil {
+		if err := k.letGo(ctx, v, c); err != nil {
 			return err
 		}
+		delete(held, v)
 	}
+	return k.holdAll(ctx, want, held)
+}
+
+// held are the containers that hold on to something, by what it is.
+func (k *Keeper) held(ctx context.Context) (map[string]docker.Container, error) {
+	containers, err := k.Docker.ListAllContainers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	held := map[string]docker.Container{}
+	for _, c := range containers {
+		if v := c.Labels[docker.LabelKeeps]; v != "" {
+			held[v] = c
+		}
+	}
+	return held, nil
+}
+
+func (k *Keeper) letGo(ctx context.Context, what string, c docker.Container) error {
+	if strings.HasPrefix(what, keepsImage) {
+		return k.Docker.RemoveContainerVolumes(ctx, c.ID) // some images ask for volumes
+	}
+	return k.Docker.RemoveContainer(ctx, c.ID)
+}
+
+// holdAll holds on to all that is wanted and not held yet.
+func (k *Keeper) holdAll(ctx context.Context, want map[string]bool, held map[string]docker.Container) error {
 	var errs []error
-	for v, on := range idle {
-		if !on {
-			continue
+	for v := range want {
+		if c, ok := held[v]; ok {
+			if c.Running() {
+				continue
+			}
+			// One that is stopped does not count: it is cleaned up first.
+			if err := k.letGo(ctx, v, c); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 		}
 		hold := k.hold
 		if strings.HasPrefix(v, keepsImage) {

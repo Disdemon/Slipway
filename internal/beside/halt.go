@@ -147,6 +147,13 @@ func (m *Manager) Halt(ctx context.Context, a App, lease time.Duration) error {
 	if err != nil {
 		return err
 	}
+	// The other platform may clean up at any moment, and would delete the
+	// volumes of what does not run.
+	if m.Secure != nil {
+		if err := m.Secure(ctx); err != nil {
+			return fmt.Errorf("the data of %s cannot be protected from a clean-up of %s, so it was not stopped: %w", a, m.Title(), err)
+		}
+	}
 	var wg sync.WaitGroup
 	errs := make([]error, len(stop))
 	for i, do := range stop {
@@ -243,6 +250,18 @@ func (m *Manager) unhalt(ctx context.Context, a App, due bool) error {
 		return err
 	}
 	var errs []error
+	// Docker would make a volume again that was deleted, but empty: the app
+	// would run, and seem to have lost everything.
+	for _, v := range was.Volumes {
+		if _, err := m.Docker.GetVolume(ctx, v); errors.Is(err, docker.ErrNotFound) {
+			errs = append(errs, fmt.Errorf("its volume %s was deleted there, and its data with it", v))
+		} else if err != nil {
+			return err
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("%s does not start at %s: %w", a, m.Title(), err)
+	}
 	for _, r := range was.Ran {
 		if r.Service != "" {
 			at := slices.IndexFunc(services, func(s docker.SwarmService) bool { return s.Spec.Name == r.Service })

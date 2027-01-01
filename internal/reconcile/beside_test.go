@@ -38,6 +38,9 @@ func (f besideDocker) ScaleSwarmService(context.Context, string, uint64) error {
 func (f besideDocker) ContainerSpec(context.Context, string) (json.RawMessage, error) {
 	return json.RawMessage(`{"name":"dokploy-traefik"}`), nil
 }
+func (f besideDocker) GetVolume(_ context.Context, name string) (docker.Volume, error) {
+	return docker.Volume{Name: name}, nil
+}
 func (f besideDocker) Reattach(context.Context, string, json.RawMessage) error { return nil }
 func (f besideDocker) Recreate(context.Context, json.RawMessage) (string, error) {
 	old := &fakeContainer{Container: docker.Container{ID: "old", Names: []string{"/dokploy-traefik"}, Image: "traefik", State: "created"}}

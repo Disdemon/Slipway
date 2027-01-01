@@ -102,6 +102,7 @@ type Docker interface {
 	ContainerSpec(ctx context.Context, id string) (json.RawMessage, error)
 	Recreate(ctx context.Context, spec json.RawMessage) (string, error)
 	Reattach(ctx context.Context, id string, spec json.RawMessage) error
+	GetVolume(ctx context.Context, name string) (docker.Volume, error)
 	ScaleSwarmService(ctx context.Context, id string, replicas uint64) error
 	SwarmServiceAway(ctx context.Context, id string) (bool, error)
 	ConnectNetwork(ctx context.Context, network, containerID string, aliases []string) error
@@ -185,6 +186,9 @@ type Manager struct {
 	Root string
 	// Wake has the edge proxy make a pass now.
 	Wake func()
+	// Secure protects the data of the halted apps from a clean-up, and returns
+	// once it is. It is called before an app stops.
+	Secure func(ctx context.Context) error
 	// Probe asks for a domain through the other proxy.
 	Probe func(ctx context.Context, domain, path string) (Answer, error)
 	Log   *slog.Logger

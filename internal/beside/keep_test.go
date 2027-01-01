@@ -49,7 +49,7 @@ func (k *keeperDocker) held() []string {
 	return out
 }
 
-func TestVolumesOfStoppedServicesAreKept(t *testing.T) {
+func TestVolumesAreKept(t *testing.T) {
 	needed := true
 	d := &keeperDocker{volumes: []docker.Volume{{Name: "slipway-shop-db"}, {Name: "slipway-shop-web"}, {Name: "old-app-files"}, {Name: "slipway-shop-once"}}}
 	d.list = []docker.Container{container("web", "running", "slipway-shop-web", nil), container("once", "exited", "slipway-shop-once", nil)}
@@ -63,12 +63,22 @@ func TestVolumesOfStoppedServicesAreKept(t *testing.T) {
 			t.Errorf("held = %v, want %v", got, want)
 		}
 	}
-	pass("slipway-shop-db", "slipway-shop-once")
-	pass("slipway-shop-db", "slipway-shop-once")
-	// The database starts again, and the app stops.
-	d.list = append(d.list, container("db", "running", "slipway-shop-db", nil))
-	d.set("web", "exited")
-	pass("slipway-shop-once", "slipway-shop-web")
+	// Also of what runs: a deploy may stop it first, and has no time to wait.
+	all := []string{"slipway-shop-db", "slipway-shop-once", "slipway-shop-web"}
+	pass(all...)
+	was := len(d.list)
+	pass(all...)
+	if len(d.list) != was {
+		t.Errorf("%d containers after the second pass, %d after the first", len(d.list), was)
+	}
+	// One that was stopped is made again, and one of a deleted volume goes.
+	for _, c := range d.list {
+		if c.Labels[docker.LabelKeeps] == "slipway-shop-db" {
+			d.set(c.ID, "exited")
+		}
+	}
+	d.volumes = d.volumes[:3]
+	pass(all[0], all[2])
 	// The other platform is gone.
 	needed = false
 	pass()
