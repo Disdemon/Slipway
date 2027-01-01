@@ -66,12 +66,15 @@ that somebody typed into one.
 
 - **Search finds everything.** `Ctrl K` goes to every tab of a service, every
   section of Settings and every environment, and makes a new service, database, project or server.
-- **Paste a whole `.env` file** where a variable's name goes, also for a new service.
+- **Paste a whole `.env` file** where a variable's name goes, also for a new service. A variable's
+  value can be copied from its row.
 - **What you typed for a new service is kept** when the box closes by accident.
 - **A build's log can be searched, copied, downloaded and seen over the whole window**, and a
   deploy links to its commit and to what changed since the one before.
-- **Apps of the marketplace come with a free address**, so they can be deployed as they are.
+- **Apps of the marketplace come with a free address** if you have one server, so they can be
+  deployed as they are. With several, the address depends on the one an app goes to.
 - **The first time an app is online, Slipway says so**, with its address and what to do next.
+- **The dashboard starts faster**: it downloads a fifth less, and a project's page a quarter less.
 - **The keyboard keeps its place** when a dialog or a service closes, and no screen is wider
   than a phone.
 
