@@ -160,7 +160,7 @@ function Row({ e, last, connections, service: s, current, broken, before, open, 
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
             <span className="tabular-nums">{d ? `#${d.number}` : `Build #${b?.number}`}</span>
             {b?.commit && <><span aria-hidden>·</span>{pages
-              ? <a href={pages.commit(b.commit)} target="_blank" rel="noreferrer" title="See the commit" className="relative font-mono hover:text-accent-strong hover:underline max-sm:pointer-events-none">{shortCommit(b.commit)}</a>
+              ? <a href={pages.commit(b.commit)} target="_blank" rel="noreferrer" title="See the commit" className="relative -my-1 py-1 font-mono hover:text-accent-strong hover:underline max-sm:pointer-events-none">{shortCommit(b.commit)}</a>
               : <span className="font-mono">{shortCommit(b.commit)}</span>}</>}
             <span aria-hidden>·</span><Time iso={e.at} />
             {took !== '–' && <span className="max-sm:hidden"><span aria-hidden className="mr-2">·</span>took {took}</span>}
