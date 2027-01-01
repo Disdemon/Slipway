@@ -1558,6 +1558,11 @@ message Workload {
   // Set for a workload whose requests are recorded. See
   // docs/adr/0122-following-a-request.md.
   Trace trace = 34;
+  // The name of one of its volumes that has to be on the server already: the
+  // workload is not started without it, as it would begin with no files. Not
+  // part of the spec. See
+  // docs/adr/0131-data-outlives-what-it-was-made-for.md.
+  string needs_volume = 36;
 }
 
 // Trace is how a workload's requests are recorded.
