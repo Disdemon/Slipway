@@ -35,11 +35,6 @@ function connection(s: Service): { key: string; value: string }[] {
 // Offer is one line of the value field's list; o is unset for a shared one.
 type Offer = { o?: Service; name: string; key: string; secret: boolean; text: string }
 
-const anyRef = /\$\{\{\s*[\w.-]+\s*\}\}/g
-
-// harmless says a value only points elsewhere, so it need not be hidden.
-export const harmless = (value: string) => value.includes('${{') && /^(?:https?:\/\/)?(?::\d+)?(?:\/[\w./-]*)?$/.test(value.replace(anyRef, ''))
-
 // ConnectList offers the other services of the environment, each with the
 // variable that connects to it.
 export function ConnectList({ others, values, saved, taken, onAdd }: {

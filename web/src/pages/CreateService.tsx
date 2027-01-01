@@ -5,9 +5,10 @@ import { useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { Link } from '../router'
+import { harmless, looksSecret } from '../variables'
 import { Button, ErrorNote, Field, Host, Icon, Input, Modal } from '../ui'
 import { cleanHost, domainHint } from './AddDomain'
-import { harmless, ValueInput } from './Connect'
+import { ValueInput } from './Connect'
 import { engineOf, ImageVersions, type Creating } from './Create'
 import { engines, urlVar, whatOf } from './Database'
 import { RepoPicker } from './GitHub'
@@ -56,8 +57,6 @@ function free(name: string, taken: string[]): string {
     if (!taken.includes(next)) return next
   }
 }
-
-const looksSecret = (key: string) => /(SECRET|TOKEN|PASSWORD|PASS|KEY|CREDENTIALS)(_|$)/i.test(key) && !/PUBLIC|PUBLISHABLE/i.test(key)
 
 const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
 

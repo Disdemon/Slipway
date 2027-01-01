@@ -3,7 +3,7 @@ import { api, type Build, type BuildScope, type Deploy, type EnvChange, type Git
 import { dropDrafts, useDraft } from '../drafts'
 import { isStorage, plural, privateHost, takesFrom } from '../cluster'
 import { Contents } from '../Contents'
-import { readEnv, writeEnv } from '../dotenv'
+import { pastedEnv, readEnv, writeEnv } from '../dotenv'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { AppOverview } from './AppOverview'
@@ -11,7 +11,7 @@ import { DatabaseOverview } from './DatabaseOverview'
 import { AppLink, DatabaseTab, VolumeBackupsTab } from './Database'
 import { DataTab } from './Data'
 import { FilesTab } from './Files'
-import { ConnectList, harmless, ValueInput } from './Connect'
+import { ConnectList, ValueInput } from './Connect'
 import { buildKey, Deployments, openBuild } from './Deployments'
 import { DeployLink } from './DeployLink'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
@@ -24,7 +24,7 @@ import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor,
 import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
-import { changeOf, formOf, fromText, merge, newRow, scopeOf, unsaved, type Form, type Row, type Saved } from '../variables'
+import { changeOf, formOf, fromText, harmless, merge, newRow, paste, scopeOf, unsaved, type Form, type Row, type Saved } from '../variables'
 import { folderOf } from '../website'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
 import { useRenewed, useResource } from '../live'
@@ -34,7 +34,7 @@ import { needed } from '../needed'
 import { setPrefs, usePrefs } from '../prefs'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { HolesTab, holesText } from './Holes'
-import { Button, Code, Confirm, CopyButton, Empty, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing, Switch } from '../ui'
+import { Button, Code, Confirm, copy, CopyButton, Empty, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, notCopied, Pill, Status, Tabs, toast, toastError, type IconName, type Tone, typing, Switch } from '../ui'
 import { Editor } from '../Editor'
 import { canFollow } from '../traces'
 // The terminal loads only when opened: xterm.js is most of its weight.
@@ -484,6 +484,8 @@ function HealthStrip({ tone, label, detail, onDiagnose, onLimit, extra }: { tone
 // Variables edits a service's variables and secrets together. Changes are
 // staged, and deploy at once with one button.
 
+// A name gets a third, and its value what is left.
+const nameWidth = 'w-[32%] @4xl:w-[30%]'
 const scopeLabels: Record<BuildScope, string> = { runtime: 'Running app', build: 'App and build', 'build-only': 'Build only' }
 
 const savedOf = (s: Service): Saved => ({ ...variablesOf(s), scopes: s.build_vars ?? {} })
@@ -643,16 +645,16 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
             </div>
           ) : rows.length + gone.length === 0 ? (
             <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">
-              No variables. Add one, or paste a .env file into the raw editor.
+              No variables. Add one, or paste a .env file where the name of a new one goes.
             </div>
           ) : (
             <ul className="rounded-xl border border-line">
               <li className="flex items-center gap-2 rounded-t-xl border-b border-line bg-raised/40 px-2 py-1.5 text-xs text-zinc-500 max-sm:hidden">
                 <span className="w-5 shrink-0" />
-                <span className="w-[38%] shrink-0 px-2">Name</span>
+                <span className={`${nameWidth} shrink-0 px-2`}>Name</span>
                 <span className="flex-1 px-2">Value</span>
-                {s.git && <span className="w-32 shrink-0 px-1">Used by</span>}
-                <span className="flex w-[5.25rem] shrink-0 justify-end">
+                {s.git && <span className="w-32 shrink-0 px-1 @max-4xl:hidden">Used by</span>}
+                <span className="flex w-28 shrink-0 justify-end">
                   <button type="button" className="hover:text-zinc-200" onClick={() => setReveal(new Set(allShown ? [] : rows.map((r) => r.id)))}>{allShown ? 'Hide all' : 'Show all'}</button>
                 </span>
               </li>
@@ -665,14 +667,21 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                 const mine = unsaved(r, saved)
                 return (
                   <li key={r.id} title={mine ? 'Not saved yet' : waiting ? 'Saved, not deployed yet' : undefined}
-                    className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:rounded-b-xl last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 ${mine ? 'bg-accent/[0.07]' : ''} ${mine || waiting ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''} ${r.removed ? '[&>*]:opacity-40' : ''}`}>
+                    className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:rounded-b-xl last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 sm:@max-4xl:flex-wrap sm:@max-4xl:gap-y-0 ${mine ? 'bg-accent/[0.07]' : ''} ${mine || waiting ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''} ${r.removed ? '[&>*]:opacity-40' : ''}`}>
                     <span className="flex w-5 shrink-0 justify-center" title={r.secret ? 'Secret: never shown again, never copied to other environments or previews' : undefined}>
                       {r.secret && <Icon name="lock" className="size-3.5 text-amber-300/80" />}
                     </span>
-                    <input aria-label="Name" value={r.key} placeholder="NAME" readOnly={r.stored} autoFocus={r.id === focus}
+                    <input aria-label="Name" value={r.key} title={r.key || undefined} placeholder="NAME" readOnly={r.stored} autoFocus={r.id === focus}
                       onChange={(e) => update(r.id, { key: e.target.value.replace(/\s/g, '') })}
-                      className={`${cell} ${waiting && !mine ? 'w-[calc(38%-5.5rem)]' : 'w-[38%]'} shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
-                    {waiting && !mine && <span className="w-20 shrink-0 text-right"><Pill tone="accent">not deployed</Pill></span>}
+                      // A whole .env file is as easy to paste as one name.
+                      onPaste={(e) => {
+                        const lines = pastedEnv(e.clipboardData.getData('text'))
+                        if (!lines.length || r.stored) return
+                        e.preventDefault()
+                        setKept((t) => ({ ...t, form: paste(t.form, r.id, lines) }))
+                      }}
+                      className={`${cell} ${waiting && !mine ? '@4xl:w-[calc(30%-5.5rem)] sm:@max-4xl:w-[32%]' : nameWidth} shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
+                    {waiting && !mine && <span className="w-20 shrink-0 text-right sm:@max-4xl:order-5 sm:@max-4xl:w-auto"><Pill tone="accent">not deployed</Pill></span>}
                     {editable ? (
                       <ValueInput aria-label={`Value of ${r.key || 'variable'}`} value={r.value} others={others} shared={shared}
                         placeholder={r.replace ? 'new value' : others.length ? 'value, or ${ for another service\'s' : 'value'} type={shown ? 'text' : 'password'}
@@ -683,11 +692,12 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                     {(s.git || scopeOf(saved, r.key.trim()) !== 'runtime') && (
                       <select aria-label={`What uses ${r.key || 'the variable'}`} title="Who gets it: the running app, its build, or both" disabled={r.removed}
                         value={r.scope ?? scopeOf(saved, r.key.trim())} onChange={(e) => update(r.id, { scope: e.target.value as BuildScope })}
-                        className="h-7 w-32 shrink-0 rounded-md max-sm:order-4 max-sm:ml-7 max-sm:w-auto border border-transparent bg-transparent px-1 text-xs text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
+                        className="h-7 w-32 shrink-0 rounded-md max-sm:order-4 max-sm:ml-8 max-sm:w-auto sm:@max-4xl:order-4 sm:@max-4xl:ml-8 sm:@max-4xl:mb-0.5 sm:@max-4xl:h-6 sm:@max-4xl:w-auto border border-transparent bg-transparent px-1 text-xs text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
                         {(Object.keys(scopeLabels) as BuildScope[]).map((id) => <option key={id} value={id}>{scopeLabels[id]}</option>)}
                       </select>
                     )}
-                    <span className="flex w-[5.25rem] shrink-0 items-center justify-end gap-0.5 opacity-60 group-hover:opacity-100 max-sm:opacity-100">
+                    <span className="flex w-28 shrink-0 items-center justify-end gap-0.5 opacity-60 group-focus-within:opacity-100 group-hover:opacity-100 max-sm:w-auto max-sm:opacity-100">
+                      {!r.secret && !r.removed && !!r.value && <CopyIcon text={r.value} label={`Copy the value of ${r.key || 'the variable'}`} />}
                       {editable && (
                         <IconButton label={shown ? 'Hide value' : 'Show value'} icon="eye" onClick={() => setReveal((s0) => {
                           const n = new Set(s0)
@@ -706,7 +716,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                       }} />
                     </span>
                     <span aria-hidden className="order-1 hidden h-0 basis-full max-sm:block" />
-                    <span aria-hidden className="order-3 hidden h-0 basis-full max-sm:block" />
+                    <span aria-hidden className="order-3 hidden h-0 basis-full max-sm:block sm:@max-4xl:block" />
                   </li>
                 )
               })}
@@ -787,6 +797,18 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
         </div>
       )}
     </div>
+  )
+}
+
+// CopyIcon copies a value from its row, and shows that it did.
+function CopyIcon({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <IconButton label={done ? 'Copied' : label} icon={done ? 'check' : 'copy'} onClick={async () => {
+      if (!await copy(text)) return toastError(notCopied)
+      setDone(true)
+      window.setTimeout(() => setDone(false), 1200)
+    }} />
   )
 }
 

@@ -1,4 +1,5 @@
 import type { BuildScope, EnvChange } from './api'
+import type { EnvLine } from './dotenv'
 
 // The rows of a form of variables, kept apart from what is saved: somebody
 // else may change the variables while the form is open, and what is typed has
@@ -140,4 +141,48 @@ export function fromText(form: Form, lines: { key: string; value: string }[]): F
   })
   const gone = left.filter((r) => r.from !== undefined).map((r) => ({ ...r, key: r.from!, value: form.saved.env[r.from!] ?? r.value, removed: true }))
   return { ...form, next, rows: [...plain, ...gone, ...form.rows.filter((r) => r.secret)] }
+}
+
+const anyRef = /\$\{\{\s*[\w.-]+\s*\}\}/g
+
+// harmless says a value only points elsewhere, so it need not be hidden.
+export const harmless = (value: string) => value.includes('${{') && /^(?:https?:\/\/)?(?::\d+)?(?:\/[\w./-]*)?$/.test(value.replace(anyRef, ''))
+
+// looksSecret says that a variable of this name is a credential, until
+// someone says otherwise.
+export const looksSecret = (key: string) => /(SECRET|TOKEN|PASSWORD|PASS|KEY|CREDENTIALS)(_|$)/i.test(key) && !/PUBLIC|PUBLISHABLE/i.test(key)
+
+// paste puts variables that were pasted into the row id of a form: the first
+// new one there, the others below it. Those the form has already get the new
+// value. Names of credentials become secrets, and so does all that is pasted
+// into a row for a secret.
+export function paste(form: Form, id: number, lines: EnvLine[]): Form {
+  const rows = [...form.rows]
+  let next = form.next
+  let at = rows.findIndex((r) => r.id === id)
+  const into = rows[at]
+  let empty = into?.from === undefined
+  for (const { key, value } of lines) {
+    const i = rows.findIndex((r) => r.id !== id && r.key.trim() === key)
+    if (i >= 0) {
+      rows[i] = { ...rows[i], value, removed: false, replace: rows[i].stored }
+      continue
+    }
+    const secret = !!into?.secret || (looksSecret(key) && !harmless(value))
+    if (empty && into) rows[at] = { ...into, key, value, secret }
+    else rows.splice(++at, 0, newRow(next++, { key, value, secret }))
+    empty = false
+  }
+  return { ...form, rows, next }
+}
+
+// addLines is paste for a plain list of names and values.
+export function addLines(list: EnvLine[], lines: EnvLine[]): EnvLine[] {
+  const out = list.filter((l) => l.key.trim() || l.value)
+  for (const l of lines) {
+    const i = out.findIndex((x) => x.key.trim() === l.key)
+    if (i < 0) out.push(l)
+    else out[i] = l
+  }
+  return out
 }
