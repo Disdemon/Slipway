@@ -1334,6 +1334,12 @@ message Build {
   // True when there are registry sign-ins for the build to pull with; the
   // agent fetches them with GetBuildSecrets.
   bool registry_logins = 11;
+  // True when the service has a start command of its own: the build need not
+  // find one.
+  bool start_command = 12;
+  // How long the build may take before it is stopped; 0 from a slipd that
+  // does not say, which means an hour.
+  uint32 timeout_seconds = 13;
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.

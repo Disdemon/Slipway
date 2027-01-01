@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -39,6 +40,8 @@ type fakeDocker struct {
 	prepared, plan, info string
 	// prepareFails, if set, is the error the prepare step fails with.
 	prepareFails string
+	// prepareFailures is how often it fails so; 0 means every time.
+	prepareFailures int
 	// rewrites are the files written over with "> $F".
 	rewrites []string
 	scripts  []string
@@ -166,6 +169,9 @@ func (f *fakeDocker) Exec(ctx context.Context, id string, cmd, env []string, std
 			f.mu.Lock()
 			if f.prepareFails != "" {
 				fmt.Fprintln(stderr, f.prepareFails)
+				if f.prepareFailures--; f.prepareFailures == 0 {
+					f.prepareFails = ""
+				}
 				f.mu.Unlock()
 				return 1, nil
 			}
@@ -724,6 +730,111 @@ func TestRailpackPlanThatFailsExplainsItself(t *testing.T) {
 	}
 }
 
+func TestPlanFailures(t *testing.T) {
+	failing := func(code int) string {
+		return fmt.Sprintf(`error: failed to solve: process "/bin/sh -c mkdir /out && if ...; else railpack prepare /app ...; fi" did not complete successfully: exit code: %d`, code)
+	}
+	for _, c := range []struct {
+		name     string
+		fails    string
+		failures int
+		prepares int
+		want     string // "" for a build that succeeds
+	}{
+		{"nothing to build", failing(1), 0, 1, "found no way to build or start"},
+		{"a download that broke once", failing(75), 1, 2, ""},
+		{"a download that keeps breaking", failing(75), 0, 3, "could not fetch what it needs"},
+		{"killed", failing(137), 0, 1, "exit code 137"},
+		{"no such repository", "error: failed to solve: repository not found", 0, 1, "repository not found"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.runner.Arch, h.runner.RetryWait = "amd64", time.Millisecond
+			h.docker.prepareFails, h.docker.prepareFailures = c.fails, c.failures
+			j := autoJob(1)
+			j.Private = false
+			h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{j}})
+			h.runner.Pass(context.Background())
+			prepares := 0
+			for _, cmd := range h.docker.execs {
+				if strings.Contains(strings.Join(cmd, " "), "type=local,dest=") {
+					prepares++
+				}
+			}
+			st := h.status(t, 1)
+			if prepares != c.prepares || (c.want == "") != (st.GetState() == agentv1.BuildState_BUILD_STATE_SUCCEEDED) || !strings.Contains(st.GetMessage(), c.want) {
+				t.Fatalf("%d prepares, build = %v %q", prepares, st.GetState(), st.GetMessage())
+			}
+		})
+	}
+}
+
+// A service with a start command needs none from Railpack.
+func TestStartCommandLetsRailpackFindNone(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		h := newHarness(t)
+		h.runner.Arch = "amd64"
+		j := autoJob(1)
+		j.Private, j.StartCommand = false, own
+		// The plan's Dockerfile is gone once the build ends.
+		var df string
+		h.docker.buildctl = func(_ []string, _, _ io.Writer) int {
+			h.docker.mu.Lock()
+			defer h.docker.mu.Unlock()
+			for p, content := range h.docker.files {
+				if strings.HasSuffix(p, "/prepare/Dockerfile") {
+					df = content
+				}
+			}
+			return 1
+		}
+		h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{j}})
+		h.runner.Pass(context.Background())
+		if !strings.Contains(df, "railpack prepare /app") || strings.Contains(df, "--error-missing-start") == own {
+			t.Errorf("start command %v: the plan runs\n%s", own, df)
+		}
+	}
+}
+
+// A build that hangs must not hold up the ones behind it.
+func TestBuildThatHangsIsStopped(t *testing.T) {
+	h := newHarness(t)
+	hang := make(chan struct{})
+	succeed := h.docker.buildctl
+	h.docker.buildctl = func(cmd []string, stdout, stderr io.Writer) int {
+		if strings.Contains(outputName(cmd), ":b1-") {
+			<-hang
+			return 1
+		}
+		return succeed(cmd, stdout, stderr)
+	}
+	slow := job(1)
+	slow.TimeoutSeconds = 1
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{slow, job(2)}})
+	time.AfterFunc(1100*time.Millisecond, func() { close(hang) })
+	h.runner.Pass(context.Background())
+	st := h.status(t, 1)
+	if st.GetState() != agentv1.BuildState_BUILD_STATE_FAILED || !strings.Contains(st.GetMessage(), "stopped after 1s") ||
+		!strings.Contains(st.GetLogTail(), "stopped after 1s") {
+		t.Fatalf("the build that hangs = %v %q", st.GetState(), st.GetMessage())
+	}
+	if !slices.Contains(h.docker.scripts, killScript) {
+		t.Fatal("its command was left running")
+	}
+	h.runner.Pass(context.Background())
+	if st := h.status(t, 2); st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED {
+		t.Fatalf("the next build = %v %q", st.GetState(), st.GetMessage())
+	}
+}
+
+func TestLimitText(t *testing.T) {
+	for d, want := range map[time.Duration]string{time.Hour: "1h", 90 * time.Minute: "1h30m", 30 * time.Minute: "30m", 10 * time.Second: "10s", 20 * time.Hour: "20h"} {
+		if got := limitText(d); got != want {
+			t.Errorf("limitText(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
 func TestWithPort(t *testing.T) {
 	out, added, err := withPort([]byte(`{"steps":[{"name":"a"}],"deploy":{"startCommand":"x","inputs":[{"step":"a"}]}}`), 80)
 	if err != nil || !added {
@@ -751,7 +862,7 @@ func TestWithPort(t *testing.T) {
 }
 
 func TestPrepareDockerfilePinsRailpack(t *testing.T) {
-	df, err := prepareDockerfile("amd64", nil)
+	df, err := prepareDockerfile("amd64", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -765,7 +876,7 @@ func TestPrepareDockerfilePinsRailpack(t *testing.T) {
 			t.Errorf("Dockerfile lacks %q:\n%s", want, df)
 		}
 	}
-	if _, err := prepareDockerfile("riscv64", nil); err == nil {
+	if _, err := prepareDockerfile("riscv64", nil, false); err == nil {
 		t.Fatal("riscv64 has no Railpack build")
 	}
 }

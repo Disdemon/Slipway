@@ -7,9 +7,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/workload"
@@ -62,6 +64,17 @@ func buildNumber(tag string) (int, bool) {
 	return n, err == nil && n > 0
 }
 
+// collectTimeout bounds a clean-up: builds that want to push wait for it.
+const collectTimeout = 30 * time.Minute
+
+// Pushing keeps the clean-up away while a build pushes, which could lose
+// layers of the image to it, and waits for one that is under way. The caller
+// calls done once it has pushed.
+func (r *Registry) Pushing() (done func()) {
+	r.pushing.Lock()
+	return r.pushing.Unlock
+}
+
 // collect deletes the images past retention and frees their space. It runs
 // only while no build pushes.
 func (r *Registry) collect(ctx context.Context, address string, keepImages []string) error {
@@ -82,18 +95,11 @@ func (r *Registry) collect(ctx context.Context, address string, keepImages []str
 	}
 	deleted := 0
 	for _, repo := range repos {
-		var list struct {
-			Tags []string `json:"tags"`
-		}
-		if err := getJSON(ctx, c, base+repo+"/tags/list", &list); err != nil {
+		n, err := deleteExpired(ctx, c, base, repo, keep)
+		if err != nil {
 			return err
 		}
-		for _, tag := range expired(repo, list.Tags, keep) {
-			if err := deleteTag(ctx, c, base, repo, tag); err != nil {
-				return fmt.Errorf("delete %s:%s: %w", repo, tag, err)
-			}
-			deleted++
-		}
+		deleted += n
 	}
 	if deleted == 0 {
 		return nil
@@ -113,6 +119,49 @@ func (r *Registry) collect(ctx context.Context, address string, keepImages []str
 	}
 	r.Log.Info("old images deleted from the registry", "images", deleted)
 	return nil
+}
+
+// deleteExpired deletes a repository's images past retention, and returns how
+// many. Two builds of the same code are one image with two tags, and deleting
+// it takes every tag along: one that a kept tag names stays.
+func deleteExpired(ctx context.Context, c *http.Client, base, repo string, keep map[string]bool) (int, error) {
+	var list struct {
+		Tags []string `json:"tags"`
+	}
+	if err := getJSON(ctx, c, base+repo+"/tags/list", &list); err != nil {
+		return 0, err
+	}
+	old := expired(repo, list.Tags, keep)
+	if len(old) == 0 {
+		return 0, nil
+	}
+	skip := map[string]bool{"": true} // by digest; "" is a tag that is gone
+	for _, tag := range list.Tags {
+		if slices.Contains(old, tag) {
+			continue
+		}
+		digest, err := digestOf(ctx, c, base, repo, tag)
+		if err != nil {
+			return 0, fmt.Errorf("look up %s:%s: %w", repo, tag, err)
+		}
+		skip[digest] = true
+	}
+	deleted := 0
+	for _, tag := range old {
+		digest, err := digestOf(ctx, c, base, repo, tag)
+		if err != nil {
+			return deleted, fmt.Errorf("look up %s:%s: %w", repo, tag, err)
+		}
+		if skip[digest] {
+			continue
+		}
+		if err := deleteManifest(ctx, c, base, repo, digest); err != nil {
+			return deleted, fmt.Errorf("delete %s:%s: %w", repo, tag, err)
+		}
+		skip[digest] = true
+		deleted++
+	}
+	return deleted, nil
 }
 
 // catalogPage is how many repositories one catalog request asks for: the
@@ -158,31 +207,37 @@ func getJSON(ctx context.Context, c *http.Client, u string, out any) error {
 	return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out)
 }
 
-// deleteTag deletes the manifest a tag names, by its digest, as the
-// registry requires.
-func deleteTag(ctx context.Context, c *http.Client, base, repo, tag string) error {
+// digestOf is the digest of the manifest a tag names, or "" if there is no
+// such tag any more.
+func digestOf(ctx context.Context, c *http.Client, base, repo, tag string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, base+repo+"/manifests/"+url.PathEscape(tag), nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("Accept", strings.Join(manifestTypes, ", "))
 	resp, err := c.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
-		return nil
+		return "", nil
 	}
 	digest := resp.Header.Get("Docker-Content-Digest")
 	if resp.StatusCode != http.StatusOK || digest == "" {
-		return fmt.Errorf("look up the digest: %s", resp.Status)
+		return "", fmt.Errorf("the registry answered %s", resp.Status)
 	}
-	req, err = http.NewRequestWithContext(ctx, http.MethodDelete, base+repo+"/manifests/"+digest, nil)
+	return digest, nil
+}
+
+// deleteManifest deletes a manifest by its digest, and with it every tag that
+// names it.
+func deleteManifest(ctx context.Context, c *http.Client, base, repo, digest string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, base+repo+"/manifests/"+digest, nil)
 	if err != nil {
 		return err
 	}
-	resp, err = c.Do(req)
+	resp, err := c.Do(req)
 	if err != nil {
 		return err
 	}

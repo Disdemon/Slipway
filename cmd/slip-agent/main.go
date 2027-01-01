@@ -550,6 +550,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		SourceDir:   filepath.Join(*dataDir, "build-sources"),
 		ConfigDir:   filepath.Join(*dataDir, "buildkit"),
 		Registry:    registries.Address,
+		Pushing:     registries.Pushing,
 		OnStatus:    status.setBuilds,
 		Log:         logger,
 		Image:       *buildkitImage,
@@ -582,6 +583,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Config: func(ctx context.Context, ds *agentv1.DesiredState, name string, serving bool) (docker.ContainerConfig, error) {
 			return workloads.JobConfig(ctx, reconcile.DesiredFrom(ds), name, serving)
 		},
+		Command:  workloads.CommandFor,
 		Current:  a.Current,
 		Changed:  a.Changed,
 		OnStatus: status.setCronRuns,
