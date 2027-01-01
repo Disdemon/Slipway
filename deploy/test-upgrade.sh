@@ -256,7 +256,7 @@ ends() {
 	retry 200 "the upgrade that was cut off never ended" settled
 	[ "$(running_version)" = "$1" ] || fail "slipd runs $(running_version), not $1"
 	jq -e --arg s "$2" '.state == $s' "$work/status.json" >/dev/null || fail "the upgrade ended as $(jq -c . "$work/status.json"), not $2"
-	# It goes a moment after the plan.
+	# It goes a moment after the plan, and nobody waited for the command here.
 	retry 15 "the unit of the upgrade was left" test ! -e /etc/systemd/system/slipd-upgrade.service
 	retry 30 "the dashboard is not served" api GET /healthz
 	api GET /api/v1/projects/shop/services/web >/dev/null || fail "shop/web is gone, or signed out"

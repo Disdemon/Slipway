@@ -99,6 +99,17 @@ func Forget(ctx context.Context, p Plan, sys System) {
 	}
 }
 
+// Tidied reports whether Forget is done: an upgrade that is over still has its
+// plan and its unit for a moment.
+func Tidied(dataDir string) bool {
+	for _, path := range []string{PlanPath(dataDir), unitPath(ApplyUnit)} {
+		if _, err := os.Stat(path); err == nil {
+			return false
+		}
+	}
+	return true
+}
+
 // UnderWay reports whether ApplyUnit is at work on this server, or waits to
 // try again.
 func UnderWay(ctx context.Context) bool {

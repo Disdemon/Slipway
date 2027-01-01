@@ -47,7 +47,7 @@ Restore refuses if slipd is running, if its database is not empty, or if the bac
 Afterwards:
 
 - The other servers keep their identities, because their certificates chain to the restored CA. Servers that reach slipd by a DNS name reconnect once the name points at the new server. For the others, run `slip-agent repoint --server HOST:7443` on the server.
-- Remove the old server with `slip nodes remove` so its apps move.
+- Remove the old server with `slip nodes remove` so its apps move. If databases or files were only on it, this names them first: add `--delete-data` to go on without them, then restore each from its own backup.
 - Changes after the last backup are lost, up to a day's, unless you pressed Back up now. Apps on the servers keep running.
 - Images built on the lost server are not in the backup. Services whose image was there are built again.
 

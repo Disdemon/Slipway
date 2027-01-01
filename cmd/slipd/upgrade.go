@@ -199,6 +199,10 @@ func followTo(ctx context.Context, dataDir, id string, w io.Writer) (*upgrade.St
 				}
 			}
 			if !upgrade.Active(st.State) {
+				// What comes next may be another upgrade.
+				for i := 0; i < 30 && !upgrade.Tidied(dataDir) && ctx.Err() == nil; i++ {
+					time.Sleep(time.Second)
+				}
 				printStatus(w, st)
 				return st, nil
 			}

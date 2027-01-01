@@ -246,7 +246,9 @@ func restoreNotes(m cpbackup.Manifest, publicURL, endpoint string) string {
 	for _, n := range m.Nodes {
 		if n.Hostname == m.Hostname {
 			fmt.Fprintf(&b, "- The old control plane's server, %s, shows as offline. Remove it so its apps move to this server:\n"+
-				"    slip nodes remove %s\n", n.Hostname, n.ID)
+				"    slip nodes remove %s\n"+
+				"  If databases or files were only on it, this names them first. Add --delete-data to go on without\n"+
+				"  them, then restore each from its own backup.\n", n.Hostname, n.ID)
 		}
 	}
 	var others []string

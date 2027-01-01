@@ -544,8 +544,10 @@ echo "--- the control plane backs itself up"
 s3_key=slipwayci s3_secret=slipwayci-secret-key
 docker run -d --name s3 -p 127.0.0.1:9000:9000 -e RUSTFS_ACCESS_KEY="$s3_key" -e RUSTFS_SECRET_KEY="$s3_secret" \
 	-e RUSTFS_VOLUMES=/data -e RUSTFS_ADDRESS=:9000 rustfs/rustfs:1.0.7 >/dev/null || fail "start the S3 server"
-make_bucket() { curl -fsS --aws-sigv4 "aws:amz:us-east-1:s3" --user "$s3_key:$s3_secret" -X PUT http://127.0.0.1:9000/slipway; }
-retry 60 "the S3 server never made the bucket" make_bucket
+make_bucket() { curl -fsS -m 5 --aws-sigv4 "aws:amz:us-east-1:s3" --user "$s3_key:$s3_secret" -X PUT http://127.0.0.1:9000/slipway; }
+# It hung once while it started, before it answered anything.
+bucket_soon() { for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do make_bucket && return; sleep 2; done; docker restart s3; return 1; }
+retry 4 "the S3 server never made the bucket" bucket_soon
 api PUT /api/v1/backup-storage "{\"endpoint\":\"http://127.0.0.1:9000\",\"bucket\":\"slipway\",\"prefix\":\"ci\",\"path_style\":true,\"access_key\":\"$s3_key\",\"secret_key\":\"$s3_secret\"}" >/dev/null ||
 	fail "set the backup storage"
 show_build=/api/v1/control-plane-backup
@@ -667,7 +669,9 @@ docker exec node2 "/dist/slip-agent-linux-$arch" repoint --server 172.17.0.1:744
 	grep -q "already reaches" || fail "slip-agent repoint"
 new_local() { api GET /api/v1/nodes | jq -e "[.nodes[] | select(.connected and .hostname != \"node2\")] | length == 1"; }
 retry 60 "this server's new agent never connected" new_local
-slip nodes remove "$node1" || fail "remove the old server"
+out="$(slip nodes remove "$node1" 2>&1)" && fail "the old server was removed with the only copy of shop/docs"
+echo "$out" | grep -q "shop/docs (no backup)" || fail "slip nodes remove does not name what would be lost: $out"
+slip nodes remove --delete-data "$node1" || fail "remove the old server"
 web_moved() { n="$(api GET /api/v1/projects/default/services/web | jq -r '.node_id // empty')"; [ -n "$n" ] && [ "$n" != "$node1" ]; }
 retry 30 "default/web did not move off the old server" web_moved
 api GET /api/v1/control-plane-backup | jq -e '.enabled' >/dev/null || fail "backups are not on after the restore"
