@@ -195,7 +195,7 @@ func TestCopyOld(t *testing.T) {
 	}
 
 	// Nothing to copy leaves what is here as it is.
-	r, d = newOldRunner(t, oldEmpty)
+	r, _ = newOldRunner(t, oldEmpty)
 	if err := r.CopyOld(ctx, "shop-db", oldFolders, ""); !errors.Is(err, ErrOldEmpty) || held(r) {
 		t.Errorf("without a file: %v", err)
 	}
