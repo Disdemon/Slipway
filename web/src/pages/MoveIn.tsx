@@ -318,6 +318,8 @@ function ItemRow({ it, old: from, place, leads, on, waiting, busy, result: r, on
     it.cron_jobs > 0 && plural(it.cron_jobs, 'cron job'),
   ].filter(Boolean)
   const pick = !made && !it.problem
+  // Left out: only its picture and name are faint, as the rest is still to be read.
+  const left = pick && !on
   const several = new Set(Object.values(leads).map((l) => l.address).filter(Boolean)).size > 1
   const inside = r?.databases ?? it.databases ?? []
   const cluster = useCluster().data
@@ -326,15 +328,15 @@ function ItemRow({ it, old: from, place, leads, on, waiting, busy, result: r, on
   const keeps = !!old.node && it.data.length > 0
   const missing = now ? (it.sealed ?? []).filter((k) => !now.secret_keys?.includes(k) && !(k in (now.spec.env ?? {}))) : []
   return (
-    <li className={`px-5 py-3 ${!on && !made && !it.problem ? 'opacity-60' : ''}`}>
+    <li className="px-5 py-3">
       <div className="flex items-start gap-3">
         <span className="grid h-7 w-4 shrink-0 place-items-center">
           {pick ? <input type="checkbox" aria-label={it.name} checked={on} disabled={busy} onChange={(e) => onToggle(e.target.checked)} /> : made && <Icon name="check" className="size-4 text-emerald-300" />}
         </span>
-        {it.kind === 'compose' ? <span className="grid size-7 shrink-0 place-items-center rounded-md bg-raised text-zinc-400 ring-1 ring-line"><Icon name="layers" className="size-4" /></span> : <ServiceTile size="sm" service={lookOf(it)} />}
+        {it.kind === 'compose' ? <span className="grid size-7 shrink-0 place-items-center rounded-md bg-raised text-zinc-400 ring-1 ring-line"><Icon name="layers" className="size-4" /></span> : <span className={left ? 'opacity-50 grayscale' : undefined}><ServiceTile size="sm" service={lookOf(it)} /></span>}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            {made && r.service ? <Link to={servicePath(r.project, r.environment, r.service)} className="text-sm font-medium hover:underline">{it.name}</Link> : <span className="text-sm font-medium">{it.name}</span>}
+            {made && r.service ? <Link to={servicePath(r.project, r.environment, r.service)} className="text-sm font-medium hover:underline">{it.name}</Link> : <span className={`text-sm ${left ? 'text-zinc-400' : 'font-medium'}`}>{it.name}</span>}
             {it.service !== it.name.toLowerCase() && <span className="text-xs text-zinc-500">named {it.service} here</span>}
             <span className="min-w-0 font-mono text-xs text-zinc-500 wrap-anywhere">{it.what}</span>
             {!r && it.stopped && <span className="text-xs"><Pill tone="idle">Stopped there</Pill></span>}

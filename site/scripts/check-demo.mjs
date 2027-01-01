@@ -211,7 +211,7 @@ const tries = {
     await page.getByRole('dialog').getByRole('button', { name: 'Copy files' }).click()
     await page.getByRole('button', { name: 'Copy again: uptime-kuma' }).waitFor({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Switch here: status.example.com' }).click()
-    await page.getByText('copy once more first').waitFor()
+    await page.getByText('Then copy once more, and switch.').waitFor()
     await look(page, 'try-beside-switch')
     await page.getByRole('dialog').getByRole('button', { name: 'Switch here' }).click()
     await page.getByRole('button', { name: 'Switch back: status.example.com' }).and(page.locator(':enabled')).waitFor({ timeout: 15_000 })
