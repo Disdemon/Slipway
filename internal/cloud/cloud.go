@@ -44,6 +44,9 @@ type Provider interface {
 	// Options lists where, how big and from which image servers can be made.
 	Options(ctx context.Context) (Options, error)
 	Create(ctx context.Context, req CreateRequest) (Server, error)
+	// Find returns the server that was created with a marker; ErrGone if there
+	// is none.
+	Find(ctx context.Context, marker string) (Server, error)
 	// Get returns a server; ErrGone if it no longer exists.
 	Get(ctx context.Context, id string) (Server, error)
 	// Delete destroys a server. A server that is already gone is not an
@@ -97,6 +100,9 @@ type CreateRequest struct {
 	Image  string
 	// UserData is the cloud-init script it boots with.
 	UserData string
+	// Marker is put on the server, to find it by: letters, digits and
+	// underscores.
+	Marker string
 }
 
 // Server is a server at a provider.
@@ -230,6 +236,13 @@ func suffix(msg string) string {
 		return ""
 	}
 	return " (" + msg + ")"
+}
+
+// Refused reports whether a provider said no to a request, so that it did
+// nothing. Any other error leaves that open.
+func Refused(err error) bool {
+	var e *apiError
+	return errors.As(err, &e) && e.Status >= 400 && e.Status < 500 && e.Status != http.StatusRequestTimeout
 }
 
 func isNotFound(err error) bool {

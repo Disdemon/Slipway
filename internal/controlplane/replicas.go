@@ -103,7 +103,7 @@ func (cp *ControlPlane) replicaState(doc *agentv1.DesiredState, services []state
 				continue
 			}
 			name := svc.AsReplica(p.Ordinal, p.NodeID).WorkloadName()
-			if a := cp.reports.workloads(p.NodeID)[name].GetAddress(); a != "" {
+			if a := cp.reports.address(p.NodeID, name); a != "" {
 				r.RemoteUpstreams = append(r.RemoteUpstreams, net.JoinHostPort(a, port))
 			}
 		}

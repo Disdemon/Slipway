@@ -244,7 +244,8 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 		}
 		out.Settled = true
 		if status != DeployFailed {
-			return nil
+			_, err := tx.Exec(ctx, "UPDATE services SET needs_data = false WHERE id = $1 AND needs_data", serviceID)
+			return err
 		}
 
 		svc, err := s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1 FOR UPDATE OF s", serviceID))

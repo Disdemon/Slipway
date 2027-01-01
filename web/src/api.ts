@@ -283,6 +283,9 @@ export type Service = {
 
 export type Failover = S['Failover']
 export type Upgrade = S['Upgrade']
+
+// LeftDatabase is a deleted database whose files are still on a server.
+export type LeftDatabase = S['LeftDatabase']
 export type NewLogin = S['NewLogin']
 export type FailoverStatus = S['FailoverStatus']
 export type CopyStatus = S['CopyStatus']
@@ -1391,7 +1394,12 @@ export const api = {
   // Limits of 0 mean half the server's cores or memory.
   setBuilder: (id: string, limits: { cpu_millis?: number; memory_bytes?: number }) => call<Node>('PUT', `/api/v1/nodes/${encodeURIComponent(id)}/builder`, limits),
   unsetBuilder: (id: string) => call<Node>('DELETE', `/api/v1/nodes/${encodeURIComponent(id)}/builder`),
-  removeNode: (id: string, keep = false) => call<void>('DELETE', `/api/v1/nodes/${encodeURIComponent(id)}${keep ? '?keep=true' : ''}`),
+  nodeRemoval: (id: string) => call<S['NodeRemoval']>('GET', `/api/v1/nodes/${encodeURIComponent(id)}/removal`),
+  // losing are the services whose files may go, as nodeRemoval names them.
+  removeNode: (id: string, keep = false, losing: string[] = []) => {
+    const q = new URLSearchParams({ ...(keep && { keep: 'true' }), ...(losing.length && { losing: losing.join(',') }) })
+    return call<void>('DELETE', `/api/v1/nodes/${encodeURIComponent(id)}${q.size ? `?${q}` : ''}`)
+  },
   cloud: () => call<{ providers: CloudProvider[]; servers: CloudServer[] }>('GET', '/api/v1/cloud'),
   setCloudToken: (provider: string, token: string) => call<void>('PUT', `/api/v1/cloud/providers/${encodeURIComponent(provider)}/token`, { token }),
   deleteCloudToken: (provider: string) => call<void>('DELETE', `/api/v1/cloud/providers/${encodeURIComponent(provider)}/token`),
@@ -1536,6 +1544,11 @@ export const api = {
   putService: (project: string, env: string, name: string, body: PutService) =>
     call<Service>('PUT', svc(project, env, name), body),
   deleteService: (project: string, env: string, name: string) => call<void>('DELETE', svc(project, env, name)),
+  // The databases that were deleted here, and whose files are still there.
+  leftDatabases: (project: string, env: string) =>
+    call<{ databases: LeftDatabase[] }>('GET', inEnv(project, env, '/left-databases')).then((r) => r.databases),
+  useLeftDatabase: (project: string, env: string, id: string, name: string, node = '') =>
+    call<Service>('POST', inEnv(project, env, `/left-databases/${encodeURIComponent(id)}`), { name, node }),
 
   createEnvironment: (project: string, name: string, from: string) =>
     call<EnvironmentCopy>('POST', `${proj(project)}/environments`, { name, from: from || undefined }),

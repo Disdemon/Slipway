@@ -47,6 +47,14 @@ it at the provider.
 - A server that never joined is destroyed from its card.
 - Servers added by hand are never touched at a provider.
 
+> **Changed by [ADR-131](0131-data-outlives-what-it-was-made-for.md)
+> (2026-12-31).** "Its services move first" was not true of a service with
+> files: those do not move by themselves, and the 15 minutes ran out with the
+> only copy still on the server. Removing a server is now refused while it has
+> such files, unless each is named, and only a server without any is destroyed
+> by time. The same ADR says what happens when a record below is changed or
+> deleted at Cloudflare.
+
 ### DNS records
 
 **Every domain, through a Cloudflare token.** With a token that has Zone:Read

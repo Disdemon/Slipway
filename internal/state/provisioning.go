@@ -118,10 +118,13 @@ func (s *PostgresStore) AddCloudServer(ctx context.Context, c CloudServer) error
 	return err
 }
 
-// UpdateCloudServer implements Store: it saves what can change.
+// UpdateCloudServer implements Store: it saves what can change. One that
+// joined meanwhile does not go back to waiting for that.
 func (s *PostgresStore) UpdateCloudServer(ctx context.Context, c CloudServer, now time.Time) error {
 	tag, err := s.pool.Exec(ctx,
-		`UPDATE cloud_servers SET provider_id = $2, ipv4 = $3, ipv6 = $4, status = $5, message = $6, destroy_after = $7, updated_at = $8
+		`UPDATE cloud_servers SET provider_id = $2, ipv4 = $3, ipv6 = $4,
+		   status = CASE WHEN node_id IS NOT NULL AND $5 IN ('creating', 'booting', 'failed') THEN status ELSE $5 END,
+		   message = CASE WHEN node_id IS NOT NULL AND $5 IN ('creating', 'booting', 'failed') THEN message ELSE $6 END, destroy_after = $7, updated_at = $8
 		 WHERE id = $1`, c.ID, c.ProviderID, c.IPv4, c.IPv6, c.Status, c.Message, c.DestroyAfter, now)
 	if err == nil && tag.RowsAffected() == 0 {
 		return kindError(ErrNotFound, fmt.Errorf("no cloud server %s", c.ID))

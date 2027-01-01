@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/dbcare"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -96,25 +97,40 @@ func (cp *ControlPlane) ChangePassword(ctx context.Context, project, env, name s
 	if svc.ActiveUpgrade() != nil || svc.ActiveMove() != nil || svc.Deploy.Status == state.DeployPending {
 		return ServiceView{}, &conflictMessage{name + " is in the middle of a deploy or a move; wait until that is done"}
 	}
+	job := "password/" + svc.ID
+	if !cp.care.begin(job) {
+		return ServiceView{}, &conflictMessage{"the password of " + name + " is being changed already; wait a moment"}
+	}
+	defer cp.care.end(job)
+	if svc.PendingPasswords != nil {
+		if err := cp.passwordBack(ctx, svc); err != nil {
+			return ServiceView{}, &conflictMessage{"an earlier change of the password of " + name + " is not undone yet; try again in a few minutes"}
+		}
+	}
+	// From here nobody leaving may stop this.
+	ctx = context.WithoutCancel(ctx)
 	fresh := svc.Database.NewPasswords()
-	engine, user := svc.Database.Engine, svc.AppUser()
-	command, inside := dbcare.SetPasswords(engine, user, fresh)
+	command, inside := dbcare.SetPasswords(svc.Database.Engine, svc.AppUser(), fresh)
 	if inside {
+		// Whatever happens next, somebody knows the password the database has.
+		if err := cp.store.PendPasswords(ctx, svc, fresh); err != nil {
+			return ServiceView{}, storeErr(err)
+		}
+		svc.PendingPasswords = fresh
 		if _, err := cp.tellDatabase(ctx, svc, command); err != nil {
+			if undo := cp.passwordBack(ctx, svc); undo != nil {
+				cp.log.Warn("it is not known which password a database has", "service", svc.Label(), "err", undo)
+				return ServiceView{}, fmt.Errorf("the password was not changed: %w. The database may have the new one for now; Slipway puts the old one back as soon as it answers", err)
+			}
 			return ServiceView{}, fmt.Errorf("the password was not changed: %w", err)
 		}
 	}
-	// From here the database has the new one, so nobody leaving may stop this.
-	after, change, err := cp.store.SetDatabasePasswords(context.WithoutCancel(ctx), project, env, name, fresh, cp.now())
+	after, change, err := cp.store.SetDatabasePasswords(ctx, project, env, name, fresh, cp.now())
 	if err != nil {
 		if inside {
-			back := map[string]string{}
-			for k := range fresh {
-				back[k] = svc.Secrets[k]
-			}
-			if undo := cp.passwordBack(ctx, svc, fresh, back); undo != nil {
+			if undo := cp.passwordBack(ctx, svc); undo != nil {
 				cp.log.Error("a database has another password than its variables", "service", svc.Label(), "err", undo)
-				err = fmt.Errorf("%w. The database has the new password already: change it once more", err)
+				err = fmt.Errorf("%w. The database has the new password for now; Slipway puts the old one back as soon as it answers", err)
 			}
 		}
 		return ServiceView{}, storeErr(err)
@@ -124,12 +140,56 @@ func (cp *ControlPlane) ChangePassword(ctx context.Context, project, env, name s
 	return cp.view(after, cp.reports.workloads(after.NodeID)), nil
 }
 
-// passwordBack gives a database its old passwords again, signing in with the
-// new ones, which its container's variables do not have.
-func (cp *ControlPlane) passwordBack(ctx context.Context, svc state.Service, now, old map[string]string) error {
-	command, _ := dbcare.SetPasswords(svc.Database.Engine, svc.AppUser(), old)
-	_, err := cp.tellDatabase(context.WithoutCancel(ctx), svc, dbcare.SignedIn(command, now))
-	return err
+// passwordBack gives a database the passwords of its variables again, after
+// it was told to take the pending ones and may have them, or some of them.
+func (cp *ControlPlane) passwordBack(ctx context.Context, svc state.Service) error {
+	ctx = context.WithoutCancel(ctx)
+	recorded := true
+	for k, v := range svc.PendingPasswords {
+		recorded = recorded && svc.Secrets[k] == v
+	}
+	if !recorded {
+		command, _ := dbcare.SetPasswords(svc.Database.Engine, svc.AppUser(), svc.Secrets)
+		// Its container's variables do not have the new ones.
+		if _, err := cp.tellDatabase(ctx, svc, dbcare.SignedIn(command, svc.PendingPasswords)); err != nil {
+			if _, old := cp.tellDatabase(ctx, svc, command); old != nil {
+				return errors.Join(err, old)
+			}
+		}
+	}
+	return cp.store.ForgetPending(ctx, svc.ID)
+}
+
+// sweepPending settles the passwords of databases whose change was cut off,
+// such as by a restart of slipd.
+func (cp *ControlPlane) sweepPending(ctx context.Context) error {
+	pending, err := cp.store.PasswordsPending(ctx)
+	if err != nil {
+		return err
+	}
+	for _, svc := range pending {
+		job := "password/" + svc.ID
+		if svc.Deploy.Status != state.DeploySucceeded || !up(cp.reports.workloads(svc.NodeID)[svc.WorkloadName()]) ||
+			cp.care.waiting(job, cp.now()) || !cp.care.begin(job) {
+			continue
+		}
+		// Read again: a change may have ended since.
+		err := func() error {
+			defer cp.care.end(job)
+			now, err := cp.store.GetService(ctx, svc.Project, svc.Environment, svc.Name)
+			if err != nil || now.PendingPasswords == nil {
+				return err
+			}
+			return cp.passwordBack(ctx, now)
+		}()
+		if err == nil {
+			cp.care.settled(job)
+		} else if ctx.Err() == nil {
+			cp.care.due(job, cp.now(), time.Minute)
+			cp.log.Warn("give a database its password back", "service", svc.Label(), "err", err)
+		}
+	}
+	return nil
 }
 
 // settlePassword gives the data of a restored database the password that its

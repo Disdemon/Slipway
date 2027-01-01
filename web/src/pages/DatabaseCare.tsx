@@ -177,9 +177,10 @@ export function VersionSection({ s, onChanged }: Props) {
               {kept.status === 'succeeded' && pause(kept) && `Saving was paused for ${pause(kept)}. `}
               The data of version {old} is still on the server{kept.status === 'succeeded' ? ', in case something is wrong. Delete it once all is well.' : ', with what was written while it ran.'}
             </p>
+            {kept.away && kept.status === 'succeeded' && <p className="mt-1 pl-4 text-xs text-zinc-400">That data is on the server {name} ran on then. To go back to {kept.from}, move {name} there first.</p>}
             {kept.cleanup_error && <p className="mt-1 pl-4 text-xs text-amber-300">{sentence(kept.cleanup_error)}</p>}
             <div className="mt-2.5 flex flex-wrap gap-2 pl-4">
-              {kept.status === 'succeeded' && <Button size="sm" onClick={() => setDialog('back')}><Icon name="undo" className="size-3.5" /> Go back to {kept.from}</Button>}
+              {kept.status === 'succeeded' && !kept.away && <Button size="sm" onClick={() => setDialog('back')}><Icon name="undo" className="size-3.5" /> Go back to {kept.from}</Button>}
               <Button size="sm" variant="ghost" onClick={() => setDialog('clean')}>Delete the old data</Button>
             </div>
           </div>

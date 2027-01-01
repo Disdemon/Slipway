@@ -289,6 +289,11 @@ func VerifyNode(ca *x509.Certificate, cert *x509.Certificate, now time.Time) (st
 	return cert.Subject.CommonName, nil
 }
 
+// NodeCertGrace is how long after it expired a server may still renew its
+// certificate, and do nothing else with it: one that was off for months then
+// need not join again.
+const NodeCertGrace = 90 * 24 * time.Hour
+
 // VerifyNodeLate is VerifyNode for a certificate that may have expired up to
 // grace ago. expired says that it has.
 func VerifyNodeLate(ca *x509.Certificate, cert *x509.Certificate, now time.Time, grace time.Duration) (nodeID string, expired bool, err error) {

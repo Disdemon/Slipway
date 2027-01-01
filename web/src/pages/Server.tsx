@@ -314,7 +314,6 @@ export function ServerPage({ id }: { id: string }) {
   const { data, error, old } = useCluster()
   const admin = useCan('admin')
   const [removing, setRemoving] = useState(false)
-  const [keep, setKeep] = useState(false)
   const [building, setBuilding] = useState(false)
   const [restarting, setRestarting] = useState(false)
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
@@ -350,7 +349,7 @@ export function ServerPage({ id }: { id: string }) {
         <Menu align="right" button={(open) => <Button aria-haspopup="menu" aria-expanded={open}>Actions <Icon name="chevron" className="size-3.5" /></Button>}>
               <MenuItem onClick={() => { setBuilding(true) }}>{n.builder ? 'Change how it builds apps' : 'Build apps here'}</MenuItem>
               {y && n.connected && <MenuItem onClick={() => { setRestarting(true) }}>Restart the server</MenuItem>}
-              <MenuItem onClick={() => { setKeep(false); setRemoving(true) }}>Remove from Slipway</MenuItem>
+              <MenuItem onClick={() => { setRemoving(true) }}>Remove from Slipway</MenuItem>
         </Menu>
       )}>
       {!n.connected && <ErrorNote>Slipway cannot reach this server. {here.length > 0 && 'Its apps may still be running, but they cannot be changed until it is back. '}Check that it is on and that its network works.</ErrorNote>}
@@ -398,25 +397,63 @@ export function ServerPage({ id }: { id: string }) {
           onClose={() => setRestarting(false)} />
       )}
       {removing && (
-        <Confirm title={`Remove ${n.hostname}?`} danger confirm={n.cloud && !keep ? 'Remove and destroy' : 'Remove'}
-          body={
-            <div className="space-y-3">
-              <p>Its services move to other servers, and it can no longer connect.</p>
-              {n.cloud && (
-                <>
-                  {!keep && <p className="text-rose-200">Slipway made this server, so it then destroys it at {providerName(n.cloud.provider)}, with its disk, once its services run elsewhere.</p>}
-                  <label className="flex items-center gap-2 text-zinc-300">
-                    <Switch checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-                    Keep it running at {providerName(n.cloud.provider)}
-                  </label>
-                </>
-              )}
-            </div>
-          }
-          onConfirm={async () => { await api.removeNode(n.id, keep); navigate('/servers') }}
-          onClose={() => setRemoving(false)} />
+        <RemoveServer n={n} onClose={() => setRemoving(false)} />
       )}
     </Page>
+  )
+}
+
+// RemoveServer names the services whose files are only on the server, and asks
+// about those apart from the server itself (ADR-131).
+function RemoveServer({ n, onClose }: { n: Node; onClose: () => void }) {
+  const [keep, setKeep] = useState(false)
+  const [agreed, setAgreed] = useState('')
+  const { data, error } = useResource(['node-removal', n.id], () => api.nodeRemoval(n.id))
+  const files = data?.files ?? []
+  const provider = n.cloud && providerName(n.cloud.provider)
+  const destroys = !!data?.destroys && !keep
+  // What was agreed to is this list and this way: another one asks again.
+  const asked = `${destroys} ${files.map((f) => f.label).join(' ')}`
+  const unsaved = files.some((f) => !f.backed_up_at)
+  return (
+    <Confirm title={`Remove ${n.hostname}?`} danger confirm={destroys ? 'Remove and destroy' : 'Remove'}
+      disabled={!data || (files.length > 0 && agreed !== asked)}
+      body={
+        <div className="space-y-3">
+          <p>{files.length ? 'Services without files move to other servers' : 'Its services move to other servers'}, and this server can no longer connect.</p>
+          {error && <ErrorNote>{error}</ErrorNote>}
+          {data?.destroys && (
+            <>
+              {!keep && <p className="text-rose-200">Slipway made this server, so it then destroys it at {provider}, with its disk{files.length ? '' : ', once its services run elsewhere'}.</p>}
+              <label className="flex items-center gap-2 text-zinc-300">
+                <Switch checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+                Keep it running at {provider}
+              </label>
+            </>
+          )}
+          {files.length > 0 && (
+            <div className="space-y-3 rounded-lg border border-rose-500/25 bg-rose-500/10 px-3.5 py-3">
+              <p className="text-zinc-200">These have files that are only on this server:</p>
+              <ul className="space-y-1.5">
+                {files.map((f) => (
+                  <li key={f.label} className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <span className="min-w-0 break-all font-medium text-zinc-100">{f.label}{f.old_copy && <span className="font-normal text-zinc-400">, an older copy</span>}</span>
+                    <span className="text-xs">{f.backed_up_at ? <>Backed up <Time iso={f.backed_up_at} /></> : <span className="text-amber-300">No backup</span>}</span>
+                  </li>
+                ))}
+              </ul>
+              <p>{n.connected ? 'To keep them, cancel and move each one to another server first. ' : 'If the server is gone for good, so are they. '}
+                Without them, each starts empty on a server you choose, and you can restore its backup there{unsaved ? ' if it has one' : ''}.</p>
+              <label className="flex items-start gap-2 text-zinc-200">
+                <Switch className="mt-0.5 shrink-0" checked={agreed === asked} onChange={(e) => setAgreed(e.target.checked ? asked : '')} />
+                <span>{destroys ? 'Delete these files for good' : 'Go on without these files. They stay on its disk, where Slipway no longer reaches them'}</span>
+              </label>
+            </div>
+          )}
+        </div>
+      }
+      onConfirm={async () => { await api.removeNode(n.id, keep, files.map((f) => f.label)); navigate('/servers') }}
+      onClose={onClose} />
   )
 }
 

@@ -177,6 +177,24 @@ func (c *Client) Records(ctx context.Context, zoneID, name string) ([]Record, er
 	return out, err
 }
 
+// ZoneRecords lists all records of a zone.
+func (c *Client) ZoneRecords(ctx context.Context, zoneID string) ([]Record, error) {
+	const size, pages = 100, 100
+	all := []Record{}
+	for page := 1; page <= pages; page++ {
+		var records []Record
+		if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/zones/%s/dns_records?per_page=%d&page=%d", url.PathEscape(zoneID), size, page), nil, &records); err != nil {
+			return nil, err
+		}
+		all = append(all, records...)
+		if len(records) < size {
+			return all, nil
+		}
+	}
+	// Half a list would make the rest look deleted.
+	return nil, fmt.Errorf("the zone has more than %d records", size*pages)
+}
+
 // Create adds a record and returns it with its ID.
 func (c *Client) Create(ctx context.Context, zoneID string, r Record) (Record, error) {
 	if r.TTL == 0 {

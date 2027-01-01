@@ -431,7 +431,7 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv, onChanged
 
       {removeEnv && (
         <Confirm title={`Remove ${p.name}/${removeEnv.name}?`} danger confirm={`Remove ${removeEnv.name}`}
-          body={<>Its {plural(mine.filter((s) => s.environment === removeEnv.name).length, 'service')} stop and are removed. {removeEnv.preview ? 'Its volumes are deleted.' : 'Their volumes stay on their servers.'} Production is not touched.</>}
+          body={<>Its {plural(mine.filter((s) => s.environment === removeEnv.name).length, 'service')} stop and are removed. {removeEnv.preview ? 'Its volumes are deleted.' : 'Their volumes stay on their servers, and its databases can be had back in an environment of the same name.'} Production is not touched.</>}
           onConfirm={async () => {
             if (removeEnv.preview) await api.removePreview(p.name, removeEnv.name)
             else await api.deleteEnvironment(p.name, removeEnv.name)

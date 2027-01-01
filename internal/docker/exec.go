@@ -196,7 +196,7 @@ type Volume struct {
 // ListVolumes lists the volumes that have every one of the given labels
 // (key=value).
 func (c *Client) ListVolumes(ctx context.Context, labels map[string]string) ([]Volume, error) {
-	filter := map[string][]string{"label": {}}
+	filter := map[string][]string{}
 	for k, v := range labels {
 		filter["label"] = append(filter["label"], k+"="+v)
 	}

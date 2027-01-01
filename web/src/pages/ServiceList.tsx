@@ -239,7 +239,7 @@ function inLeavingOrder(list: Service[]): Service[] {
 const words: Record<Action, { verb: string; done: string; about: string }> = {
   deploy: { verb: 'Deploy', done: 'Deploying', about: 'Those from a repository are built from its newest commit, the others get the newest version of their image.' },
   restart: { verb: 'Restart', done: 'Restarting', about: 'Each starts again with the same version. Those with files or a port of their own are offline for a moment.' },
-  delete: { verb: 'Delete', done: 'Deleted', about: 'Their containers stop and they are removed. Their volumes stay on the server.' },
+  delete: { verb: 'Delete', done: 'Deleted', about: 'Their containers stop and they are removed. Their volumes stay on the server. You can have a deleted database back under Create; a new one of the same name starts empty.' },
 }
 
 // Doing asks first, then goes through them one by one and says how each went.

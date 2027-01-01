@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -106,6 +107,7 @@ func join(ctx context.Context, args []string, stdout io.Writer) error {
 	server := fs.String("server", "", "slipd agent endpoint, host:port")
 	token := fs.String("token", os.Getenv("SLIP_JOIN_TOKEN"), "join token from `slip token create` (env SLIP_JOIN_TOKEN)")
 	dataDir := fs.String("data-dir", defaultDataDir(), "directory for the node identity and state cache")
+	takeOver := fs.Bool("take-over", false, "on a server that joined before: go on as it is, or join anew if it was removed from Slipway, in place of what still runs from then")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -115,12 +117,43 @@ func join(ctx context.Context, args []string, stdout io.Writer) error {
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	if *takeOver {
+		id, joined, err := agent.Rejoin(ctx, *server, *token, *dataDir, nodeInfo(), earlierNodes(ctx))
+		switch {
+		case err != nil:
+			return err
+		case joined:
+			fmt.Fprintf(stdout, "Joined as %s.\n", id.NodeID)
+		default:
+			fmt.Fprintf(stdout, "Already joined as %s; it goes on as it is.\n", id.NodeID)
+		}
+		return nil
+	}
 	id, err := agent.Join(ctx, *server, *token, *dataDir, nodeInfo())
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Joined as %s. Start the agent with: slip-agent run --data-dir %s\n", id.NodeID, *dataDir)
 	return nil
+}
+
+// earlierNodes are the nodes whose containers are on this server.
+func earlierNodes(ctx context.Context) []string {
+	d, err := docker.NewFromEnv()
+	if err != nil {
+		return nil
+	}
+	list, err := d.ListContainers(ctx, map[string]string{reconcile.LabelManaged: "true"})
+	if err != nil {
+		return nil
+	}
+	var ids []string
+	for _, c := range list {
+		if id := c.Labels[reconcile.LabelNode]; id != "" && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // repoint is `slip-agent repoint`: slipd was restored onto another server.
@@ -532,7 +565,12 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		TLSFiles:  a.TLSFiles,
 		Log:       logger,
 	}
+	former := &reconcile.Former{Docker: dockerClient, Nodes: agent.Former(*dataDir),
+		Done: func() error { return agent.ForgetFormer(*dataDir) }, Log: logger}
 	pass := reconcile.ReconcilerFunc(func(ctx context.Context) error {
+		if err := former.Reconcile(ctx); err != nil {
+			return err
+		}
 		meshErr := meshes.Reconcile(ctx)
 		registryErr := registries.Reconcile(ctx)
 		return errors.Join(meshErr, registryErr, workloads.Reconcile(ctx), edge.Reconcile(ctx), meshes.Cleanup(ctx))
@@ -731,7 +769,9 @@ func (m *statusMerger) setPrune(r *agentv1.PruneReport) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.prune = r
-	m.push()
+	if m.workloads != nil { // see setLogs
+		m.push()
+	}
 }
 
 func (m *statusMerger) setMoves(s []*agentv1.MoveStatus) {
@@ -751,21 +791,27 @@ func (m *statusMerger) setBackups(b []*agentv1.BackupStatus) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.backups = b
-	m.push()
+	if m.workloads != nil { // see setLogs
+		m.push()
+	}
 }
 
 func (m *statusMerger) setCronRuns(c []*agentv1.CronRunStatus) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.crons = c
-	m.push()
+	if m.workloads != nil { // see setLogs
+		m.push()
+	}
 }
 
 func (m *statusMerger) setBuilds(b []*agentv1.BuildStatus) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.builds = b
-	m.push()
+	if m.workloads != nil { // see setLogs
+		m.push()
+	}
 }
 
 func (m *statusMerger) setWorkloads(r *agentv1.ReportStatusRequest) {
@@ -779,7 +825,9 @@ func (m *statusMerger) setProxy(p *agentv1.ProxyStatus) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.proxy = p
-	m.push()
+	if m.workloads != nil { // see setLogs
+		m.push()
+	}
 }
 
 func (m *statusMerger) push() {

@@ -213,7 +213,7 @@ func TestBuildsOfARemovedServer(t *testing.T) {
 	svc := buildsOn(t, s, "n1", "n2")
 	remove := func(node string) {
 		t.Helper()
-		if _, err := s.DeleteNode(ctx, node); err != nil {
+		if _, err := s.DeleteNode(ctx, node, NodeRemoval{}); err != nil {
 			t.Fatal(err)
 		}
 	}

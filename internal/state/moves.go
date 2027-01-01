@@ -140,6 +140,16 @@ func steady(svc Service) error {
 	return kindError(ErrConflict, fmt.Errorf("%s is being moved to another server; wait until that is done, or cancel it", svc.Label()))
 }
 
+// changeable is steady, except that a database whose way back to its older
+// version does not work can still be changed, or deleted: nobody would get it
+// out of that otherwise.
+func changeable(svc Service) error {
+	if u := svc.ActiveUpgrade(); u != nil && svc.StuckUpgrade(*u) {
+		return nil
+	}
+	return steady(svc)
+}
+
 // notUpgrading refuses a change to a database that moves to another version: it
 // would start again in the middle of it.
 func notUpgrading(svc Service) error {

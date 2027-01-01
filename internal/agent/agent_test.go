@@ -260,7 +260,7 @@ func TestRemovedNodeIsRejected(t *testing.T) {
 	a, done := runAgent(t, ctx(t), dataDir)
 	waitForGeneration(t, a, 1)
 
-	if err := c.cp.RemoveNode(context.Background(), id.NodeID); err != nil {
+	if err := c.cp.RemoveNode(context.Background(), id.NodeID, nil); err != nil {
 		t.Fatal(err)
 	}
 	select {

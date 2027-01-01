@@ -16,6 +16,8 @@ slip nodes                         # servers and whether they are connected
 
 Paste the printed command on the new server. It needs Docker 25 or later. The server then shows as connected. Each server runs `slip-agent`, which dials out to the control plane.
 
+You can run such a command again on a server that you removed from Slipway: it joins as a new one, and the apps that Slipway still ran there are stopped. Their files stay on the disk.
+
 ## A server's page
 
 Choose a server on the **Servers** page to see how busy it is, the last hour to 30 days of its load, what runs on it, and whether its system needs updates.
@@ -219,6 +221,22 @@ slip cloud token rm hetzner
 
 When you remove a server Slipway made, its services move first. Slipway destroys the server once they run elsewhere. Servers you added yourself are never touched at a provider.
 
+If Slipway gets no answer from the provider while it makes a server, it looks for it there afterwards, so a server you pay for is not left out of the list.
+
+## Remove a server
+
+Services without files move to other servers by themselves. Files do not: a database, or an app with a volume, keeps its data on the disk of one server. So Slipway refuses to remove a server with such files, and names the services they belong to, with their last backup.
+
+- **To keep the data,** [move each of them](#move-an-app-to-another-server) first, then remove the server.
+- **To do without it,** tick that in the dialog, or add `--delete-data`. This is also the way when the server is lost: if its disk is gone, so is what was only on it. Each of those services then waits until you choose a server for it, and starts there empty. [Restore its backup](/guides/backups-and-restores/) if it has one.
+
+```sh
+slip nodes remove <node-id>                 # refused while files are only there, and says whose
+slip nodes remove --delete-data <node-id>   # without them
+```
+
+A server that Slipway made is destroyed with its disk. On any other, and with **Keep it running**, the files stay on the disk, where Slipway no longer reaches them.
+
 ## Learn more
 
 - [ADR-016: Mesh](/adr/0016-mesh/)
@@ -227,3 +245,4 @@ When you remove a server Slipway made, its services move first. Slipway destroys
 - [ADR-034: Replicas](/adr/0034-replicas/)
 - [ADR-044: Cloud servers, DNS records and wildcard certificates](/adr/0044-cloud-servers-dns-and-wildcards/)
 - [ADR-060: Moving a service](/adr/0060-moving-a-service/)
+- [ADR-131: Data outlives what it was made for](/adr/0131-data-outlives-what-it-was-made-for/)

@@ -154,3 +154,41 @@ func TestUserDataAndNames(t *testing.T) {
 		t.Fatal("unknown provider")
 	}
 }
+
+// A server is found again by the marker it was made with, and only a clear no
+// counts as one.
+func TestFind(t *testing.T) {
+	for provider, c := range map[string]struct{ path, body, none, create, asked string }{
+		Hetzner: {"/servers", `{"servers":[{"id":42,"status":"running","public_net":{"ipv4":{"ip":"203.0.113.10"},"ipv6":{"ip":""}}}]}`, `{"servers":[]}`,
+			`"slipway-id":"cs_1"`, "GET /servers?label_selector=slipway-id%3D%3Dcs_1"},
+		DigitalOcean: {"/droplets", `{"droplets":[{"id":42,"status":"active","networks":{"v4":[{"ip_address":"203.0.113.10","type":"public"}],"v6":[]}}]}`, `{"droplets":[]}`,
+			`"slipway_cs_1"`, "GET /droplets?tag_name=slipway_cs_1"},
+	} {
+		var got []string
+		routes := map[string]string{"GET " + c.path: c.body, "POST " + c.path: `{}`}
+		srv := fakeAPI(t, routes, &got)
+		p, err := New(provider, "tok", srv.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := context.Background()
+		if _, err := p.Create(ctx, CreateRequest{Name: "web", Marker: "cs_1"}); err != nil || !strings.Contains(got[len(got)-1], c.create) {
+			t.Errorf("%s: %v, %s", provider, err, got[len(got)-1])
+		}
+		if s, err := p.Find(ctx, "cs_1"); err != nil || s.ID != "42" || s.IPv4 != "203.0.113.10" || !strings.HasPrefix(got[len(got)-1], c.asked) {
+			t.Errorf("%s: %+v, %v, %s", provider, s, err, got[len(got)-1])
+		}
+		routes["GET "+c.path] = c.none
+		if _, err := p.Find(ctx, "cs_1"); !errors.Is(err, ErrGone) {
+			t.Errorf("%s: %v", provider, err)
+		}
+		wrong, _ := New(provider, "nope", srv.URL, nil)
+		if _, err := wrong.Create(ctx, CreateRequest{}); !Refused(err) {
+			t.Errorf("%s refused: %v", provider, err)
+		}
+		srv.Close()
+		if _, err := p.Create(ctx, CreateRequest{}); err == nil || Refused(err) {
+			t.Errorf("%s gone: %v", provider, err)
+		}
+	}
+}

@@ -34,7 +34,8 @@ Commands:
                                        --expires 30d), or revoke one
   token create [--ttl 1h] [--uses 1]   Create a token for adding a server
   nodes                                List servers and whether they are connected
-  nodes remove [--keep] <node-id>      Remove a server; one Slipway made is destroyed at its provider
+  nodes remove [--keep] [--delete-data] <node-id>
+                                       Remove a server; one Slipway made is destroyed at its provider
                                        unless --keep
   cloud [token|options|create|rm]      Make servers at Hetzner or DigitalOcean (slip cloud help)
   dns [clear|token set|token rm]       DNS records for every domain through Cloudflare (slip dns help)
@@ -262,10 +263,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = tokenCreate(c, args[2:], stdout, stderr)
 	case args[0] == "nodes" && len(args) == 1:
 		err = nodesList(c, stdout)
-	case args[0] == "nodes" && len(args) == 3 && args[1] == "remove":
-		err = nodesRemove(c, args[2], false, stdout)
-	case args[0] == "nodes" && len(args) == 4 && args[1] == "remove" && args[2] == "--keep":
-		err = nodesRemove(c, args[3], true, stdout)
+	case args[0] == "nodes" && len(args) > 2 && args[1] == "remove":
+		err = nodesRemove(c, args[2:], stdout, stderr)
 	case args[0] == "cloud":
 		err = cloudCommand(c, args[1:], stdout, stderr)
 	case args[0] == "dns":
@@ -497,19 +496,71 @@ func nodesList(c *client, stdout io.Writer) error {
 	return nil
 }
 
-func nodesRemove(c *client, id string, keep bool, stdout io.Writer) error {
+func nodesRemove(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("nodes remove", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	keep := fs.Bool("keep", false, "leave a server Slipway made running at its provider")
+	lose := fs.Bool("delete-data", false, "do without the files of the services on it, which do not move by themselves: databases too")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("nodes remove needs exactly one server")
+	}
+	id := fs.Arg(0)
 	path := "/api/v1/nodes/" + url.PathEscape(id)
-	if keep {
-		path += "?keep=true"
+	var would struct {
+		Destroys bool `json:"destroys"`
+		Files    []struct {
+			Label      string     `json:"label"`
+			OldCopy    bool       `json:"old_copy"`
+			BackedUpAt *time.Time `json:"backed_up_at"`
+		} `json:"files"`
+	}
+	if err := c.do(http.MethodGet, path+"/removal", nil, &would); err != nil {
+		return err
+	}
+	var names []string
+	if len(would.Files) > 0 {
+		fmt.Fprintln(stdout, "Only on this server are the files of:")
+	}
+	for _, f := range would.Files {
+		names = append(names, f.Label)
+		backed := "no backup"
+		if f.BackedUpAt != nil {
+			backed = "last backup " + f.BackedUpAt.Local().Format("2006-01-02 15:04")
+		}
+		if f.OldCopy {
+			backed = "what it wrote here before it moved; " + backed
+		}
+		fmt.Fprintf(stdout, "  %s (%s)\n", f.Label, backed)
+	}
+	query := url.Values{}
+	if *keep {
+		query.Set("keep", "true")
+	}
+	if len(names) > 0 {
+		if !*lose {
+			return errors.New("nothing was removed: those files do not move by themselves. Move the services with slip move, or delete them; if you can do without the files, such as when the server is lost, add --delete-data. A backup can be restored into a new database afterwards")
+		}
+		query.Set("losing", strings.Join(names, ","))
+	}
+	if len(query) > 0 {
+		path += "?" + query.Encode()
 	}
 	if err := c.do(http.MethodDelete, path, nil, nil); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Removed %s. A server Slipway made at a cloud provider is destroyed there once its services run elsewhere", id)
-	if keep {
-		fmt.Fprintf(stdout, "; --keep leaves it running")
+	fmt.Fprintf(stdout, "Removed %s.", id)
+	switch {
+	case would.Destroys && *keep:
+		fmt.Fprint(stdout, " It keeps running at its provider.")
+	case would.Destroys:
+		fmt.Fprint(stdout, " It is destroyed at its provider once its other services run elsewhere.")
+	case len(names) > 0:
+		fmt.Fprint(stdout, " Those files stay on its disk, if that still works.")
 	}
-	fmt.Fprintln(stdout, ".")
+	fmt.Fprintln(stdout)
 	return nil
 }
 

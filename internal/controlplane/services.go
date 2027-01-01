@@ -21,6 +21,9 @@ import (
 type reports struct {
 	mu   sync.Mutex
 	byID map[string]report
+	// at which address each node's workloads were reached last, also before
+	// slipd started.
+	addresses map[string]map[string]string
 }
 
 type report struct {
@@ -28,13 +31,30 @@ type report struct {
 	at  time.Time
 }
 
-func newReports() *reports { return &reports{byID: map[string]report{}} }
+func newReports() *reports {
+	return &reports{byID: map[string]report{}, addresses: map[string]map[string]string{}}
+}
+
+// withoutWorkloads reports whether a report says nothing about workloads: an
+// agent that has just started may not have looked at them yet.
+func withoutWorkloads(req *agentv1.ReportStatusRequest) bool {
+	return req.GetGeneration() == 0 && len(req.GetWorkloads()) == 0
+}
 
 // set records a node's report. It reports whether the workloads or edge
 // proxy differ from the node's previous report.
 func (r *reports) set(nodeID string, req *agentv1.ReportStatusRequest, at time.Time) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if !withoutWorkloads(req) {
+		now := map[string]string{}
+		for _, w := range req.GetWorkloads() {
+			if w.GetAddress() != "" {
+				now[w.GetName()] = w.GetAddress()
+			}
+		}
+		r.addresses[nodeID] = now
+	}
 	prev, had := r.byID[nodeID]
 	r.byID[nodeID] = report{req: proto.Clone(req).(*agentv1.ReportStatusRequest), at: at}
 	if !had {
@@ -56,6 +76,17 @@ func (r *reports) at(nodeID string) time.Time {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.byID[nodeID].at
+}
+
+// address is where a node's workload was reached last, or empty.
+func (r *reports) address(nodeID, workload string) string {
+	return r.addressesOf(nodeID)[workload]
+}
+
+func (r *reports) addressesOf(nodeID string) map[string]string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.addresses[nodeID] // replaced as a whole, never changed
 }
 
 // workloads returns the statuses a node last reported, by workload name.
@@ -213,6 +244,13 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 			}
 			pw.Health.NoRestart = true
 		}
+		if svc.NeedsData {
+			for _, v := range w.Volumes {
+				if svc.Database != nil && v.Path == svc.Database.DataPath() {
+					pw.NeedsVolume = v.Name
+				}
+			}
+		}
 		pw.Deploy = uint64(svc.Deploy.Number)
 		pw.DiscardVolumes = svc.Preview
 		pw.PreDeployStep = preDeployStep(svc)
@@ -254,6 +292,7 @@ func (r *reports) forget(nodeID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.byID, nodeID)
+	delete(r.addresses, nodeID)
 }
 
 // ---- Projects ----

@@ -120,6 +120,23 @@ func TestServerThatWasOffPastItsCertificateComesBack(t *testing.T) {
 	}
 }
 
+// The installer, run again on a server that was off for long, leaves it the
+// node it is for as long as it can still renew its certificate.
+func TestRejoinWithAnExpiredCertificate(t *testing.T) {
+	c, ca, id, dataDir := agingCluster(t)
+	token := c.token(t, 1)
+	install(t, dataDir, certExpiring(t, ca, id.NodeID, -35*day))
+	same, joined, err := agent.Rejoin(ctx(t), c.addr, token, dataDir, info, nil)
+	if err != nil || joined || same.NodeID != id.NodeID {
+		t.Fatalf("35 days after: %v, %v", joined, err)
+	}
+	install(t, dataDir, certExpiring(t, ca, id.NodeID, -91*day))
+	other, joined, err := agent.Rejoin(ctx(t), c.addr, token, dataDir, info, nil)
+	if err != nil || !joined || other.NodeID == id.NodeID {
+		t.Fatalf("91 days after: %v, %v", joined, err)
+	}
+}
+
 func TestExpiredCertificateOnlyRenews(t *testing.T) {
 	c, ca, id, _ := agingCluster(t)
 	expired := certExpiring(t, ca, id.NodeID, -time.Hour)
@@ -163,7 +180,7 @@ func TestExpiredCertificateOnlyRenews(t *testing.T) {
 	if err := renew(ca.Cert, stolen); err == nil {
 		t.Error("renewed without the certificate's key")
 	}
-	if err := c.cp.RemoveNode(context.Background(), id.NodeID); err != nil {
+	if err := c.cp.RemoveNode(context.Background(), id.NodeID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := renew(ca.Cert, expired); status.Code(err) != codes.PermissionDenied {

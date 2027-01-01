@@ -124,10 +124,10 @@ func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState
 			net.PeerSubnets = append(net.PeerSubnets, p.Subnet(peer.Index, peer.Slot))
 		}
 		for _, r := range e.Remote {
-			if st := cp.reports.workloads(r.NodeID)[r.Workload]; st.GetAddress() != "" {
-				net.Records = append(net.Records, &agentv1.MeshRecord{Name: r.Name, Address: st.GetAddress()})
+			if a := cp.reports.address(r.NodeID, r.Workload); a != "" {
+				net.Records = append(net.Records, &agentv1.MeshRecord{Name: r.Name, Address: a})
 				if r.Subdomains {
-					net.Records = append(net.Records, &agentv1.MeshRecord{Name: "*." + r.Name, Address: st.GetAddress()})
+					net.Records = append(net.Records, &agentv1.MeshRecord{Name: "*." + r.Name, Address: a})
 				}
 			}
 		}
@@ -200,20 +200,14 @@ func nonEmptyImages(services []state.Service) []state.Service {
 
 // meshAddressesChanged tells the nodes that share an environment with a node
 // when the address of one of its workloads changed, so their DNS follows.
-func (cp *ControlPlane) meshAddressesChanged(ctx context.Context, nodeID string, before map[string]*agentv1.WorkloadStatus, req *agentv1.ReportStatusRequest) {
-	old, now := map[string]string{}, map[string]string{}
-	for name, w := range before {
-		if w.GetAddress() != "" {
-			old[name] = w.GetAddress()
-		}
-	}
-	for _, w := range req.GetWorkloads() {
-		if w.GetAddress() != "" {
-			now[w.GetName()] = w.GetAddress()
-		}
-	}
-	if maps.Equal(old, now) {
+// before are the addresses known until now.
+func (cp *ControlPlane) meshAddressesChanged(ctx context.Context, nodeID string, before map[string]string) {
+	now := cp.reports.addressesOf(nodeID)
+	if maps.Equal(before, now) {
 		return
+	}
+	if err := cp.store.SaveAddresses(ctx, nodeID, now); err != nil {
+		cp.log.Warn("mesh: record where workloads are reached", "node_id", nodeID, "err", err)
 	}
 	ids, err := cp.store.MeshNeighbours(ctx, nodeID)
 	if err != nil {

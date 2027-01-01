@@ -1577,9 +1577,14 @@ install_node() {
 	keep_address
 	keep_beside
 	write_units
-	if [ ! -f "$AGENT_DATA/node.json" ]; then
+	# One that was removed from Slipway joins anew; any other goes on as it is.
+	# Older releases do not know how.
+	again=""
+	! "$BIN/slip-agent" join -h 2>&1 | grep -q take-over || again=--take-over
+	if [ -n "$again" ] || [ ! -f "$AGENT_DATA/node.json" ]; then
 		step "Joining $SERVER"
-		"$BIN/slip-agent" join --server "$SERVER" --token "$TOKEN" --data-dir "$AGENT_DATA"
+		# shellcheck disable=SC2086 # empty is no argument
+		"$BIN/slip-agent" join $again --server "$SERVER" --token "$TOKEN" --data-dir "$AGENT_DATA"
 	else
 		say "Already joined; upgrading slip-agent."
 	fi

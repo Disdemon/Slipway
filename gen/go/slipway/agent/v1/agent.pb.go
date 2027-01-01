@@ -9569,7 +9569,12 @@ type Workload struct {
 	Site *Site `protobuf:"bytes,33,opt,name=site,proto3" json:"site,omitempty"`
 	// Set for a workload whose requests are recorded. See
 	// docs/adr/0122-following-a-request.md.
-	Trace         *Trace `protobuf:"bytes,34,opt,name=trace,proto3" json:"trace,omitempty"`
+	Trace *Trace `protobuf:"bytes,34,opt,name=trace,proto3" json:"trace,omitempty"`
+	// The name of one of its volumes that has to be on the server already: the
+	// workload is not started without it, as it would begin with no files. Not
+	// part of the spec. See
+	// docs/adr/0131-data-outlives-what-it-was-made-for.md.
+	NeedsVolume   string `protobuf:"bytes,36,opt,name=needs_volume,json=needsVolume,proto3" json:"needs_volume,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9840,6 +9845,13 @@ func (x *Workload) GetTrace() *Trace {
 		return x.Trace
 	}
 	return nil
+}
+
+func (x *Workload) GetNeedsVolume() string {
+	if x != nil {
+		return x.NeedsVolume
+	}
+	return ""
 }
 
 // Trace is how a workload's requests are recorded.
@@ -13519,7 +13531,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x10ProxyCertificate\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\x12\x19\n" +
 	"\bcert_pem\x18\x02 \x01(\tR\acertPem\x12\x17\n" +
-	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\xd7\n" +
+	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\xfa\n" +
 	"\n" +
 	"\bWorkload\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
@@ -13563,7 +13575,8 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"stop_first\x18  \x01(\bR\tstopFirst\x12*\n" +
 	"\x04site\x18! \x01(\v2\x16.slipway.agent.v1.SiteR\x04site\x12-\n" +
-	"\x05trace\x18\" \x01(\v2\x17.slipway.agent.v1.TraceR\x05trace\x1a6\n" +
+	"\x05trace\x18\" \x01(\v2\x17.slipway.agent.v1.TraceR\x05trace\x12!\n" +
+	"\fneeds_volume\x18$ \x01(\tR\vneedsVolume\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"9\n" +

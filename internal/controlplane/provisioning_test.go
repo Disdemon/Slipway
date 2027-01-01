@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -29,11 +31,16 @@ type fakeClouds struct {
 	records  map[string]map[string]any // Cloudflare records by ID
 	nextID   int
 	puts     int
+	noList   bool // cannot list a whole zone
+	// making is how Hetzner takes an order: refuse; lost, which makes it and
+	// says nothing of use; or down, which does not.
+	making string
+	marks  map[string]string // the marker on each server, by its ID
 	cloudflareExtras
 }
 
 func newFakeClouds(t *testing.T) (*fakeClouds, *httptest.Server) {
-	f := &fakeClouds{servers: map[string]bool{}, records: map[string]map[string]any{
+	f := &fakeClouds{servers: map[string]bool{}, marks: map[string]string{}, records: map[string]map[string]any{
 		"foreign": {"id": "foreign", "type": "A", "name": "taken.example.com", "content": "192.0.2.99", "proxied": false},
 	}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
@@ -65,15 +72,39 @@ func (f *fakeClouds) serve(w http.ResponseWriter, r *http.Request) {
 				"prices": []any{map[string]any{"location": "fsn1", "price_monthly": map[string]any{"gross": "4.5100"}}}}}})
 		case path == "/servers" && r.Method == http.MethodPost:
 			var body struct {
-				UserData string `json:"user_data"`
+				UserData string            `json:"user_data"`
+				Labels   map[string]string `json:"labels"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
+			if f.making == "refuse" {
+				w.WriteHeader(http.StatusForbidden)
+				reply(map[string]any{"error": map[string]any{"code": "resource_limit_exceeded", "message": "server limit reached"}})
+				return
+			}
+			if f.making == "down" {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
 			f.userData = body.UserData
 			f.nextID++
 			id := fmt.Sprint(100 + f.nextID)
 			f.servers[id] = true
+			f.marks[id] = body.Labels["slipway-id"]
+			if f.making == "lost" {
+				w.WriteHeader(http.StatusGatewayTimeout)
+				return
+			}
 			reply(map[string]any{"server": map[string]any{"id": 100 + f.nextID, "name": "x", "status": "initializing",
 				"public_net": map[string]any{"ipv4": map[string]any{"ip": "203.0.113.20"}, "ipv6": map[string]any{"ip": "2001:db8:1::/64"}}}})
+		case path == "/servers":
+			found := []any{}
+			for id, mark := range f.marks {
+				if n, err := strconv.Atoi(id); err == nil && f.servers[id] && r.URL.Query().Get("label_selector") == "slipway-id=="+mark {
+					found = append(found, map[string]any{"id": n, "status": "running",
+						"public_net": map[string]any{"ipv4": map[string]any{"ip": "203.0.113.20"}, "ipv6": map[string]any{"ip": "2001:db8:1::/64"}}})
+				}
+			}
+			reply(map[string]any{"servers": found})
 		case strings.HasPrefix(path, "/servers/"):
 			id := strings.TrimPrefix(path, "/servers/")
 			if !f.servers[id] {
@@ -107,10 +138,13 @@ func (f *fakeClouds) serve(w http.ResponseWriter, r *http.Request) {
 			ok(map[string]any{"status": "active"})
 		case path == "/zones":
 			ok(f.zoneList())
+		case path == "/zones/z1/dns_records" && f.noList && !r.URL.Query().Has("name"):
+			w.WriteHeader(http.StatusInternalServerError)
+			reply(map[string]any{"success": false})
 		case path == "/zones/z1/dns_records" && r.Method == http.MethodGet:
 			var out []any
 			for _, rec := range f.records {
-				if rec["name"] == r.URL.Query().Get("name") {
+				if name := r.URL.Query().Get("name"); name == "" || rec["name"] == name {
 					out = append(out, rec)
 				}
 			}
@@ -289,7 +323,7 @@ func TestCloudServerLifecycle(t *testing.T) {
 		if keep {
 			remove = cp.DetachNode
 		}
-		if err := remove(ctx, "n-"+name); err != nil {
+		if err := remove(ctx, "n-"+name, nil); err != nil {
 			t.Fatal(err)
 		}
 		cp.cloudPass(ctx)
@@ -370,6 +404,156 @@ func TestDNSRecords(t *testing.T) {
 	}
 	if st, _ := cp.DNSStatus(ctx); st.Configured {
 		t.Fatal("still configured")
+	}
+}
+
+// What people change at Cloudflare is seen on the next regular look.
+func TestDNSRecordsChangedAtCloudflare(t *testing.T) {
+	ctx := context.Background()
+	f, srv := newFakeClouds(t)
+	now := time.Now()
+	cp := provisioningCP(t, srv, func() time.Time { return now })
+	enrollTestNode(t, cp, "n1")
+	address := func(ip string) {
+		t.Helper()
+		if _, err := cp.store.SetNodeMesh(ctx, "n1", "key", ip+":51820", 64); err != nil {
+			t.Fatal(err)
+		}
+	}
+	address("203.0.113.5")
+	if _, err := cp.store.CreateProject(ctx, "shop", now); err != nil {
+		t.Fatal(err)
+	}
+	put := func(domains ...state.Domain) {
+		t.Helper()
+		if _, _, err := cp.store.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "nginx"},
+			state.ServiceOptions{PinnedNode: "n1", Domains: domains}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const host = "shop.example.com"
+	put(state.Domain{Host: host})
+	if _, err := cp.SaveDNSToken(ctx, "cftok"); err != nil {
+		t.Fatal(err)
+	}
+	edit := func(change func(rec map[string]any)) {
+		t.Helper()
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for id, rec := range f.records {
+			if rec["name"] == host {
+				if change == nil {
+					delete(f.records, id)
+				} else {
+					change(rec)
+				}
+			}
+		}
+	}
+	look := func() HostDNS {
+		t.Helper()
+		now = now.Add(dnsInterval)
+		cp.reconcileDNS(ctx)
+		h, ok := cp.HostDNSStatus(host)
+		if !ok {
+			t.Fatal("nothing known")
+		}
+		return h
+	}
+	is := func(content string, proxied bool) {
+		t.Helper()
+		if r := f.recordsFor(host); len(r) != 1 || r[0]["content"] != content || r[0]["proxied"] != proxied {
+			t.Fatalf("records %+v", r)
+		}
+	}
+
+	// Deleted: it is made again.
+	edit(nil)
+	if h := look(); h.State != DNSManaged {
+		t.Fatalf("%+v", h)
+	}
+	is("203.0.113.5", false)
+
+	// Changed: theirs, also on a pass that does not look, until they delete it.
+	edit(func(r map[string]any) { r["content"] = "192.0.2.1" })
+	for range 2 {
+		if h := look(); h.State != DNSConflict || !strings.Contains(h.Message, "A 192.0.2.1") {
+			t.Fatalf("%+v", h)
+		}
+		cp.reconcileDNS(ctx)
+		if h, _ := cp.HostDNSStatus(host); h.State != DNSConflict {
+			t.Fatalf("%+v", h)
+		}
+	}
+	is("192.0.2.1", false)
+	edit(nil)
+	f.mu.Lock()
+	f.add(map[string]any{"type": "A", "name": host, "content": "192.0.2.2", "proxied": false})
+	f.mu.Unlock()
+	if h := look(); h.State != DNSConflict || !strings.Contains(h.Message, "A 192.0.2.2") {
+		t.Fatalf("made again by hand: %+v", h)
+	}
+	edit(nil)
+	look()
+	is("203.0.113.5", false)
+
+	// Changed to where its server is now: that is what Slipway wants too.
+	edit(func(r map[string]any) { r["content"] = "203.0.113.6" })
+	address("203.0.113.6")
+	if h := look(); h.State != DNSManaged || !slices.Equal(h.Records, []string{"A 203.0.113.6"}) {
+		t.Fatalf("%+v", h)
+	}
+	is("203.0.113.6", false)
+
+	// Only the proxy: a note, and the switch here still works.
+	edit(func(r map[string]any) { r["proxied"] = true })
+	if h := look(); h.State != DNSManaged || !strings.Contains(h.Note, "turned on") {
+		t.Fatalf("%+v", h)
+	}
+	is("203.0.113.6", true)
+	put(state.Domain{Host: host, Proxied: true})
+	if h := look(); h.State != DNSManaged || h.Note != "" {
+		t.Fatalf("%+v", h)
+	}
+	is("203.0.113.6", true)
+
+	// A list that cannot be read changes nothing.
+	edit(nil)
+	f.mu.Lock()
+	f.noList = true
+	f.mu.Unlock()
+	if h := look(); h.State != DNSManaged || len(f.recordsFor(host)) != 0 {
+		t.Fatalf("%+v", h)
+	}
+	f.mu.Lock()
+	f.noList = false
+	f.mu.Unlock()
+	look()
+	is("203.0.113.6", true)
+
+	// Made, but slipd stopped before it wrote that down.
+	records, err := cp.store.DNSRecords(ctx)
+	if err != nil || len(records) != 1 {
+		t.Fatal(records, err)
+	}
+	if err := cp.store.DeleteDNSRecord(ctx, records[0]); err != nil {
+		t.Fatal(err)
+	}
+	if h := look(); h.State != DNSManaged {
+		t.Fatalf("%+v", h)
+	}
+	if again, err := cp.store.DNSRecords(ctx); err != nil || len(again) != 1 || again[0].RecordID != records[0].RecordID {
+		t.Fatalf("%+v, %v", again, err)
+	}
+
+	// A record somebody changed stays when the domain goes.
+	edit(func(r map[string]any) { r["content"] = "192.0.2.3" })
+	look()
+	put()
+	cp.reconcileDNS(ctx)
+	is("192.0.2.3", true)
+	if left, err := cp.store.DNSRecords(ctx); err != nil || len(left) != 0 {
+		t.Fatalf("%+v, %v", left, err)
 	}
 }
 

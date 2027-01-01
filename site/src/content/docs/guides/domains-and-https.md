@@ -186,6 +186,7 @@ slip dns token rm                          # forget the token; records stay at C
 - Slipway changes only records it created, each with the comment "Managed by Slipway". A name that already has a record Slipway did not make is reported as a conflict and left alone.
 - Records are DNS-only by default. Each domain has a switch for Cloudflare's proxy, in the service's Domains tab and in `slipway.toml` (`proxied = [...]`).
 - A server with no known public address gets no records, and the status says so.
+- Slipway looks at its records every 5 minutes. One that was deleted at Cloudflare is made again. One that somebody changed there is left alone, and the domain says so: delete it there, and Slipway sets its own again.
 - Other DNS hosts need records set by hand. The status shows "Not in Cloudflare".
 
 The token's permissions, made at Cloudflare under **My Profile → API Tokens**:

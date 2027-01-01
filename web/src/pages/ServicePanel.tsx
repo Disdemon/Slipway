@@ -303,7 +303,9 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
           {tab === 'settings' && <ServiceSettings s={next} siblings={siblings} onNewest={() => setAction(newest)} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
             title: `Delete ${s.name}?`,
-            body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
+            body: s.database
+              ? <>It stops and is removed from {env}. Its data stays on the server, and Slipway keeps its passwords: you can have it back under Create. A new one called {name} starts empty. Services that refer to it must stop first.</>
+              : <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
             confirm: `Delete ${s.name}`,
             danger: true,
             run: async () => {
@@ -1292,7 +1294,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-500/25 px-4 py-3 text-sm">
             <div>
               <div className="font-medium">Delete {s.name}</div>
-              <div className="text-xs text-zinc-500">Stops it and removes it from {s.environment}. Volumes are kept.</div>
+              <div className="text-xs text-zinc-500">Stops it and removes it from {s.environment}. {s.database ? 'Its data is kept.' : 'Volumes are kept.'}</div>
             </div>
             <Button variant="danger" size="sm" onClick={onDelete}><Icon name="trash" className="size-3.5" /> Delete service</Button>
           </div>

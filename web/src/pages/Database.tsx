@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type Service, type VolumeBackup } from '../api'
+import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type LeftDatabase, type Service, type VolumeBackup } from '../api'
 import { dayClock, exact } from '../clock'
 import { Contents } from '../Contents'
-import { isStorage, references } from '../cluster'
+import { isStorage, references, useCluster } from '../cluster'
 import { staged } from '../held'
 import { EngineMark, ServiceTile } from '../logos'
 import { useResource } from '../live'
@@ -68,6 +68,7 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const storage = useResource(['backup-storage'], api.backupStorage)
+  const left = useResource(['left-databases', project, env], () => api.leftDatabases(project, env))
   const e = engines.find((x) => x.id === engine)!
 
   const pick = (id: Engine) => {
@@ -94,6 +95,7 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
   return (
     <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={engine === 'garage' ? 'folder' : 'database'} className="size-5 text-zinc-400" />{engine === 'garage' ? 'Create file storage' : 'Create a database'}</span>} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
+        {!!left.data?.length && <LeftDatabases list={left.data} project={project} env={env} taken={taken} onDone={(svc) => { onClose(); onCreated(svc) }} />}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Engine">
           {engines.map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={engine === x.id} onClick={() => pick(x.id)}
@@ -127,6 +129,47 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
         </div>
       </form>
     </Modal>
+  )
+}
+
+// LeftDatabases offers the deleted databases whose data is still on a server.
+function LeftDatabases({ list, project, env, taken, onDone }: { list: LeftDatabase[]; project: string; env: string; taken: string[]; onDone: (name: string) => void }) {
+  const cluster = useCluster()
+  const nodes = cluster.data?.nodes ?? []
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [on, setOn] = useState<Record<string, string>>({})
+  const use = async (d: LeftDatabase) => {
+    let name = d.name
+    for (let i = 2; taken.includes(name); i++) name = `${d.name.slice(0, 29)}-${i}`
+    setBusy(d.id)
+    setError('')
+    try {
+      await api.useLeftDatabase(project, env, d.id, name, d.node_id ? '' : on[d.id])
+      onDone(name)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy('')
+    }
+  }
+  return (
+    <div className="space-y-2.5 rounded-xl border border-line px-4 py-3 text-sm">
+      <p className="text-xs text-zinc-400">The data of a database you deleted is still there. Use it with its passwords, or make a new, empty one below.</p>
+      {list.map((d) => (
+        <div key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <EngineMark engine={d.database.engine as Engine} className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1 basis-40"><span className="font-medium">{d.name}</span> <span className="text-xs text-zinc-500">{d.database.version}, deleted <Time iso={d.deleted_at} /></span></span>
+          {!d.node_id && (
+            <select aria-label={`The server with the data of ${d.name}`} value={on[d.id] ?? ''} onChange={(e) => setOn({ ...on, [d.id]: e.target.value })} className="h-8 rounded-lg border border-line bg-raised px-2 text-xs text-zinc-100 outline-none focus:border-accent">
+              <option value="">Which server has it?</option>
+              {nodes.map((n) => <option key={n.id} value={n.id}>{n.hostname}</option>)}
+            </select>
+          )}
+          <Button type="button" size="sm" busy={busy === d.id} disabled={!!busy || (!d.node_id && !on[d.id])} onClick={() => use(d)}>Use its data</Button>
+        </div>
+      ))}
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
   )
 }
 

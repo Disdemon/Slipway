@@ -277,6 +277,9 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 		}
 		return "", fmt.Errorf("pull %s: %w", image, err)
 	}
+	if err := w.claimVolumes(ctx, spec); err != nil {
+		return "", err
+	}
 
 	// A first deploy, with nothing serving, may wait out restarts.
 	patient := !slices.ContainsFunc(old, docker.Container.Running)
