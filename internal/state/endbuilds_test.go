@@ -156,6 +156,22 @@ func TestBuildsGoToBuildersThatAreConnected(t *testing.T) {
 	}
 }
 
+// A build whose server is back stays there, however busy it is.
+func TestBuildStaysOnAServerThatIsBack(t *testing.T) {
+	s := openStore(t)
+	buildsOn(t, s, "n1", "n2")
+	if _, err := s.Pool().Exec(ctx, "UPDATE services SET node_id = NULL, pinned_node_id = NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if swept := sweep(t, s, OfflineBuilders{Offline: []string{"n1", "n2"}}, t0); len(swept) != 1 || swept[0].MovedTo != "" {
+		t.Fatalf("both offline: %+v", swept)
+	}
+	if swept := sweep(t, s, OfflineBuilders{}, t0); len(swept) != 1 || swept[0].MovedTo != "" ||
+		lastBuild(t, s).Message != "" || !slices.Equal(building(t, s, "n1"), []int{1}) {
+		t.Fatalf("they are back: %+v, build %+v", swept, lastBuild(t, s))
+	}
+}
+
 // A server that is not on the mesh cannot get an image from another.
 func TestBuildStaysOnAServerOffTheMesh(t *testing.T) {
 	s := openStore(t)

@@ -80,6 +80,7 @@ type ListProps = {
   onOpen: (key: string | null) => void
   onRollback?: (d: Deploy) => void
   onDiagnose?: (d: Deploy) => void
+  onCancel?: (b: Build) => void
   // broken says that what runs now does not work.
   broken?: boolean
   // few shows that many older ones and no more, on the overview.
@@ -87,7 +88,7 @@ type ListProps = {
 }
 
 // Deployments is what runs now, and what came before it.
-export function Deployments({ service: s, deploys, builds, open, onOpen, onRollback, onDiagnose, broken, few }: ListProps) {
+export function Deployments({ service: s, deploys, builds, open, onOpen, onRollback, onDiagnose, onCancel, broken, few }: ListProps) {
   const [all, setAll] = useState(false)
   const entries = useMemo(() => entriesOf(deploys, builds), [deploys, builds])
   const current = s.deploy.number
@@ -98,7 +99,7 @@ export function Deployments({ service: s, deploys, builds, open, onOpen, onRollb
   const before = older.find((e) => e.deploy?.status === 'succeeded')
   const row = (e: Entry) => (
     <Row key={e.key} e={e} service={s} current={current} broken={broken} before={e === before} open={open === e.key} onToggle={() => onOpen(open === e.key ? null : e.key)}
-      onRollback={onRollback} onDiagnose={onDiagnose} />
+      onRollback={onRollback} onDiagnose={onDiagnose} onCancel={onCancel} />
   )
   if (entries.length === 0) {
     return <div className="rounded-xl border border-dashed border-line-strong px-4 py-10 text-center text-sm text-zinc-400">Nothing deployed yet.</div>
@@ -118,7 +119,7 @@ export function Deployments({ service: s, deploys, builds, open, onOpen, onRollb
   )
 }
 
-function Row({ e, service: s, current, broken, before, open, onToggle, onRollback, onDiagnose }: {
+function Row({ e, service: s, current, broken, before, open, onToggle, onRollback, onDiagnose, onCancel }: {
   e: Entry
   service: Service
   current: number
@@ -128,6 +129,7 @@ function Row({ e, service: s, current, broken, before, open, onToggle, onRollbac
   onToggle: () => void
   onRollback?: (d: Deploy) => void
   onDiagnose?: (d: Deploy) => void
+  onCancel?: (b: Build) => void
 }) {
   const { deploy: d, build: b } = e
   const [tone, state] = stateOf(e, current, s, broken)
@@ -154,6 +156,7 @@ function Row({ e, service: s, current, broken, before, open, onToggle, onRollbac
           </div>
           {failure && !refused && <p className="mt-1.5 line-clamp-2 text-xs text-rose-300">{d?.scan === 'stopped' ? `${capital(failure)}.` : failure}</p>}
           {d?.status === 'pending' && d.scan === 'waiting' && <p className="mt-1.5 text-xs text-zinc-400">Looking for known holes in its image before it goes live.</p>}
+          {b?.message && !d && (b.status === 'queued' || b.status === 'canceled') && <p className="mt-1.5 line-clamp-2 text-xs text-zinc-400">{capital(b.message)}</p>}
           {refused && (
             <div className="mt-1.5 space-y-1.5 text-xs [overflow-wrap:anywhere]">
               <p className="text-rose-300">{refused.what}</p>
@@ -176,6 +179,9 @@ function Row({ e, service: s, current, broken, before, open, onToggle, onRollbac
         <div className="relative flex shrink-0 items-center gap-1">
           {d?.scan === 'stopped' && d.status === 'failed' && (
             <Link to={securityPath(s, d.number)} className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-2.5 text-xs font-medium text-zinc-100 hover:bg-hover"><Icon name="shield" className="size-3.5" />See holes</Link>
+          )}
+          {onCancel && b && !d && (working(b) || b.status === 'waiting') && (
+            <Button variant="ghost" size="sm" onClick={() => onCancel(b)} title={`End build #${b.number} and deploy nothing`}><Icon name="x" className="size-3.5" /> <span className="max-sm:sr-only">Cancel build</span></Button>
           )}
           {onDiagnose && d?.status === 'failed' && d.scan !== 'stopped' && (
             <Button variant="ghost" size="sm" onClick={() => onDiagnose(d)} title={`Ask the AI why deploy #${d.number} failed`}><Icon name="sparkle" className="size-3.5" /> <span className="max-sm:sr-only">Diagnose</span></Button>

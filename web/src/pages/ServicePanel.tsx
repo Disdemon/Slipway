@@ -37,7 +37,7 @@ import { canFollow } from '../traces'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
 
-type Action = { title: string; body: ReactNode; confirm: string; danger?: boolean; run: () => Promise<void> }
+type Action = { title: string; body: ReactNode; confirm: string; close?: string; danger?: boolean; run: () => Promise<void> }
 
 // ServicePanel is a service's page, opened beside the canvas.
 export function ServicePanel({ project, env, name, tab: asked, siblings, onClose }: {
@@ -162,6 +162,18 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
     },
   })
 
+  const onCancel = !deploy ? undefined : (b: Build) => setAction({
+    title: `Cancel build #${b.number}?`,
+    body: <>Nothing is deployed. {s.spec.image ? `${s.name} keeps running what it runs now.` : `${s.name} has nothing to run until a build succeeds.`}</>,
+    confirm: 'Cancel build',
+    close: 'Keep it',
+    danger: true,
+    run: async () => {
+      await api.cancelBuild(project, env, name, b.number)
+      toast(`Canceled build #${b.number}`)
+    },
+  })
+
   return shell(
     <>
       <header className="shrink-0 space-y-4 border-b border-line px-4 pt-5 sm:px-6">
@@ -258,11 +270,11 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
       <div className={`@container min-h-0 flex-1 overflow-y-auto ${wideTabs.includes(tab) ? '' : '[&>*]:max-w-[96rem]'}`}>
         {tab === 'overview' && (s.database
           ? <DatabaseOverview key={s.id} s={s} siblings={siblings} onChanged={res.reload} go={go} />
-          : <AppOverview key={s.id} s={s} siblings={siblings} nodes={nodes} deploys={deploys} builds={builds} health={health} plan={plan} open={opened} onOpen={setOpened} go={go} onRollback={onRollback} onDiagnose={onDiagnose} />)}
+          : <AppOverview key={s.id} s={s} siblings={siblings} nodes={nodes} deploys={deploys} builds={builds} health={health} plan={plan} open={opened} onOpen={setOpened} go={go} onRollback={onRollback} onDiagnose={onDiagnose} onCancel={onCancel} />)}
         {tab === 'deployments' && (
           <div className="p-4 sm:p-6">
             <Deployments service={s} deploys={deploys} builds={builds} open={opened === undefined ? openBuild(builds) : opened} onOpen={setOpened}
-              broken={health.tone === 'bad'} onDiagnose={onDiagnose} onRollback={onRollback} />
+              broken={health.tone === 'bad'} onDiagnose={onDiagnose} onRollback={onRollback} onCancel={onCancel} />
           </div>
         )}
         <Fragment key={renewed}>
@@ -305,7 +317,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
 
       {duplicating && <Duplicate s={s} onClose={() => setDuplicating(false)} />}
       {action && (
-        <Confirm title={action.title} body={action.body} confirm={action.confirm} danger={action.danger}
+        <Confirm title={action.title} body={action.body} confirm={action.confirm} close={action.close} danger={action.danger}
           onConfirm={async () => {
             await action.run()
             res.reload()
@@ -859,6 +871,39 @@ const ciMinWaits = [30, 60, 120, 180, 300, 600, 900]
 
 const ciMinWaitLabel = (s: number) => (s < 60 || s % 60 ? `${s} seconds` : s === 60 ? '1 minute' : ciLimitLabel(s))
 
+// BuildLimit sets how long a build may take.
+function BuildLimit({ s }: { s: Service }) {
+  const canEdit = useCan('developer')
+  const [limit, setLimit] = useState(s.git?.timeout_seconds || 3600)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async (seconds: number) => {
+    setBusy(true)
+    setError('')
+    try {
+      const view = await api.setBuildLimit(s.project, s.environment ?? '', s.name, seconds)
+      setLimit(view.git?.timeout_seconds || 3600)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!canEdit) return <span>A build may take {ciLimitLabel(limit)}.</span>
+  return (
+    <div className="space-y-1.5">
+      <label className="flex items-center gap-2">
+        Stop a build after
+        <select value={limit} disabled={busy} onChange={(e) => save(Number(e.target.value))}
+          className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-zinc-100">
+          {[...new Set([...ciLimits, limit])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{ciLimitLabel(v)}</option>)}
+        </select>
+      </label>
+      {error && <div className="text-xs text-rose-300">{error}</div>}
+    </div>
+  )
+}
+
 // WaitForCI sets whether a pushed commit deploys only once its CI passed.
 function WaitForCI({ s }: { s: Service }) {
   const canEdit = useCan('developer')
@@ -1120,6 +1165,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
               {row('Repository', mono(s.git.repository))}
               {row('Branch', mono(s.git.branch || 'main'))}
               {row('Build', <BuildWith git={s.git} />)}
+              {row('Time limit', <BuildLimit key={s.git.timeout_seconds} s={s} />)}
               {row('Image', mono(s.spec.image || '—'))}
               {row('On push', <OnPush s={s} />)}
               {s.git.repository !== 'upload' && row('Watch paths', <WatchPaths key={(s.git.watch ?? []).join('\n')} s={s} />)}

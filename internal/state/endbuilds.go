@@ -253,6 +253,9 @@ func (s *PostgresStore) sweepBuild(ctx context.Context, serviceID string, number
 		if err != nil {
 			return err
 		}
+		if node != nil && !slices.Contains(offline.Offline, *node) {
+			to = *node // it is back
+		}
 		message := ""
 		if slices.Contains(offline.Offline, to) {
 			if node != nil {

@@ -142,7 +142,7 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 			fmt.Fprintln(stdout, "Nothing was deployed; the service keeps running what it ran before.")
 			return errors.New("build failed")
 		case "canceled":
-			fmt.Fprintf(stdout, "%s was canceled: %s\n", ref, orDash(b.Message))
+			fmt.Fprintf(stdout, "%s was canceled: %s\n", ref, orDash(strings.TrimPrefix(b.Message, "canceled ")))
 			return nil
 		case "ci_failed":
 			fmt.Fprintf(stdout, "%s was not built: %s\n", ref, orDash(b.Message))
