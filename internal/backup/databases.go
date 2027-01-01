@@ -268,7 +268,7 @@ func (r *Runner) load(ctx context.Context, id string, engineName string, f *os.F
 		return note, err
 	}
 	tr := tar.NewReader(f)
-	var done, failed, notes []string
+	var done, notes []string
 	var errs []error
 	for {
 		h, err := tr.Next()
@@ -286,7 +286,7 @@ func (r *Runner) load(ctx context.Context, id string, engineName string, f *os.F
 		}
 		note, err := r.loadOne(ctx, id, engineName, []string{"restore", name, connTo(name)}, tr, h.Size)
 		if err != nil {
-			failed, errs = append(failed, name), append(errs, fmt.Errorf("the database %s: %w", name, err))
+			errs = append(errs, fmt.Errorf("the database %s: %w", name, err))
 			if ctx.Err() != nil {
 				break
 			}

@@ -513,7 +513,7 @@ check_system() {
 	if supported_os "$id"; then
 		found ok "$name is supported"
 	else
-		found problem "$name is not supported: Slipway supports Ubuntu 22.04 and 24.04 and Debian 12"
+		found problem "$name is not supported: Slipway supports Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13"
 	fi
 	if arch >/dev/null; then found ok "the processor is $(arch)"; else found problem "the processor is $(uname -m); Slipway runs on amd64 and arm64"; fi
 	if command -v systemctl >/dev/null 2>&1; then found ok "systemd is here"; else found problem "this server has no systemd"; fi

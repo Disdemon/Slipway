@@ -249,7 +249,7 @@ mongo_tx() {
 retry 90 "shop/docs never took a transaction through its MONGO_URL" mongo_tx
 
 echo "--- the server says what system it runs and which updates there are"
-api POST "/api/v1/nodes/$node1/updates/check" | grep -q '"name":"Ubuntu 24.04.*"control_plane":true.*"packages":' ||
+api POST "/api/v1/nodes/$node1/updates/check" | grep -q "\"name\":\"Ubuntu $(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' /etc/os-release).*\"control_plane\":true.*\"packages\":" ||
 	fail "looking for system updates on this server"
 
 echo "--- a build on one server runs on the other"
