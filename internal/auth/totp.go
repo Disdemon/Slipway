@@ -91,15 +91,19 @@ func (s *Service) EnableTOTP(ctx context.Context, u state.User, secret, code str
 	if err != nil || len(raw) != secretBytes {
 		return nil, fmt.Errorf("%w: that is not a secret Slipway made; start the setup again", state.ErrInvalid)
 	}
-	keys := []string{"totp:" + u.ID}
-	if s.limited(keys...) {
-		return nil, ErrRateLimited
+	if u.SignInMethod == state.SignInToken {
+		// Whoever has a token could otherwise lock its member out.
+		return nil, fmt.Errorf("%w: turn on two-factor sign-in in the dashboard; an API token cannot", ErrForbidden)
+	}
+	undo, err := s.attempt(codeLimit(u))
+	if err != nil {
+		return nil, err
 	}
 	step, ok := matchTOTP(raw, code, s.now())
 	if !ok {
-		s.fail(keys...)
 		return nil, ErrBadCode
 	}
+	undo()
 	codes, hashes, err := newRecoveryCodes()
 	if err != nil {
 		return nil, err
@@ -113,8 +117,8 @@ func (s *Service) EnableTOTP(ctx context.Context, u state.User, secret, code str
 
 // DisableTOTP turns two-factor sign-in off for u, given its password and a
 // code (or a recovery code), so that a session left open is not enough.
-func (s *Service) DisableTOTP(ctx context.Context, u state.User, password, code string) error {
-	if err := s.reauth(ctx, u, password, code); err != nil {
+func (s *Service) DisableTOTP(ctx context.Context, u state.User, password, code string, c Client) error {
+	if err := s.reauth(ctx, u, password, code, c); err != nil {
 		return err
 	}
 	if err := s.store.DisableTOTP(ctx, u.ID); err != nil {
@@ -126,8 +130,8 @@ func (s *Service) DisableTOTP(ctx context.Context, u state.User, password, code 
 
 // NewRecoveryCodes replaces u's recovery codes, given its password and a
 // code, and returns the new ones, shown this once.
-func (s *Service) NewRecoveryCodes(ctx context.Context, u state.User, password, code string) ([]string, error) {
-	if err := s.reauth(ctx, u, password, code); err != nil {
+func (s *Service) NewRecoveryCodes(ctx context.Context, u state.User, password, code string, c Client) ([]string, error) {
+	if err := s.reauth(ctx, u, password, code, c); err != nil {
 		return nil, err
 	}
 	codes, hashes, err := newRecoveryCodes()
@@ -152,27 +156,35 @@ func (s *Service) TOTPStatus(ctx context.Context, u state.User) (TOTPStatus, err
 
 // reauth checks u's password and second factor again, for a change to the
 // second factor itself.
-func (s *Service) reauth(ctx context.Context, u state.User, password, code string) error {
+func (s *Service) reauth(ctx context.Context, u state.User, password, code string, c Client) error {
 	if !u.TOTP {
 		return fmt.Errorf("%w: two-factor sign-in is off", state.ErrConflict)
 	}
-	keys := []string{"totp:" + u.ID}
-	if s.limited(keys...) {
-		return ErrRateLimited
+	undo, err := s.attempt(codeLimit(u))
+	if err != nil {
+		return err
 	}
-	if !s.verify(u.PasswordHash, password) {
-		s.fail(keys...)
+	ok, err := s.verify(ctx, u.PasswordHash, password)
+	if err == nil && !ok {
 		return ErrInvalidCredentials
 	}
-	return s.secondFactor(ctx, u, code, keys)
+	undo()
+	if err != nil {
+		return err
+	}
+	return s.secondFactor(ctx, u, code, c)
 }
+
+// codeLimit counts a member's wrong codes, from anywhere. Who gets as far as a
+// code knows the password.
+func codeLimit(u state.User) limit { return limit{"code:" + u.ID, maxFailures} }
 
 // secondFactor checks the code for a user who gave the right password:
 // nothing when they have neither an authenticator app nor a passkey; else
 // a code from the app, once per 30 seconds, or a recovery code, once.
 // Without a code it fails with a *SecondFactorError, saying whether a
 // passkey can confirm the sign-in instead (LoginWithPasskey).
-func (s *Service) secondFactor(ctx context.Context, u state.User, code string, keys []string) error {
+func (s *Service) secondFactor(ctx context.Context, u state.User, code string, c Client) error {
 	if !u.TOTP && u.Passkeys == 0 {
 		return nil
 	}
@@ -180,8 +192,11 @@ func (s *Service) secondFactor(ctx context.Context, u state.User, code string, k
 	if code == "" || !u.TOTP {
 		return &SecondFactorError{TOTP: u.TOTP, Passkey: u.Passkeys > 0, userID: u.ID}
 	}
+	undo, err := s.attemptAs(ctx, u.Email, codeLimit(u), c)
+	if err != nil {
+		return err
+	}
 	if len(code) > maxCodeInput {
-		s.fail(keys...)
 		return ErrBadCode
 	}
 	if step, ok := matchTOTP(u.TOTPSecret, code, s.now()); ok {
@@ -190,6 +205,7 @@ func (s *Service) secondFactor(ctx context.Context, u state.User, code string, k
 			return err
 		}
 		if fresh {
+			undo()
 			return nil
 		}
 	} else if norm := normalizeRecovery(code); norm != "" {
@@ -198,12 +214,12 @@ func (s *Service) secondFactor(ctx context.Context, u state.User, code string, k
 			return err
 		}
 		if used {
+			undo()
 			s.log.Warn("signed in with a recovery code", "email", u.Email)
 			return nil
 		}
 	}
-	s.fail(keys...)
-	s.log.Info("wrong two-factor code", "email", u.Email)
+	s.log.Info("wrong two-factor code", "email", u.Email, "address", c.Address)
 	return ErrBadCode
 }
 

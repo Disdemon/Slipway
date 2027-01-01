@@ -19,6 +19,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/netguard"
 )
 
 const (
@@ -67,7 +68,8 @@ func permanent(err error) bool {
 }
 
 var drainClient = &http.Client{
-	Timeout: drainTimeout,
+	Timeout:   drainTimeout,
+	Transport: netguard.Transport(netguard.NoMetadata),
 	// Lines go where the user said, not where the endpoint points.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }

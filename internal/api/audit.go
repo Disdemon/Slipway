@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/auth"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -357,7 +358,13 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 				p, signedIn = q, true
 			}
 		}
+		if !signedIn && r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, strangerBody)
+		}
 		body := auditBody(r)
+		if !signedIn {
+			body = strangerDetails(body)
+		}
 		// A member is named by email, looked up before a removal.
 		member := ""
 		if strings.HasPrefix(action, "member.") {
@@ -382,6 +389,7 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 		}()
 
 		client := clientOf(r)
+		client.UserAgent = cut(client.UserAgent, 500)
 		e := state.AuditEntry{Action: action, Address: client.Address, UserAgent: client.UserAgent, Status: sw.status,
 			Project: r.PathValue("project"), Environment: r.PathValue("environment")}
 		if sw.status == 0 {
@@ -435,11 +443,9 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 		for k, v := range note.details {
 			details[k] = v
 		}
-		if q := r.URL.Query(); len(q) > 0 && r.Method == http.MethodGet {
+		if q := r.URL.Query(); len(q) > 0 && r.Method == http.MethodGet && signedIn {
 			details["query"] = redact(anyMap(q), false)
 		}
-		e.Details, _ = json.Marshal(details)
-
 		switch {
 		case !signedIn && note.who != nil:
 			// A sign-in with no email in its body names who it was for.
@@ -462,6 +468,16 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 				e.ActorKind = state.ActorUser
 			}
 		}
+		if !signedIn && e.Status >= 400 {
+			ok, leftOut := s.refusals.room(auth.Network(client.Address), time.Now())
+			if !ok {
+				return
+			}
+			if leftOut > 0 {
+				details["left_out"] = leftOut
+			}
+		}
+		e.Details, _ = json.Marshal(details)
 		s.cp.RecordAudit(r.Context(), e)
 		if aborted {
 			panic(http.ErrAbortHandler)

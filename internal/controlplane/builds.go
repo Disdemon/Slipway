@@ -91,7 +91,9 @@ func (cp *ControlPlane) prepareGit(ctx context.Context, project, env, name strin
 	}
 	if token == "" {
 		var id string
-		if existing != nil && opts.GitToken == nil {
+		// The token it has is for the repository it was given for, and goes
+		// to no other.
+		if existing != nil && opts.GitToken == nil && existing.Git != nil && existing.Git.Repository == git.Repository {
 			id = existing.ID
 		}
 		if token, err = cp.gitToken(ctx, id, git); err != nil {

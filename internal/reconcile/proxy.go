@@ -38,7 +38,7 @@ const LabelProxy = "slipway.proxy"
 const (
 	DefaultProxyImage   = "caddy:2.11.9"
 	DefaultProxyName    = "slipway-proxy"
-	DefaultProxyVolume  = "slipway-proxy-data"
+	DefaultProxyVolume  = workload.ProxyVolume
 	DefaultProxyNetwork = "slipway"
 )
 

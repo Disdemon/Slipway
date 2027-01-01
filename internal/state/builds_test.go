@@ -190,6 +190,16 @@ func TestBuildLifecycle(t *testing.T) {
 	if _, _, err := s.BuildToken(ctx, "n2", "default-web", 1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("token for another node: %v", err)
 	}
+	// A build of another repository than the token is for does not get it.
+	if _, err := s.pool.Exec(ctx, `UPDATE builds SET source = jsonb_set(source, '{repository}', '"https://evil.example/a/b.git"') WHERE service_id = $1`, svc.ID); err != nil {
+		t.Fatal(err)
+	}
+	if tok, _, err := s.BuildToken(ctx, "n1", "default-web", 1); err != nil || tok != "" {
+		t.Fatalf("a token for another repository: %q %v", tok, err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE builds SET source = jsonb_set(source, '{repository}', to_jsonb($2::text)) WHERE service_id = $1`, svc.ID, svc.Git.Repository); err != nil {
+		t.Fatal(err)
+	}
 
 	// Running: the log is kept.
 	out, err := s.UpdateBuild(ctx, "n1", "default-web", 1, BuildUpdate{Status: BuildRunning, Log: "step 1\n", LogSize: 7}, t0)
@@ -324,4 +334,65 @@ func TestSucceededBuildThatIsNotLatest(t *testing.T) {
 	if err != nil || !out.Settled || out.Deployed || out.NotDeployed != "build #3 is newer" || out.Build.Message != "not deployed: build #3 is newer" {
 		t.Fatalf("outcome %+v %v", out, err)
 	}
+}
+
+// A service's git token is for the repository it was given for.
+func TestGitTokenStaysWithItsRepository(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, _, err := s.SetBuilder(ctx, "n1", &BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	spec := workload.Spec{Name: "web"}
+	svc, err := putGit(t, s, spec, GitSource{Repository: "https://github.com/acme/web"}, strPtr("ghp_x"), "")
+	if err != nil || !svc.GitTokenSet {
+		t.Fatalf("%+v %v", svc, err)
+	}
+	if svc, err = putGit(t, s, spec, GitSource{Repository: "https://github.com/acme/web.git", Branch: "dev"}, nil, ""); err != nil || !svc.GitTokenSet {
+		t.Fatalf("another branch loses the token: %v", err)
+	}
+	if svc, err = putGit(t, s, spec, GitSource{Repository: "https://evil.example/acme/web"}, nil, ""); err != nil || svc.GitTokenSet {
+		t.Fatalf("another repository keeps the token: %v", err)
+	}
+	if tok, err := s.GitToken(ctx, svc.ID); err != nil || tok != "" {
+		t.Fatalf("token %q %v", tok, err)
+	}
+}
+
+// Images Slipway built, and the files of what was deleted, stay with their
+// project.
+func TestProjectsKeepApart(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	for _, p := range []string{"shop", "shop-staging"} {
+		if _, err := s.CreateProject(ctx, p, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	foreign := workload.Spec{Name: "web", Image: "slipway.local/shop-staging-api:b1-abc"}
+	if _, _, err := s.PutService(ctx, "shop", "", foreign, ServiceOptions{}, t0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("ran another project's image: %v", err)
+	}
+	put(t, s, "shop", workload.Spec{Name: "web", Image: "nginx"}, "")
+	if _, _, err := s.SetImage(ctx, "shop", "", "web", foreign.Image, t0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("changed to another project's image: %v", err)
+	}
+
+	files := workload.Spec{Name: "files", Image: "nginx", Volumes: []workload.Volume{{Name: "data", Path: "/data"}}}
+	put(t, s, "shop-staging", files, "")
+	if _, err := s.DeleteProject(ctx, "shop-staging", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateEnvironment(ctx, "shop", "staging", "", t0); err != nil {
+		t.Fatal(err)
+	}
+	files.Name = "other"
+	if _, _, err := s.PutService(ctx, "shop", "staging", files, ServiceOptions{}, t0); !errors.Is(err, ErrConflict) {
+		t.Errorf("took over a deleted project's files: %v", err)
+	}
+	// The same project, made again, has its files as before.
+	if _, err := s.CreateProject(ctx, "shop-staging", t0); err != nil {
+		t.Fatal(err)
+	}
+	put(t, s, "shop-staging", files, "")
 }

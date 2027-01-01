@@ -734,3 +734,27 @@ func TestTheCertificatesComeAlong(t *testing.T) {
 		t.Errorf("files = %v", files)
 	}
 }
+
+// The other platform's folder can hold anything: only ordinary files of a
+// size a route can have are read.
+func TestReadsOnlyOrdinaryFiles(t *testing.T) {
+	dir := t.TempDir()
+	good, large := filepath.Join(dir, "a.yml"), filepath.Join(dir, "b.yml")
+	if err := os.WriteFile(good, []byte("x: 1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(large, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(large, 17<<20); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := readTheirs(good); err != nil || string(b) != "x: 1" {
+		t.Errorf("%q %v", b, err)
+	}
+	for _, odd := range []string{large, dir} {
+		if _, err := readTheirs(odd); !errors.Is(err, errOdd) {
+			t.Errorf("%s: %v", odd, err)
+		}
+	}
+}

@@ -419,7 +419,7 @@ function SMTPForm({ current, onDone, onCancel }: { current?: SMTPSettings; onDon
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="User name"><Input mono value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" placeholder="often an API key name" /></Field>
         <Field label="Password"><Input mono type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password"
-          placeholder={current?.password_set && username === current.username ? 'unchanged' : ''} /></Field>
+          placeholder={current?.password_set && username === current.username && host.trim().toLowerCase() === current.host?.toLowerCase() ? 'unchanged' : ''} /></Field>
       </div>
       <Field label="From" hint="The sender alerts come from. Your provider may require a verified domain.">
         <Input required value={from} onChange={(e) => setFrom(e.target.value)} placeholder="Slipway <alerts@example.com>" />

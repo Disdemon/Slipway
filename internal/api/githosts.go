@@ -1,7 +1,6 @@
 package api
 
 import (
-	"io"
 	"net/http"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
@@ -50,9 +49,8 @@ func (s *server) gitConnectionRepositories(w http.ResponseWriter, r *http.Reques
 
 // gitHook takes a delivery to a service's webhook, from any git host.
 func (s *server) gitHook(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
-	if err != nil {
-		writeError(w, http.StatusRequestEntityTooLarge, "the payload is too large")
+	body, ok := s.hookBody(w, r, controlplane.HookService, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	res := s.cp.GitHook(r.Context(), r.PathValue("id"), r.Header, body)
@@ -62,9 +60,8 @@ func (s *server) gitHook(w http.ResponseWriter, r *http.Request) {
 // gitConnectionHook takes a delivery to a webhook Slipway added through a
 // git connection.
 func (s *server) gitConnectionHook(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
-	if err != nil {
-		writeError(w, http.StatusRequestEntityTooLarge, "the payload is too large")
+	body, ok := s.hookBody(w, r, controlplane.HookConnection, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	res := s.cp.GitConnectionHook(r.Context(), r.PathValue("id"), r.Header, body)

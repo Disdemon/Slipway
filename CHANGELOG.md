@@ -40,6 +40,33 @@ Good to know:
   tests. It already fetched the list of community apps. Admins can turn off each of them
   in **Settings → Templates**.
 
+### Security
+
+Somebody on your team could do more than their role allows, and a visitor could lock members
+out of the dashboard. If others than you can sign in to your Slipway, upgrade soon.
+
+We went through the published security holes of platforms like this one and looked for each of
+them in Slipway. These were real, and are closed:
+
+- **Saved secrets could be sent elsewhere.** A Developer could point a service at another git
+  server and have its saved token sent there. An Admin could do the same with the mail
+  password, a catalogue's token and a sign-in provider's secret. A secret now goes only
+  to the address it was given for.
+- **An Admin could become the Owner**, by adding a sign-in provider of their own. Only the
+  Owner can add an OpenID Connect provider now.
+- **Projects could reach into each other.** An image with the right labels passed for another
+  project's database, an image built for one project ran in another, and a project called
+  `proxy` could read the certificates' keys.
+- **A repository's address could lead into the server**, to programs that answer only there or
+  to the cloud's own credentials.
+- **Guessing at once got past the limit**, and guessing wrong on purpose kept a member out.
+- **A removed member kept an open terminal** until they closed it.
+- **Viewers could read Compose files**, passwords included.
+- **Strangers could fill the audit log** or use up memory with webhooks that lead nowhere.
+
+We found these ourselves and know of nobody who used them. What Slipway protects, and how, is
+on [Security](https://disdemon.github.io/Slipway/operations/security/).
+
 ### Move in
 
 - **Move from Dokploy or Coolify on the server you have.** Install Slipway beside it with

@@ -55,7 +55,7 @@ func (f *ssoFake) DeleteSSOProvider(_ context.Context, _ state.User, id string) 
 	return nil
 }
 
-func (f *ssoFake) StartSSO(_ context.Context, id, base, next string) (string, string, error) {
+func (f *ssoFake) StartSSO(_ context.Context, id, base, next string, _ auth.Client) (string, string, error) {
 	if id != "github" {
 		return "", "", auth.ErrSSOFailed
 	}
@@ -74,7 +74,7 @@ func (f *ssoFake) FinishSSO(_ context.Context, id, base, flow, cookie, code stri
 		auth.SSOResult{Provider: id, Email: owner.Email}, nil
 }
 
-func (f *ssoFake) BeginPasskeyLogin(base string) (auth.PasskeyChallenge, error) {
+func (f *ssoFake) BeginPasskeyLogin(base string, _ auth.Client) (auth.PasskeyChallenge, error) {
 	if !auth.PasskeysAvailable(base) {
 		return auth.PasskeyChallenge{}, auth.ErrPasskeysUnavailable
 	}

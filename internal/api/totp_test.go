@@ -37,7 +37,7 @@ func (f *fakeAuth) EnableTOTP(_ context.Context, _ state.User, secret, code stri
 	return []string{"aaaa-bbbb-cccc"}, nil
 }
 
-func (f *fakeAuth) DisableTOTP(_ context.Context, _ state.User, password, code string) error {
+func (f *fakeAuth) DisableTOTP(_ context.Context, _ state.User, password, code string, _ auth.Client) error {
 	if password != testPass {
 		return auth.ErrInvalidCredentials
 	}
@@ -48,7 +48,7 @@ func (f *fakeAuth) DisableTOTP(_ context.Context, _ state.User, password, code s
 	return nil
 }
 
-func (f *fakeAuth) NewRecoveryCodes(_ context.Context, _ state.User, password, code string) ([]string, error) {
+func (f *fakeAuth) NewRecoveryCodes(_ context.Context, _ state.User, password, code string, _ auth.Client) ([]string, error) {
 	if password != testPass {
 		return nil, auth.ErrInvalidCredentials
 	}

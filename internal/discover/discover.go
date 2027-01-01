@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Disdemon/Slipway/internal/gitsource"
 )
 
 const (
@@ -315,7 +317,7 @@ func (f *Finder) get(ctx context.Context, site, address, token string, out any) 
 	}
 	hc := f.HTTP
 	if hc == nil {
-		hc = http.DefaultClient
+		hc = gitsource.DefaultClient
 	}
 	resp, err := hc.Do(req)
 	if err != nil {

@@ -19,11 +19,13 @@ Back up the master key, and see how to replace it, in [Control-plane backup](/op
 
 Secrets are never copied into another environment or a preview. Set them in each.
 
+A saved secret goes only to the address it was given for. Point a service at another repository, or Slipway at another mail server, and you are asked for the password or token again.
+
 ## Roles and secrets
 
 | Role | Secrets |
 |---|---|
-| Viewer | Cannot see values. |
+| Viewer | Cannot see values, nor the Compose files they can be written in. |
 | Developer | Can set secrets, but cannot read them back. |
 | Admin | Can export secrets with `slip eject --with-secrets` and download a database backup, which the other roles cannot. |
 | Owner | As Admin. |
@@ -36,7 +38,10 @@ AI diagnosis redacts secret values before anything leaves the server, and keeps 
 
 - Two-factor sign-in with an authenticator app, with recovery codes. An Admin can require it for everyone.
 - Single sign-on with Google, GitHub or OpenID Connect, and passkeys. An Admin can require single sign-on. The owner keeps a password.
+- Only the Owner can add an OpenID Connect provider, because whoever runs one decides who signs in as whom.
 - API tokens can be read-only, limited to some projects, and set to expire.
+- Ten wrong passwords or codes from one address are followed by a pause of 15 minutes. Members can still sign in from where they have signed in before, so nobody can lock them out.
+- An open terminal closes within 15 seconds when its member is removed or may no longer use it.
 
 See [Teams and access](/guides/teams-and-access/).
 
@@ -61,6 +66,8 @@ Servers join a WireGuard mesh, so services reach each other by name, such as `db
 - Containers reach only the agent's DNS port on the server's mesh address.
 - A builder's registry lets your other servers fetch images. Only the builder itself can add, replace or delete one.
 
+A project runs only images built for it, and the files of a deleted project stay out of reach of others.
+
 ### The cloud's metadata address
 
 Most clouds answer a server's questions about itself at `169.254.169.254`. On some, such as Amazon's, the answer can include keys to your cloud account. Slipway refuses apps and builds a connection to that address, so an app that is broken into cannot fetch them.
@@ -76,6 +83,10 @@ systemctl restart slip-agent
 A server you keep off the mesh has no such protection, and neither have containers on it that Slipway did not start.
 
 A database has no public port unless an Admin opens one, optionally with an IP allowlist. See [Databases](/guides/databases/).
+
+### Addresses that people type
+
+Slipway itself connects to addresses your team sets, such as a git server or a webhook. It never connects to the cloud's metadata address for anyone. For a repository, which Developers can set, it refuses the server itself too: give a git server on the same server its domain or private address instead of `localhost`.
 
 ## Releases
 
@@ -99,5 +110,6 @@ To report a vulnerability, see the [security policy](https://github.com/Disdemon
 - [ADR-051: Stored logs](/adr/0051-stored-logs/)
 - [ADR-016: Mesh](/adr/0016-mesh/)
 - [ADR-111: Cloud metadata and registry writes](/adr/0111-metadata-and-registry-writes/)
+- [ADR-125: Hardening the panel](/adr/0125-hardening-the-panel/)
 - [ADR-036: Public database access](/adr/0036-public-databases/)
 - [ADR-045: Single sign-on and passkeys](/adr/0045-sso-and-passkeys/)

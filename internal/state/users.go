@@ -346,6 +346,16 @@ func (s *PostgresStore) DeleteSession(ctx context.Context, id []byte) error {
 	return err
 }
 
+// SessionAddresses implements Store.
+func (s *PostgresStore) SessionAddresses(ctx context.Context, email string) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT s.address FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE lower(u.email) = lower($1) AND s.address <> ''`, strings.TrimSpace(email))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 const tokenCols = "id, user_id, name, prefix, created_at, last_used_at, read_only, coalesce(projects, '{}'), expires_at, hash, client, renew_by"
 
 func scanToken(row pgx.Row) (APIToken, error) {

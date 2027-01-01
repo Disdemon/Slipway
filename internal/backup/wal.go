@@ -49,7 +49,7 @@ type Shipper struct {
 	Current func() *agentv1.DesiredState
 	// Ship calls slipd's ShipWAL.
 	Ship func(ctx context.Context, req *agentv1.ShipWALRequest) (*agentv1.ShipWALResponse, error)
-	// HTTP reaches the storage; nil means http.DefaultClient.
+	// HTTP reaches the storage; nil means one of its own.
 	HTTP *http.Client
 	Log  *slog.Logger
 	// Every is how often each spool is looked at; 15s by default.
@@ -77,7 +77,7 @@ func (s *Shipper) Pass(ctx context.Context) {
 		s.Log = slog.Default()
 	}
 	if s.HTTP == nil {
-		s.HTTP = http.DefaultClient
+		s.HTTP = storageHTTP
 	}
 	ds := s.Current()
 	if ds == nil {

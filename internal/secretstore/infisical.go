@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Disdemon/Slipway/internal/netguard"
 )
 
 const (
@@ -51,6 +53,7 @@ type token struct {
 func New() *Infisical {
 	return &Infisical{Now: time.Now, HTTP: &http.Client{
 		Timeout:       timeout,
+		Transport:     netguard.Transport(netguard.NoMetadata),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }

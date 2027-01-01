@@ -587,7 +587,18 @@ func ImageRepository(ref string) string {
 
 // DockerVolumeName is the Docker volume backing a workload volume. The prefix
 // keeps workloads away from volumes Slipway did not create.
-func DockerVolumeName(name string) string { return "slipway-" + name }
+func DockerVolumeName(name string) string {
+	if "slipway-"+name == ProxyVolume {
+		// The volume "data" of a project called "proxy". A dot is in no
+		// name people can give.
+		return "slipway-app." + name
+	}
+	return "slipway-" + name
+}
+
+// ProxyVolume is the Docker volume with the edge proxy's certificates and
+// their keys. No service gets it.
+const ProxyVolume = "slipway-proxy-data"
 
 // Proto converts a spec for the desired-state document.
 func (s Spec) Proto() *agentv1.Workload {

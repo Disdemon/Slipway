@@ -61,6 +61,13 @@ func checkCatalogueURL(raw string) (string, error) {
 	return raw, nil
 }
 
+// sameHost reports whether two addresses are on one server.
+func sameHost(a, b string) bool {
+	x, err1 := url.Parse(a)
+	y, err2 := url.Parse(b)
+	return err1 == nil && err2 == nil && x.Scheme == y.Scheme && strings.EqualFold(x.Host, y.Host)
+}
+
 func checkCatalogueTitle(t string) (string, error) {
 	t = strings.TrimSpace(t)
 	if t == "" || len(t) > 80 || strings.ContainsAny(t, "\r\n") {
@@ -152,7 +159,7 @@ func (s *PostgresStore) UpdateTemplateCatalogue(ctx context.Context, id string, 
 		if c.Builtin && (u.Title != nil || u.URL != nil || u.Token != "" || u.ClearToken) {
 			return kindError(ErrInvalid, errors.New("Slipway's own catalogue can only be turned on or off"))
 		}
-		urlChanged := false
+		urlChanged, before := false, c.URL
 		if u.Title != nil {
 			if c.Title, err = checkCatalogueTitle(*u.Title); err != nil {
 				return kindError(ErrInvalid, err)
@@ -168,6 +175,9 @@ func (s *PostgresStore) UpdateTemplateCatalogue(ctx context.Context, id string, 
 		switch {
 		case u.ClearToken:
 			c.Token = ""
+		case u.Token == "" && urlChanged && c.Token != "" && !sameHost(before, c.URL):
+			// The token goes to no server it was not given for.
+			return kindError(ErrInvalid, errors.New("give the token again, or remove it: the one saved is for the catalogue's old address"))
 		case u.Token != "":
 			c.Token = strings.TrimSpace(u.Token)
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/agent"
 	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/pgtest"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -24,7 +26,11 @@ import (
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
-func TestMain(m *testing.M) { pgtest.Main(m) }
+func TestMain(m *testing.M) {
+	// The stand-ins for git hosts are on this machine.
+	gitsource.DefaultClient = &http.Client{Timeout: 30 * time.Second}
+	pgtest.Main(m)
+}
 
 var quiet = slog.New(slog.DiscardHandler)
 

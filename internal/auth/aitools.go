@@ -11,15 +11,14 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
 
+	"github.com/Disdemon/Slipway/internal/netguard"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -234,32 +233,10 @@ var publicOnly = &http.Client{
 	Timeout:       8 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	Transport: &http.Transport{
-		DialContext: (&net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
-			ap, err := netip.ParseAddrPort(address)
-			if err != nil {
-				return err
-			}
-			if !publicAddr(ap.Addr()) {
-				return errors.New("not a public address")
-			}
-			return nil
-		}}).DialContext,
+		DialContext:         (&net.Dialer{Timeout: 5 * time.Second, Control: netguard.OnlyPublic}).DialContext,
 		TLSHandshakeTimeout: 5 * time.Second,
 		DisableKeepAlives:   true,
 	},
-}
-
-// notPublic are ranges besides those netip knows that lead somewhere else
-// than the internet, or to an IPv4 address inside an IPv6 one.
-var notPublic = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4"),
-	netip.MustParsePrefix("64:ff9b::/16"), netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32"),
-}
-
-func publicAddr(a netip.Addr) bool {
-	a = a.Unmap()
-	return a.IsGlobalUnicast() && !a.IsPrivate() && !slices.ContainsFunc(notPublic, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 // cleanName keeps what a tool calls itself to one short line.

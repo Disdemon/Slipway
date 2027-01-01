@@ -53,10 +53,18 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	reach := func(e controlplane.Event) bool { return e.Project == "" || u.CanReach(e.Project) }
 	heartbeat := time.NewTicker(eventHeartbeat)
 	defer heartbeat.Stop()
+	watch := time.NewTicker(recheck)
+	defer watch.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-watch.C:
+			now, ok := s.still(r, needView)
+			if !ok {
+				return
+			}
+			u = now
 		case <-heartbeat.C:
 			if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil {
 				return

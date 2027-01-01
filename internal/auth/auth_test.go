@@ -3,7 +3,10 @@ package auth
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -115,9 +118,30 @@ func TestFailedSignInsAreLimited(t *testing.T) {
 	if _, err := s.Login(ctx, "me@example.com", pw, "", c); !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("after %d failures: %v", maxFailures, err)
 	}
-	// The email is limited from other addresses too.
-	if _, err := s.Login(ctx, "me@example.com", pw, "", Client{Address: "10.0.0.3"}); !errors.Is(err, ErrRateLimited) {
+	// Another address of the same IPv6 network is the same visitor.
+	if _, err := s.attempt(addressLimit(Client{Address: "2001:db8:1:2::1"})); err != nil {
+		t.Fatal(err)
+	}
+	if n := Network("2001:db8:1:2:3:4:5:6"); n != Network("2001:db8:1:2::1") || n == Network("2001:db8:1:3::1") || Network("::ffff:10.0.0.2") != "10.0.0.2" {
+		t.Errorf("network %s", n)
+	}
+	// Elsewhere the right password still works.
+	home := Client{Address: "10.0.0.3"}
+	if _, err := s.Login(ctx, "me@example.com", pw, "", home); err != nil {
 		t.Fatalf("other address: %v", err)
+	}
+	// Many addresses use up the email's own limit, but keep nobody out where
+	// they have signed in before.
+	for i := maxFailures; i < maxEmailFailures; i++ {
+		if _, err := s.attempt(emailLimit("Me@example.com")); err != nil {
+			t.Fatalf("attempt %d: %v", i, err)
+		}
+	}
+	if _, err := s.Login(ctx, "me@example.com", pw, "", Client{Address: "10.0.0.4"}); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("a new address: %v", err)
+	}
+	if _, err := s.Login(ctx, "me@example.com", pw, "", home); err != nil {
+		t.Fatalf("a known address: %v", err)
 	}
 	*now = now.Add(failureWindow + time.Second)
 	if _, err := s.Login(ctx, "me@example.com", pw, "", c); err != nil {
@@ -164,5 +188,68 @@ func TestTokens(t *testing.T) {
 	}
 	if _, _, err := s.FromToken(ctx, tok2.Secret); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("token after a new password: %v", err)
+	}
+}
+
+// Guesses sent all at once do not get past the limit together.
+func TestGuessesAtOnceAreLimited(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newService(t)
+	if _, err := s.CreateUser(ctx, "me@example.com", pw, true); err != nil {
+		t.Fatal(err)
+	}
+	var wrong, limited atomic.Int32
+	var wg sync.WaitGroup
+	for range 40 {
+		wg.Go(func() {
+			switch _, err := s.Login(ctx, "me@example.com", "wrong password!", "", Client{Address: "10.0.0.2"}); {
+			case errors.Is(err, ErrInvalidCredentials):
+				wrong.Add(1)
+			case errors.Is(err, ErrRateLimited):
+				limited.Add(1)
+			default:
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if wrong.Load() != maxFailures || limited.Load() != 40-maxFailures {
+		t.Errorf("%d were checked and %d limited", wrong.Load(), limited.Load())
+	}
+}
+
+func TestOpenSignInsMakeRoom(t *testing.T) {
+	now := time.Now()
+	type flow struct {
+		from string
+		ends time.Time
+	}
+	of := func(f flow) (string, time.Time) { return f.from, f.ends }
+	open := map[string]flow{"old": {"a", now}, "theirs": {"b", now.Add(time.Second)}}
+	for i := range maxOpenEach + 5 {
+		makeRoom(open, now, "a", of)
+		open[strconv.Itoa(i)] = flow{"a", now.Add(time.Minute + time.Duration(i))}
+	}
+	if _, ok := open["theirs"]; !ok || len(open) != maxOpenEach+1 {
+		t.Errorf("%d are open, theirs %v", len(open), ok)
+	}
+	for _, gone := range []string{"old", "0", "4"} {
+		if _, ok := open[gone]; ok {
+			t.Errorf("%s is still open", gone)
+		}
+	}
+}
+
+// A token cannot put its member's account behind a second factor they do not
+// have.
+func TestTokensCannotTurnOnTOTP(t *testing.T) {
+	s, _ := newService(t)
+	u := state.User{ID: "u", Email: "me@example.com", SignInMethod: state.SignInToken}
+	setup, err := s.NewTOTP(u, "Slipway")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EnableTOTP(t.Context(), u, setup.Secret, "000000"); !errors.Is(err, ErrForbidden) {
+		t.Error(err)
 	}
 }

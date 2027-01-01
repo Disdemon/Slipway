@@ -24,6 +24,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/reconcile"
+	"github.com/Disdemon/Slipway/internal/s3"
 )
 
 // Docker is what the runner needs from the Docker daemon. *docker.Client
@@ -62,7 +63,7 @@ type Runner struct {
 	// OnStatus receives the status of every backup in the desired state
 	// whenever one changes.
 	OnStatus func([]*agentv1.BackupStatus)
-	// HTTP reaches the storage; nil means http.DefaultClient.
+	// HTTP reaches the storage; nil means one of its own.
 	HTTP *http.Client
 	// TempDir holds dumps on their way; empty means os.TempDir.
 	TempDir string
@@ -109,7 +110,7 @@ func (r *Runner) defaults() {
 		r.Retry = partRetries
 	}
 	if r.HTTP == nil {
-		r.HTTP = http.DefaultClient
+		r.HTTP = storageHTTP
 	}
 	if r.statuses == nil {
 		r.statuses = map[key]*agentv1.BackupStatus{}
@@ -323,6 +324,10 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 			"took", time.Since(start).Round(time.Second))
 	}
 }
+
+// storageHTTP reaches the backup storage, which may run on this server. The
+// context bounds it: a backup may be large.
+var storageHTTP = &http.Client{Transport: s3.Transport}
 
 // container returns the running container of a workload.
 func (r *Runner) container(ctx context.Context, workload string) (string, error) {

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/BurntSushi/toml"
 	"go.yaml.in/yaml/v3"
@@ -270,6 +272,30 @@ func (t *theirs) labels(p Platform, app string, labels map[string]string) {
 	}
 }
 
+// maxTheirs is the largest file of the other platform that is read.
+const maxTheirs = 16 << 20
+
+var errOdd = errors.New("not an ordinary file, or too large")
+
+// readTheirs reads a file of the other platform, whose folder every user of
+// the server may be able to write to. What is not an ordinary file, such as a
+// pipe or a device, would never end, and is refused.
+func readTheirs(name string) ([]byte, error) {
+	f, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() || st.Size() > maxTheirs {
+		return nil, fmt.Errorf("%s: %w", name, errOdd)
+	}
+	return io.ReadAll(io.LimitReader(f, maxTheirs))
+}
+
 // theirs are the routes of the other platform's proxy: those in its files, and
 // those in the labels of what runs there. What is stopped counts: it may be
 // back any moment, and somebody may have stopped it for a last copy.
@@ -287,8 +313,8 @@ func (m *Manager) theirs(ctx context.Context) (theirs, error) {
 		if e.IsDir() || e.Name() == fileName || ext != ".yml" && ext != ".yaml" && ext != ".toml" {
 			return nil
 		}
-		raw, err := os.ReadFile(name)
-		if errors.Is(err, os.ErrNotExist) {
+		raw, err := readTheirs(name)
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errOdd) {
 			return nil
 		}
 		if err != nil {

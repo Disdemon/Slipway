@@ -49,6 +49,9 @@ type StackView struct {
 	// Update is true when the template it was deployed from has a newer
 	// version: see AppUpdate.
 	Update bool `json:"update,omitempty"`
+	// ContentHidden is true when Content was left out, for a Viewer: people
+	// write passwords into these files.
+	ContentHidden bool `json:"content_hidden,omitempty"`
 }
 
 // PutStack deploys a Compose file or a slipway.toml into an environment as

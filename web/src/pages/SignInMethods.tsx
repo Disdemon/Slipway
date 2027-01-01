@@ -168,7 +168,9 @@ export function SSOCard({ user }: { user: User }) {
                 {p && <span className="block truncate text-xs text-zinc-500">{whoJoins(p)}</span>}
               </span>
               {p ? <Status tone="ok">Set up</Status> : <span className="text-xs text-zinc-500">Not set up</span>}
-              <Button size="sm" variant={p ? 'ghost' : 'secondary'} onClick={() => setEditing(id)}>{p ? 'Change' : 'Set up'}</Button>
+              {id === 'oidc' && !p && user.role !== 'owner'
+                ? <span className="text-xs text-zinc-500">The Owner sets this up</span>
+                : <Button size="sm" variant={p ? 'ghost' : 'secondary'} onClick={() => setEditing(id)}>{p ? 'Change' : 'Set up'}</Button>}
               {p && <Button size="sm" variant="ghost" onClick={() => setRemove(p)}>Remove</Button>}
             </li>
           )
@@ -176,7 +178,7 @@ export function SSOCard({ user }: { user: User }) {
       </ul>
       {res.data && <RequireSSO user={user} on={res.data.require_sso} providers={res.data.providers.length} onChange={res.reload} />}
       {editing && res.data && (
-        <ProviderDialog id={editing} current={byID.get(editing)} base={res.data.callback_base}
+        <ProviderDialog id={editing} owner={user.role === 'owner'} current={byID.get(editing)} base={res.data.callback_base}
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); res.reload() }} />
       )}
       {remove && (
@@ -242,8 +244,14 @@ function RequireSSO({ user, on, providers, onChange }: { user: User; on: boolean
 
 const list = (s: string) => s.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean)
 
-function ProviderDialog({ id, current, base, onClose, onSaved }: {
+// sameHost reports whether two addresses are on one server.
+function sameHost(a: string, b: string) {
+  try { return new URL(a).origin === new URL(b).origin } catch { return false }
+}
+
+function ProviderDialog({ id, owner, current, base, onClose, onSaved }: {
   id: SSOProviderID
+  owner: boolean
   current?: SSOProvider
   base: string
   onClose: () => void
@@ -260,6 +268,8 @@ function ProviderDialog({ id, current, base, onClose, onSaved }: {
   const [projects, setProjects] = useState(current?.join_projects.join(', ') ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The saved secret goes to no server it was not given for.
+  const keeps = !!current?.has_secret && (id !== 'oidc' || sameHost(issuer, current.issuer ?? ''))
   const callback = `${base}/api/v1/auth/sso/${id}/callback`
   const joins = list(domains).length + list(orgs).length > 0
   const submit = async (e: FormEvent) => {
@@ -292,8 +302,8 @@ function ProviderDialog({ id, current, base, onClose, onSaved }: {
             <Field label="Name on the button" hint="Such as Authentik or Okta.">
               <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Single sign-on" />
             </Field>
-            <Field label="Issuer URL" hint="Slipway reads /.well-known/openid-configuration there.">
-              <Input required type="url" mono value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="https://auth.example.com/application/o/slipway/" />
+            <Field label="Issuer URL" hint={owner ? 'Slipway reads /.well-known/openid-configuration there.' : 'Only the Owner can change this: it decides who signs in as whom.'}>
+              <Input required type="url" mono disabled={!owner} value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="https://auth.example.com/application/o/slipway/" />
             </Field>
           </div>
         )}
@@ -301,13 +311,13 @@ function ProviderDialog({ id, current, base, onClose, onSaved }: {
           <Field label="Client ID">
             <Input required mono value={clientID} onChange={(e) => setClientID(e.target.value)} autoComplete="off" />
           </Field>
-          <Field label="Client secret" hint={current?.has_secret ? 'Saved. Leave it empty to keep it.' : 'Slipway keeps it encrypted.'}>
-            <Input type="password" mono required={!current?.has_secret} value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />
+          <Field label="Client secret" hint={keeps ? 'Saved. Leave it empty to keep it.' : current?.has_secret ? 'The saved one is for the old issuer. Give the new one.' : 'Slipway keeps it encrypted.'}>
+            <Input type="password" mono required={!keeps} value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />
           </Field>
         </div>
         {id === 'oidc' && (
           <label className="flex items-start gap-3">
-            <Switch checked={trust} onChange={(e) => setTrust(e.target.checked)} className="mt-0.5" />
+            <Switch checked={trust} disabled={!owner && !current?.trust_email} onChange={(e) => setTrust(e.target.checked)} className="mt-0.5" />
             <span>
               <span className="block text-zinc-200">Trust its email addresses</span>
               <span className="block text-xs text-zinc-500">

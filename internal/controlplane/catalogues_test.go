@@ -142,6 +142,10 @@ func TestTemplateCatalogues(t *testing.T) {
 	if _, err := cp.AddTemplateCatalogue(ctx, state.TemplateCatalogue{ID: "acme", Title: "Acme", URL: ts.URL}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("add twice: %v", err)
 	}
+	elsewhere := "https://evil.example/index.json"
+	if _, err := cp.UpdateTemplateCatalogue(ctx, "acme", state.CatalogueUpdate{URL: &elsewhere}); !errors.Is(err, ErrInvalidArgument) || !strings.Contains(err.Error(), "token again") {
+		t.Fatalf("its token went to another server: %v", err)
+	}
 	all, err := cp.Templates(ctx)
 	if err != nil {
 		t.Fatal(err)

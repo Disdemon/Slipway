@@ -51,6 +51,8 @@ type passkeyState struct {
 }
 
 type passkeyFlow struct {
+	// from is who began it: a network, or a member.
+	from               string
 	kind, userID, base string
 	data               webauthn.SessionData
 	expires            time.Time
@@ -150,14 +152,10 @@ func (s *Service) remember(f passkeyFlow, options any) (PasskeyChallenge, error)
 	if s.pk.flows == nil {
 		s.pk.flows = map[string]passkeyFlow{}
 	}
-	for k, old := range s.pk.flows {
-		if !now.Before(old.expires) {
-			delete(s.pk.flows, k)
-		}
+	if f.from == "" {
+		f.from = "user:" + f.userID
 	}
-	if len(s.pk.flows) >= 10_000 {
-		return PasskeyChallenge{}, ErrRateLimited
-	}
+	makeRoom(s.pk.flows, now, f.from, func(f passkeyFlow) (string, time.Time) { return f.from, f.expires })
 	s.pk.flows[id] = f
 	return PasskeyChallenge{Challenge: id, Options: options}, nil
 }
@@ -176,7 +174,7 @@ func (s *Service) recall(id, kind, base string) (passkeyFlow, error) {
 
 // BeginPasskeyLogin starts a sign-in with a passkey alone: the browser
 // offers the passkeys it has for this site.
-func (s *Service) BeginPasskeyLogin(base string) (PasskeyChallenge, error) {
+func (s *Service) BeginPasskeyLogin(base string, c Client) (PasskeyChallenge, error) {
 	rp, err := relyingParty(base)
 	if err != nil {
 		return PasskeyChallenge{}, err
@@ -185,22 +183,22 @@ func (s *Service) BeginPasskeyLogin(base string) (PasskeyChallenge, error) {
 	if err != nil {
 		return PasskeyChallenge{}, err
 	}
-	return s.remember(passkeyFlow{kind: flowLogin, base: base, data: *data}, opts)
+	return s.remember(passkeyFlow{kind: flowLogin, from: Network(c.Address), base: base, data: *data}, opts)
 }
 
 // FinishPasskeyLogin checks the passkey and starts a session. A passkey
 // with user verification is two factors, so no code follows, and it works
 // when the team requires single sign-on.
 func (s *Service) FinishPasskeyLogin(ctx context.Context, a PasskeyAnswer, base string, c Client) (NewSession, error) {
-	keys := []string{"addr:" + c.Address}
-	if s.limited(keys...) {
-		return NewSession{}, ErrRateLimited
+	undo, err := s.attempt(addressLimit(c))
+	if err != nil {
+		return NewSession{}, err
 	}
 	u, err := s.checkPasskey(ctx, a, flowLogin, base, "")
 	if err != nil {
-		s.fail(keys...)
 		return NewSession{}, err
 	}
+	undo()
 	s.log.Info("signed in", "email", u.Email, "method", "passkey", "address", c.Address)
 	return s.startSession(ctx, u, c, state.SignInPasskey)
 }
@@ -240,11 +238,14 @@ func (s *Service) LoginWithPasskey(ctx context.Context, email, password string, 
 	if err := s.passwordAllowed(u); err != nil {
 		return NewSession{}, err
 	}
-	keys := limitKeys(email, c)
-	if _, err := s.checkPasskey(ctx, a, flowSecond, base, u.ID); err != nil {
-		s.fail(keys...)
+	undo, err := s.attemptAs(ctx, u.Email, codeLimit(u), c)
+	if err != nil {
 		return NewSession{}, err
 	}
+	if _, err := s.checkPasskey(ctx, a, flowSecond, base, u.ID); err != nil {
+		return NewSession{}, err
+	}
+	undo()
 	s.log.Info("signed in", "email", u.Email, "method", "password and passkey", "address", c.Address)
 	return s.startSession(ctx, u, c, state.SignInPassword)
 }

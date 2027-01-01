@@ -27,8 +27,8 @@ type Authenticator interface {
 	TokenForPassword(ctx context.Context, email, password, code, name string, c auth.Client) (auth.NewToken, error)
 	NewTOTP(u state.User, host string) (auth.TOTPSetup, error)
 	EnableTOTP(ctx context.Context, u state.User, secret, code string) ([]string, error)
-	DisableTOTP(ctx context.Context, u state.User, password, code string) error
-	NewRecoveryCodes(ctx context.Context, u state.User, password, code string) ([]string, error)
+	DisableTOTP(ctx context.Context, u state.User, password, code string, c auth.Client) error
+	NewRecoveryCodes(ctx context.Context, u state.User, password, code string, c auth.Client) ([]string, error)
 	TOTPStatus(ctx context.Context, u state.User) (auth.TOTPStatus, error)
 	Gate(u state.User) error
 	RequireTOTP() bool
@@ -210,6 +210,8 @@ func (s *server) authFail(w http.ResponseWriter, err error) {
 	case errors.Is(err, auth.ErrRateLimited):
 		w.Header().Set("Retry-After", "900")
 		writeError(w, http.StatusTooManyRequests, err.Error())
+	case errors.Is(err, auth.ErrForbidden):
+		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, auth.ErrSetupDone):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, auth.ErrMustChangePassword), errors.Is(err, auth.ErrTOTPSetupRequired):

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -258,12 +257,6 @@ func TestAIRequestsRefused(t *testing.T) {
 	for _, good := range []string{"http://127.0.0.1:33418/", "http://[::1]/x", "https://vscode.dev/redirect", "cursor://anysphere.cursor-mcp/oauth/callback", "com.example.app://back"} {
 		if _, err := s.RegisterAITool("x", []string{good}); err != nil {
 			t.Errorf("%q: %v", good, err)
-		}
-	}
-	for a, want := range map[string]bool{"8.8.8.8": true, "2606:4700::1": true, "10.0.0.1": false, "127.0.0.1": false, "169.254.169.254": false, "100.64.1.1": false,
-		"::1": false, "fd00::1": false, "fe80::1": false, "::ffff:10.0.0.1": false, "64:ff9b::a00:1": false, "2002:a00:1::": false, "0.0.0.0": false} {
-		if got := publicAddr(netip.MustParseAddr(a)); got != want {
-			t.Errorf("%s: public %v", a, got)
 		}
 	}
 }

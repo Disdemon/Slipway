@@ -22,14 +22,18 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Disdemon/Slipway/internal/netguard"
 )
 
 // ErrAccess is returned when a repository does not exist or needs a token
 // that was not given or does not work. Git hosts don't tell the two apart.
 var ErrAccess = errors.New("the repository does not exist, or it is private and needs a token with read access")
 
-// DefaultClient is used when a nil client is given.
-var DefaultClient = &http.Client{Timeout: 30 * time.Second}
+// DefaultClient is used when a nil client is given. A Developer names the
+// repository, and its answers are shown, so it reaches nothing on slipd's own
+// machine.
+var DefaultClient = &http.Client{Timeout: 30 * time.Second, Transport: netguard.Transport(netguard.NoLocal), CheckRedirect: netguard.StayHTTPS}
 
 // ResolveBranch returns the commit a branch points to, as `git ls-remote`
 // would. token, if not empty, is sent as the password: of the user

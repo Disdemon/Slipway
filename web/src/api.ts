@@ -566,6 +566,7 @@ export type Stack = {
   git?: StackGit
   uploads?: Record<string, string>
   content: string
+  content_hidden?: boolean // a Viewer does not see the file
   commit?: string
   services: string[]
   warnings: string[]

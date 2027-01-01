@@ -341,6 +341,15 @@ func (s *PostgresStore) SetPITR(ctx context.Context, project, env, name string, 
 		if svc, err = s.getService(ctx, tx, project, environmentName(env), name, false); err != nil {
 			return err
 		}
+		if p != nil && !was {
+			e, err := lookupEnvironment(ctx, tx, project, env)
+			if err != nil {
+				return err
+			}
+			if err := s.checkNamesFree(ctx, tx, e.id, svc); err != nil {
+				return err
+			}
+		}
 		return bumpNodes(ctx, tx, change.Nodes)
 	})
 	return svc, change, err

@@ -16,6 +16,9 @@ func TestCreateContainerWritesFiles(t *testing.T) {
 	removed := false
 	fail := false
 	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		if noImage(w, r) {
+			return
+		}
 		at := r.URL.Query().Get("path")
 		switch {
 		case r.URL.Path == "/v1.44/containers/create":

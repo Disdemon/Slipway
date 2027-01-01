@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"net/http"
 	"testing"
 	"time"
 
@@ -15,11 +16,16 @@ import (
 	"google.golang.org/grpc/status"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/pgtest"
 	"github.com/Disdemon/Slipway/internal/state/statetest"
 )
 
-func TestMain(m *testing.M) { pgtest.Main(m) }
+func TestMain(m *testing.M) {
+	// The stand-ins for git hosts are on this machine.
+	gitsource.DefaultClient = &http.Client{Timeout: 30 * time.Second}
+	pgtest.Main(m)
+}
 
 func newControlPlane(t *testing.T, now func() time.Time) *ControlPlane {
 	t.Helper()

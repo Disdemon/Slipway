@@ -10941,6 +10941,10 @@
       "description": "The file as last applied; `commit` is where it came from.",
       "type": "string"
      },
+     "content_hidden": {
+      "description": "True when Content was left out, for a Viewer: people write passwords into these files.",
+      "type": "boolean"
+     },
      "created_at": {
       "format": "date-time",
       "type": "string"

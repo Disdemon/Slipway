@@ -144,10 +144,10 @@ func TestTwoFactorSignIn(t *testing.T) {
 
 	// New recovery codes need the password and a code; the old ones stop.
 	*now = now.Add(totpPeriod * time.Second)
-	if _, err := s.NewRecoveryCodes(ctx, user(), "wrong password!", code()); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := s.NewRecoveryCodes(ctx, user(), "wrong password!", code(), Client{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("new codes, wrong password: %v", err)
 	}
-	fresh, err := s.NewRecoveryCodes(ctx, user(), pw, recovery[1])
+	fresh, err := s.NewRecoveryCodes(ctx, user(), pw, recovery[1], Client{})
 	if err != nil || len(fresh) != 10 {
 		t.Fatalf("new codes: %v", err)
 	}
@@ -156,10 +156,10 @@ func TestTwoFactorSignIn(t *testing.T) {
 	}
 
 	// Turning it off needs the password and a code.
-	if err := s.DisableTOTP(ctx, user(), pw, ""); !errors.Is(err, ErrCodeRequired) {
+	if err := s.DisableTOTP(ctx, user(), pw, "", Client{}); !errors.Is(err, ErrCodeRequired) {
 		t.Fatalf("disable without code: %v", err)
 	}
-	if err := s.DisableTOTP(ctx, user(), pw, code()); err != nil {
+	if err := s.DisableTOTP(ctx, user(), pw, code(), Client{}); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
 	if user().TOTP {
@@ -168,7 +168,7 @@ func TestTwoFactorSignIn(t *testing.T) {
 	if _, err := s.Login(ctx, "me@example.com", pw, "", c); err != nil {
 		t.Fatalf("sign-in after turning it off: %v", err)
 	}
-	if err := s.DisableTOTP(ctx, user(), pw, code()); !errors.Is(err, state.ErrConflict) {
+	if err := s.DisableTOTP(ctx, user(), pw, code(), Client{}); !errors.Is(err, state.ErrConflict) {
 		t.Fatalf("disable twice: %v", err)
 	}
 }

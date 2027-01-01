@@ -81,6 +81,8 @@ func (f *fakeControlPlane) RestartNode(_ context.Context, id string) error {
 	return nil
 }
 
+func (f *fakeControlPlane) KnowsHook(context.Context, string, string) bool { return !f.noHooks }
+
 func (f *fakeControlPlane) GitHook(_ context.Context, id string, h http.Header, body []byte) controlplane.HookResult {
 	f.hookEvent, f.hookSignature, f.hookBody = h.Get("X-GitHub-Event")+h.Get("X-Gitlab-Event"), h.Get("X-Hub-Signature-256")+h.Get("X-Gitlab-Token"), string(body)
 	if id != "abc" {

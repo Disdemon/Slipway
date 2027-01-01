@@ -18,6 +18,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
+	"github.com/Disdemon/Slipway/internal/netguard"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -60,6 +61,7 @@ type ssoState struct {
 }
 
 type ssoFlow struct {
+	from                            string // the network it was begun from
 	provider, verifier, nonce, next string
 	expires                         time.Time
 }
@@ -110,11 +112,14 @@ func providerName(p state.SSOProvider) string {
 	return "Single sign-on"
 }
 
+// ssoClient reaches providers, which may run on this server.
+var ssoClient = &http.Client{Timeout: 20 * time.Second, Transport: netguard.Transport(netguard.NoMetadata), CheckRedirect: netguard.StayHTTPS}
+
 func (s *Service) httpClient() *http.Client {
 	if s.HTTP != nil {
 		return s.HTTP
 	}
-	return &http.Client{Timeout: 20 * time.Second}
+	return ssoClient
 }
 
 // SSOButtons lists the providers members can sign in with.
@@ -159,6 +164,9 @@ func (s *Service) SaveSSOProvider(ctx context.Context, actor state.User, p state
 	if err := s.checkSSOProvider(ctx, &p); err != nil {
 		return SSOProviderView{}, err
 	}
+	if err := s.mayNameIssuer(ctx, actor, p); err != nil {
+		return SSOProviderView{}, err
+	}
 	p.UpdatedAt = s.now()
 	if err := s.store.SaveSSOProvider(ctx, p); err != nil {
 		return SSOProviderView{}, err
@@ -166,6 +174,24 @@ func (s *Service) SaveSSOProvider(ctx context.Context, actor state.User, p state
 	s.log.Info("single sign-on provider saved", "provider", p.ID, "by", actor.Email)
 	saved, err := s.store.SSOProvider(ctx, p.ID)
 	return ssoView(saved, base), err
+}
+
+// mayNameIssuer lets only the Owner say which OpenID Connect provider is
+// believed. Whoever runs it decides who anyone is, the Owner included, so an
+// Admin who could name their own could sign in as the Owner. Google and
+// GitHub are believed about emails they have checked, whoever adds them.
+func (s *Service) mayNameIssuer(ctx context.Context, actor state.User, p state.SSOProvider) error {
+	if p.ID != state.SSOOIDC || actor.Role == state.RoleOwner {
+		return nil
+	}
+	cur, err := s.store.SSOProvider(ctx, p.ID)
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		return err
+	}
+	if err == nil && cur.Issuer == p.Issuer && (cur.TrustEmail || !p.TrustEmail) {
+		return nil
+	}
+	return fmt.Errorf("%w: only the Owner can add an OpenID Connect provider, or change its issuer or whether its emails are trusted, because it decides who signs in as whom", ErrForbidden)
 }
 
 func (s *Service) checkSSOProvider(ctx context.Context, p *state.SSOProvider) error {
@@ -330,7 +356,7 @@ func (s *Service) oauthConfig(ctx context.Context, p state.SSOProvider, base str
 // StartSSO begins a sign-in at a provider. It returns where to send the
 // browser, and the flow's ID, which the browser keeps in a cookie and
 // FinishSSO checks. next is where to go after, a path on this site.
-func (s *Service) StartSSO(ctx context.Context, id, base, next string) (authURL, flowID string, err error) {
+func (s *Service) StartSSO(ctx context.Context, id, base, next string, c Client) (authURL, flowID string, err error) {
 	p, err := s.store.SSOProvider(ctx, id)
 	if errors.Is(err, state.ErrNotFound) {
 		return "", "", fmt.Errorf("%w: %s sign-in is not set up", ErrSSOFailed, id)
@@ -349,20 +375,12 @@ func (s *Service) StartSSO(ctx context.Context, id, base, next string) (authURL,
 	if err != nil {
 		return "", "", err
 	}
-	f := ssoFlow{provider: id, verifier: oauth2.GenerateVerifier(), nonce: nonce, next: SafeNext(next), expires: s.now().Add(ssoFlowTTL)}
+	f := ssoFlow{from: Network(c.Address), provider: id, verifier: oauth2.GenerateVerifier(), nonce: nonce, next: SafeNext(next), expires: s.now().Add(ssoFlowTTL)}
 	s.sso.mu.Lock()
 	if s.sso.flows == nil {
 		s.sso.flows = map[string]ssoFlow{}
 	}
-	for k, old := range s.sso.flows {
-		if !s.now().Before(old.expires) {
-			delete(s.sso.flows, k)
-		}
-	}
-	if len(s.sso.flows) >= 10_000 {
-		s.sso.mu.Unlock()
-		return "", "", fmt.Errorf("%w: too many sign-ins at once; try again in a few minutes", ErrRateLimited)
-	}
+	makeRoom(s.sso.flows, s.now(), f.from, func(f ssoFlow) (string, time.Time) { return f.from, f.expires })
 	s.sso.flows[flowID] = f
 	s.sso.mu.Unlock()
 	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(f.verifier)}
@@ -399,13 +417,13 @@ type ssoAccount struct {
 // next is where to go after.
 func (s *Service) FinishSSO(ctx context.Context, id, base, flowID, cookie, code string, c Client) (ns NewSession, next string, res SSOResult, err error) {
 	res.Provider = id
-	keys := []string{"addr:" + c.Address}
-	if s.limited(keys...) {
-		return NewSession{}, "", res, ErrRateLimited
+	undo, err := s.attempt(addressLimit(c))
+	if err != nil {
+		return NewSession{}, "", res, err
 	}
 	defer func() {
-		if err != nil && !errors.Is(err, ErrRateLimited) {
-			s.fail(keys...)
+		if err == nil {
+			undo()
 		}
 	}()
 	s.sso.mu.Lock()

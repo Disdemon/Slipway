@@ -749,7 +749,7 @@ func (m *Manager) write(content []byte) error {
 		return nil
 	}
 	file := filepath.Join(m.path(m.Platform.Dir), fileName)
-	if cur, err := os.ReadFile(file); err == nil && string(cur) == string(content) {
+	if cur, err := readTheirs(file); err == nil && string(cur) == string(content) {
 		return nil
 	}
 	if err := fileutil.WriteAtomic(file, content, 0o644); err != nil {

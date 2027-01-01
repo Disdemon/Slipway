@@ -31,15 +31,30 @@ func TestImageCleanup(t *testing.T) {
 	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
 		t.Fatal(err)
 	}
-	for _, img := range []string{"nginx:1.26", "nginx:1.27", "slipway.local/shop-api:b1-abc"} {
-		name := "web"
-		if workload.IsBuiltImage(img) {
-			name = "api"
-		}
-		if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: name, Image: img}, state.ServiceOptions{}); err != nil {
+	for _, img := range []string{"nginx:1.26", "nginx:1.27"} {
+		if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: img}, state.ServiceOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	// One built here.
+	if _, _, err := store.SetBuilder(ctx, "n1", &state.BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	git := &state.GitSource{Repository: "https://github.com/acme/api"}
+	api, _, err := store.PutService(ctx, "shop", "", workload.Spec{Name: "api"}, state.ServiceOptions{Git: git}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.QueueBuild(ctx, api.ID, state.BuildRequest{Commit: strings.Repeat("1", 40), Trigger: state.TriggerManual}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpdateBuild(ctx, "n1", api.WorkloadName(), 1, state.BuildUpdate{Status: state.BuildSucceeded}, now); err != nil {
+		t.Fatal(err)
+	}
+	if api, err = store.GetService(ctx, "shop", "", "api"); err != nil {
+		t.Fatal(err)
+	}
+	built := api.Spec.Image
 
 	// The node keeps its services' current and recent images; it may
 	// delete the images deploys named, built ones aside (their names say
@@ -56,7 +71,7 @@ func TestImageCleanup(t *testing.T) {
 	slices.Sort(keep)
 	keep = slices.Compact(keep)
 	// Neither deploy of web has succeeded yet: only the newest stays.
-	if want := []string{"nginx:1.27", "slipway.local/shop-api:b1-abc"}; !slices.Equal(keep, want) {
+	if want := []string{"nginx:1.27", built}; !slices.Equal(keep, want) {
 		t.Errorf("keep = %q, want %q", keep, want)
 	}
 	if want := []string{"nginx:1.26", "nginx:1.27"}; !slices.Equal(doc.GetImages().GetKnown(), want) {

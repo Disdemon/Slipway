@@ -603,7 +603,8 @@ func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]Buil
 func (s *PostgresStore) BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error) {
 	var projectID string
 	err = s.pool.QueryRow(ctx,
-		`SELECT coalesce(s.git_token, ''), b.source->>'repository', s.project_id FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
+		`SELECT CASE WHEN s.git->>'repository' = b.source->>'repository' THEN coalesce(s.git_token, '') ELSE '' END,
+		   b.source->>'repository', s.project_id FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
 		 WHERE b.node_id = $1 AND s.workload = $2 AND b.number = $3 AND b.status IN ('queued', 'running')`,
 		nodeID, workloadName, number).Scan(&token, &repository, &projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
