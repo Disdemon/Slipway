@@ -131,6 +131,13 @@ later record supersedes an earlier one instead.
 | [123](0123-templates-between-releases.md) | New versions of templates between releases | Accepted |
 | [124](0124-removing-the-other-platform.md) | Removing the other platform | Accepted |
 | [125](0125-hardening-the-panel.md) | Hardening the panel | Accepted |
+| [126](0126-servers-that-restart-run-long-or-run-busy.md) | Servers that restart, run long, or run busy | Accepted |
+| [127](0127-backups-of-every-database.md) | Backups of every database on a server | Accepted |
+| [128](0128-ending-builds.md) | Ending builds that do not end | Accepted |
+| [129](0129-upgrades-that-survive-a-reboot.md) | Upgrades that survive a reboot | Accepted |
+| [130](0130-alerts-that-arrive.md) | Alerts that arrive | Accepted |
+| [131](0131-data-outlives-what-it-was-made-for.md) | Data outlives what it was made for | Accepted |
+| [132](0132-changing-one-thing.md) | Changing one thing leaves the rest | Accepted |
 
 ## Template
 

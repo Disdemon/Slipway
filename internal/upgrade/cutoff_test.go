@@ -368,12 +368,19 @@ func TestApplyCannotInstall(t *testing.T) {
 // slow is a server whose new slipd changes its database before it answers.
 type slow struct {
 	*server
-	until time.Time
+	// takes is how long, from when it is first asked.
+	takes time.Duration
+	asked time.Time
 }
 
 func (s *slow) Version(ctx context.Context, url string) (string, error) {
-	if s.up == "v1.1.0" && time.Now().Before(s.until) {
-		return "", errors.New("connection refused")
+	if s.up == "v1.1.0" {
+		if s.asked.IsZero() {
+			s.asked = time.Now()
+		}
+		if time.Since(s.asked) < s.takes {
+			return "", errors.New("connection refused")
+		}
 	}
 	return s.server.Version(ctx, url)
 }
@@ -388,13 +395,14 @@ func TestApplyLongMigration(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		notes    bool
+		takes    time.Duration
 		longest  time.Duration
 		want     string
 		contains string
 	}{
-		{"it says so", true, time.Minute, StateServers, ""},
-		{"it says nothing", false, time.Minute, StateRolledBack, "did not answer"},
-		{"it never ends", true, 20 * time.Millisecond, StateRolledBack, "0080_big"},
+		{"it says so", true, 400 * time.Millisecond, time.Minute, StateServers, ""},
+		{"it says nothing", false, time.Hour, time.Minute, StateRolledBack, "did not answer"},
+		{"it never ends", true, time.Hour, 20 * time.Millisecond, StateRolledBack, "0080_big"},
 	} {
 		MigrateTimeout = tc.longest
 		s := newServer(t)
@@ -404,14 +412,11 @@ func TestApplyLongMigration(t *testing.T) {
 			at, done = NoteMigrations(s.p.DataDir)
 			at("0080_big")
 		}
-		until := time.Now().Add(400 * time.Millisecond)
-		finished := make(chan struct{})
-		go func() { time.Sleep(time.Until(until)); done(); close(finished) }()
-		st := Apply(context.Background(), s.p, &slow{s, until}, io.Discard)
+		st := Apply(context.Background(), s.p, &slow{server: s, takes: tc.takes}, io.Discard)
+		done()
 		if st.State != tc.want || !strings.Contains(st.Message, tc.contains) {
 			t.Errorf("%s: %+v", tc.name, st)
 		}
-		<-finished
 		if _, err := os.Stat(filepath.Join(Dir(s.p.DataDir), migrationFile)); err == nil {
 			t.Errorf("%s: the note stayed", tc.name)
 		}
