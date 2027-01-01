@@ -185,6 +185,9 @@ type Manager struct {
 	Probe func(ctx context.Context, domain, path string) (Answer, error)
 	Log   *slog.Logger
 	Now   func() time.Time
+	// Steady is how long the other proxy is watched before it counts as
+	// running.
+	Steady time.Duration
 
 	token string
 
@@ -208,7 +211,7 @@ func New(platform string, d Docker, nodeID, file string, log *slog.Logger) (*Man
 	if i < 0 {
 		return nil, fmt.Errorf("Slipway cannot run beside %q, only beside dokploy or coolify", platform)
 	}
-	m := &Manager{Platform: Platforms[i], Docker: d, NodeID: nodeID, File: file, Log: log, Now: time.Now}
+	m := &Manager{Platform: Platforms[i], Docker: d, NodeID: nodeID, File: file, Log: log, Now: time.Now, Steady: stopTimeout + 5*time.Second}
 	m.Probe = m.ask
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -581,13 +584,38 @@ func (m *Manager) StartOld(ctx context.Context) error {
 		}
 	}
 	if old.Running() {
-		return nil
+		if stays, err := m.staysUp(ctx, old.ID); err != nil || stays {
+			return err
+		}
 	}
 	if err := m.Docker.StartContainer(ctx, old.ID); err != nil {
 		return fmt.Errorf("start %s's proxy: %w", m.Title(), err)
 	}
 	m.Log.Info("the other platform's proxy started", "platform", m.Platform.ID)
 	return nil
+}
+
+// staysUp watches a proxy that runs. Docker may be stopping it still, for an
+// agent that was itself stopped after asking for that, and nobody would have
+// the ports once it did.
+func (m *Manager) staysUp(ctx context.Context, id string) (bool, error) {
+	for end := time.Now().Add(m.Steady); ; {
+		list, err := m.Docker.ListAllContainers(ctx)
+		if err != nil {
+			return false, err
+		}
+		if !slices.ContainsFunc(list, func(c docker.Container) bool { return c.ID == id && c.Running() }) {
+			return false, nil
+		}
+		if time.Now().After(end) {
+			return true, nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
 }
 
 // Failed ends a step that did not work, because of err. undone is why what it

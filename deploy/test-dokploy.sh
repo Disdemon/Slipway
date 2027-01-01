@@ -221,14 +221,23 @@ data || fail "a clean-up of Dokploy took the data"
 
 step "take over the ports, with the agent killed halfway"
 from="$(lines)"
-ports true
-sleep 1
-on systemctl kill -s KILL slip-agent
-retry 180 "the ports never settled" node '.connected and (.beside.moving | not)'
-if ! node .beside.ports >/dev/null 2>&1; then
-	echo "they went back; once more"
+# At different moments: as it begins, and while Dokploy's proxy stops or has stopped.
+for after in 1 2 5; do
 	ports true
-fi
+	sleep "$after"
+	on systemctl kill -s KILL slip-agent
+	sleep 2
+	retry 180 "the ports never settled, killed after $after s" node '.connected and (.beside.moving | not)'
+	if node .beside.ports >/dev/null 2>&1; then
+		echo "killed after $after s: Slipway has them"
+		ports false
+		retry 180 "the ports never went back" settled false
+	else
+		echo "killed after $after s: they went back"
+	fi
+	mine
+done
+ports true
 retry 180 "Slipway never had the ports" settled true
 mine
 echo "nobody was served for $(longest "$from") seconds at most"

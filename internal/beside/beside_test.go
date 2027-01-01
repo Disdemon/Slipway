@@ -161,6 +161,7 @@ func newManager(t *testing.T, d *fakeDocker) *Manager {
 		t.Fatal(err)
 	}
 	m.Root = root
+	m.Steady = 0
 	m.Probe = func(context.Context, string, string) (Answer, error) { return Answer{Body: m.token}, nil }
 	dir := m.path(m.Platform.Dir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -350,6 +351,28 @@ func swarm(name string, n uint64) docker.SwarmService {
 
 // Set up long ago, the proxy is a service of a swarm, which would start it
 // again: the service itself goes to none, and back.
+// An agent that is killed while Docker stops the other proxy finds it running.
+func TestTheOtherProxyIsStillStopping(t *testing.T) {
+	d := &fakeDocker{list: []docker.Container{traefik()}, details: map[string]docker.ContainerDetails{"traefik": details(t, `{}`)}}
+	m := newManager(t, d)
+	m.Steady = 5 * time.Second
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		d.set("traefik", "exited")
+	}()
+	if err := m.StartOld(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := d.ListAllContainers(t.Context()); !list[0].Running() {
+		t.Error("nobody has the ports")
+	}
+	// One that runs on is left alone.
+	m.Steady, d.calls = 400*time.Millisecond, nil
+	if err := m.StartOld(t.Context()); err != nil || len(d.calls) != 0 {
+		t.Errorf("%v, %v", err, d.calls)
+	}
+}
+
 func TestThePortsOfASwarmService(t *testing.T) {
 	ctx := t.Context()
 	d := &fakeDocker{services: []docker.SwarmService{swarm("dokploy-traefik", 0)}}
