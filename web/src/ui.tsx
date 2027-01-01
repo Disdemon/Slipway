@@ -370,7 +370,8 @@ function useOpener() {
   useLayoutEffect(() => () => queueMicrotask(() => {
     if (box.current?.isConnected) return
     const to = list.find((e): e is HTMLElement => e instanceof HTMLElement && e.isConnected)
-    // A dialog that took this one's place has the focus and keeps it.
+    // What took its place, such as the next dialog, has the focus and keeps it.
+    if (document.activeElement && document.activeElement !== document.body) return
     const others = [...document.querySelectorAll('[role=dialog]')]
     if (to && (!others.length || others.some((e) => e.contains(to)))) to.focus({ preventScroll: true })
   }), [list])

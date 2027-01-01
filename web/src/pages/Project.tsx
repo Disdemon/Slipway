@@ -25,6 +25,7 @@ import { Timeline } from './Timeline'
 import { SaveTemplate, TemplateCard } from './SaveTemplate'
 import { CreateStack, ExportEnvironment } from './Stacks'
 import { useCan } from '../me'
+import { useWanted } from '../wanted'
 
 type ProjectRoute = Extract<Route, { page: 'project' }>
 
@@ -43,6 +44,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   // An app of the marketplace has its own page, which knows where it goes.
   const create = (c: Creating) => c.kind === 'template' ? navigate(marketPath(c.template, `${name}/${env}`)) : setCreating(c)
   const back = creating?.query === undefined ? undefined : () => setCreating({ kind: 'search', query: creating.query })
+  useWanted(projectPath(name, env), { service: () => setCreating({ kind: 'search' }), database: () => setCreating({ kind: 'database' }), environment: () => setNewEnv(true) })
   // The C key opens it from anywhere in the project.
   useEffect(() => {
     const on = () => deploy && setCreating((c) => c ?? { kind: 'search' })

@@ -24,6 +24,7 @@ import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor,
 import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
+import { hasOverview as startsWithOverview, tabsOf } from '../find'
 import { changeOf, formOf, fromText, harmless, merge, newRow, paste, scopeOf, unsaved, type Form, type Row, type Saved } from '../variables'
 import { folderOf } from '../website'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
@@ -61,7 +62,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
     return { service, deploys, builds, nodes, node: nodes.find((n) => n.id === service.node_id) }
   })
   // What runs once and stops, and file storage, open on their deployments.
-  const hasOverview = !!res.data && !isStorage(res.data.service) && !res.data.service.spec.once
+  const hasOverview = !!res.data && startsWithOverview(res.data.service)
   const tab: PanelTab = asked === 'overview' && !hasOverview ? 'deployments' : asked
   // The tabs' forms were filled from what an earlier visit left, if that is what
   // shows first: they are made again when the service turns out to differ.
@@ -112,6 +113,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   const next = deploy ? staged(s) : s
   // Of a website without a container there is nothing to look into.
   const site = !!s.spec.site
+  const tabs = tabsOf(s, deploy)
   const saved = () => { toast(savedText(s)); res.reload() }
   // What opens first needs no name in the address.
   const go = (t: PanelTab) => navigate(servicePath(project, env, name, t === 'deployments' && !hasOverview ? undefined : t), { replace: true, keepScroll: true })
@@ -255,23 +257,23 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           </div>
         )}
         <PanelTabs tab={tab} onChange={go} tabs={[
-          ...(hasOverview ? [{ id: 'overview' as const, label: 'Overview' }] : []),
-          { id: 'deployments', label: 'Deployments' },
-          ...(s.database && !isStorage(s) && deploy ? [{ id: 'data' as const, label: 'Data' }] : []),
-          ...(s.database ? [{ id: 'database' as const, label: isStorage(s) ? 'Storage' : 'Database' }] : []),
-          { id: 'logs', label: 'Logs' },
-          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(next).env).length + variablesOf(next).secrets.length}</span></> },
-          { id: 'metrics', label: 'Metrics' },
-          ...((!s.database || isStorage(s)) && !s.spec.once ? [{ id: 'domains' as const, label: 'Domains' }] : []),
-          { id: 'settings', label: 'Settings' },
-        ]} more={[
-          ...(deploy && !isStorage(s) && !site ? [{ id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' }] : []),
-          ...(!s.database && deploy && !site ? [{ id: 'files' as const, label: 'Files', icon: 'folder' as const, text: 'Look, change, upload, download' }] : []),
-          ...(!s.database ? [{ id: 'cron' as const, label: 'Cron jobs', icon: 'clock' as const, text: 'Commands on a schedule' }] : []),
-          ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups', icon: 'disk' as const, text: 'Copies of its files' }] : []),
-          ...(site ? [] : [{ id: 'security' as const, label: 'Security', icon: 'shield' as const, text: holesText(s.holes) }]),
-          { id: 'diagnosis', label: 'Diagnosis', icon: 'sparkle', text: 'Ask the AI what is wrong' },
-        ]} />
+          { id: 'overview' as const, label: 'Overview' },
+          { id: 'deployments' as const, label: 'Deployments' },
+          { id: 'data' as const, label: 'Data' },
+          { id: 'database' as const, label: isStorage(s) ? 'Storage' : 'Database' },
+          { id: 'logs' as const, label: 'Logs' },
+          { id: 'variables' as const, label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(next).env).length + variablesOf(next).secrets.length}</span></> },
+          { id: 'metrics' as const, label: 'Metrics' },
+          { id: 'domains' as const, label: 'Domains' },
+          { id: 'settings' as const, label: 'Settings' },
+        ].filter((t) => tabs.includes(t.id))} more={[
+          { id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' },
+          { id: 'files' as const, label: 'Files', icon: 'folder' as const, text: 'Look, change, upload, download' },
+          { id: 'cron' as const, label: 'Cron jobs', icon: 'clock' as const, text: 'Commands on a schedule' },
+          { id: 'backups' as const, label: 'Backups', icon: 'disk' as const, text: 'Copies of its files' },
+          { id: 'security' as const, label: 'Security', icon: 'shield' as const, text: holesText(s.holes) },
+          { id: 'diagnosis' as const, label: 'Diagnosis', icon: 'sparkle' as const, text: 'Ask the AI what is wrong' },
+        ].filter((t) => tabs.includes(t.id))} />
       </header>
 
       <div className={`@container min-h-0 flex-1 overflow-y-auto ${wideTabs.includes(tab) ? '' : '[&>*]:max-w-[96rem]'}`}>

@@ -3,7 +3,7 @@ import { AwayBanner, Broken, Leaving, NoAnswer } from './Away'
 import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type User } from './api'
 import { useCluster } from './cluster'
 import { LiveProvider, queries, useLive, useResource } from './live'
-import { Palette } from './Palette'
+import { loadPalette, SearchBox } from './SearchBox'
 import { Shortcuts } from './Shortcuts'
 import { dropDrafts, forgetTyped } from './drafts'
 import { leave, Link, navigate, useRoute } from './router'
@@ -104,7 +104,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   const [menu, setMenu] = useState(false)
   const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
   useEffect(() => setMenu(false), [where])
-  useEffect(fetchPages, [])
+  useEffect(() => fetchPages(loadPalette), [])
   useEffect(() => void loadPrefs(), [])
   const inbox = useInbox()
   const [inboxOpen, setInboxOpen] = useState(false)
@@ -181,7 +181,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
         <main id="content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none"><Suspense fallback={<div className="p-6 sm:p-10"><Loading rows={5} /></div>}><Broken at={where}>{page}</Broken></Suspense></main>
         <PhoneBar unread={inbox.unread} inbox={inboxOpen} menu={menu} onMenu={() => setMenu(true)} />
       </div>
-      <Palette onSignOut={onSignOut} />
+      <SearchBox onSignOut={onSignOut} />
       <Suspense><DuplicateHost /></Suspense>
       <Shortcuts />
       <Toaster />

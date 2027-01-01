@@ -34,7 +34,7 @@ export const TwoFactorGate = page(() => import('./Members'), 'TwoFactorGate')
 // fetchPages gets the other pages once the open one is there, so that going
 // to them is instant. One that does not come is asked for again when it is
 // needed.
-export function fetchPages() {
-  const t = window.setTimeout(() => loads.forEach((load) => void load().catch(() => {})), 2500)
+export function fetchPages(...also: (() => Promise<unknown>)[]) {
+  const t = window.setTimeout(() => [...also, ...loads].forEach((load) => void load().catch(() => {})), 2500)
   return () => window.clearTimeout(t)
 }

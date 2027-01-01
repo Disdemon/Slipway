@@ -4,6 +4,7 @@ import { plural, runsOn, useCluster } from '../cluster'
 import { useCan } from '../me'
 import { Link, serverPath } from '../router'
 import { Button, CopyButton, ErrorNote, Icon, Loading, Page, Pill, Status, Time } from '../ui'
+import { useWanted } from '../wanted'
 import { CreateServer, PendingServers } from './Provisioning'
 import { providerName, remarks, size } from './Server'
 
@@ -106,6 +107,7 @@ function ServerCard({ n, here, notes }: { n: Node; here: Service[]; notes: { bad
 export function Servers() {
   const { data, error } = useCluster()
   const [creating, setCreating] = useState(false)
+  useWanted('/servers', { server: () => setCreating(true) })
   const admin = useCan('admin')
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
   if (!data) return <Loading className="p-10" />
