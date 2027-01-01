@@ -25,7 +25,7 @@ When you turn backups on, the dashboard shows the recovery key once. It starts w
 - On demand, from Settings.
 - Before every self-upgrade.
 
-Backups go under `slipway-control-plane/` beneath your bucket's prefix. After each upload, Slipway keeps the newest backup of each of the last 7 days and of each of the last 4 weeks, and deletes the rest of its own files there. Each backup and each failure is in the audit log.
+Backups go under `slipway-control-plane/` beneath your bucket's prefix. After each upload, Slipway keeps the newest backup of each of the last 7 days and of each of the last 4 weeks, and deletes the rest of its own files there. Each backup and each failure is in the audit log. A backup that failed, or none for 48 hours, sends the **control_plane_backup** alert.
 
 ## Restore on a new server
 

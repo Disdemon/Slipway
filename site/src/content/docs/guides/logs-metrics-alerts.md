@@ -197,7 +197,8 @@ These rules are built in and on by default:
 | `out_of_memory` | a service, or a process in it, ran out of memory in the last 30 minutes | |
 | `not_answering` | a running service does not answer its health check, or was restarted for that in the last 30 minutes | |
 | `error_rate` | more than 10% of a service's requests ended in a server error over 5 minutes, and at least 20 came in | percentage, window |
-| `backup_failed` | a database's newest backup failed | |
+| `backup_failed` | the newest backup of a database, or of a service's volumes, failed | |
+| `control_plane_backup` | the newest [backup of Slipway itself](/operations/control-plane-backup/) failed, or none was made for 48 hours | |
 
 Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)), **Critical hole in an image** ([Image scanning](/guides/image-scanning/)), **Secrets out of date** ([Secrets from Infisical](/guides/secret-stores/)), **Database without its second copy** ([A database that survives a lost server](/guides/database-failover/)), and **New version of Slipway** ([Upgrades](/operations/upgrades/#hear-about-new-versions)). Run `slip alerts rules` for the full list.
 
