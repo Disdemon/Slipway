@@ -589,3 +589,79 @@ func edgeTry(addr, sni, proto, path string) (string, error) {
 	}
 	return "", nil
 }
+
+// cleaned is a Docker that somebody cleans up just before a container starts:
+// the network that nothing is on yet goes.
+type cleaned struct {
+	*docker.Client
+	network string
+	times   int
+}
+
+func (c *cleaned) StartContainer(ctx context.Context, id string) error {
+	if c.times > 0 {
+		c.times--
+		if err := c.RemoveNetwork(ctx, c.network); err != nil {
+			return fmt.Errorf("the clean-up: %w", err)
+		}
+	}
+	return c.Client.StartContainer(ctx, id)
+}
+
+// A clean-up that deletes the proxy's network while nothing is on it does not
+// keep the proxy from starting: neither a new one, nor one that was stopped.
+func TestProxyStartsDuringARealCleanUp(t *testing.T) {
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
+	}
+	client, err := docker.NewFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	suffix := hex.EncodeToString(b)
+	rt := &cleaned{Client: client, network: "dokforge-test-" + suffix, times: 1}
+	p := &Proxy{
+		Runtime: rt, NodeID: "test-" + suffix, Desired: func() Desired { return Desired{Known: true, Generation: 1} },
+		Dir: t.TempDir(), Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: rt.network,
+		HTTPPort: freePort(t), HTTPSPort: freePort(t), PullTimeout: 2 * time.Minute,
+		OnStatus: func(*agentv1.ProxyStatus) {}, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+	}
+	proxies := func() []docker.Container {
+		t.Helper()
+		cs, err := client.ListContainers(context.Background(), map[string]string{LabelProxy: p.NodeID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cs
+	}
+	t.Cleanup(func() {
+		for _, c := range proxies() {
+			_ = client.RemoveContainer(context.Background(), c.ID)
+		}
+		_ = client.RemoveNetwork(context.Background(), rt.network)
+		_ = client.RemoveVolume(context.Background(), p.Volume)
+	})
+	runs := func(when string) docker.Container {
+		t.Helper()
+		if err := p.Reconcile(ctx); err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		cs := proxies()
+		if len(cs) != 1 || !cs[0].Running() || rt.times != 0 {
+			t.Fatalf("%s: %v, and %d clean-ups to come", when, cs, rt.times)
+		}
+		return cs[0]
+	}
+	first := runs("as it is made")
+	if err := client.StopContainer(ctx, first.ID, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	rt.times = 1
+	if again := runs("as it is started again"); again.ID == first.ID {
+		t.Error("it runs without its network")
+	}
+}

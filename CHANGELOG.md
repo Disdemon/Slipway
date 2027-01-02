@@ -154,6 +154,8 @@ that somebody typed into one.
 - A copy, a database's console or `dok shell` no longer says now and then that the connection to the
   server was lost when it had just ended well. And a command that quits early gets to say why.
 - A slow database no longer holds up the dashboard request by request.
+- A clean-up of Docker, such as Dokploy's, no longer stops DokForge from taking over the ports when both
+  happen at once, and its web server starts again after one that deleted its network.
 - File storage starts on a server that has IPv6 turned off.
 - Members limited to some projects see all alerts and AI changes of theirs. Those of other
   projects took up the list.

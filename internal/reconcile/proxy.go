@@ -882,29 +882,64 @@ func (p *Proxy) ensureContainer(ctx context.Context) (string, bool, error) {
 			return keep.ID, false, nil
 		}
 		p.removeStaleSocket()
-		if err := p.Runtime.StartContainer(ctx, keep.ID); err != nil {
+		err := p.Runtime.StartContainer(ctx, keep.ID)
+		if err == nil {
+			p.Log.Info("edge proxy restarted", "container", short(keep.ID))
+			return keep.ID, true, nil
+		}
+		if !isGone(err) {
 			return "", false, fmt.Errorf("start proxy: %w", err)
 		}
-		p.Log.Info("edge proxy restarted", "container", short(keep.ID))
-		return keep.ID, true, nil
+		// Its network was deleted while it was stopped. Docker looks for that
+		// by an ID the new one does not have, so this one never starts again.
+		p.Log.Warn("the edge proxy lost its network, so it is made again", "container", short(keep.ID), "err", err)
+		if err := p.Runtime.RemoveContainer(ctx, keep.ID); err != nil {
+			return "", false, fmt.Errorf("remove old proxy: %w", err)
+		}
 	}
 
-	if err := p.ensureImage(ctx); err != nil {
+	id, err := p.startNew(ctx, cfg)
+	// Dokploy and Coolify clean Docker up, and that deletes what nothing uses at
+	// the moment. While the proxy is replaced, this can be its network, its
+	// image and the new proxy itself. Every website on the node waits for it, so
+	// this is not left to the next pass.
+	for try := 0; err != nil && isGone(err) && try < 3; try++ {
+		p.Log.Warn("what the edge proxy needs was deleted, so it is made again", "err", err)
+		if err := p.Runtime.EnsureNetwork(ctx, p.Network, map[string]string{LabelManaged: "true"}); err != nil {
+			return "", false, err
+		}
+		id, err = p.startNew(ctx, cfg)
+	}
+	if err != nil {
 		return "", false, err
+	}
+	p.Log.Info("edge proxy started", "container", short(id), "image", p.Image)
+	return id, true, nil
+}
+
+// startNew makes the proxy's container and starts it.
+func (p *Proxy) startNew(ctx context.Context, cfg docker.ContainerConfig) (string, error) {
+	if err := p.ensureImage(ctx); err != nil {
+		return "", err
 	}
 	p.removeStaleSocket()
 	id, err := p.Runtime.CreateContainer(ctx, p.Name, cfg)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	if err := p.Runtime.StartContainer(ctx, id); err != nil {
 		if rmErr := p.Runtime.RemoveContainer(ctx, id); rmErr != nil {
 			p.Log.Warn("remove proxy that failed to start", "container", short(id), "err", rmErr)
 		}
-		return "", false, fmt.Errorf("start proxy: %w", err)
+		return "", fmt.Errorf("start proxy: %w", err)
 	}
-	p.Log.Info("edge proxy started", "container", short(id), "image", p.Image)
-	return id, true, nil
+	return id, nil
+}
+
+// isGone reports whether Docker refused because something a container needs, or
+// the container itself, does not exist. For a network it says so in words only.
+func isGone(err error) bool {
+	return errors.Is(err, docker.ErrNotFound) || strings.Contains(err.Error(), "not found")
 }
 
 // removeStaleSocket deletes a socket left by a proxy that did not shut down

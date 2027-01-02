@@ -34,6 +34,9 @@ type fakeRuntime struct {
 	// failStart makes StartContainer fail for containers of these images.
 	failStart map[string]bool
 	failPull  bool
+	// cleanups is how many starts find their network deleted just before, and
+	// the images nothing runs, as by a clean-up of Dokploy's.
+	cleanups int
 	// failRemove makes RemoveContainer fail, as while Docker restarts.
 	failRemove bool
 	networks   map[string]bool
@@ -135,6 +138,9 @@ func (f *fakeRuntime) PullImageAs(_ context.Context, ref, auth string) error {
 func (f *fakeRuntime) CreateContainer(_ context.Context, name string, cfg docker.ContainerConfig) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if n := cfg.HostConfig.NetworkMode; n != "" && !f.networks[n] {
+		return "", fmt.Errorf("network %s not found", n)
+	}
 	f.nextID++
 	id := fmt.Sprintf("c%02d", f.nextID)
 	f.record("create %s %s", id, name)
@@ -152,9 +158,6 @@ func (f *fakeRuntime) CreateContainer(_ context.Context, name string, cfg docker
 		}
 	}
 	if n := cfg.HostConfig.NetworkMode; n != "" {
-		if !f.networks[n] {
-			return "", fmt.Errorf("network %s not found", n)
-		}
 		f.containers[id].NetworkSettings.Networks = map[string]json.RawMessage{n: nil}
 	}
 	return id, nil
@@ -225,6 +228,13 @@ func (f *fakeRuntime) StartContainer(_ context.Context, id string) error {
 	c := f.containers[id]
 	if f.failStart[c.Image] {
 		return errors.New("port is already allocated")
+	}
+	if f.cleanups > 0 {
+		f.cleanups--
+		n := c.cfg.HostConfig.NetworkMode
+		delete(f.networks, n)
+		clear(f.images)
+		return fmt.Errorf("docker: 500 Internal Server Error: failed to set up container networking: network %s not found", n)
 	}
 	c.State = "running"
 	if f.crash[c.Image] || f.crashOnce[c.Image] {

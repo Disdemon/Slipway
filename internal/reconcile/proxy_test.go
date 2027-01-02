@@ -230,6 +230,40 @@ func TestProxyRestartedAndReplaced(t *testing.T) {
 	assertCalls(t, h.rt.takeCalls(), "pull caddy:2.11.0", "remove c01", "create c02 dokforge-proxy", "start c02")
 }
 
+// Dokploy and Coolify delete what nothing uses at the moment. While the proxy is
+// replaced, that is its network and its image. It starts in the same pass.
+func TestProxyStartsDuringACleanUp(t *testing.T) {
+	h := newProxyHarness(t)
+	h.route("www.example.com")
+	h.rt.cleanups = 2
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if c := h.rt.containers["c03"]; len(h.rt.containers) != 1 || c == nil || !c.Running() {
+		t.Fatalf("containers %v, want only the third, running", h.rt.containers)
+	}
+
+	// It was stopped, and lost its network: the same container cannot start.
+	h.rt.containers["c03"].State = "exited"
+	h.rt.cleanups = 1
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if c := h.rt.containers["c04"]; len(h.rt.containers) != 1 || c == nil || !c.Running() {
+		t.Fatalf("containers %v, want only a new one, running", h.rt.containers)
+	}
+
+	// Somebody who deletes them for good does not keep the pass from ending.
+	h.rt.containers["c04"].State = "exited"
+	h.rt.cleanups = 100
+	if err := h.pass(t); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("err = %v", err)
+	}
+	if h.rt.cleanups < 90 || len(h.rt.containers) != 0 {
+		t.Fatalf("%d starts, containers %v", 100-h.rt.cleanups, h.rt.containers)
+	}
+}
+
 // untilProxy passes until the proxy is the container id and no other.
 func (h *proxyHarness) untilProxy(t *testing.T, id string) {
 	t.Helper()
