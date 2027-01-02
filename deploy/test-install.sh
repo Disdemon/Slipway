@@ -559,7 +559,7 @@ api PUT /api/v1/backup-storage "{\"endpoint\":\"http://127.0.0.1:9000\",\"bucket
 	fail "set the backup storage"
 show_build=/api/v1/control-plane-backup
 recovery_key="$(api POST /api/v1/control-plane-backup/key | jq -r .recovery_key)"
-case "$recovery_key" in SWRK1-*) ;; *) fail "no recovery key" ;; esac
+case "$recovery_key" in DFRK1-*) ;; *) fail "no recovery key" ;; esac
 cp_backed_up() { api GET /api/v1/control-plane-backup | jq -e '.last_run.ok and (.running // "") == "" and (.backups | length) == 1'; }
 retry 90 "the first control-plane backup did not finish" cp_backed_up
 show_build=

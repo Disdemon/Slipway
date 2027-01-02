@@ -4,15 +4,45 @@ Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one. A release that fixes a security problem has a
 "### Security" section, and only such a release: DokForge's update message looks for it.
 
-## Unreleased
+## v0.6.0
+
+Slipway is called DokForge now, and this is its first release under that name. It moves an app
+over from Dokploy or Coolify with one press, and puts it back if anything goes wrong. You can
+give the dashboard a domain of your own without editing a file, connect Cloudflare in two
+steps, and see why a deploy failed.
+
+Look around in the [live demo](https://disdemon.github.io/DokForge/demo/), the real
+dashboard on made-up apps, or [install it](https://disdemon.github.io/DokForge/start/install/).
+
+### Before you upgrade
+
+**A server with Slipway v0.5.0 or older cannot be upgraded.** DokForge is installed afresh, and reads
+neither Slipway's settings nor its backups. Save what you want to keep from your apps first, then
+take Slipway off with the installer of its own release, and install DokForge:
+
+```sh
+curl -fsSL https://github.com/Disdemon/DokForge/releases/download/v0.5.0/install.sh | sudo sh -s -- --remove
+```
+
+That leaves the data of your apps on the server, in Docker volumes that DokForge does not use.
+`--remove --delete-data` deletes it for good.
+
+Good to know:
+
+- **Try it on a spare server first.** DokForge is young. We test moves with a real Dokploy and a real
+  Coolify, but on a small server with made-up apps. For Railway and Cloudflare our tests use stand-ins,
+  as they do for letting the AI fix a repository and for notifications on a phone. Back up before a
+  move, and begin with the app that matters least.
+- **An app is offline while it moves over with one press**, so that nothing it saves is lost. In our
+  tests that took 9 to 16 seconds. With more data to copy it takes longer.
+- **It runs on Ubuntu 22.04, 24.04 and 26.04 and on Debian 12 and 13.** We install it on a new server of
+  each, move apps between servers, back up, upgrade and restore.
 
 ### Slipway is called DokForge now
 
 - **The new name is DokForge, and the command is `dok`.** All names follow: `dokforge.toml`,
   `DOKFORGE_PRIVATE_HOST` and the other variables, `dokd`, `dok-agent`, `/etc/dokforge`.
   Nothing accepts the old ones.
-- **A server with v0.5.0 or older cannot be upgraded.** Install DokForge on it afresh: first remove
-  the old one with the installer of its own release and `--remove`.
 - **There is a new logo**, a D made of three stacked containers.
 - **The teal is gone.** The dashboard, the website and the status pages are black, gray and white, so
   that what fails stands out. Pick a color for the buttons in Settings → Appearance if you want one.

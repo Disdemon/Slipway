@@ -145,8 +145,13 @@ jobs:
           release="$(gh release view --json tagName --jq .tagName)"
           # shellcheck disable=SC2046 # names are letters, digits and dashes
           go run ./catalogue/cmd/publish-tested -before published.json -out candidate.json $(ls passed)
-          list="$(go run ./catalogue/cmd/publish-tested -pending -before published.json -release "$release" |
-            while read -r t; do [ ! -e "passed/$t" ] || echo "$t"; done)"
+          # Up to v0.5.0 it was called Slipway: no server has that, so there is
+          # no release yet to try them on.
+          case "$release" in
+          v0.[0-5].*) list="" ;;
+          *) list="$(go run ./catalogue/cmd/publish-tested -pending -before published.json -release "$release" |
+            while read -r t; do [ ! -e "passed/$t" ] || echo "$t"; done)" ;;
+          esac
           [ -z "$list" ] || echo "commit=$(deploy/push-file.sh tested-templates-next index.json candidate.json "Templates to try on $release")" >>"$GITHUB_OUTPUT"
           echo "templates=$(echo $list)" >>"$GITHUB_OUTPUT"
           echo "release=$release" >>"$GITHUB_OUTPUT"

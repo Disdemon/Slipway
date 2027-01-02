@@ -31,7 +31,7 @@ func NewRecoveryKey() (RecoveryKey, error) {
 func (k RecoveryKey) Public() []byte { return k.priv.PublicKey().Bytes() }
 
 // keyPrefix starts a recovery key as people see it.
-const keyPrefix = "SWRK1"
+const keyPrefix = "DFRK1"
 
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
@@ -40,7 +40,7 @@ func keyCheck(raw []byte) []byte {
 	return sum[:3]
 }
 
-// String is the key as people write it down: SWRK1- and 14 groups of four
+// String is the key as people write it down: DFRK1- and 14 groups of four
 // letters and digits; the last few are a check against typing mistakes.
 func (k RecoveryKey) String() string {
 	raw := k.priv.Bytes()
@@ -55,7 +55,7 @@ func (k RecoveryKey) String() string {
 }
 
 // ErrBadRecoveryKey is a recovery key that is mistyped or not one.
-var ErrBadRecoveryKey = errors.New("that is not a DokForge recovery key, or it is mistyped: it starts SWRK1- and has 14 groups of four after that")
+var ErrBadRecoveryKey = errors.New("that is not a DokForge recovery key, or it is mistyped: it starts DFRK1- and has 14 groups of four after that")
 
 // ParseRecoveryKey reads a key String wrote. Case, spaces and dashes do
 // not matter, and 0, 1 and 8 are read as O, I and B.

@@ -17,7 +17,7 @@ One file, encrypted, with:
 
 It is encrypted to a **recovery key** that only you keep. dokd can make backups but cannot read them, so the bucket holds only ciphertext.
 
-When you turn backups on, the dashboard shows the recovery key once. It starts with `SWRK1-`. Save it somewhere safe, and confirm that you did. **If you lose the recovery key, the backups cannot be read.**
+When you turn backups on, the dashboard shows the recovery key once. It starts with `DFRK1-`. Save it somewhere safe, and confirm that you did. **If you lose the recovery key, the backups cannot be read.**
 
 ## When backups run
 

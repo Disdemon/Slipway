@@ -27,7 +27,7 @@ func TestRecoveryKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := k.String()
-	if !strings.HasPrefix(s, "SWRK1-") || len(strings.Split(s, "-")) != 15 {
+	if !strings.HasPrefix(s, "DFRK1-") || len(strings.Split(s, "-")) != 15 {
 		t.Fatalf("key %q", s)
 	}
 	for _, typed := range []string{s, strings.ToLower(s), " " + strings.ReplaceAll(s, "-", " ") + "\n",
@@ -48,7 +48,7 @@ func TestRecoveryKey(t *testing.T) {
 	} else {
 		b[i] = 'A'
 	}
-	for _, bad := range []string{string(b), "SWRK1-ABCD", "hello", s[6:]} {
+	for _, bad := range []string{string(b), "DFRK1-ABCD", "hello", s[6:]} {
 		if _, err := ParseRecoveryKey(bad); !errors.Is(err, ErrBadRecoveryKey) {
 			t.Errorf("parse %q: %v", bad, err)
 		}

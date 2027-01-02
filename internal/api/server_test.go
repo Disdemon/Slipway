@@ -611,7 +611,7 @@ func (f *fakeControlPlane) ControlPlaneBackup(context.Context) (controlplane.Con
 
 func (f *fakeControlPlane) EnableControlPlaneBackup(_ context.Context, by string) (string, error) {
 	f.cpBackupOn, f.upgradedBy = true, by
-	return "SWRK1-TEST", nil
+	return "DFRK1-TEST", nil
 }
 
 func (f *fakeControlPlane) DisableControlPlaneBackup(context.Context) error {

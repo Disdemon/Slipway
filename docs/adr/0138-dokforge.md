@@ -46,6 +46,8 @@ the forge. It takes the place of the bow wave, on a dark tile. It stays legible 
 - A server with v0.5.0 is installed again, and its apps are deployed again.
 - A template counts as tested by the hash of its files, and their names and texts changed. All of
   them count as not tested until the workflows that try them ran once more, which they do every week.
+- The templates published between releases (ADR-123) start again. What was signed as Slipway's counts as not
+  published, and until v0.6.0 is out there is no release to try new ones on.
 - Links to the repository and its API go on working after it is renamed, as GitHub forwards them. Those
   to the documentation at `disdemon.github.io/Slipway` do not.
 

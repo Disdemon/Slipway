@@ -416,7 +416,7 @@ func (a *asker) storage() (*s3.Client, string, error) {
 
 func (a *asker) recoveryKey() (cpbackup.RecoveryKey, error) {
 	for range 3 {
-		s, err := a.ask("DOKD_RECOVERY_KEY", "The recovery key (SWRK1-…)", "", true)
+		s, err := a.ask("DOKD_RECOVERY_KEY", "The recovery key (DFRK1-…)", "", true)
 		if err != nil {
 			return cpbackup.RecoveryKey{}, err
 		}

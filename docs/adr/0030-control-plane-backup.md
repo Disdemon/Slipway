@@ -24,7 +24,7 @@ as the upgrade's dump does (ADR-029).
 **A recovery key, not the master key.** The bundle is encrypted to a
 recovery key: an X25519 key pair whose public half dokd keeps in the
 database and whose private half is shown once, when backups are turned on,
-as `SWRK1-` and 14 groups of four characters (the last few a check against
+as `DFRK1-` and 14 groups of four characters (the last few a check against
 typing mistakes). dokd can make backups but cannot read them. The bucket
 holds only ciphertext, so the master key may travel inside it. Rotating the
 master key does not touch old backups; making a new recovery key does not
