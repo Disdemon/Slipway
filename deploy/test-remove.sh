@@ -53,8 +53,10 @@ others() {
 	iptables-save | grep '^-A' | sort
 	echo "## interfaces"
 	ip -o link | awk -F': ' '{ sub(/@.*/, "", $2); print $2 }' | grep -v '^veth' | sort
+	# Scopes are what somebody runs just now, such as the log collector of the
+	# machines at GitHub. DokForge makes none.
 	echo "## units"
-	systemctl list-unit-files --no-legend | grep -v " generated" | awk '{ print $1, $2 }' | sort
+	systemctl list-unit-files --no-legend | grep -v " generated" | awk '$1 !~ /\.scope$/ { print $1, $2 }' | sort
 }
 snapshot() { # NAME
 	others >"$work/$1.others"
