@@ -10,10 +10,10 @@ import (
 	"slices"
 	"strconv"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/proxy"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // The node's tunnel to Cloudflare: a cloudflared container that shares a
@@ -23,12 +23,12 @@ const (
 	// DefaultTunnelImage is what connects to Cloudflare.
 	DefaultTunnelImage = "cloudflare/cloudflared:2026.12.2"
 	// LabelTunnel marks the tunnel's container with its node ID.
-	LabelTunnel = "slipway.tunnel"
+	LabelTunnel = "dokforge.tunnel"
 	// tunnelContainer and tunnelNetwork are the names of the container and of
 	// its network. No environment's network can have the same one: a project's
 	// name has no underscore.
-	tunnelContainer = "slipway-tunnel"
-	tunnelNetwork   = "slipway_tunnel"
+	tunnelContainer = "dokforge-tunnel"
+	tunnelNetwork   = "dokforge_tunnel"
 	// tunnelTarget is the edge proxy's name on that network.
 	tunnelTarget = "edge"
 	// tunnelMemory is plenty for it.
@@ -186,7 +186,7 @@ func (p *Proxy) tunnelConfig(t *agentv1.Tunnel) docker.ContainerConfig {
 		},
 	}
 	raw, _ := json.Marshal(cfg)
-	sum := sha256.Sum256(append([]byte("slipway.tunnel.v1\n"), raw...))
+	sum := sha256.Sum256(append([]byte("dokforge.tunnel.v1\n"), raw...))
 	cfg.Labels[LabelSpecHash] = hex.EncodeToString(sum[:])
 	return cfg
 }

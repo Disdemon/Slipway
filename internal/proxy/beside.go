@@ -9,9 +9,9 @@ const (
 	BesidePort = 8089
 	// BesideCheck is the path that answers with Beside.Token at every domain,
 	// so that the agent can see its requests arrive.
-	BesideCheck = "/.well-known/slipway-beside"
+	BesideCheck = "/.well-known/dokforge-beside"
 	// besideName is the name of the Caddy server on BesidePort.
-	besideName = "slipway-beside"
+	besideName = "dokforge-beside"
 )
 
 // Beside is the other platform's proxy.

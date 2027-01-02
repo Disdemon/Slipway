@@ -1,4 +1,4 @@
-// Package agent is slip-agent's side of the agent protocol: joining a
+// Package agent is dok-agent's side of the agent protocol: joining a
 // cluster, keeping the node's identity, and receiving its signed desired
 // state. See docs/adr/0002-agent-enrollment-and-desired-state.md.
 package agent
@@ -21,11 +21,11 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/desiredstate"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/pki"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/desiredstate"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/pki"
 )
 
 // Files in the agent's data directory.
@@ -38,7 +38,7 @@ const (
 )
 
 // ErrNotEnrolled is returned when the data directory holds no identity.
-var ErrNotEnrolled = errors.New("this node has not joined a cluster; run slip-agent join first")
+var ErrNotEnrolled = errors.New("this node has not joined a cluster; run dok-agent join first")
 
 // Identity is everything a node needs to talk to its control plane.
 type Identity struct {
@@ -245,8 +245,8 @@ func saveCert(dataDir string, cert tls.Certificate) error {
 	return fileutil.WriteAtomic(filepath.Join(dataDir, nodeCertFile), data, 0o600)
 }
 
-// Keepalive pings must not be more frequent than slipd's enforcement policy
-// allows (every 15 seconds), or slipd closes the connection.
+// Keepalive pings must not be more frequent than dokd's enforcement policy
+// allows (every 15 seconds), or dokd closes the connection.
 const (
 	keepaliveTime    = 30 * time.Second
 	keepaliveTimeout = 10 * time.Second
@@ -271,7 +271,7 @@ func dial(server string, tlsConf *tls.Config) (*grpc.ClientConn, error) {
 func Repoint(dataDir, server string) (old string, err error) {
 	host, port, err := net.SplitHostPort(server)
 	if err != nil || host == "" || port == "" {
-		return "", fmt.Errorf("--server must be host:port, such as slip.example.com:7443; not %q", server)
+		return "", fmt.Errorf("--server must be host:port, such as dok.example.com:7443; not %q", server)
 	}
 	path := filepath.Join(dataDir, nodeFile)
 	raw, err := os.ReadFile(path)

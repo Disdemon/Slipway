@@ -4,7 +4,7 @@ category = "Development"
 website = "https://about.gitea.com"
 notes = """
 Open https://{{domain}} and register: the first account is the administrator.
-Clone over HTTPS; SSH is off, since Slipway routes HTTP only.
+Clone over HTTPS; SSH is off, since DokForge routes HTTP only.
 """
 
 [generate.gitea]

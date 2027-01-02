@@ -1,6 +1,6 @@
 // Package pgtest gives tests a fresh Postgres database each. It starts one
 // private Postgres server per test binary (downloaded and cached on first
-// use), or uses the server in SLIPWAY_TEST_DATABASE_URL if that is set.
+// use), or uses the server in DOKFORGE_TEST_DATABASE_URL if that is set.
 //
 // A package whose tests use it calls pgtest.Main from TestMain so the server
 // is stopped when the tests end.
@@ -45,7 +45,7 @@ func Main(m *testing.M) {
 }
 
 func start() {
-	if u := os.Getenv("SLIPWAY_TEST_DATABASE_URL"); u != "" {
+	if u := os.Getenv("DOKFORGE_TEST_DATABASE_URL"); u != "" {
 		baseURL = u
 		return
 	}
@@ -54,7 +54,7 @@ func start() {
 		err = perr
 		return
 	}
-	tmpDir, err = os.MkdirTemp("", "slipway-pgtest-")
+	tmpDir, err = os.MkdirTemp("", "dokforge-pgtest-")
 	if err != nil {
 		return
 	}
@@ -62,12 +62,12 @@ func start() {
 	cfg := embeddedpostgres.DefaultConfig().
 		Version(embeddedpostgres.V17).
 		Port(uint32(port)).
-		Username("slipway").
-		Password("slipway").
+		Username("dokforge").
+		Password("dokforge").
 		Database("postgres").
 		RuntimePath(filepath.Join(tmpDir, "runtime")).
 		DataPath(filepath.Join(tmpDir, "data")).
-		CachePath(filepath.Join(cache, "slipway", "embedded-postgres")).
+		CachePath(filepath.Join(cache, "dokforge", "embedded-postgres")).
 		// For the tests of counted statements; it costs others nothing.
 		StartParameters(map[string]string{"shared_preload_libraries": "pg_stat_statements"}).
 		StartTimeout(60 * time.Second).
@@ -88,7 +88,7 @@ func start() {
 		_ = os.RemoveAll(filepath.Join(tmpDir, "data"))
 		time.Sleep(time.Duration(attempt) * 2 * time.Second)
 	}
-	baseURL = fmt.Sprintf("postgres://slipway:slipway@127.0.0.1:%d/postgres?sslmode=disable", port)
+	baseURL = fmt.Sprintf("postgres://dokforge:dokforge@127.0.0.1:%d/postgres?sslmode=disable", port)
 }
 
 // URL creates an empty database for the calling test and returns its URL.
@@ -109,7 +109,9 @@ func URL(t testing.TB) string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
 	name := "t_" + hex.EncodeToString(b)
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+	// UTF-8 as in production, whatever the server was made with: a database
+	// of plain bytes takes text that production refuses.
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name+" ENCODING 'UTF8' TEMPLATE template0"); err != nil {
 		t.Fatalf("create test database: %v", err)
 	}
 	t.Cleanup(func() {

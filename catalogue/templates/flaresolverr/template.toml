@@ -4,7 +4,7 @@ category = "Networking"
 website = "https://github.com/FlareSolverr/FlareSolverr"
 tags = ["proxy", "cloudflare", "bypass", "ddos-guard"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [check]
   path = "/"

@@ -4,7 +4,7 @@ import { BrandMark } from './brand'
 import { useLive } from './live'
 import { Button, Modal, StatusDot } from './ui'
 
-// What is shown when slipd does not answer, and when something in the
+// What is shown when dokd does not answer, and when something in the
 // dashboard itself goes wrong.
 
 const Middle = ({ children }: { children: ReactNode }) => (
@@ -16,8 +16,8 @@ const Middle = ({ children }: { children: ReactNode }) => (
   </main>
 )
 
-// NoAnswer is there when the page was opened while slipd is away. It goes by
-// itself: check shows the dashboard once slipd answers.
+// NoAnswer is there when the page was opened while dokd is away. It goes by
+// itself: check shows the dashboard once dokd answers.
 export function NoAnswer({ check }: { check: () => Promise<boolean> }) {
   const [now, setNow] = useState<() => void>()
   useEffect(() => {
@@ -28,8 +28,8 @@ export function NoAnswer({ check }: { check: () => Promise<boolean> }) {
   return (
     <Middle>
       <div role="status">
-        <h1 className="text-lg font-semibold">Slipway does not answer yet</h1>
-        <p className="mt-1.5 text-sm text-zinc-400">It may be starting, or being updated. Your apps keep running. This page opens by itself as soon as Slipway is back.</p>
+        <h1 className="text-lg font-semibold">DokForge does not answer yet</h1>
+        <p className="mt-1.5 text-sm text-zinc-400">It may be starting, or being updated. Your apps keep running. This page opens by itself as soon as DokForge is back.</p>
       </div>
       <Button onClick={now}>Try now</Button>
     </Middle>
@@ -51,7 +51,7 @@ export function AwayBanner() {
       {late && (
         <div className="flex items-center gap-3 border-b border-line bg-raised px-4 py-1.5 text-sm">
           <StatusDot tone="warn" />
-          <span className="min-w-0 flex-1 text-zinc-300">Slipway does not answer right now. Your apps keep running, but what you see here may be old. It comes back by itself.</span>
+          <span className="min-w-0 flex-1 text-zinc-300">DokForge does not answer right now. Your apps keep running, but what you see here may be old. It comes back by itself.</span>
           <Button size="sm" variant="ghost" onClick={retry}>Try now</Button>
         </div>
       )}
@@ -75,7 +75,7 @@ export class Broken extends Component<{ at?: string; children: ReactNode }, { fa
       <div role="alert" className="space-y-4">
         <div>
           <h1 className="text-lg font-semibold text-zinc-100">This page could not be shown</h1>
-          <p className="mt-1.5 text-sm text-zinc-400">Something in the dashboard went wrong, or Slipway was updated while this page was open. Your apps are not affected.</p>
+          <p className="mt-1.5 text-sm text-zinc-400">Something in the dashboard went wrong, or DokForge was updated while this page was open. Your apps are not affected.</p>
         </div>
         <Button variant="accent" onClick={() => window.location.reload()}>Reload</Button>
       </div>
@@ -91,8 +91,8 @@ export function Leaving() {
   const [ask, setAsk] = useState<Leave>()
   useEffect(() => {
     const on = (e: Event) => setAsk((e as CustomEvent<Leave>).detail)
-    window.addEventListener('slipway:leaving', on)
-    return () => window.removeEventListener('slipway:leaving', on)
+    window.addEventListener('dokforge:leaving', on)
+    return () => window.removeEventListener('dokforge:leaving', on)
   }, [])
   if (!ask) return null
   const stay = () => setAsk(undefined)

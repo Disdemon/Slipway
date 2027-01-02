@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Coolify's API, read from its source at 4.7.
@@ -63,6 +63,10 @@ type coolifyApp struct {
 	AuthPassword string `json:"http_basic_auth_password"`
 	// Labels are those of its proxy, as base64.
 	Labels string `json:"custom_labels"`
+
+	// Status is how it runs, and after a colon how healthy it is. One that was
+	// stopped, or never deployed, has exited.
+	Status string `json:"status"`
 
 	ComposeFile    string `json:"docker_compose_location"`
 	ComposeDomains string `json:"docker_compose_domains"`
@@ -221,7 +225,7 @@ func readCoolify(ctx context.Context, c *client) (*Survey, error) {
 		}
 	}
 	if len(jobs) > maxItems {
-		return nil, errorf("There are %d apps there, more than Slipway reads at once.", len(jobs))
+		return nil, errorf("There are %d apps there, more than DokForge reads at once.", len(jobs))
 	}
 	if err := each(len(jobs), func(i int) error {
 		j := jobs[i]
@@ -263,6 +267,9 @@ func readCoolify(ctx context.Context, c *client) (*Survey, error) {
 			j.a.compose(j.it, vars, j.st)
 		default:
 			j.a.application(j.it, vars, j.st)
+		}
+		if strings.HasPrefix(j.a.Status, "exited") {
+			j.it.stopped()
 		}
 		if j.it.Problem == "" {
 			for _, t := range j.t {
@@ -428,7 +435,7 @@ func (a *coolifyApp) application(it *Item, vars []variable, st coolifyStorages) 
 		}
 	case a.Pasted != "":
 		it.What = "A pasted Dockerfile"
-		it.Problem = "Its Dockerfile was pasted there, and Slipway builds from a repository or a folder: put it in one."
+		it.Problem = "Its Dockerfile was pasted there, and DokForge builds from a repository or a folder: put it in one."
 		return
 	default:
 		repo, branch := a.git(it)
@@ -479,14 +486,18 @@ func (a *coolifyApp) application(it *Item, vars []variable, st coolifyStorages) 
 	}
 	for _, m := range st.Persistent {
 		if m.HostPath != "" {
-			it.note("%s is the folder %s of the server there. Slipway gives apps no folders of the server: use a volume, or the server's own tools.", m.MountPath, m.HostPath)
+			it.serverFolder(m.HostPath, m.MountPath)
 			continue
 		}
 		it.volume(strings.TrimPrefix(m.Name, a.UUID+"-"), m.MountPath)
 	}
 	for _, f := range st.Files {
-		if f.IsDirectory || f.IsHostFile {
-			it.note("%s is the folder %s of the server there. Slipway gives apps no folders of the server: use a volume, or the server's own tools.", f.MountPath, f.Path)
+		if f.IsDirectory {
+			it.serverFolder(f.Path, f.MountPath)
+			continue
+		}
+		if f.IsHostFile {
+			it.note("%s is the file %s of the server there, which stays behind: add it to its config files here.", f.MountPath, f.Path)
 			continue
 		}
 		x.files = append(x.files, file{path.Clean("/" + f.MountPath), f.Content})
@@ -616,7 +627,7 @@ func (a *coolifyApp) database(it *Item, vars []variable) {
 		it.setDatabase(state.EngineRedis, a.DatabaseImage, spec, vars, nil, map[string]string{"REDIS_PASSWORD": pass})
 	default:
 		it.What = a.DatabaseImage
-		it.Problem = "Slipway runs no " + kind + " databases, so its data stays there. Copy it yourself before you delete Coolify."
+		it.Problem = "DokForge runs no " + kind + " databases, so its data stays there. Copy it yourself before you delete Coolify."
 	}
 	if it.Engine != "" && a.Public {
 		it.Port = a.PublicPort

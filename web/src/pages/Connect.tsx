@@ -1,9 +1,9 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { Service, SharedVariables } from '../api'
-import { isStorage, privateHost } from '../cluster'
+import { isStorage, literal, privateHost } from '../cluster'
 import { ServiceTile } from '../logos'
 import { Button, Icon } from '../ui'
-import { connectVars, urlVar } from './Database'
+import { connectVars, urlVar } from '../engines'
 import { variablesOf } from './ServiceEditors'
 
 // Referring to another service's variables without knowing the syntax: the
@@ -18,8 +18,8 @@ function offers(s: Service): { key: string; secret: boolean }[] {
   return [
     ...Object.keys(env).sort().map((key) => ({ key, secret: false })),
     ...[...secrets].sort().map((key) => ({ key, secret: true })),
-    { key: 'SLIPWAY_PRIVATE_HOST', secret: false },
-    ...(s.domains[0] ? [{ key: 'SLIPWAY_PUBLIC_URL', secret: false }] : []),
+    { key: 'DOKFORGE_PRIVATE_HOST', secret: false },
+    ...(s.domains[0] ? [{ key: 'DOKFORGE_PUBLIC_URL', secret: false }] : []),
   ]
 }
 
@@ -29,16 +29,11 @@ function offers(s: Service): { key: string; secret: boolean }[] {
 function connection(s: Service): { key: string; value: string }[] {
   if (s.database) return connectVars(s.database.engine).map((key) => ({ key, value: ref(s.name, key) }))
   const port = s.domains[0]?.port ?? s.spec.health?.port ?? 80
-  return [{ key: `${s.name.toUpperCase().replace(/-/g, '_')}_URL`, value: `http://${ref(s.name, 'SLIPWAY_PRIVATE_HOST')}${port === 80 ? '' : `:${port}`}` }]
+  return [{ key: `${s.name.toUpperCase().replace(/-/g, '_')}_URL`, value: `http://${ref(s.name, 'DOKFORGE_PRIVATE_HOST')}${port === 80 ? '' : `:${port}`}` }]
 }
 
 // Offer is one line of the value field's list; o is unset for a shared one.
 type Offer = { o?: Service; name: string; key: string; secret: boolean; text: string }
-
-const anyRef = /\$\{\{\s*[\w.-]+\s*\}\}/g
-
-// harmless says a value only points elsewhere, so it need not be hidden.
-export const harmless = (value: string) => value.includes('${{') && /^(?:https?:\/\/)?(?::\d+)?(?:\/[\w./-]*)?$/.test(value.replace(anyRef, ''))
 
 // ConnectList offers the other services of the environment, each with the
 // variable that connects to it.
@@ -57,7 +52,7 @@ export function ConnectList({ others, values, saved, taken, onAdd }: {
       {others.map((o) => {
         const c = connection(o)
         // By reference, or by its private address written out.
-        const used = values.find((v) => new RegExp(`\\$\\{\\{\\s*${o.name}\\.`).test(v.value) || new RegExp(`(^|[/@])${privateHost(o).replace(/\./g, '\\.')}(?![\\w.-])`).test(v.value))
+        const used = values.find((v) => new RegExp(`\\$\\{\\{\\s*${literal(o.name)}\\.`).test(v.value) || new RegExp(`(^|[/@])${literal(privateHost(o))}(?![\\w.-])`).test(v.value))
         // A second DATABASE_URL gets the service's name in front.
         const upper = o.name.toUpperCase().replace(/-/g, '_')
         const own = `${upper}_URL`
@@ -84,7 +79,7 @@ export function ConnectList({ others, values, saved, taken, onAdd }: {
 }
 
 // meaning says what a variable is where its name does not.
-const meaning = (o: Service, key: string) => key === 'SLIPWAY_PRIVATE_HOST' ? 'private address' : key === 'SLIPWAY_PUBLIC_URL' ? 'public address'
+const meaning = (o: Service, key: string) => key === 'DOKFORGE_PRIVATE_HOST' ? 'private address' : key === 'DOKFORGE_PUBLIC_URL' ? 'public address'
   : o.database && key === urlVar(o.database.engine) ? isStorage(o) ? 'its address' : 'everything needed to connect' : ''
 
 // ValueInput is a variable's value. Typing ${ lists what other services

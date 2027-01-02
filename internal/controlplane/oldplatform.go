@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/beside"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/beside"
 )
 
 // Turning the other platform on a shared server off, and deleting it, once
-// Slipway has the ports. See docs/adr/0124-removing-the-other-platform.md.
+// DokForge has the ports. See docs/adr/0124-removing-the-other-platform.md.
 
 // OldPlatform is all there is of the other platform on a server.
 type OldPlatform struct {
@@ -43,6 +43,8 @@ type OldPlatform struct {
 // OldPlatformApp is something the other platform runs.
 type OldPlatformApp struct {
 	Name string `json:"name"`
+	// Title is what people call it, if the name is made up, as Coolify's are.
+	Title string `json:"title,omitempty"`
 	// Part is the service of its Compose file.
 	Part    string `json:"part,omitempty"`
 	Running bool   `json:"running"`
@@ -78,6 +80,9 @@ func (cp *ControlPlane) ChangeOldPlatform(ctx context.Context, nodeID, do string
 	default:
 		return OldPlatform{}, invalidArg("do is off, on or delete, not %q", do)
 	}
+	if err := cp.oldMoves.busy(nodeID); err != nil {
+		return OldPlatform{}, err
+	}
 	if do != "delete" && (len(volumes) > 0 || folder) {
 		return OldPlatform{}, invalidArg("volumes and folder are only for delete")
 	}
@@ -102,7 +107,7 @@ func (cp *ControlPlane) oldPlatform(ctx context.Context, nodeID string, req *age
 	case st.Former != nil:
 		platform = st.Former.Platform
 	default:
-		return OldPlatform{}, invalidArg("Slipway does not share this server with another platform")
+		return OldPlatform{}, invalidArg("DokForge does not share this server with another platform")
 	}
 	if !st.Connected {
 		return OldPlatform{}, unavailableError{"the server is not connected"}
@@ -129,7 +134,7 @@ func (cp *ControlPlane) oldPlatform(ctx context.Context, nodeID string, req *age
 		return OldPlatform{}, err
 	}
 	for _, t := range p.GetThings() {
-		a := OldPlatformApp{Name: clean(t.GetName()), Part: clean(t.GetPart()), Running: t.GetRunning(),
+		a := OldPlatformApp{Name: clean(t.GetName()), Title: clean(t.GetTitle()), Part: clean(t.GetPart()), Running: t.GetRunning(),
 			Volumes: append([]string{}, cleanList(t.GetVolumes())...), Folders: append([]string{}, cleanList(t.GetFolders())...)}
 		if t.GetCore() {
 			out.Core = append(out.Core, a)
@@ -145,7 +150,7 @@ func (cp *ControlPlane) oldPlatform(ctx context.Context, nodeID string, req *age
 	slices.SortStableFunc(out.Apps, func(a, b OldPlatformApp) int {
 		switch {
 		case (a.Service == "") == (b.Service == ""):
-			return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Part, b.Part))
+			return cmp.Or(strings.Compare(cmp.Or(a.Title, a.Name), cmp.Or(b.Title, b.Name)), strings.Compare(a.Name, b.Name), strings.Compare(a.Part, b.Part))
 		case a.Service == "":
 			return -1
 		}

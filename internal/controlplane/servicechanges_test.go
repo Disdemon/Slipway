@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func enroll(t *testing.T, cp *ControlPlane, now time.Time, ids ...string) {
@@ -93,7 +93,7 @@ func TestFreeDomain(t *testing.T) {
 	if d := free("web", ""); d.Host != "" || d.Message == "" || d.Server != "n1" {
 		t.Fatalf("with no known address: %+v", d)
 	}
-	// slipd's own server is known by the name slipd advertises.
+	// dokd's own server is known by the name dokd advertises.
 	key := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE="
 	if _, err := cp.store.SetNodeMesh(ctx, "n1", key, "panel.example.com:51820", cp.mesh.MaxNodes()); err != nil {
 		t.Fatal(err)

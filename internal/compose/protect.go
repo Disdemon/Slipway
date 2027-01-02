@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// What a Traefik router asks of visitors before it lets them in. Slipway reads
+// What a Traefik router asks of visitors before it lets them in. DokForge reads
 // none of it, so an address that has it is left out rather than opened.
 
 // middlewares are what the labels of a file define, by name.

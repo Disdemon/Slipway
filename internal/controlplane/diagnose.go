@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // EventDiagnosis is published when a diagnosis starts or finishes.
@@ -132,7 +132,7 @@ func (cp *ControlPlane) Diagnose(ctx context.Context, project, env, name string,
 	cp.emit(EventDiagnosis, svc.Project, svc.Environment, svc.Name)
 
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		rctx, cancel := context.WithTimeout(context.Background(), DiagnosisTimeout)
 		defer cancel()
@@ -148,7 +148,7 @@ func (cp *ControlPlane) Diagnose(ctx context.Context, project, env, name string,
 			defer cancel()
 			cp.proposePlan(pctx, settings, svc, d, out.Result, out.Prompt, redact)
 		}
-	}()
+	})
 	return d, nil
 }
 
@@ -346,7 +346,7 @@ func (cp *ControlPlane) describeService(ctx context.Context, svc state.Service) 
 		b.WriteString("\n")
 	}
 	if svc.Database != nil {
-		fmt.Fprintf(&b, "A %s Slipway runs, %s\n", svc.Database.Noun(), svc.Database.Version)
+		fmt.Fprintf(&b, "A %s DokForge runs, %s\n", svc.Database.Noun(), svc.Database.Version)
 	}
 	if svc.Preview {
 		b.WriteString("In a preview environment for a pull request\n")

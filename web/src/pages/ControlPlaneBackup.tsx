@@ -14,7 +14,7 @@ function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
       <div className="space-y-4 text-sm">
         <p className="text-amber-200">It is not shown again.</p>
         <p className="text-zinc-400">
-          Every backup of Slipway is locked with it. Without this key nobody can open them, not even Slipway. Keep it in a password
+          Every backup of DokForge is locked with it. Without this key nobody can open them, not even DokForge. Keep it in a password
           manager, away from this server.
         </p>
         <div className="flex items-start gap-2">
@@ -31,7 +31,7 @@ function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
   )
 }
 
-// ControlPlaneBackupCard is the backups of slipd itself, in Settings.
+// ControlPlaneBackupCard is the backups of dokd itself, in Settings.
 export function ControlPlaneBackupCard() {
   const res = useResource(['control-plane-backup'], api.controlPlaneBackup)
   const [key, setKey] = useState('')
@@ -72,7 +72,7 @@ export function ControlPlaneBackupCard() {
 
   const last = b?.last_run
   return (
-    <Card title="Backup of Slipway itself" actions={b?.enabled && (
+    <Card title="Backup of DokForge itself" actions={b?.enabled && (
       <>
         <Button size="sm" variant="ghost" busy={!!b.running} disabled={!!b.running} onClick={backUpNow}>
           {b.running ? 'Backing up…' : 'Back up now'}
@@ -88,8 +88,8 @@ export function ControlPlaneBackupCard() {
         ) : !b.enabled ? (
           <>
             <p className="text-zinc-400">
-              Back up Slipway every night: its settings, projects and keys, encrypted with a recovery key that only you
-              keep. If this server is lost, install Slipway on a new one with <Code>install.sh --restore</Code> and everything comes back.
+              Back up DokForge every night: its settings, projects and keys, encrypted with a recovery key that only you
+              keep. If this server is lost, install DokForge on a new one with <Code>install.sh --restore</Code> and everything comes back.
             </p>
             {b.storage_configured ? (
               <Button variant="primary" busy={busy} onClick={turnOn}>Turn on</Button>
@@ -150,7 +150,7 @@ export function ControlPlaneBackupCard() {
           onConfirm={turnOn} onClose={() => setConfirm(null)} />
       )}
       {confirm === 'off' && (
-        <Confirm title="Turn backups of Slipway off?" danger confirm="Turn off"
+        <Confirm title="Turn backups of DokForge off?" danger confirm="Turn off"
           body="Nightly backups stop, and upgrades no longer back up first. The backups already made stay in the bucket, and the recovery key still opens them."
           onConfirm={async () => {
             await api.disableControlPlaneBackup()

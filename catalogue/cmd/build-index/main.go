@@ -1,4 +1,4 @@
-// Command build-index writes catalogue/index.json, the file slipd fetches,
+// Command build-index writes catalogue/index.json, the file dokd fetches,
 // from the template folders in catalogue/templates. Run it after changing
 // a template; a test checks it is up to date. See
 // docs/adr/0038-community-templates.md.
@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Disdemon/Slipway/catalogue"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/catalogue"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 func main() {

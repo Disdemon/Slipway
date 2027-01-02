@@ -110,7 +110,11 @@ func TestProtoRoundTrip(t *testing.T) {
 	s.Ports = append(s.Ports, Port{HostPort: 53, ContainerPort: 53, Protocol: "udp", HostIP: "127.0.0.1"})
 	s.MemoryBytes = 64 << 20
 	s.CPUMillis = 500
-	if got := FromProto(s.Proto()); got.Hash() != s.Hash() {
+	s.Restarted = 7
+	if s.Hash() == valid().Hash() {
+		t.Fatal("a restart does not change the hash")
+	}
+	if got := FromProto(s.Proto()); got.Hash() != s.Hash() || got.Restarted != 7 {
 		t.Fatalf("round trip changed the spec:\n got %+v\nwant %+v", got, s)
 	}
 }
@@ -239,10 +243,10 @@ func TestStopFirst(t *testing.T) {
 }
 
 func TestNobodyGetsTheProxysVolume(t *testing.T) {
-	if got := DockerVolumeName("proxy-data"); got == ProxyVolume || got != "slipway-app.proxy-data" {
+	if got := DockerVolumeName("proxy-data"); got == ProxyVolume || got != "dokforge-app.proxy-data" {
 		t.Errorf("a service gets %s", got)
 	}
-	if got := DockerVolumeName("shop-data"); got != "slipway-shop-data" {
+	if got := DockerVolumeName("shop-data"); got != "dokforge-shop-data" {
 		t.Errorf("got %s", got)
 	}
 }

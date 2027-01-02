@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/registry"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/registry"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // DeployLinksPath is where a service's deploy link is, followed by its ID
@@ -32,7 +32,7 @@ const imageLookup = 20 * time.Second
 
 // DeployLinkInfo is a service's deploy link, empty when it has none.
 type DeployLinkInfo struct {
-	// URL is empty when slipd has no public URL configured; Path is then
+	// URL is empty when dokd has no public URL configured; Path is then
 	// what goes after it.
 	URL       string     `json:"url,omitempty"`
 	Path      string     `json:"path,omitempty"`
@@ -42,8 +42,8 @@ type DeployLinkInfo struct {
 
 func (cp *ControlPlane) deployLinkInfo(l state.DeployLink) DeployLinkInfo {
 	info := DeployLinkInfo{Path: DeployLinksPath + l.ID + "/" + l.Secret, CreatedAt: &l.CreatedAt, UsedAt: l.UsedAt}
-	if cp.publicURL != "" {
-		info.URL = cp.publicURL + info.Path
+	if cp.PublicURL() != "" {
+		info.URL = cp.PublicURL() + info.Path
 	}
 	return info
 }
@@ -163,7 +163,7 @@ func (cp *ControlPlane) UseDeployLink(ctx context.Context, id, secret, tag, addr
 		case errors.Is(err, ErrUnavailable):
 			out.Status = http.StatusServiceUnavailable
 		default:
-			out.Status, out.Error = http.StatusBadGateway, "Slipway could not find out what to deploy; its log says why"
+			out.Status, out.Error = http.StatusBadGateway, "DokForge could not find out what to deploy; its log says why"
 		}
 		return out
 	}
@@ -176,7 +176,7 @@ func (cp *ControlPlane) UseDeployLink(ctx context.Context, id, secret, tag, addr
 
 // DeployNewest deploys a service that runs an image again, with the version
 // its tag names now, or with another tag of the same image. A server uses
-// the copy of an image it has, so Slipway asks the registry which version
+// the copy of an image it has, so DokForge asks the registry which version
 // that is and deploys exactly that one, on every replica.
 func (cp *ControlPlane) DeployNewest(ctx context.Context, project, env, name, tag string) (ServiceView, error) {
 	svc, err := cp.store.GetService(ctx, project, env, name)
@@ -186,7 +186,7 @@ func (cp *ControlPlane) DeployNewest(ctx context.Context, project, env, name, ta
 	case svc.Git != nil:
 		return ServiceView{}, invalidArg("%s is built from git; build it instead", svc.Label())
 	case svc.Database != nil:
-		return ServiceView{}, invalidArg("%s is a database: Slipway picks its image", svc.Label())
+		return ServiceView{}, invalidArg("%s is a database: DokForge picks its image", svc.Label())
 	case tag != "" && !tagRe.MatchString(tag):
 		return ServiceView{}, invalidArg("%q is not a tag of an image", tag)
 	}
@@ -206,9 +206,9 @@ func (cp *ControlPlane) DeployNewest(ctx context.Context, project, env, name, ta
 		case workload.NormalizeImage(next.Image) != workload.NormalizeImage(svc.Spec.Image):
 			// A tag it did not run before is pulled anyway, perhaps from a
 			// registry only the server reaches.
-			cp.log.Info("deploying a tag Slipway could not look up", "image", next.Image, "err", err)
+			cp.log.Info("deploying a tag DokForge could not look up", "image", next.Image, "err", err)
 		default:
-			return ServiceView{}, unavailableError{fmt.Sprintf("Slipway could not look up the newest %s: %v. Give every version a tag of its own, and deploy that tag", next.Image, err)}
+			return ServiceView{}, unavailableError{fmt.Sprintf("DokForge could not look up the newest %s: %v. Give every version a tag of its own, and deploy that tag", next.Image, err)}
 		}
 	}
 	svc, change, err := cp.store.DeployImage(ctx, project, env, name, next, cp.now())
@@ -217,6 +217,6 @@ func (cp *ControlPlane) DeployNewest(ctx context.Context, project, env, name, ta
 	}
 	cp.changed(svc, change)
 	cp.log.Info("image deployed", "service", svc.Label(), "image", svc.Spec.PinnedImage(), "deploy", svc.Deploy.Number,
-		"by", cmp.Or(state.ActorFrom(ctx).Name, "slipd"))
+		"by", cmp.Or(state.ActorFrom(ctx).Name, "dokd"))
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }

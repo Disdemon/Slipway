@@ -18,7 +18,7 @@ const nameOf = (s: HeldService) => (s.shared ? 'the shared variables' : s.name)
 let wanted = { at: '', message: '' }
 export function openReview(project: string, env: string, message = '') {
   wanted = { at: `${project}/${env}`, message }
-  window.dispatchEvent(new Event('slipway:review'))
+  window.dispatchEvent(new Event('dokforge:review'))
 }
 
 export function ChangesBar({ project, env, services, onChanged }: { project: string; env: string; services: Service[]; onChanged: () => void }) {
@@ -34,8 +34,8 @@ export function ChangesBar({ project, env, services, onChanged }: { project: str
       setOpen(true)
     }
     on()
-    window.addEventListener('slipway:review', on)
-    return () => window.removeEventListener('slipway:review', on)
+    window.addEventListener('dokforge:review', on)
+    return () => window.removeEventListener('dokforge:review', on)
   }, [project, env])
   const held = res.data
   if (!open && !held?.count) return null

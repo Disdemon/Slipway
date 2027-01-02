@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // checksAre tells the fake GitHub what a commit's checks say. Each is
@@ -120,8 +120,8 @@ func TestWaitForCIThenDeploy(t *testing.T) {
 	ctx := context.Background()
 	old := f.gated("gh")
 	sha := ciSHA(1)
-	// Slipway's own statuses never hold anything up.
-	f.checksAre(sha, "test=pending", "status:slipway/gh/api=pending", "status:lint=success")
+	// DokForge's own statuses never hold anything up.
+	f.checksAre(sha, "test=pending", "status:dokforge/gh/api=pending", "status:lint=success")
 
 	res := f.push("gh", sha)
 	if res.Status != http.StatusAccepted || !strings.Contains(res.Message, "waiting for CI") {
@@ -131,7 +131,7 @@ func TestWaitForCIThenDeploy(t *testing.T) {
 	if svc.Build.Status != state.BuildWaiting || svc.Build.Commit != sha || svc.Build.Number != 2 || f.builderHas() != 0 {
 		t.Fatalf("held: %+v, %d at the builder", svc.Build, f.builderHas())
 	}
-	if f.host.sent("slipway/gh/api", "pending") == 0 {
+	if f.host.sent("dokforge/gh/api", "pending") == 0 {
 		t.Error("no pending status while waiting")
 	}
 
@@ -141,7 +141,7 @@ func TestWaitForCIThenDeploy(t *testing.T) {
 		t.Fatalf("pending: %+v", b)
 	}
 
-	f.checksAre(sha, "test=success", "status:lint=success", "optional=skipped", "status:slipway/gh/api=pending")
+	f.checksAre(sha, "test=success", "status:lint=success", "optional=skipped", "status:dokforge/gh/api=pending")
 	f.sweep(ciPoll)
 	if b = f.buildStatus("gh", 2); b.Status != state.BuildWaiting || !strings.Contains(b.Message, "All 3 checks passed") {
 		t.Fatalf("settling: %+v", b)
@@ -189,7 +189,7 @@ func TestWaitForCIRefuses(t *testing.T) {
 	f.push("gh", ciSHA(1))
 	f.sweep(time.Second)
 	refused(2, "CI failed: test", "https://github.com/acme/shop/runs/test")
-	if f.host.sent("slipway/gh/api", "failure") != 1 {
+	if f.host.sent("dokforge/gh/api", "failure") != 1 {
 		t.Error("the commit was not marked")
 	}
 
@@ -320,7 +320,7 @@ func TestWaitForCIWebhookAndManual(t *testing.T) {
 		t.Fatalf("%+v", b)
 	}
 	// Its own status is no news.
-	own := fmt.Sprintf(`{"sha":%q,"context":"slipway/gh/api","repository":{"full_name":"acme/shop","clone_url":"https://github.com/acme/shop.git"}}`, sha)
+	own := fmt.Sprintf(`{"sha":%q,"context":"dokforge/gh/api","repository":{"full_name":"acme/shop","clone_url":"https://github.com/acme/shop.git"}}`, sha)
 	if res := f.deliver("gh", "github", "status", own); res.Status != http.StatusOK || !strings.Contains(res.Message, "own status") {
 		t.Errorf("%d %s", res.Status, res.Message)
 	}
@@ -380,7 +380,7 @@ func TestWaitForCITurnedOff(t *testing.T) {
 	f.cp.statusWG.Wait()
 }
 
-// A slipway.toml applied because of a push builds a pushed commit, which
+// A dokforge.toml applied because of a push builds a pushed commit, which
 // waits as any other.
 func TestWaitForCIOnPreviewsAndPushedFiles(t *testing.T) {
 	f := newWatchFixture(t)
@@ -410,7 +410,7 @@ func TestWaitForCIOnPreviewsAndPushedFiles(t *testing.T) {
 	}
 
 	// A service made by the file a push changed.
-	f.host.set("/repos/acme/shop/contents/slipway.toml", "")
+	f.host.set("/repos/acme/shop/contents/dokforge.toml", "")
 	on := true
 	git := &state.GitSource{Repository: "https://github.com/acme/shop", Context: "w", WaitForCI: &on}
 	view, err := f.cp.PutService(fromPush(ctx), "shop", "", workload.Spec{Name: "web"}, state.ServiceOptions{Git: git})
@@ -491,16 +491,16 @@ func TestWaitForCIEmptyActionsSuite(t *testing.T) {
 	f.cp.statusWG.Wait()
 }
 
-// Only Slipway's own statuses are left out: its services', and those of
+// Only DokForge's own statuses are left out: its services', and those of
 // previews since removed.
 func TestWaitForCIOwnStatuses(t *testing.T) {
 	f := newWatchFixture(t)
 	f.gated("gh")
-	f.checksAre(ciSHA(1), "status:ci=success", "status:slipway/gh/api=pending",
-		"status:slipway/gh/pr-9/api=pending", "status:slipway/tests=pending")
+	f.checksAre(ciSHA(1), "status:ci=success", "status:dokforge/gh/api=pending",
+		"status:dokforge/gh/pr-9/api=pending", "status:dokforge/tests=pending")
 	f.push("gh", ciSHA(1))
 	f.sweep(time.Second)
-	if b := f.buildStatus("gh", 2); !strings.Contains(b.Message, "1 of 2 checks passed; waiting for slipway/tests") {
+	if b := f.buildStatus("gh", 2); !strings.Contains(b.Message, "1 of 2 checks passed; waiting for dokforge/tests") {
 		t.Fatalf("%+v", b)
 	}
 	f.cp.statusWG.Wait()

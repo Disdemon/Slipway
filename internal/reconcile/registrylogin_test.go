@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/imageauth"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/imageauth"
 )
 
 func TestPullsWithTheSavedSignIn(t *testing.T) {

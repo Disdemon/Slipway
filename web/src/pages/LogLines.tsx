@@ -184,7 +184,7 @@ export function LogTable({ stick, label, keep, lines, keys, mark, apps, server, 
         <div className="max-h-72 overflow-y-auto">
           {all.map((n) => <MenuCheck key={n} checked={names.includes(n)} onChange={(yes) => choose(yes ? [...names, n] : names.filter((o) => o !== n))}><span className="truncate font-mono text-xs">{n}</span></MenuCheck>)}
         </div>
-        {mine && <><MenuRule /><MenuItem onClick={() => choose()}>Let Slipway choose</MenuItem></>}
+        {mine && <><MenuRule /><MenuItem onClick={() => choose()}>Let DokForge choose</MenuItem></>}
       </Menu>
     </div>
   )

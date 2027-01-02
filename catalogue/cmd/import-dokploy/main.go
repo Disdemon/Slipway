@@ -1,6 +1,6 @@
 // Command import-dokploy converts Dokploy's app templates
-// (https://github.com/Dokploy/templates, MIT) into Slipway community
-// templates in catalogue/templates, with their logos. An app Slipway already
+// (https://github.com/Dokploy/templates, MIT) into DokForge community
+// templates in catalogue/templates, with their logos. An app DokForge already
 // has a template of keeps it, and gets only the logo. The rest are listed in
 // a report with the reason. See docs/adr/0072-marketplace.md.
 //
@@ -19,8 +19,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Disdemon/Slipway/catalogue/internal/convert"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/catalogue/internal/convert"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // Source is the credit every converted template carries.
@@ -58,7 +58,7 @@ func run(from, out, verifiedDir, report, digestFile, versionFile string) error {
 		return err
 	}
 
-	// What Slipway has already, but for what this wrote before.
+	// What DokForge has already, but for what this wrote before.
 	have := map[string]string{} // same() of its name -> its folder
 	for _, dir := range []string{verifiedDir, out} {
 		metas, _ := filepath.Glob(filepath.Join(dir, "*", "template.toml"))
@@ -111,7 +111,7 @@ func run(from, out, verifiedDir, report, digestFile, versionFile string) error {
 			logos[same(a.name)], kinds[same(a.name)] = logo, ext
 		}
 		if have[same(a.name)] != "" {
-			skipped = append(skipped, fmt.Sprintf("- %s: Slipway has a template of it", a.name))
+			skipped = append(skipped, fmt.Sprintf("- %s: DokForge has a template of it", a.name))
 			continue
 		}
 		if now := renamed[a.name]; now != "" {
@@ -131,7 +131,7 @@ func run(from, out, verifiedDir, report, digestFile, versionFile string) error {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		got.Files["slipway.toml"] = newer.Lay(got.Name, got.Files["slipway.toml"])
+		got.Files["dokforge.toml"] = newer.Lay(got.Name, got.Files["dokforge.toml"])
 		for f, content := range got.Files {
 			if err := os.WriteFile(filepath.Join(dir, f), []byte(content), 0o644); err != nil {
 				return err

@@ -28,7 +28,7 @@ func TestSiteResolved(t *testing.T) {
 			t.Errorf("%+v once more is %+v", *got, *again)
 		}
 	}
-	// The agent works out the same version as slipd.
+	// The agent works out the same version as dokd.
 	spec := Spec{Name: "web", Image: "app:1", Site: &Site{Found: vite}}
 	if back := FromProto(spec.Proto()); back.Hash() != spec.Hash() {
 		t.Error("the agent's version is another")

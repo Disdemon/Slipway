@@ -9,24 +9,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/dbcare"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/dbcare"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // TestCareInDocker changes passwords, makes look-only logins and moves data
 // from an older version to a newer one, with real databases of both. It needs
-// Docker, so it runs only with SLIPWAY_DOCKER_TESTS=1, as in CI.
+// Docker, so it runs only with DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestCareInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run databases in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run databases in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {
 		t.Fatal(err)
 	}
-	mongo := `mongosh --quiet --host 127.0.0.1 -u "$U" -p "$P" --authenticationDatabase admin app --eval `
+	// Not 127.0.0.1, where the server answers that only sets MongoDB up.
+	mongo := `mongosh --quiet --host "$(hostname)" -u "$U" -p "$P" --authenticationDatabase admin app --eval `
 	for _, c := range []struct {
 		engine, from, to string
 		// client runs statements as $U with $P, over the network.
@@ -87,7 +88,7 @@ PGPASSWORD="$P" psql -h "$(hostname)" -U "$U" -d app -Atc 'CREATE DATABASE "Seco
 				if err := dc.PullImage(ctx, db.Image()); err != nil {
 					t.Fatal(err)
 				}
-				id, err := dc.CreateContainer(ctx, "slipway-test-care-"+name+"-"+c.engine, docker.ContainerConfig{Image: db.Image(), Cmd: db.Command(), Env: env,
+				id, err := dc.CreateContainer(ctx, "dokforge-test-care-"+name+"-"+c.engine, docker.ContainerConfig{Image: db.Image(), Cmd: db.Command(), Env: env,
 					HostConfig: docker.HostConfig{RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"}}})
 				if err != nil {
 					t.Fatal(err)
@@ -98,7 +99,7 @@ PGPASSWORD="$P" psql -h "$(hostname)" -U "$U" -d app -Atc 'CREATE DATABASE "Seco
 				}
 				return id
 			}
-			// tell runs a command the way slipd does: in a session, with its
+			// tell runs a command the way dokd does: in a session, with its
 			// input on standard input.
 			tell := func(id string, cmd dbcare.Command) (int, string) {
 				t.Helper()

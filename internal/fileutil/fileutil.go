@@ -1,4 +1,4 @@
-// Package fileutil has small file helpers shared by slipd and slip-agent.
+// Package fileutil has small file helpers shared by dokd and dok-agent.
 package fileutil
 
 import (

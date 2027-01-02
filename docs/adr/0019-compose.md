@@ -5,8 +5,8 @@
 ## Context
 
 Most self-hosted apps ship a `compose.yaml`, and people moving from Dokploy,
-Coolify or a bare server already have one. The spec asks Slipway to deploy
-them. Slipway's own model is Project → Environment → Service
+Coolify or a bare server already have one. The spec asks DokForge to deploy
+them. DokForge's own model is Project → Environment → Service
 ([ADR-010](0010-environments-and-variables.md)), with databases it runs and backs up
 ([ADR-012](0012-databases.md)) and builds from git
 ([ADR-007](0007-builds-from-git.md)). Running `docker compose up` on one
@@ -15,7 +15,7 @@ mesh names, no backups.
 
 ## Decision
 
-**Each Compose service becomes a Slipway service.** A Compose file deploys
+**Each Compose service becomes a DokForge service.** A Compose file deploys
 into an environment as a *stack*: a name, the file, where it came from, and
 the services it made. The services are ordinary services, shown on the
 canvas with their stack's name, and everything else (deploys, rollbacks,
@@ -42,37 +42,37 @@ raw file URLs of GitLab, Gitea and Forgejo elsewhere. Files are capped at
 1 MiB.
 
 **Our own parser.** `internal/compose` reads the file with `yaml.v3` rather
-than Docker's compose-go loader, so that every key Slipway cannot honour is
+than Docker's compose-go loader, so that every key DokForge cannot honour is
 named. It supports interpolation (`$$`, `${A:-b}`, `${A-b}`, `${A:?err}`,
-`${A:+x}`, and Slipway's `${{service.VAR}}` kept as is), YAML anchors and
+`${A:+x}`, and DokForge's `${{service.VAR}}` kept as is), YAML anchors and
 `<<` merge keys, `x-` extensions, short and long `ports` and `volumes`,
 `command`/`entrypoint`, `environment` and `env_file`, `labels`,
 `mem_limit`/`cpus` and `deploy.resources.limits`, `deploy.replicas` (ADR-034), and `profiles` (services
 with a profile are left out, as `docker compose up` leaves them). Domains
-come from `slipway.domains` and `slipway.port` labels, or from Traefik
+come from `dokforge.domains` and `dokforge.port` labels, or from Traefik
 `Host(...)` rules and its load balancer port.
 
-**Warn and continue.** Anything Slipway does not run (bind mounts, tmpfs,
+**Warn and continue.** Anything DokForge does not run (bind mounts, tmpfs,
 `user`, `healthcheck`, `depends_on` conditions,
 `networks`, build secrets from files, `configs`, a volume shared by several
 services, and so on) is a warning on the stack and the rest deploys.
 `build.args` and build secrets from the environment become build variables
 (ADR-049). Keys
 that make no difference here (`restart: unless-stopped`, `container_name`,
-`networks`, `expose`, `logging`) are quiet. Names Slipway does not allow,
+`networks`, `expose`, `logging`) are quiet. Names DokForge does not allow,
 such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a
-file that does not parse, or has no service Slipway can run, is refused.
+file that does not parse, or has no service DokForge can run, is refused.
 
 **Databases become managed databases.** `postgres` with a
 `POSTGRES_PASSWORD`, `mysql` with a `MYSQL_ROOT_PASSWORD`, and `redis` with
-`--requirepass` become databases Slipway runs, at the image's major version,
-with the file's passwords as their secrets (on creation only; Slipway keeps
+`--requirepass` become databases DokForge runs, at the image's major version,
+with the file's passwords as their secrets (on creation only; DokForge keeps
 them after) and backups once storage is set. A managed Postgres keeps the
 image's default user and database, `postgres`, unless the file names
 others, so the file's connection strings keep working. Two cases stay plain
 services, with a warning that they have no backups: a database without a
-password (Slipway's databases always have one, and the services using it
-connect without), and MariaDB, since Slipway runs MySQL and the two
+password (DokForge's databases always have one, and the services using it
+connect without), and MariaDB, since DokForge runs MySQL and the two
 diverge.
 
 **The file wins, but never deletes.** Applying a file makes or changes each
@@ -86,30 +86,30 @@ it, with a warning. Removing a stack keeps its services.
 
 **Where.** `PUT /api/v1/projects/{project}/stacks/{name}` (with `git` or
 `content`), `POST .../stacks/{name}/apply`, `GET` and `DELETE`;
-`slip compose up -f compose.yaml | --git URL [--branch] [--path]`,
-`slip compose`, `show`, `apply` and `rm`; and a **Compose file** choice
+`dok compose up -f compose.yaml | --git URL [--branch] [--path]`,
+`dok compose`, `show`, `apply` and `rm`; and a **Compose file** choice
 under Create in the dashboard, with each stack's warnings, removed services
 and file over the canvas. Preview environments copy a stack's services, not
 the stack.
 
 ## Consequences
 
-- Moving an existing app onto Slipway is one command, and what did not carry
+- Moving an existing app onto DokForge is one command, and what did not carry
   over is spelled out instead of silently dropped.
-- Services keep working with Slipway's own tools, so a stack is never a
+- Services keep working with DokForge's own tools, so a stack is never a
   second, lesser kind of deployment.
-- Removed services need a manual `slip rm`; a stack can accumulate them if
-  nobody looks. The dashboard and `slip compose show` list them.
-- Compose features without a Slipway counterpart (bind mounts, shared
+- Removed services need a manual `dok rm`; a stack can accumulate them if
+  nobody looks. The dashboard and `dok compose show` list them.
+- Compose features without a DokForge counterpart (bind mounts, shared
   volumes across servers, `depends_on` ordering) are warnings, not
   emulations; the warnings say what to change.
 
 ## Alternatives considered
 
 - **Run `docker compose` on one server.** Simple, exact, and outside every
-  Slipway feature: no placement, rollbacks, mesh names or backups.
+  DokForge feature: no placement, rollbacks, mesh names or backups.
 - **compose-go, Docker's loader.** Complete, but it normalizes the file and
-  drops what it does not model, so Slipway could not say what it ignored,
+  drops what it does not model, so DokForge could not say what it ignored,
   and it pulls in a large dependency tree.
 - **Delete services removed from the file.** Matches `docker compose up
   --remove-orphans`, but one bad push could drop a database.

@@ -1,6 +1,6 @@
 // Package discover searches public GitHub repositories and Docker Hub
 // images, for the dashboard's Create box. The dashboard cannot ask them
-// itself: its pages may only talk to slipd. See
+// itself: its pages may only talk to dokd. See
 // docs/adr/0064-create-search.md.
 package discover
 
@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/gitsource"
 )
 
 const (
@@ -89,7 +89,7 @@ func (f *Finder) now() time.Time {
 	return time.Now()
 }
 
-// Remember keeps other answers of sites that Slipway asks beside these.
+// Remember keeps other answers of sites that DokForge asks beside these.
 func Remember[T any](f *Finder, key string, ask func() (T, error)) (T, error) {
 	return remember(f, key, ask)
 }
@@ -310,7 +310,7 @@ func (f *Finder) get(ctx context.Context, site, address, token string, out any) 
 		return err
 	}
 	// Nothing says whose server asks.
-	req.Header.Set("User-Agent", "slipway")
+	req.Header.Set("User-Agent", "dokforge")
 	req.Header.Set("Accept", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -345,7 +345,7 @@ func (f *Finder) get(ctx context.Context, site, address, token string, out any) 
 		return &Unavailable{fmt.Sprintf("%s has a problem right now (%d).", site, resp.StatusCode)}
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(out); err != nil {
-		return &Unavailable{site + " gave an answer Slipway cannot read."}
+		return &Unavailable{site + " gave an answer DokForge cannot read."}
 	}
 	return nil
 }

@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Domain rules and maintenance mode: see

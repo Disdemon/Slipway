@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestRegistryLogins(t *testing.T) {
@@ -73,7 +73,7 @@ func TestRegistryLogins(t *testing.T) {
 		return n.Generation
 	}
 
-	// Nothing is saved that the registry does not accept, or that Slipway
+	// Nothing is saved that the registry does not accept, or that DokForge
 	// could not check, unless told to.
 	if _, err := cp.SaveRegistryLogin(ctx, RegistryLoginRequest{Address: host, Username: "bot", Password: "wr0ng"}); !errors.Is(err, ErrInvalidArgument) ||
 		!strings.Contains(err.Error(), "does not accept") || strings.Contains(err.Error(), "wr0ng") {

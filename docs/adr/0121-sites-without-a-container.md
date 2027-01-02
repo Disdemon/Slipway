@@ -5,7 +5,7 @@
 ## Context
 
 Many apps are only files once they are built: a landing page, documentation, a single-page
-app. Slipway ran each in a container of its own, with a web server in it. That server used
+app. DokForge ran each in a container of its own, with a web server in it. That server used
 memory day and night, had to pass a health check, could crash, and sat behind the edge
 proxy, which is a web server already and could have sent the files itself.
 
@@ -37,7 +37,7 @@ keep their time, and with it their ETag.
 
 **The build says what the website is.** Railpack knows where a framework puts its files,
 what it calls the assets folder, and whether `index.html` answers every address. The builder
-hands that over with the build, and slipd keeps it with the build. `folder` and `fallback`
+hands that over with the build, and dokd keeps it with the build. `folder` and `fallback`
 can be set by hand, for a Dockerfile or a finished image. A repository with a Caddyfile of
 its own has rules we would drop, so nothing is reported for it.
 
@@ -55,7 +55,7 @@ pre-deploy command, running once and automatic scaling. A setting that did nothi
 a word would be worse. Replicas work: each server keeps the files.
 
 **The image scan leaves it out.** Nothing in the image runs, so its holes reach nobody, and
-the web server that does run is part of Slipway.
+the web server that does run is part of DokForge.
 
 **An older agent gets no such version.** It would run the image. The deploy fails and says
 which server to upgrade, as with [ADR-116](0116-stop-first-services.md).

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const (
@@ -95,7 +95,7 @@ func TestGitServicesBuildOnBuildersAndRunAnywhere(t *testing.T) {
 	enroll(t, s, "n2", t0.Add(1))
 	git := GitSource{Repository: "https://github.com/acme/web"}
 
-	if _, err := putGit(t, s, workload.Spec{Name: "web"}, git, nil, ""); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "slip nodes builder") {
+	if _, err := putGit(t, s, workload.Spec{Name: "web"}, git, nil, ""); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "dok nodes builder") {
 		t.Fatalf("without builders: %v", err)
 	}
 	gen := generation(t, s, "n2")
@@ -176,7 +176,7 @@ func TestBuildLifecycle(t *testing.T) {
 
 	gen := generation(t, s, "n1")
 	b1, change, err := s.QueueBuild(ctx, svc.ID, BuildRequest{Commit: sha1, Trigger: TriggerChange, Title: "First\n\nbody"}, t0)
-	if err != nil || b1.Number != 1 || b1.Image != "slipway.local/default-web:b1-111111111111" || b1.Title != "First" ||
+	if err != nil || b1.Number != 1 || b1.Image != "dokforge.local/default-web:b1-111111111111" || b1.Title != "First" ||
 		len(change.Nodes) != 1 || generation(t, s, "n1") != gen+1 {
 		t.Fatalf("queue: %+v %+v %v", b1, change, err)
 	}
@@ -305,7 +305,7 @@ func TestBuildLifecycle(t *testing.T) {
 	if svc.Git != nil || svc.GitTokenSet {
 		t.Fatalf("left git: %+v", svc)
 	}
-	if tok, _ := s.GitToken(ctx, svc.ID); tok != "" {
+	if tok, _ := s.GitToken(ctx, svc.ID, git.Repository); tok != "" {
 		t.Fatalf("token kept: %q", tok)
 	}
 	if _, _, err := s.ServiceByWebhook(ctx, id); !errors.Is(err, ErrNotFound) {
@@ -354,12 +354,12 @@ func TestGitTokenStaysWithItsRepository(t *testing.T) {
 	if svc, err = putGit(t, s, spec, GitSource{Repository: "https://evil.example/acme/web"}, nil, ""); err != nil || svc.GitTokenSet {
 		t.Fatalf("another repository keeps the token: %v", err)
 	}
-	if tok, err := s.GitToken(ctx, svc.ID); err != nil || tok != "" {
+	if tok, err := s.GitToken(ctx, svc.ID, svc.Git.Repository); err != nil || tok != "" {
 		t.Fatalf("token %q %v", tok, err)
 	}
 }
 
-// Images Slipway built, and the files of what was deleted, stay with their
+// Images DokForge built, and the files of what was deleted, stay with their
 // project.
 func TestProjectsKeepApart(t *testing.T) {
 	s := openStore(t)
@@ -369,7 +369,7 @@ func TestProjectsKeepApart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	foreign := workload.Spec{Name: "web", Image: "slipway.local/shop-staging-api:b1-abc"}
+	foreign := workload.Spec{Name: "web", Image: "dokforge.local/shop-staging-api:b1-abc"}
 	if _, _, err := s.PutService(ctx, "shop", "", foreign, ServiceOptions{}, t0); !errors.Is(err, ErrInvalid) {
 		t.Errorf("ran another project's image: %v", err)
 	}

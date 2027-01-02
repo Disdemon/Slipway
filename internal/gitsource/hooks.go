@@ -75,7 +75,7 @@ type Hook struct {
 	Checked *CheckedCommit
 	// Ping is a host's test delivery.
 	Ping bool
-	// Ignored says why Slipway does nothing with the delivery.
+	// Ignored says why DokForge does nothing with the delivery.
 	Ignored string
 }
 
@@ -95,17 +95,17 @@ func checked(repository, commit string) (Hook, error) {
 	return Hook{Checked: &CheckedCommit{Repository: repository, Commit: strings.ToLower(commit)}}, nil
 }
 
-// slipwayShaped reports whether a status is named as Slipway names its own,
-// slipway/<project>/<service> with perhaps an environment between. Deliveries
+// dokforgeShaped reports whether a status is named as DokForge names its own,
+// dokforge/<project>/<service> with perhaps an environment between. Deliveries
 // about those are left to polling; which statuses a gate counts is decided
 // when the checks are read.
-func slipwayShaped(context string) bool {
+func dokforgeShaped(context string) bool {
 	rest, ok := strings.CutPrefix(context, OwnStatusPrefix)
 	n := strings.Count(rest, "/")
 	return ok && (n == 1 || n == 2)
 }
 
-// statusHook reads a status event of GitHub, Gitea or Forgejo. Slipway's own
+// statusHook reads a status event of GitHub, Gitea or Forgejo. DokForge's own
 // statuses are no news to it.
 func statusHook(body []byte) (Hook, error) {
 	var e struct {
@@ -119,8 +119,8 @@ func statusHook(body []byte) (Hook, error) {
 	if err := json.Unmarshal(body, &e); err != nil {
 		return Hook{}, fmt.Errorf("the payload is not a status event")
 	}
-	if slipwayShaped(e.Context) {
-		return ignored("%s is Slipway's own status", e.Context), nil
+	if dokforgeShaped(e.Context) {
+		return ignored("%s is DokForge's own status", e.Context), nil
 	}
 	repo := e.Repository.CloneURL
 	if repo == "" && e.Repository.FullName != "" {
@@ -282,7 +282,7 @@ func parseGitHub(event string, body []byte) (Hook, error) {
 		}
 		return checked(repo, cmpState(e.Run.HeadSHA, e.Suite.HeadSHA))
 	}
-	return ignored("Slipway acts on push, pull_request and check events, not %q", event), nil
+	return ignored("DokForge acts on push, pull_request and check events, not %q", event), nil
 }
 
 // Neutral is the push as any host's. Its file list counts as whole only for
@@ -304,7 +304,7 @@ func (e PushEvent) Neutral() Push {
 }
 
 // Neutral is the pull request as any host's; nil, with why, for an action
-// Slipway ignores.
+// DokForge ignores.
 func (e PullRequestEvent) Neutral() (*Change, string) {
 	pr := e.PullRequest
 	c := &Change{Number: e.Number, Title: pr.Title, URL: pr.HTMLURL, Author: pr.User.Login, AuthorID: pr.User.Login,
@@ -322,7 +322,7 @@ func (e PullRequestEvent) Neutral() (*Change, string) {
 	case "closed":
 		c.Action = ChangeClose
 	default:
-		return nil, fmt.Sprintf("Slipway acts on pull requests opened, reopened, pushed to and closed, not %q", e.Action)
+		return nil, fmt.Sprintf("DokForge acts on pull requests opened, reopened, pushed to and closed, not %q", e.Action)
 	}
 	return c, ""
 }
@@ -416,7 +416,7 @@ func parseGitLab(event string, body []byte) (Hook, error) {
 		case "merge":
 			c.Action, c.Merged = ChangeClose, true
 		default:
-			return ignored("Slipway acts on merge requests opened, reopened, pushed to, merged and closed, not %q", a.Action), nil
+			return ignored("DokForge acts on merge requests opened, reopened, pushed to, merged and closed, not %q", a.Action), nil
 		}
 		return Hook{Change: c}, nil
 	case "Pipeline Hook":
@@ -433,7 +433,7 @@ func parseGitLab(event string, body []byte) (Hook, error) {
 		}
 		return checked(e.Project.HTTPURL, e.Attrs.SHA)
 	}
-	return ignored("Slipway acts on push, merge request and pipeline events, not %q", event), nil
+	return ignored("DokForge acts on push, merge request and pipeline events, not %q", event), nil
 }
 
 func parseGitea(event string, body []byte) (Hook, error) {
@@ -497,13 +497,13 @@ func parseGitea(event string, body []byte) (Hook, error) {
 		case "closed":
 			c.Action = ChangeClose
 		default:
-			return ignored("Slipway acts on pull requests opened, reopened, pushed to and closed, not %q", e.Action), nil
+			return ignored("DokForge acts on pull requests opened, reopened, pushed to and closed, not %q", e.Action), nil
 		}
 		return Hook{Change: c}, nil
 	case "status":
 		return statusHook(body)
 	}
-	return ignored("Slipway acts on push, pull_request and status events, not %q", event), nil
+	return ignored("DokForge acts on push, pull_request and status events, not %q", event), nil
 }
 
 type bitbucketRepo struct {
@@ -618,11 +618,11 @@ func parseBitbucket(event string, body []byte) (Hook, error) {
 		if err := json.Unmarshal(body, &e); err != nil || e.Repository.FullName == "" {
 			return Hook{}, fmt.Errorf("the payload is not a commit status event")
 		}
-		if slipwayShaped(e.Status.Key) || slipwayShaped(e.Status.Name) {
-			return ignored("%s is Slipway's own status", e.Status.Name), nil
+		if dokforgeShaped(e.Status.Key) || dokforgeShaped(e.Status.Name) {
+			return ignored("%s is DokForge's own status", e.Status.Name), nil
 		}
 		href := e.Status.Links.Commit.Href
 		return checked(e.Repository.url(), href[strings.LastIndexByte(href, '/')+1:])
 	}
-	return ignored("Slipway acts on repo:push, pull request and commit status events, not %q", event), nil
+	return ignored("DokForge acts on repo:push, pull request and commit status events, not %q", event), nil
 }

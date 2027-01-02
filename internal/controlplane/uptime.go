@@ -21,16 +21,16 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/uptime"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/uptime"
 )
 
 // Uptime checks from outside, and public status pages: see
 // docs/adr/0041-uptime.md.
 
 const (
-	// UptimeInterval is how often slipd decides each check's status.
+	// UptimeInterval is how often dokd decides each check's status.
 	UptimeInterval = 30 * time.Second
 	// UptimeSyncEvery is how often domain checks are matched to domains.
 	UptimeSyncEvery = 5 * time.Minute
@@ -51,7 +51,7 @@ const (
 	RuleCertExpiring = "cert_expiring"
 )
 
-// uptimeState is what slipd keeps in memory about uptime.
+// uptimeState is what dokd keeps in memory about uptime.
 type uptimeState struct {
 	mu sync.Mutex
 	// assignment is cached briefly, since every node asks every 15 s.
@@ -555,7 +555,7 @@ type NewProbe struct {
 }
 
 // ProbeTokenPrefix starts every probe token.
-const ProbeTokenPrefix = "slpp_"
+const ProbeTokenPrefix = "dokp_"
 
 // CreateProbe makes a probe and its token.
 func (cp *ControlPlane) CreateProbe(ctx context.Context, name string) (NewProbe, error) {
@@ -594,20 +594,22 @@ func (cp *ControlPlane) DeleteProbe(ctx context.Context, id string) error {
 	return nil
 }
 
-// ProbeExchange records a probe's results and returns its checks. The
-// token is the probe's; address is where it called from.
-func (cp *ControlPlane) ProbeExchange(ctx context.Context, token, address string, results []uptime.Result) ([]uptime.Check, error) {
-	if !strings.HasPrefix(token, ProbeTokenPrefix) || len(results) > uptime.MaxPending {
-		return nil, ErrUnauthenticated
+// ProbeByToken returns the probe a token is of, or ErrUnauthenticated.
+func (cp *ControlPlane) ProbeByToken(ctx context.Context, token string) (state.Probe, error) {
+	if !strings.HasPrefix(token, ProbeTokenPrefix) {
+		return state.Probe{}, ErrUnauthenticated
 	}
 	sum := sha256.Sum256([]byte(token))
 	p, err := cp.store.ProbeByHash(ctx, sum[:])
 	if errors.Is(err, state.ErrNotFound) {
-		return nil, ErrUnauthenticated
+		return p, ErrUnauthenticated
 	}
-	if err != nil {
-		return nil, err
-	}
+	return p, err
+}
+
+// ProbeExchange records a probe's results and returns its checks. address is
+// where it called from.
+func (cp *ControlPlane) ProbeExchange(ctx context.Context, p state.Probe, address string, results []uptime.Result) ([]uptime.Check, error) {
 	if err := cp.store.TouchProbe(ctx, p.ID, address, cp.now()); err != nil {
 		return nil, err
 	}
@@ -691,7 +693,7 @@ func verdict(c state.UptimeCheck, results []state.UptimeResult, now time.Time) s
 
 // maintenanceResolved ends the incident of a check whose service went into
 // maintenance mode.
-const maintenanceResolved = "Maintenance mode was turned on, so Slipway closed the incident."
+const maintenanceResolved = "Maintenance mode was turned on, so DokForge closed the incident."
 
 // afterMaintenance is how long after maintenance mode is turned off a
 // check's results are still ignored: the proxies take a moment to follow.
@@ -802,12 +804,12 @@ func (cp *ControlPlane) EvaluateUptime(ctx context.Context) error {
 		// An edit sets a check's status to unknown, so an incident may be
 		// open while it is unknown.
 		case c.Status == state.UptimeDown || v.Status == state.UptimeUp:
-			msg := "Slipway's checks pass again."
+			msg := "DokForge's checks pass again."
 			if c.Status == state.UptimeDown && c.StatusSince != nil {
-				msg = fmt.Sprintf("Recovered after %s. Slipway's checks pass again.", durationText(now.Sub(*c.StatusSince)))
+				msg = fmt.Sprintf("Recovered after %s. DokForge's checks pass again.", durationText(now.Sub(*c.StatusSince)))
 			}
 			if v.Status == state.UptimeUnknown {
-				msg = "No place has run the check lately, so Slipway closed the incident."
+				msg = "No place has run the check lately, so DokForge closed the incident."
 			}
 			cp.resolveAutoIncident(ctx, c, msg)
 		}
@@ -844,7 +846,7 @@ func (cp *ControlPlane) SyncDomainChecks(ctx context.Context) error {
 func (cp *ControlPlane) openAutoIncident(ctx context.Context, c state.UptimeCheck, v state.UptimeVerdict, now time.Time) {
 	_, _, err := cp.store.OpenIncident(ctx, state.Incident{CheckID: c.ID, Title: c.Name + " is down", Status: state.IncidentInvestigating,
 		Impact: state.ImpactMajor, Auto: true, StartedAt: now},
-		state.IncidentUpdate{Message: "Slipway's uptime checks found it down. " + v.Error, By: "Slipway"})
+		state.IncidentUpdate{Message: "DokForge's uptime checks found it down. " + v.Error, By: "DokForge"})
 	if err != nil {
 		cp.log.Error("open incident", "check", c.ID, "err", err)
 	}
@@ -855,7 +857,7 @@ func (cp *ControlPlane) resolveAutoIncident(ctx context.Context, c state.UptimeC
 	if err != nil {
 		return
 	}
-	if _, err := cp.store.UpdateIncident(ctx, in.ID, state.IncidentUpdate{Status: state.IncidentResolved, Message: msg, By: "Slipway", CreatedAt: cp.now()}); err != nil {
+	if _, err := cp.store.UpdateIncident(ctx, in.ID, state.IncidentUpdate{Status: state.IncidentResolved, Message: msg, By: "DokForge", CreatedAt: cp.now()}); err != nil {
 		cp.log.Error("resolve incident", "incident", in.ID, "err", err)
 	}
 }

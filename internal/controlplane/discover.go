@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Disdemon/Slipway/internal/discover"
+	"github.com/Disdemon/DokForge/internal/discover"
 )
 
 // Found is what a search of GitHub or Docker Hub gave. Unavailable says why
 // there is nothing when the site could not be asked: that is no fault of
-// Slipway's, and the rest of the Create box works without it.
+// DokForge's, and the rest of the Create box works without it.
 type Found[T any] struct {
 	Results     []T    `json:"results"`
 	Unavailable string `json:"unavailable,omitempty"`

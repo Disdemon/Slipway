@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func (f *fakeRuntime) ListNetworks(context.Context, map[string]string) ([]docker.Network, error) {
-	return []docker.Network{{Name: "slipway-old"}}, nil
+	return []docker.Network{{Name: "dokforge-old"}}, nil
 }
 
 func (f *fakeRuntime) RemoveNetwork(_ context.Context, name string) error {
@@ -55,7 +55,7 @@ func TestFormer(t *testing.T) {
 	if got := whatIsLeft(rt); !slices.Equal(got, []string{"new-db"}) || done != 1 {
 		t.Fatalf("left %v, done %d times", got, done)
 	}
-	if calls := rt.takeCalls(); !slices.Contains(calls, "stop old-db") || !slices.Contains(calls, "remove network slipway-old") {
+	if calls := rt.takeCalls(); !slices.Contains(calls, "stop old-db") || !slices.Contains(calls, "remove network dokforge-old") {
 		t.Fatalf("calls %q", calls)
 	}
 }

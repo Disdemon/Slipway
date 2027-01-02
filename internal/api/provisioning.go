@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/cloud"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/cloud"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Cloud servers, DNS records and wildcard certificates. See
@@ -193,6 +193,15 @@ func (s *server) deleteDNS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) checkDNS(w http.ResponseWriter, r *http.Request) {
+	st, err := s.cp.CheckDNS(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
 }
 
 func (s *server) listCertificates(w http.ResponseWriter, r *http.Request) {

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/mcpserver"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/mcpserver"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Authenticator signs people in and checks sessions and API tokens
@@ -49,11 +49,11 @@ type Authenticator interface {
 
 const (
 	// SessionCookie holds a dashboard session.
-	SessionCookie = "slipway_session"
+	SessionCookie = "dokforge_session"
 	// RequestHeader must be on every request that changes something and
 	// signs in with a cookie, and on sign-in itself. Browsers send a custom
-	// header cross-site only after a CORS preflight, which slipd refuses.
-	RequestHeader = "X-Slipway-Request"
+	// header cross-site only after a CORS preflight, which dokd refuses.
+	RequestHeader = "X-Dokforge-Request"
 )
 
 type principalKey struct{}
@@ -84,7 +84,7 @@ func safeMethod(m string) bool {
 	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
 }
 
-// sameOrigin checks a browser request comes from slipd's own pages: it
+// sameOrigin checks a browser request comes from dokd's own pages: it
 // carries the custom header, and its Origin, if any, is this host.
 func sameOrigin(r *http.Request) bool {
 	if r.Header.Get(RequestHeader) != "1" {
@@ -110,12 +110,13 @@ func (s *server) authed(h http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusForbidden, err.Error())
 			return
 		case errors.Is(err, auth.ErrUnauthenticated):
-			writeError(w, http.StatusUnauthorized, "sign in first: slip login, or open the dashboard")
+			writeError(w, http.StatusUnauthorized, "sign in first: dok login, or open the dashboard")
 			return
 		case err != nil:
 			s.fail(w, err)
 			return
 		}
+		noHurry(w)
 		ctx := context.WithValue(r.Context(), principalKey{}, p)
 		// Who the changes this request makes are by, on the timeline.
 		by := actorName(p)
@@ -319,6 +320,12 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 				"passkey_required": true, "passkey": ch})
 			return
 		}
+		if errors.Is(cerr, auth.ErrPasskeyElsewhere) {
+			// The password was right, so they may know where theirs works.
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": cerr.Error(), "totp_required": sf.TOTP,
+				"passkey_required": true, "passkey_at": s.auth.PasskeyHome(r.Context(), sf, s.cp.OwnURLs())})
+			return
+		}
 	}
 	if err != nil {
 		s.authFail(w, err)
@@ -362,7 +369,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 // PasswordTokenRequest is the body of POST /api/v1/auth/tokens, which
-// slip login uses to swap an email and password for an API token.
+// dok login uses to swap an email and password for an API token.
 type PasswordTokenRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`

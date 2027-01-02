@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/imageauth"
+	"github.com/Disdemon/DokForge/internal/imageauth"
 )
 
 // MaxRegistryLogins bounds the saved registry sign-ins.

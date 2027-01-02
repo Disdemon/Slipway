@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // fakeSMTP is just enough of an SMTP server: STARTTLS when it has a
@@ -218,7 +218,7 @@ func TestSlackAndEmailAlerts(t *testing.T) {
 		!strings.Contains(err.Error(), "SMTP") {
 		t.Fatalf("email without SMTP: %v", err)
 	}
-	smtpAt := state.SMTPSettings{Host: "127.0.0.1", Port: srv.port(), Username: "apikey", Password: "wrong", From: "Slipway <alerts@example.com>"}
+	smtpAt := state.SMTPSettings{Host: "127.0.0.1", Port: srv.port(), Username: "apikey", Password: "wrong", From: "DokForge <alerts@example.com>"}
 	if _, err := cp.SetSMTP(ctx, smtpAt); !errors.Is(err, ErrInvalidArgument) || !strings.Contains(err.Error(), "signing in") {
 		t.Fatalf("wrong password saved: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestSlackAndEmailAlerts(t *testing.T) {
 		t.Fatalf("test email: %v", err)
 	}
 	if mails := srv.take(); len(mails) != 1 || mails[0].from != "alerts@example.com" || len(mails[0].to) != 2 ||
-		!strings.Contains(mails[0].data, "Subject: [Slipway] Alerts work") {
+		!strings.Contains(mails[0].data, "Subject: [DokForge] Alerts work") {
 		t.Fatalf("test mail %+v", mails)
 	}
 	if err := cp.TestSMTP(ctx, "me@example.com"); err != nil {
@@ -308,7 +308,7 @@ func TestSlackAndEmailAlerts(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := msg.Attachments[0].Blocks[0].Text.Text
-	if msg.Attachments[0].Color != "#E5484D" || !strings.HasPrefix(text, "*<https://slip.example.com/projects/shop/production/services/web|🔴 Deploy failed: shop/web>*\n") ||
+	if msg.Attachments[0].Color != "#E5484D" || !strings.HasPrefix(text, "*<https://dok.example.com/projects/shop/production/services/web|🔴 Deploy failed: shop/web>*\n") ||
 		!strings.Contains(text, "&lt;!channel&gt; &amp; &lt;@U123&gt;") || !strings.Contains(msg.Attachments[0].Blocks[1].Elements[0].Text, "<!date^") {
 		t.Fatalf("slack message %s", sent[0].body)
 	}
@@ -322,13 +322,13 @@ func TestSlackAndEmailAlerts(t *testing.T) {
 		t.Fatalf("service down: %d mails", len(mails))
 	}
 	headers, body := decodeBody(t, mails[0].data)
-	for _, want := range []string{"Subject: [Slipway] Service down: shop/web", "To: ops@example.com, dev@example.com",
-		"Message-ID: <alert-8@example.com>", `From: "Slipway" <alerts@example.com>`, "Auto-Submitted: auto-generated"} {
+	for _, want := range []string{"Subject: [DokForge] Service down: shop/web", "To: ops@example.com, dev@example.com",
+		"Message-ID: <alert-8@example.com>", `From: "DokForge" <alerts@example.com>`, "Auto-Submitted: auto-generated"} {
 		if !strings.Contains(headers, want) {
 			t.Errorf("headers lack %q:\n%s", want, headers)
 		}
 	}
-	if strings.Contains(headers, "Bcc") || !strings.Contains(body, "Open in Slipway: https://slip.example.com/projects/shop/production/services/web") {
+	if strings.Contains(headers, "Bcc") || !strings.Contains(body, "Open in DokForge: https://dok.example.com/projects/shop/production/services/web") {
 		t.Fatalf("mail:\n%s\n\n%s", headers, body)
 	}
 	resolved := now.Add(5 * time.Minute)
@@ -339,7 +339,7 @@ func TestSlackAndEmailAlerts(t *testing.T) {
 		t.Fatalf("resolved: %d mails", len(mails))
 	}
 	headers, body = decodeBody(t, mails[0].data)
-	if !strings.Contains(headers, "Subject: [Slipway] Resolved: Service down: shop/web") || !strings.Contains(headers, "In-Reply-To: <alert-8@example.com>") ||
+	if !strings.Contains(headers, "Subject: [DokForge] Resolved: Service down: shop/web") || !strings.Contains(headers, "In-Reply-To: <alert-8@example.com>") ||
 		strings.Contains(headers, "Message-ID: <alert-8@") || !strings.Contains(body, "Resolved: 2026-12-11 12:05 UTC") {
 		t.Fatalf("resolved mail:\n%s\n\n%s", headers, body)
 	}

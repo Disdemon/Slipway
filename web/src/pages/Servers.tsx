@@ -4,6 +4,7 @@ import { plural, runsOn, useCluster } from '../cluster'
 import { useCan } from '../me'
 import { Link, serverPath } from '../router'
 import { Button, CopyButton, ErrorNote, Icon, Loading, Page, Pill, Status, Time } from '../ui'
+import { useWanted } from '../wanted'
 import { CreateServer, PendingServers } from './Provisioning'
 import { providerName, remarks, size } from './Server'
 
@@ -106,6 +107,7 @@ function ServerCard({ n, here, notes }: { n: Node; here: Service[]; notes: { bad
 export function Servers() {
   const { data, error } = useCluster()
   const [creating, setCreating] = useState(false)
+  useWanted('/servers', { server: () => setCreating(true) })
   const admin = useCan('admin')
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
   if (!data) return <Loading className="p-10" />
@@ -127,7 +129,7 @@ export function Servers() {
         <PendingServers admin={admin} />
         {admin && <section className="flex flex-col justify-center gap-3 rounded-2xl border border-dashed border-line-strong p-6 text-sm text-zinc-400">
           <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="plus" /> Add a server you have</div>
-          <p>Run one command on it, as root. It installs Docker and Slipway’s agent, and the server shows up here.
+          <p>Run one command on it, as root. It installs Docker and DokForge’s agent, and the server shows up here.
             Or <button type="button" onClick={() => setCreating(true)} className="text-zinc-200 underline">create one</button> at Hetzner or DigitalOcean.</p>
           <JoinCommand />
         </section>}

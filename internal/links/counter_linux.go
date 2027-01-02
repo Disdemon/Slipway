@@ -48,13 +48,13 @@ func NewCounter(mesh netip.Prefix) (*Counter, error) {
 	}
 	k := &kernel{}
 	k.counts, err = ebpf.NewMap(&ebpf.MapSpec{
-		Name: "slw_links", Type: ebpf.LRUHash, KeySize: 8, ValueSize: 16, MaxEntries: maxPairs,
+		Name: "dkf_links", Type: ebpf.LRUHash, KeySize: 8, ValueSize: 16, MaxEntries: maxPairs,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("make the table of counts: %w", err)
 	}
 	k.prog, err = ebpf.NewProgram(&ebpf.ProgramSpec{
-		Name: "slw_links", Type: ebpf.CGroupSKB, AttachType: ebpf.AttachCGroupInetEgress,
+		Name: "dkf_links", Type: ebpf.CGroupSKB, AttachType: ebpf.AttachCGroupInetEgress,
 		License: "Apache-2.0", Instructions: program(k.counts.FD(), mesh.Masked()),
 	})
 	if err != nil {

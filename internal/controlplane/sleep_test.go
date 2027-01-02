@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestSleepReachesTheServer(t *testing.T) {
@@ -37,7 +37,7 @@ func TestSleepReachesTheServer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if list, err := cp.ListAlerts(ctx, true); err != nil || len(list) != 0 {
+	if list, err := cp.ListAlerts(ctx, true, nil); err != nil || len(list) != 0 {
 		t.Fatalf("alerts: %+v %v", list, err)
 	}
 	v, err = cp.GetService(ctx, "shop", "", "web")

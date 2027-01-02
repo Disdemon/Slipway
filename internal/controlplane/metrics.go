@@ -10,9 +10,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/traffic"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/traffic"
 )
 
 // Metrics: see docs/adr/0014-observability.md.
@@ -32,7 +32,7 @@ func (s *agentService) ReportMetrics(ctx context.Context, req *agentv1.ReportMet
 		if changed {
 			s.cp.emitNode(EventNode, nodeID)
 		}
-		// Samples go by slipd's clock, or those of a server whose own is off
+		// Samples go by dokd's clock, or those of a server whose own is off
 		// would be dropped below.
 		for _, sm := range req.GetSamples() {
 			sm.Time -= int64(ahead / time.Second)

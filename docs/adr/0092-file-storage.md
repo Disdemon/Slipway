@@ -14,7 +14,7 @@ way databases are offered.
 
 **File storage is an engine beside the databases**, `garage`, with everything a
 database has that makes sense: a volume, generated keys, variables others refer
-to, backups, copies, moves, limits, `slipway.toml`. It is
+to, backups, copies, moves, limits, `dokforge.toml`. It is
 [Garage](https://garagehq.deuxfleurs.fr/) 2.6.0 (AGPL-3.0), run as its own
 container, unchanged.
 

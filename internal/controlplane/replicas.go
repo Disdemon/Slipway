@@ -2,13 +2,14 @@ package controlplane
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"slices"
 	"strconv"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Replicas: copies of a stateless service on several servers. Every server
@@ -18,7 +19,7 @@ import (
 // docs/adr/0034-replicas.md.
 
 const (
-	// ReplicaInterval is how often slipd checks where replicas run.
+	// ReplicaInterval is how often dokd checks where replicas run.
 	ReplicaInterval = 15 * time.Second
 	// ReplicaFailover is how long a server is offline before its replicas
 	// start on other servers.
@@ -167,6 +168,13 @@ func (cp *ControlPlane) deployOutcome(svc state.Service) (status state.DeploySta
 		switch {
 		case reported && st.GetFailedSpecHash() == hash && st.GetFailedDeploy() == uint64(svc.Deploy.Number):
 			return state.DeployFailed, st.GetFailedMessage(), true
+		case reported && svc.Spec.Once == nil && st.GetSpecHash() == hash && keepsCrashing(st) &&
+			st.GetTrouble().GetExitedAt() >= svc.Deploy.MadeAt.Unix():
+			// It passed its check, so the agent counts the deploy as done, but
+			// the replicas after it would wait for it for ever. A crash from
+			// before the deploy says nothing of it: going back to a version
+			// that was paused for crashing tries it once more.
+			return state.DeployFailed, crashedMessage(svc, p.Ordinal, st.GetTrouble()), true
 		case svc.Spec.Once != nil:
 			if st.GetFinishedDeploy() != uint64(svc.Deploy.Number) {
 				return "", "", false
@@ -184,6 +192,24 @@ func (cp *ControlPlane) deployOutcome(svc state.Service) (status state.DeploySta
 		return "", "", false
 	}
 	return state.DeploySucceeded, "", true
+}
+
+// keepsCrashing reports whether a container crashes so often that its agent
+// has stopped it for a while.
+func keepsCrashing(st *agentv1.WorkloadStatus) bool {
+	return st.GetState() == agentv1.WorkloadState_WORKLOAD_STATE_FAILED && st.GetTrouble().GetRetryAt() != 0
+}
+
+func crashedMessage(svc state.Service, ordinal int, t *agentv1.ContainerTrouble) string {
+	who := "the new version"
+	if svc.Replicas > 1 {
+		who = fmt.Sprintf("the new version, in replica %d,", ordinal)
+	}
+	why := fmt.Sprintf("the last time with exit code %d", t.GetExitCode())
+	if t.GetOutOfMemory() {
+		why = "the last time because it ran out of memory"
+	}
+	return who + " started and then kept crashing, " + why
 }
 
 // releaseReplicas tells the nodes of a replicated service's other replicas

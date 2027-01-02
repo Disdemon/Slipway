@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/cloud"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/cloud"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // fakeClouds is Hetzner under /hetzner and Cloudflare under /cf.
@@ -89,7 +89,7 @@ func (f *fakeClouds) serve(w http.ResponseWriter, r *http.Request) {
 			f.nextID++
 			id := fmt.Sprint(100 + f.nextID)
 			f.servers[id] = true
-			f.marks[id] = body.Labels["slipway-id"]
+			f.marks[id] = body.Labels["dokforge-id"]
 			if f.making == "lost" {
 				w.WriteHeader(http.StatusGatewayTimeout)
 				return
@@ -99,7 +99,7 @@ func (f *fakeClouds) serve(w http.ResponseWriter, r *http.Request) {
 		case path == "/servers":
 			found := []any{}
 			for id, mark := range f.marks {
-				if n, err := strconv.Atoi(id); err == nil && f.servers[id] && r.URL.Query().Get("label_selector") == "slipway-id=="+mark {
+				if n, err := strconv.Atoi(id); err == nil && f.servers[id] && r.URL.Query().Get("label_selector") == "dokforge-id=="+mark {
 					found = append(found, map[string]any{"id": n, "status": "running",
 						"public_net": map[string]any{"ipv4": map[string]any{"ip": "203.0.113.20"}, "ipv6": map[string]any{"ip": "2001:db8:1::/64"}}})
 				}
@@ -380,7 +380,7 @@ func TestDNSRecords(t *testing.T) {
 		t.Fatalf("other %+v", byHost["shop.other.org"])
 	}
 	recs := f.recordsFor("shop.example.com")
-	if len(recs) != 1 || recs[0]["proxied"] != true || recs[0]["comment"] != "Managed by Slipway" || recs[0]["content"] != "203.0.113.5" {
+	if len(recs) != 1 || recs[0]["proxied"] != true || recs[0]["comment"] != "Managed by DokForge" || recs[0]["content"] != "203.0.113.5" {
 		t.Fatalf("records %+v", recs)
 	}
 
@@ -390,7 +390,7 @@ func TestDNSRecords(t *testing.T) {
 	if recs = f.recordsFor("shop.example.com"); len(recs) != 1 || recs[0]["proxied"] != false || f.puts != 1 {
 		t.Fatalf("proxy off %+v", recs)
 	}
-	// Removing the domain deletes Slipway's record, never the foreign one.
+	// Removing the domain deletes DokForge's record, never the foreign one.
 	put(state.Domain{Host: "taken.example.com"})
 	cp.reconcileDNS(ctx)
 	if len(f.recordsFor("shop.example.com")) != 0 || len(f.recordsFor("taken.example.com")) != 1 {
@@ -497,7 +497,7 @@ func TestDNSRecordsChangedAtCloudflare(t *testing.T) {
 	look()
 	is("203.0.113.5", false)
 
-	// Changed to where its server is now: that is what Slipway wants too.
+	// Changed to where its server is now: that is what DokForge wants too.
 	edit(func(r map[string]any) { r["content"] = "203.0.113.6" })
 	address("203.0.113.6")
 	if h := look(); h.State != DNSManaged || !slices.Equal(h.Records, []string{"A 203.0.113.6"}) {
@@ -531,7 +531,7 @@ func TestDNSRecordsChangedAtCloudflare(t *testing.T) {
 	look()
 	is("203.0.113.6", true)
 
-	// Made, but slipd stopped before it wrote that down.
+	// Made, but dokd stopped before it wrote that down.
 	records, err := cp.store.DNSRecords(ctx)
 	if err != nil || len(records) != 1 {
 		t.Fatal(records, err)
@@ -607,6 +607,17 @@ func TestWildcardCertificates(t *testing.T) {
 	_ = cp.certificateState(ctx, doc)
 	if len(doc.GetProxy().GetCertificates()) != 0 {
 		t.Fatalf("certificate sent to a server that does not need it")
+	}
+	// The server with the dashboard needs it for that, though no route says so.
+	enrollTestNode(t, cp, "n1")
+	if err := cp.store.SetNodeDashboard(ctx, "n1", "panel.apps.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	for node, want := range map[string]int{"n1": 1, "n2": 0} {
+		doc = &agentv1.DesiredState{NodeId: node}
+		if err := cp.certificateState(ctx, doc); err != nil || len(doc.GetProxy().GetCertificates()) != want {
+			t.Fatalf("%s got %d certificates, %v", node, len(doc.GetProxy().GetCertificates()), err)
+		}
 	}
 	if err := cp.RenewWildcard(ctx, "*.apps.example.com"); err != nil {
 		t.Fatal(err)

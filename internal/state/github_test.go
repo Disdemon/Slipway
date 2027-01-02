@@ -15,7 +15,7 @@ func TestGitHubApp(t *testing.T) {
 	if _, err := s.GitHubApp(ctx); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("no app yet: %v", err)
 	}
-	app := GitHubApp{AppID: 77, Slug: "slipway", Name: "Slipway", HTMLURL: "https://github.com/apps/slipway", Owner: "acme",
+	app := GitHubApp{AppID: 77, Slug: "dokforge", Name: "DokForge", HTMLURL: "https://github.com/apps/dokforge", Owner: "acme",
 		ClientID: "Iv1", ClientSecret: "cs", PrivateKey: "pem", WebhookSecret: "wh", CreatedAt: now}
 	if err := s.SaveGitHubApp(ctx, app); err != nil {
 		t.Fatal(err)

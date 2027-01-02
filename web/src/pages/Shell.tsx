@@ -32,7 +32,7 @@ export function ShellTab({ s }: { s: Service }) {
   const [run, setRun] = useState(0)
   const box = useRef<HTMLDivElement>(null)
   const client = s.database ? consoles[s.database.engine] : undefined
-  // The flags slip needs to find this service.
+  // The flags dok needs to find this service.
   const scope = (s.project !== 'default' ? ` --project ${s.project}` : '') + (s.environment !== PRODUCTION ? ` --environment ${s.environment}` : '')
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export function ShellTab({ s }: { s: Service }) {
       fontFamily: '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       fontSize: 13,
       // The terminal stays dark in both themes.
-      theme: { background: '#060607', foreground: '#ededef', cursor: '#2dd4bf', selectionBackground: '#3a3a40' },
+      theme: { background: '#060607', foreground: '#ededef', cursor: '#ededef', selectionBackground: '#3a3a40' },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -104,8 +104,8 @@ export function ShellTab({ s }: { s: Service }) {
             {client && <Button onClick={() => start(true)}><Icon name="database" /> Open {client}</Button>}
           </div>
           <p className="mt-4 text-xs text-zinc-500">
-            From your own terminal: <code className="font-mono text-zinc-300">slip shell{scope} {s.name}</code>
-            {client && <> or <code className="font-mono text-zinc-300">slip shell{scope} --console {s.name}</code></>}
+            From your own terminal: <code className="font-mono text-zinc-300">dok shell{scope} {s.name}</code>
+            {client && <> or <code className="font-mono text-zinc-300">dok shell{scope} --console {s.name}</code></>}
           </p>
         </div>
       </div>

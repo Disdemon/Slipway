@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestDecideCronHold(t *testing.T) {
@@ -196,7 +196,7 @@ func TestCronRunsWaitForPreDeploy(t *testing.T) {
 	if err := checkAndSend(cp); err != nil {
 		t.Fatal(err)
 	}
-	if alerts, err := cp.ListAlerts(ctx, true); err != nil || len(alerts) != 0 {
+	if alerts, err := cp.ListAlerts(ctx, true, nil); err != nil || len(alerts) != 0 {
 		t.Fatalf("alerts: %+v %v", alerts, err)
 	}
 	if _, err := cp.RunCronJob(ctx, "shop", "", "web", "tick"); err == nil || !strings.Contains(err.Error(), "waiting for the pre-deploy command") {

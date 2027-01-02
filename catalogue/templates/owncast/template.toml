@@ -4,7 +4,7 @@ category = "Communication"
 website = "https://owncast.online/"
 tags = ["streaming", "live-video", "chat", "broadcasting", "self-hosted", "rtmp"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [check]
   path = "/"

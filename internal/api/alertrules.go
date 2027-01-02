@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 // Alert rules, for everyone and for one project; see

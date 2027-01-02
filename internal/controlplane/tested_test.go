@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // sendTo has every request go to one server, whatever its address says.
@@ -31,7 +31,7 @@ func (s sendTo) RoundTrip(r *http.Request) (*http.Response, error) {
 	return s.next.RoundTrip(r)
 }
 
-// Templates Slipway tests change between releases, and only with its
+// Templates DokForge tests change between releases, and only with its
 // signature. See docs/adr/0123-templates-between-releases.md.
 func TestTestedTemplates(t *testing.T) {
 	ctx := context.Background()
@@ -95,7 +95,7 @@ func TestTestedTemplates(t *testing.T) {
 			t.Fatal(err)
 		}
 		index, _ := json.Marshal(templates.Index{Version: 1, Title: "Tested", Templates: []templates.IndexEntry{{Name: "umami",
-			Files:    map[string]string{"template.toml": strings.ReplaceAll(string(meta), "\r\n", "\n"), "slipway.toml": strings.Replace(builtin.File, image, newer, 1)},
+			Files:    map[string]string{"template.toml": strings.ReplaceAll(string(meta), "\r\n", "\n"), "dokforge.toml": strings.Replace(builtin.File, image, newer, 1)},
 			Replaces: replaces}}})
 		body, _ := json.Marshal(templates.Published{Version: 1, Index: string(index), Signature: json.RawMessage(signature)})
 		srv.mu.Lock()
@@ -148,7 +148,7 @@ func TestTestedTemplates(t *testing.T) {
 	}
 	runs(image)
 
-	// Turned off, people get what came with their Slipway.
+	// Turned off, people get what came with their DokForge.
 	if err := publish(`"ours"`, builtin.Digest); err != nil {
 		t.Fatal(err)
 	}

@@ -22,27 +22,27 @@ per-host certificates, one Let's Encrypt order per preview.
 
 **Hetzner and DigitalOcean, with a saved API token each.** They are the
 providers self-hosters use most, and both have simple, stable APIs.
-- The admin saves a token in Settings (`slip cloud token set`). slipd checks
+- The admin saves a token in Settings (`dok cloud token set`). dokd checks
   it with a read call first, and keeps it sealed like every secret
   (ADR-027).
 - **Create server** picks a region, a size with its monthly price and an
   image (Ubuntu 24.04 or 22.04, or Debian 12, the systems the installer
   supports).
-- slipd makes a one-use join token and passes the installer's join command
+- dokd makes a one-use join token and passes the installer's join command
   as the server's user data (cloud-init). The server installs Docker and
-  slip-agent, and joins; it needs no SSH key and no open port.
+  dok-agent, and joins; it needs no SSH key and no open port.
 - The `cloud_servers` row records the join token, so enrollment links the
   new node to it. A server that has not joined after 20 minutes is marked
   failed, with a note that it still costs money.
-- Slipway refuses to make servers when agents dial a private or localhost
+- DokForge refuses to make servers when agents dial a private or localhost
   address, which a server elsewhere could not reach.
 
-**Create, join and delete.** Removing a node that Slipway made also destroys
+**Create, join and delete.** Removing a node that DokForge made also destroys
 it at the provider.
-- Its services move first, as for any removed node. slipd destroys the
+- Its services move first, as for any removed node. dokd destroys the
   server once every moved service runs on another server, or after 15
   minutes at most.
-- **Keep it running** (`slip nodes remove --keep`) forgets the server
+- **Keep it running** (`dok nodes remove --keep`) forgets the server
   instead.
 - A server that never joined is destroyed from its card.
 - Servers added by hand are never touched at a provider.
@@ -67,10 +67,10 @@ and DNS:Edit:
   dials the mesh from (ADR-016). A node with neither has no records, and
   says so.
 
-**Slipway changes only the records it created.**
+**DokForge changes only the records it created.**
 - `dns_records` lists them, and each carries the comment "Managed by
-  Slipway".
-- A name that already has an A, AAAA or CNAME record Slipway did not create
+  DokForge".
+- A name that already has an A, AAAA or CNAME record DokForge did not create
   is reported as a conflict and left alone.
 - Records stay pointing at the last known servers while a service waits for
   a server, rather than vanishing.
@@ -78,16 +78,16 @@ and DNS:Edit:
 **DNS-only by default, with a per-domain proxy switch.** Cloudflare's proxy
 hides the server's address, but changes TLS and WebSockets in ways people
 should choose. The switch is on the service's settings and in
-`slipway.toml` (`proxied = [...]`). It changes no deploy.
+`dokforge.toml` (`proxied = [...]`). It changes no deploy.
 
 A loop keeps the records in step: every 5 minutes, and a few seconds after
 any change that touches servers or domains.
 
 ### Wildcard certificates
 
-**slipd issues them and ships them to servers.** The edge proxy stays the
+**dokd issues them and ships them to servers.** The edge proxy stays the
 stock Caddy image, which has no Cloudflare DNS module.
-- slipd orders from Let's Encrypt (or `--acme-directory`) with the DNS-01
+- dokd orders from Let's Encrypt (or `--acme-directory`) with the DNS-01
   challenge. It sets the TXT record through the Cloudflare token, waits until
   public resolvers see it, then removes it.
 - The ACME account key and every certificate key are sealed in the database.

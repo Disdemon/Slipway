@@ -17,8 +17,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // fakeDocker runs buildctl through a handler and keeps containers and
@@ -45,6 +45,8 @@ type fakeDocker struct {
 	// rewrites are the files written over with "> $F".
 	rewrites []string
 	scripts  []string
+	// createFails, if set, is why no container is made.
+	createFails error
 	// buildctl handles a build command: what it writes and its exit code.
 	buildctl func(cmd []string, stdout, stderr io.Writer) int
 }
@@ -108,6 +110,9 @@ func (f *fakeDocker) PullImage(_ context.Context, ref string) error {
 func (f *fakeDocker) CreateContainer(_ context.Context, name string, cfg docker.ContainerConfig) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.createFails != nil {
+		return "", f.createFails
+	}
 	f.nextID++
 	id := fmt.Sprintf("bk%d", f.nextID)
 	f.containers[id] = docker.Container{ID: id, Names: []string{"/" + name}, State: "created", Labels: cfg.Labels}
@@ -318,7 +323,7 @@ func job(number uint64) *agentv1.Build {
 		Dockerfile: "deploy/Dockerfile",
 		Context:    "site",
 		Builder:    "dockerfile",
-		Image:      fmt.Sprintf("slipway.local/default-web:b%d-0123456789ab", number),
+		Image:      fmt.Sprintf("dokforge.local/default-web:b%d-0123456789ab", number),
 	}
 }
 
@@ -333,7 +338,7 @@ func TestBuildSucceedsAndLoadsTheImage(t *testing.T) {
 	if st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED {
 		t.Fatalf("build 1 = %v %q", st.GetState(), st.GetMessage())
 	}
-	if !strings.Contains(st.GetLogTail(), "#9 DONE") || !strings.Contains(st.GetLogTail(), "Built slipway.local/default-web:b1") ||
+	if !strings.Contains(st.GetLogTail(), "#9 DONE") || !strings.Contains(st.GetLogTail(), "Built dokforge.local/default-web:b1") ||
 		st.GetLogSize() != uint64(len(st.GetLogTail())) {
 		t.Fatalf("log %d bytes: %q", st.GetLogSize(), st.GetLogTail())
 	}
@@ -363,7 +368,7 @@ func TestBuildSucceedsAndLoadsTheImage(t *testing.T) {
 	}
 	want := "buildctl build --progress=plain --frontend=dockerfile.v0 " +
 		"--opt context=https://github.com/acme/web.git#0123456789abcdef0123456789abcdef01234567:site " +
-		"--opt filename=deploy/Dockerfile --output type=docker,name=slipway.local/default-web:b1-0123456789ab"
+		"--opt filename=deploy/Dockerfile --output type=docker,name=dokforge.local/default-web:b1-0123456789ab"
 	if strings.Join(build, " ") != want {
 		t.Fatalf("buildctl:\n got %s\nwant %s", strings.Join(build, " "), want)
 	}
@@ -444,8 +449,8 @@ func TestPrivateRepositoryGetsItsToken(t *testing.T) {
 		t.Fatalf("asked %v", asked)
 	}
 	last := len(h.docker.execs) - 1
-	if !strings.Contains(strings.Join(h.docker.execs[last], " "), "--secret id=GIT_AUTH_TOKEN.github.com,env=SLIPWAY_GIT_TOKEN") ||
-		len(h.docker.envs[last]) != 1 || h.docker.envs[last][0] != "SLIPWAY_GIT_TOKEN=ghp_secret" {
+	if !strings.Contains(strings.Join(h.docker.execs[last], " "), "--secret id=GIT_AUTH_TOKEN.github.com,env=DOKFORGE_GIT_TOKEN") ||
+		len(h.docker.envs[last]) != 1 || h.docker.envs[last][0] != "DOKFORGE_GIT_TOKEN=ghp_secret" {
 		t.Fatalf("exec %v env %v", h.docker.execs[last], h.docker.envs[last])
 	}
 	if strings.Contains(h.status(t, 1).GetLogTail(), "ghp_secret") {
@@ -462,7 +467,7 @@ func TestPrivateRepositoryGetsItsToken(t *testing.T) {
 }
 
 func TestBuildSignsInToRegistries(t *testing.T) {
-	const dir = "/dev/shm/slipway-auth/default-web-1"
+	const dir = "/dev/shm/dokforge-auth/default-web-1"
 	start := func(buildctl func(cmd []string, stdout, stderr io.Writer) int) *harness {
 		h := newHarness(t)
 		h.runner.Secrets = func(context.Context, string, uint64) (*agentv1.GetBuildSecretsResponse, error) {
@@ -642,11 +647,11 @@ func TestBuildWithoutADockerfileUsesRailpack(t *testing.T) {
 			envs = append(envs, h.docker.envs[i])
 		}
 	}
-	work := "/tmp/slipway-builds/default-web-1"
+	work := "/tmp/dokforge-builds/default-web-1"
 	want := []string{
 		"buildctl build --progress=plain --frontend=dockerfile.v0 --local context=" + work + "/prepare --local dockerfile=" + work + "/prepare " +
 			"--opt context:src=https://github.com/acme/web.git#0123456789abcdef0123456789abcdef01234567:site " +
-			"--opt build-arg:SLIPWAY_BUILDER= --opt build-arg:SLIPWAY_DOCKERFILE=Dockerfile --output type=local,dest=" + work + "/out " +
+			"--opt build-arg:DOKFORGE_BUILDER= --opt build-arg:DOKFORGE_DOCKERFILE=Dockerfile --output type=local,dest=" + work + "/out " +
 			"--secret id=GIT_AUTH_TOKEN.github.com,env=" + tokenEnv,
 		"buildctl build --progress=plain --frontend=gateway.v0 --opt source=" + RailpackFrontend +
 			" --local context=" + work + "/out/src --local dockerfile=" + work + "/out/plan" +

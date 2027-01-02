@@ -5,7 +5,7 @@
 
 ## Context
 
-Many well-known apps could not run on Slipway, though their Compose files are
+Many well-known apps could not run on DokForge, though their Compose files are
 plain. They set an `entrypoint` or a `user`, or two of their services mount
 one volume: a web server and its worker, with the uploads. Compose files that
 did got a warning, and the importers of the catalogue left the app out.
@@ -17,7 +17,7 @@ volume of that name, and nobody was told.
 ## Decision
 
 **Entrypoint and user** are settings of a service like its command: in the
-API, the dashboard, `slip run`, `slipway.toml`, Compose files, exports and
+API, the dashboard, `dok run`, `dokforge.toml`, Compose files, exports and
 eject. They mean what they mean to Docker: with an entrypoint of its own, a
 service does not get the image's command.
 
@@ -26,13 +26,13 @@ entrypoint, which often sets up what the app needs. An entrypoint that is a
 script of its own, `sh -c '...'`, would run the app instead of the command, so
 there the image's is used.
 
-An agent says that it knows both. `slipd` gives no new version that has either
+An agent says that it knows both. `dokd` gives no new version that has either
 to one that does not, as for config files: the app would start as another user,
 which can leave files behind that it cannot read later.
 
 **Services that share a volume run on one server.** The first is placed as
 always, and the next goes where it is. A service without files of its own moves
-there when it starts to share. Slipway refuses, and says why, when:
+there when it starts to share. DokForge refuses, and says why, when:
 
 - it is pinned to another server;
 - it already keeps other files on another server: moving those is a step of its
@@ -49,7 +49,7 @@ while the files are replaced, and starts them again after.
 **The catalogue.** The importers now carry these over, and also:
 
 - turn a folder beside the file, which starts empty, into a volume;
-- replace a database password written into the file with one Slipway makes;
+- replace a database password written into the file with one DokForge makes;
 - pin the floating tags of the first collection too;
 - let a shell read a generated value from a variable when it is in a command.
 

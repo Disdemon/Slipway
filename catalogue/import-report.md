@@ -11,24 +11,24 @@ Written by `go run ./catalogue/cmd/import-coolify`. 215 templates converted, 189
 - authentik: authentik-worker: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - autobase: autobase-api: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - azimutt: marked ignore in Coolify
-- beszel-agent: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- beszel-agent: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - beszel: beszel-agent: network_mode is not supported
-- bitcoin-core: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- bitcoin-core: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - budge: marked ignore in Coolify
 - calcom: marked ignore in Coolify
 - calibre-web-automated-book-downloader: "calibre-web-automated-book-downloader" is not a stack name
 - changedetection: browser-sockpuppet-chrome: cap_add SYS_ADMIN is not supported: it gives the app rights over its server
 - chaskiq: marked ignore in Coolify
 - chibisafe: caddy: volume ./Caddyfile:/etc/caddy/Caddyfile is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- classicpress-without-database: template classicpress-without-database: slipway.toml: services.classicpress-without-database: volume "classicpress-without-database-data:/var/www/html" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
-- cloudflare-ddns: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
-- cloudflared: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- classicpress-without-database: template classicpress-without-database: dokforge.toml: services.classicpress-without-database: volume "classicpress-without-database-data:/var/www/html" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
+- cloudflare-ddns: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
+- cloudflared: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - coder: marked ignore in Coolify
-- deno-kv: denokv's command uses a generated value, which Slipway fills into variables only
+- deno-kv: denokv's command uses a generated value, which DokForge fills into variables only
 - dify: variable api_upstream is not set: it was left empty
 - directus-with-postgresql: service postgresql would be named directus-with-postgresql-postgresql, which is too long
-- directus: Slipway has a verified template of it
-- diun: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- directus: DokForge has a verified template of it
+- diun: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - docker-registry: registry: volume ./etc/entrypoint.sh:/entrypoint.sh is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - dograh: coturn: ports 49152-49200:49152-49200/udp is not supported: publish ports one at a time
 - dozzle-with-auth: variable viucCvFLlHWvBNOOI6uypuVU is not set: it was left empty
@@ -38,10 +38,10 @@ Written by `go run ./catalogue/cmd/import-coolify`. 215 templates converted, 189
 - electricsql: the template from Dokploy's catalogue is the more complete one
 - emqx-enterprise: emqx publishes a port on its server, which could clash with another app's
 - ente-photos-with-s3: input ente_photos_with_s3_albums_domain is not a name an input can have
-- ente-photos: postgres: uses SERVICE_DB_NAME, which Slipway does not make
+- ente-photos: postgres: uses SERVICE_DB_NAME, which DokForge does not make
 - esphome: esphome: privileged is not supported
 - espocrm: espocrm-daemon: volumes_from is not supported
-- excalidraw: Slipway has a verified template of it
+- excalidraw: DokForge has a verified template of it
 - executor: ${process.env.PORT||4788} is not a variable expression Compose knows
 - filebrowser: filebrowser: volume ./srv:/srv is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - fileflows: fileflows: uses the address FILE_FLOWS, which no service has
@@ -57,101 +57,101 @@ Written by `go run ./catalogue/cmd/import-coolify`. 215 templates converted, 189
 - forgejo: forgejo publishes a port on its server, which could clash with another app's
 - formbricks: ${codePoint.toString(16).padStart(8, "0")} is not a variable expression Compose knows
 - foundryvtt: foundryvtt: volume /data/foundryvtt:/data is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- garage: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
-- ghost: Slipway has a verified template of it
-- gitea-runner: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- garage: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
+- ghost: DokForge has a verified template of it
+- gitea-runner: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - gitea-with-mariadb: gitea publishes a port on its server, which could clash with another app's
 - gitea-with-mysql: gitea publishes a port on its server, which could clash with another app's
 - gitea-with-postgresql: gitea publishes a port on its server, which could clash with another app's
 - gitea: gitea publishes a port on its server, which could clash with another app's
-- github-runner: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- github-runner: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - gitlab: gitlab: shm_size is not supported
 - glance: glance: volume ./config/glance.yml:/app/config/glance.yml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - glances: glances: pid is not supported
-- gowa: gowa: environment SERVICE_USER_GOWA has no value: give one, since Slipway's servers are not your shell
-- grafana: Slipway has a verified template of it
+- gowa: gowa: environment SERVICE_USER_GOWA has no value: give one, since DokForge's servers are not your shell
+- grafana: DokForge has a verified template of it
 - gramps-web: service grampsweb_celery: volumes: must be a list
 - hatchet: the template from Dokploy's catalogue is the more complete one
-- hermes-agent-with-webui: hermes-webui: environment SERVICE_USER_HERMESWEBUI has no value: give one, since Slipway's servers are not your shell
+- hermes-agent-with-webui: hermes-webui: environment SERVICE_USER_HERMESWEBUI has no value: give one, since DokForge's servers are not your shell
 - homarr: homarr: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - home-assistant: homeassistant: privileged is not supported
 - homepage: homepage: volume ./config/bookmarks.yaml:/app/config/bookmarks.yaml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - huly: marked ignore in Coolify
-- influxdb: influxdb: uses SERVICE_BUCKET_INFLUXDB, which Slipway does not make
+- influxdb: influxdb: uses SERVICE_BUCKET_INFLUXDB, which DokForge does not make
 - invoice-ninja: invoice-ninja: volume ./supervisord.conf:/etc/supervisord.conf is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - jenkins: jenkins: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - jitsi: jvb publishes a port on its server, which could clash with another app's
 - jupyter-notebook-python: jupyter-notebook-python: volume /jupyter:/home/jovyan/work is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- karakeep: web: uses SERVICE_DISABLE_SIGNUPS, which Slipway does not make
+- karakeep: web: uses SERVICE_DISABLE_SIGNUPS, which DokForge does not make
 - kuzzle: kuzzle: cap_add SYS_PTRACE is not supported: it gives the app rights over its server
 - langfuse: variable LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID cannot be an input
 - librechat: librechat: volume ./librechat.yaml:/app/librechat.yaml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- listmonk: Slipway has a verified template of it
+- listmonk: DokForge has a verified template of it
 - litellm: litellm: volume ./litellm-config.yaml:/app/config.yaml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - litequeen: marked ignore in Coolify
 - livekit: livekit: ports 7882-7889:7882-7889/udp is not supported: publish ports one at a time
 - macos: marked ignore in Coolify
 - mailpit: mailpit: volume ./htpasswd:/data/htpasswd is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- marimo: marimo's command uses a generated value, which Slipway fills into variables only
+- marimo: marimo's command uses a generated value, which DokForge fills into variables only
 - matrix-synapse-with-postgresql: service postgres would be named matrix-synapse-with-postgresql-db, which is too long
-- matrix-synapse-with-sqlite: synapse's command uses a generated value, which Slipway fills into variables only
-- mattermost: Slipway has a verified template of it
+- matrix-synapse-with-sqlite: synapse's command uses a generated value, which DokForge fills into variables only
+- mattermost: DokForge has a verified template of it
 - mautic5: marked ignore in Coolify
 - maybe: marked ignore in Coolify
-- meilisearch: Slipway has a verified template of it
+- meilisearch: DokForge has a verified template of it
 - metabase: metabase: volume /dev/urandom:/dev/random is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - mindsdb: the template from Dokploy's catalogue is the more complete one
-- minecraft: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- minecraft: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - minio-community-edition: marked ignore in Coolify
 - minio: marked ignore in Coolify
 - mixpost: variable result is not set: it was left empty
 - moodle: marked ignore in Coolify
-- mosquitto: mosquitto's command uses a generated value, which Slipway fills into variables only
+- mosquitto: mosquitto's command uses a generated value, which DokForge fills into variables only
 - n8n-with-postgres-and-worker: service n8n-worker would be named n8n-with-postgres-and-worker-n8n-worker, which is too long
 - n8n-with-postgres-worker-and-ai-assistant: "n8n-with-postgres-worker-and-ai-assistant" is not a stack name
-- n8n: Slipway has a verified template of it
+- n8n: DokForge has a verified template of it
 - navidrome: navidrome: volume ./music:/music is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- netbird-client: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
-- netbird-proxy: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- netbird-client: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
+- netbird-proxy: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - netbird: variable host is not set: it was left empty
-- newt-pangolin: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- newt-pangolin: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - next-image-transformation: service imgproxy would be named next-image-transformation-imgproxy, which is too long
-- nextcloud-with-mariadb: template nextcloud-with-mariadb: slipway.toml: services.nextcloud-with-mariadb-redis: volume "nextcloud-with-mariadb-redis-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
-- nextcloud-with-postgres: template nextcloud-with-postgres: slipway.toml: services.nextcloud-with-postgres-redis: volume "nextcloud-with-postgres-redis-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
-- nextcloud: Slipway has a verified template of it
-- nocodb: Slipway has a verified template of it
+- nextcloud-with-mariadb: template nextcloud-with-mariadb: dokforge.toml: services.nextcloud-with-mariadb-redis: volume "nextcloud-with-mariadb-redis-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
+- nextcloud-with-postgres: template nextcloud-with-postgres: dokforge.toml: services.nextcloud-with-postgres-redis: volume "nextcloud-with-postgres-redis-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
+- nextcloud: DokForge has a verified template of it
+- nocodb: DokForge has a verified template of it
 - observium: marked ignore in Coolify
 - obsidian-livesync: couchdb: volume ./local.ini:/opt/couchdb/etc/local.ini is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - obsidian: obsidian: security_opt seccomp=unconfined is not supported
 - ollama-with-open-webui: service ollama-api would be named ollama-with-open-webui-ollama-api, which is too long
-- openobserve: openobserve: uses SERVICE_PASSWORDWITHSYMBOLS_OPENOBSERVE, which Slipway does not make
+- openobserve: openobserve: uses SERVICE_PASSWORDWITHSYMBOLS_OPENOBSERVE, which DokForge does not make
 - openpanel: clickhouse: volume ./clickhouse-config.xml:/etc/clickhouse-server/config.d/op-config.xml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - openwa-with-postgresql-and-redis: openwa: read_only is not supported
 - openwa: openwa: read_only is not supported
 - opnform: variable api_uri is not set: it was left empty
 - orangehrm: marked ignore in Coolify
 - owncloud: marked ignore in Coolify
-- palworld: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- palworld: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - paperless: paperless: volume ./export:/usr/src/paperless/export is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - paymenter: the template from Dokploy's catalogue is the more complete one
-- penpot-with-s3: template penpot-with-s3: slipway.toml: services.penpot-with-s3-penpot-valkey: volume "penpot-with-s3-penpot-valkey-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
+- penpot-with-s3: template penpot-with-s3: dokforge.toml: services.penpot-with-s3-penpot-valkey: volume "penpot-with-s3-penpot-valkey-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
 - peppermint: marked ignore in Coolify
 - pi-hole: pihole: cap_add NET_ADMIN is not supported: it gives the app rights over its server
 - pingvinshare-with-clamav: marked ignore in Coolify
 - pingvinshare: marked ignore in Coolify
 - plane: nothing in it says where plane-admin is
 - plausible: marked ignore in Coolify
-- pocketbase: Slipway has a verified template of it
+- pocketbase: DokForge has a verified template of it
 - portainer: portainer: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - posthog: marked ignore in Coolify
-- postiz: postiz: uses SERVICE_BEEHIIVE_KEY, which Slipway does not make
+- postiz: postiz: uses SERVICE_BEEHIIVE_KEY, which DokForge does not make
 - pterodactyl-panel: pterodactyl: volume ./etc/entrypoint.sh:/entrypoint.sh is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - pterodactyl-with-wings: pterodactyl: volume ./etc/entrypoint.sh:/entrypoint.sh is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - pydio-cells: nothing in it says where pydio-cells-mariadb is
 - rabbitmq: rabbitmq publishes a port on its server, which could clash with another app's
 - rustfs: marked ignore in Coolify
 - rybbit: rybbit_clickhouse: volume ./clickhouse_config/logging_rules.xml:/etc/clickhouse-server/config.d/logging_rules.xml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- satisfactory: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- satisfactory: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - seafile: nothing in it says where seafile-memcached is
 - searxng: searxng: volume ./settings.yml:/etc/searxng/settings.yml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - seaweedfs: seaweedfs-master: volume ./base-config.json:/base-config.json is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
@@ -164,30 +164,30 @@ Written by `go run ./catalogue/cmd/import-coolify`. 215 templates converted, 189
 - sonarqube: marked ignore in Coolify
 - spacebot: spacebot: security_opt seccomp=unconfined is not supported
 - stalwart: stalwart publishes a port on its server, which could clash with another app's
-- strapi: strapi's command uses a generated value, which Slipway fills into variables only
+- strapi: strapi's command uses a generated value, which DokForge fills into variables only
 - supabase: variable SERVICE_PASSWORD_JWT is not set: it was left empty
 - superplane: variable SERVICE_REALBASE64_32_ENCRYPTION is not set: it was left empty
 - superset-with-postgresql: superset: volume ./superset/superset_config.py:/etc/superset/superset_config.py is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - swetrix: variable connection_upgrade is not set: it was left empty
 - syncthing: syncthing publishes a port on its server, which could clash with another app's
-- tailscale-client: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
-- terraria-server: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
+- tailscale-client: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
+- terraria-server: has no web address (SERVICE_URL_...): DokForge templates answer at a domain
 - traccar: traccar: volume ./srv/traccar/conf/traccar.xml:/opt/traccar/conf/traccar.xml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - trigger: docker-proxy: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- umami: Slipway has a verified template of it
-- uptime-kuma: Slipway has a verified template of it
-- usesend: usesend: uses SERVICE_DB_POSTGRES, which Slipway does not make
-- vaultwarden: Slipway has a verified template of it
+- umami: DokForge has a verified template of it
+- uptime-kuma: DokForge has a verified template of it
+- usesend: usesend: uses SERVICE_DB_POSTGRES, which DokForge does not make
+- vaultwarden: DokForge has a verified template of it
 - vikunja-with-postgresql: the volume vikunja-data its services share has too long a name
 - vvveb-with-mariadb: marked ignore in Coolify
 - vvveb-with-mysql: marked ignore in Coolify
 - vvveb: marked ignore in Coolify
-- weblate: redis's command uses a generated value, which Slipway fills into variables only
+- weblate: redis's command uses a generated value, which DokForge fills into variables only
 - windmill: nothing in it says where windmill-lsp is
 - windows: marked ignore in Coolify
 - wings: wings: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - wireguard-easy: wg-easy: cap_add NET_ADMIN is not supported: it gives the app rights over its server
 - wordpress-with-openlitespeed: service wordpress-init would be named wordpress-with-openlitespeed-wordpress-init, which is too long
-- yamtrack-with-postgresql: template yamtrack-with-postgresql: slipway.toml: services.yamtrack-with-postgresql-redis: volume "yamtrack-with-postgresql-redis-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
-- zammad: zammad: environment S3_URL has no value: give one, since Slipway's servers are not your shell
+- yamtrack-with-postgresql: template yamtrack-with-postgresql: dokforge.toml: services.yamtrack-with-postgresql-redis: volume "yamtrack-with-postgresql-redis-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
+- zammad: zammad: environment S3_URL has no value: give one, since DokForge's servers are not your shell
 - zep: marked ignore in Coolify

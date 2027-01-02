@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestPlanCron(t *testing.T) {
@@ -25,7 +25,7 @@ func TestPlanCron(t *testing.T) {
 		next   time.Time
 	}{
 		{"on time", every, at.Add(5 * time.Second), true, 0, at.Add(time.Minute)},
-		// slipd was down for ten minutes: the newest time runs, the nine
+		// dokd was down for ten minutes: the newest time runs, the nine
 		// before it are missed.
 		{"late", every, at.Add(9*time.Minute + 30*time.Second), true, 9, at.Add(10 * time.Minute)},
 		{"daily, hours late", state.CronJob{Schedule: "0 10 * * *", Timezone: "UTC", NextAt: &at}, at.Add(3 * time.Hour), false, 1,
@@ -113,14 +113,14 @@ func TestCronFlow(t *testing.T) {
 	report(&agentv1.CronRunStatus{JobId: jobID, Number: 1, State: agentv1.CronRunState_CRON_RUN_STATE_FAILED, ExitCode: 2,
 		Output: "\x1b[31mno\x1b[0m\n"})
 	run, err := cp.GetCronRun(ctx, "shop", "", "web", "report", 1)
-	if err != nil || run.Status != state.CronFailed || run.ExitCode == nil || *run.ExitCode != 2 || run.NodeID != "n1" || run.Output != "[31mno[0m\n" {
+	if err != nil || run.Status != state.CronFailed || run.ExitCode == nil || *run.ExitCode != 2 || run.NodeID != "n1" || run.Output != "no\n" {
 		t.Fatalf("run: %+v %v", run, err)
 	}
 
 	if err := checkAndSend(cp); err != nil {
 		t.Fatal(err)
 	}
-	alerts, err := cp.ListAlerts(ctx, true)
+	alerts, err := cp.ListAlerts(ctx, true, nil)
 	if err != nil || len(alerts) != 1 || alerts[0].Rule != RuleCronFailed || alerts[0].Subject != "shop/web cron report" {
 		t.Fatalf("alerts: %+v %v", alerts, err)
 	}
@@ -137,7 +137,7 @@ func TestCronFlow(t *testing.T) {
 	if err := checkAndSend(cp); err != nil {
 		t.Fatal(err)
 	}
-	if alerts, _ := cp.ListAlerts(ctx, true); len(alerts) != 0 {
+	if alerts, _ := cp.ListAlerts(ctx, true, nil); len(alerts) != 0 {
 		t.Fatalf("still firing: %+v", alerts)
 	}
 

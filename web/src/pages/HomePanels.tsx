@@ -8,7 +8,7 @@ import { useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { addressOf, askOf, between, logRanges, queryOf, saidOf, sayAsk, searchLogs, usualAsk, type Ask } from '../logs'
 import { Link, navigate, projectPath, serverPath, servicePath } from '../router'
-import { Button, Icon, Input, Modal, Skeleton, Status, toast } from '../ui'
+import { Button, Icon, Input, Modal, Skeleton, Status, toast, type IconName } from '../ui'
 import { LogBars, useLogCounts } from './LogBars'
 import { columns, rate } from './Metrics'
 import { millis, RequestBars, slowness } from './Traffic'
@@ -237,7 +237,7 @@ export function AddPanel({ on, services, nodes, projects, onToggle, onClose }: {
       <span className="flex flex-wrap gap-1.5">{chips}</span>
     </li>
   )
-  const glyph = (name: string) => <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-raised text-zinc-400"><Icon name={name} /></span>
+  const glyph = (name: IconName) => <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-raised text-zinc-400"><Icon name={name} /></span>
   const lists: [string, ReactNode[]][] = [
     ['General', ([['projects', 'layers', 'All projects'], ['activity', 'pulse', 'Latest activity'], ['servers', 'server', 'Servers'], ['todo', 'check', 'When you have a moment']] as const)
       .filter(([, , name]) => has(name)).map(([kind, icon, name]) => row(kind, glyph(icon), name, '', chip(on({ kind }) ? 'On Home' : 'Show', { kind })))],

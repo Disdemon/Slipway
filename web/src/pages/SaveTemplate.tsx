@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type OwnTemplateChoice, type OwnTemplateValue } from '../api'
-import { plural } from '../cluster'
+import { literal, plural } from '../cluster'
 import { useResource } from '../live'
 import { Link, marketPath, navigate } from '../router'
 import { Button, Card, ErrorNote, Field, Icon, Input, Loading, Modal, Time, toast } from '../ui'
@@ -78,7 +78,7 @@ export function SaveTemplate({ project, env, onSaved, onClose }: { project: stri
     }
   }
   // A domain inside a variable is replaced as well.
-  const moves = (v: OwnTemplateValue) => draft.domains.some((h) => new RegExp(`(^|[^a-z0-9.-])${h.replace(/\./g, '\\.')}($|[^a-z0-9.-])`, 'i').test(v.value ?? ''))
+  const moves = (v: OwnTemplateValue) => draft.domains.some((h) => new RegExp(`(^|[^a-z0-9.-])${literal(h)}($|[^a-z0-9.-])`, 'i').test(v.value ?? ''))
   const asks = draft.values.filter((v) => choiceOf(v) === 'ask').length
   const askedFor = [draft.domains.length === 1 ? 'a domain' : draft.domains.length ? `${draft.domains.length} domains` : '', asks ? plural(asks, 'value') : ''].filter(Boolean).join(' and ')
   const row = (v: OwnTemplateValue) => (
@@ -100,7 +100,7 @@ export function SaveTemplate({ project, env, onSaved, onClose }: { project: stri
       <form onSubmit={save} className="space-y-5">
         <Scroll full>
           <p className="text-sm leading-relaxed text-zinc-400">
-            {draft.replaces ? `This replaces the saved version with ${project} as it is now. Apps deployed from it are offered the new version.` : `Deploy ${project} again in one step, into any project. It appears in your Marketplace.`} Everyone who signs in to this Slipway can see it.
+            {draft.replaces ? `This replaces the saved version with ${project} as it is now. Apps deployed from it are offered the new version.` : `Deploy ${project} again in one step, into any project. It appears in your Marketplace.`} Everyone who signs in to this DokForge can see it.
           </p>
           <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
             <Field label="Title" hint={name ? undefined : 'Give it a title with letters in it.'}><Input value={title} required maxLength={60} onChange={(e) => setTitle(e.target.value)} /></Field>

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 var now = time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
@@ -19,15 +19,15 @@ func old() int64 { return now.Add(-48 * time.Hour).Unix() }
 
 func TestCanonical(t *testing.T) {
 	for in, want := range map[string][]string{
-		"nginx":                              {"nginx:latest"},
-		"nginx:alpine":                       {"nginx:alpine"},
-		"docker.io/library/nginx:1.27":       {"nginx:1.27"},
-		"docker.io/grafana/grafana":          {"grafana/grafana:latest"},
-		"ghcr.io/org/app:v1":                 {"ghcr.io/org/app:v1"},
-		"localhost:5000/app":                 {"localhost:5000/app:latest"},
-		"postgres:17@sha256:abc":             {"postgres:17", "postgres@sha256:abc"},
-		"ghcr.io/org/app@sha256:def":         {"ghcr.io/org/app@sha256:def"},
-		"slipway.local/shop-web:b3-0123abcd": {"slipway.local/shop-web:b3-0123abcd"},
+		"nginx":                               {"nginx:latest"},
+		"nginx:alpine":                        {"nginx:alpine"},
+		"docker.io/library/nginx:1.27":        {"nginx:1.27"},
+		"docker.io/grafana/grafana":           {"grafana/grafana:latest"},
+		"ghcr.io/org/app:v1":                  {"ghcr.io/org/app:v1"},
+		"localhost:5000/app":                  {"localhost:5000/app:latest"},
+		"postgres:17@sha256:abc":              {"postgres:17", "postgres@sha256:abc"},
+		"ghcr.io/org/app@sha256:def":          {"ghcr.io/org/app@sha256:def"},
+		"dokforge.local/shop-web:b3-0123abcd": {"dokforge.local/shop-web:b3-0123abcd"},
 	} {
 		if got := Canonical(in); !slices.Equal(got, want) {
 			t.Errorf("Canonical(%q) = %q, want %q", in, got, want)
@@ -38,13 +38,13 @@ func TestCanonical(t *testing.T) {
 func TestPlan(t *testing.T) {
 	images := []docker.Image{
 		// Built, not running, not kept: goes.
-		{ID: "built-old", RepoTags: []string{"slipway.local/web:b1-aaa"}, Created: old()},
+		{ID: "built-old", RepoTags: []string{"dokforge.local/web:b1-aaa"}, Created: old()},
 		// Built, but one of the last deploys: stays.
-		{ID: "built-kept", RepoTags: []string{"slipway.local/web:b2-bbb"}, Created: old()},
+		{ID: "built-kept", RepoTags: []string{"dokforge.local/web:b2-bbb"}, Created: old()},
 		// Built and running: stays.
-		{ID: "built-running", RepoTags: []string{"slipway.local/web:b3-ccc"}, Created: old()},
+		{ID: "built-running", RepoTags: []string{"dokforge.local/web:b3-ccc"}, Created: old()},
 		// Built minutes ago, no deploy names it yet: stays.
-		{ID: "built-new", RepoTags: []string{"slipway.local/web:b4-ddd"}, Created: now.Add(-time.Minute).Unix()},
+		{ID: "built-new", RepoTags: []string{"dokforge.local/web:b4-ddd"}, Created: now.Add(-time.Minute).Unix()},
 		// Pulled for an old deploy: goes.
 		{ID: "pg16", RepoTags: []string{"postgres:16"}, Created: old()},
 		// Pulled by digest, as templates pin them: goes.
@@ -60,7 +60,7 @@ func TestPlan(t *testing.T) {
 	}
 	containers := []docker.Container{{ImageID: "built-running"}}
 	settings := &agentv1.ImageSettings{
-		Keep:  []string{"slipway.local/web:b2-bbb", "caddy:2@sha256:999"},
+		Keep:  []string{"dokforge.local/web:b2-bbb", "caddy:2@sha256:999"},
 		Known: []string{"docker.io/library/postgres:16", "grafana/grafana:13@sha256:111", "redis:7", "caddy:2"},
 	}
 	var got []string
@@ -68,7 +68,7 @@ func TestPlan(t *testing.T) {
 		got = append(got, r.ImageID+" "+r.Ref)
 	}
 	want := []string{
-		"built-old slipway.local/web:b1-aaa",
+		"built-old dokforge.local/web:b1-aaa",
 		"pg16 postgres:16",
 		"pinned grafana/grafana@sha256:111",
 		"shared redis:7",
@@ -119,13 +119,13 @@ func (f *fakeDocker) DeleteImage(_ context.Context, ref string) ([]string, error
 func TestPrune(t *testing.T) {
 	d := &fakeDocker{
 		images: []docker.Image{
-			{ID: "a", RepoTags: []string{"slipway.local/web:b1-aaa"}, Created: old(), Size: 500, SharedSize: 200},
-			{ID: "b", RepoTags: []string{"slipway.local/web:b2-bbb"}, Created: old(), Size: 400, SharedSize: -1},
-			{ID: "c", RepoTags: []string{"slipway.local/web:b3-ccc"}, Created: old(), Size: 100},
-			{ID: "d", RepoTags: []string{"slipway.local/web:b4-ddd"}, Created: old(), Size: 100},
+			{ID: "a", RepoTags: []string{"dokforge.local/web:b1-aaa"}, Created: old(), Size: 500, SharedSize: 200},
+			{ID: "b", RepoTags: []string{"dokforge.local/web:b2-bbb"}, Created: old(), Size: 400, SharedSize: -1},
+			{ID: "c", RepoTags: []string{"dokforge.local/web:b3-ccc"}, Created: old(), Size: 100},
+			{ID: "d", RepoTags: []string{"dokforge.local/web:b4-ddd"}, Created: old(), Size: 100},
 		},
-		conflict: map[string]bool{"slipway.local/web:b3-ccc": true},
-		fail:     map[string]bool{"slipway.local/web:b4-ddd": true},
+		conflict: map[string]bool{"dokforge.local/web:b3-ccc": true},
+		fail:     map[string]bool{"dokforge.local/web:b4-ddd": true},
 	}
 	var reports []*agentv1.PruneReport
 	file := filepath.Join(t.TempDir(), "last-prune.json")
@@ -142,7 +142,7 @@ func TestPrune(t *testing.T) {
 		t.Errorf("removed %d images, %d bytes; want 2 images, 700 bytes", r.GetImagesRemoved(), r.GetBytesFreed())
 	}
 	// The one in use is skipped quietly; the one that failed is reported.
-	if r.GetError() != "delete slipway.local/web:b4-ddd: disk on fire" {
+	if r.GetError() != "delete dokforge.local/web:b4-ddd: disk on fire" {
 		t.Errorf("error = %q", r.GetError())
 	}
 	if r.GetTrigger() != TriggerRequest || !r.GetTime().AsTime().Equal(now) {
@@ -159,7 +159,7 @@ func TestPrune(t *testing.T) {
 		t.Errorf("loaded %v", again.Last())
 	}
 
-	// Without settings from slipd, nothing goes and nothing is recorded.
+	// Without settings from dokd, nothing goes and nothing is recorded.
 	p.Settings = func() *agentv1.ImageSettings { return nil }
 	d.deleted = nil
 	r = p.Prune(context.Background(), TriggerDaily)

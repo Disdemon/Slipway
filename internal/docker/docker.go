@@ -1,5 +1,5 @@
 // Package docker is a minimal client for the Docker Engine API, covering the
-// calls slip-agent needs. See docs/adr/0003-running-workloads-with-docker.md.
+// calls dok-agent needs. See docs/adr/0003-running-workloads-with-docker.md.
 package docker
 
 import (
@@ -109,9 +109,21 @@ type Container struct {
 	NetworkSettings struct {
 		Networks map[string]json.RawMessage `json:"Networks"`
 	} `json:"NetworkSettings"`
+	HostConfig struct {
+		// NetworkMode is "container:" and an ID for one that has no network of
+		// its own.
+		NetworkMode string `json:"NetworkMode"`
+	} `json:"HostConfig"`
 	// Mounts are the volumes and folders the container has.
 	Mounts []Mounted `json:"Mounts"`
 }
+
+// Joins reports whether the container is in the network of another one, which
+// must run first.
+func (c Container) Joins() bool { return strings.HasPrefix(c.HostConfig.NetworkMode, joins) }
+
+// joins is before the other container in a network mode.
+const joins = "container:"
 
 // Mounted is a volume or a folder a container has.
 type Mounted struct {
@@ -210,7 +222,7 @@ func (c *Client) PullImageAs(ctx context.Context, ref, auth string) error {
 	return progressError(resp.Body, "pull "+ref)
 }
 
-// ContainerConfig is the body of a create request. Only the fields Slipway
+// ContainerConfig is the body of a create request. Only the fields DokForge
 // sets are listed.
 type ContainerConfig struct {
 	Image        string              `json:"Image"`
@@ -368,11 +380,11 @@ func (c *Client) CreateContainer(ctx context.Context, name string, cfg Container
 	return out.ID, nil
 }
 
-// ownLabelPrefix starts the labels Slipway knows its containers by.
-const ownLabelPrefix = "slipway."
+// ownLabelPrefix starts the labels DokForge knows its containers by.
+const ownLabelPrefix = "dokforge."
 
 // ownLabels are a new container's labels with those of its image that start
-// like Slipway's own emptied. Docker gives a container every label of its
+// like DokForge's own emptied. Docker gives a container every label of its
 // image that the request does not set, and an image is whatever somebody
 // built: one that says it is another project's database would be handed that
 // database's backup to restore.
@@ -440,6 +452,8 @@ type ContainerDetails struct {
 	RestartCount int `json:"RestartCount"`
 	Config       struct {
 		Labels map[string]string `json:"Labels"`
+		// StopTimeout is how many seconds it asks for to stop in, if it does.
+		StopTimeout *int `json:"StopTimeout"`
 	} `json:"Config"`
 	HostConfig struct {
 		RestartPolicy RestartPolicy `json:"RestartPolicy"`
@@ -480,6 +494,25 @@ func (c *Client) InspectContainer(ctx context.Context, id string) (ContainerDeta
 // StartContainer starts a container. Starting a running one is not an error.
 func (c *Client) StartContainer(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/start", nil, nil, nil)
+}
+
+// ContainerChanges are the files and folders that a container made or changed
+// outside its volumes.
+func (c *Client) ContainerChanges(ctx context.Context, id string) ([]string, error) {
+	var changes []struct {
+		Path string `json:"Path"`
+		Kind int    `json:"Kind"` // 0 changed, 1 added, 2 deleted
+	}
+	if err := c.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/changes", nil, nil, &changes); err != nil {
+		return nil, fmt.Errorf("read what container %s changed: %w", short(id), err)
+	}
+	var out []string
+	for _, x := range changes {
+		if x.Kind != 2 {
+			out = append(out, x.Path)
+		}
+	}
+	return out, nil
 }
 
 // StopContainer stops a container, killing it after timeout. Stopping a

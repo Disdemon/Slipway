@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // railpackEnv is set in every image Railpack builds, and only there.

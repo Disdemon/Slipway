@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestDecidePolicy(t *testing.T) {
@@ -204,7 +204,7 @@ func TestAIPlans(t *testing.T) {
 	}
 	staging := state.PlanFilter{Project: "shop", Environment: "staging"}
 	p := waitPlan(t, cp, staging, ran)
-	if p.Status != state.PlanSucceeded || !p.Auto || p.DecidedBy != "Slipway's default policy" || len(p.Steps) != 2 ||
+	if p.Status != state.PlanSucceeded || !p.Auto || p.DecidedBy != "DokForge's default policy" || len(p.Steps) != 2 ||
 		!strings.Contains(p.Message, "API_KEY is a secret") || !strings.Contains(p.Message, "no service nope") {
 		t.Fatalf("staging plan %+v", p)
 	}
@@ -235,7 +235,7 @@ func TestAIPlans(t *testing.T) {
 			aiActions = append(aiActions, e.Action+" by "+e.Actor)
 		}
 	}
-	if strings.Join(aiActions, ",") != "ai.set_env_var by ai:Slipway's default policy,ai.rollback_service by ai:Slipway's default policy" {
+	if strings.Join(aiActions, ",") != "ai.set_env_var by ai:DokForge's default policy,ai.rollback_service by ai:DokForge's default policy" {
 		t.Fatalf("audit %v", aiActions)
 	}
 

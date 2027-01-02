@@ -22,7 +22,7 @@ release candidate, or what their own CI pushed.
   push, with the watch paths and skip markers they have, and removes it with the
   branch.
 - **An image runs in the place of one app**, also of one built from git. It does not
-  follow its tag: nothing tells Slipway about a new image. Asking again looks the
+  follow its tag: nothing tells DokForge about a new image. Asking again looks the
   tag up again.
 - **Asking again is how to update.** It takes the newest commit or image and starts the
   time over, so there is one call, one command and one button for both.

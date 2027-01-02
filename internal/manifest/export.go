@@ -11,18 +11,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
-// Export writes the services of an environment as a slipway.toml that
+// Export writes the services of an environment as a dokforge.toml that
 // makes them again. Secret values are never written, only their names;
 // what a service gets by default, such as a database's variables, is left
 // out.
 func Export(project, env string, services []state.Service) []byte {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# The %s environment of %s, written by slip export.\n", cmp.Or(env, state.DefaultEnvironment), project)
-	b.WriteString("# Apply it with slip up; see docs/adr/0020-slipway-toml.md.\n")
+	fmt.Fprintf(&b, "# The %s environment of %s, written by dok export.\n", cmp.Or(env, state.DefaultEnvironment), project)
+	b.WriteString("# Apply it with dok up; see docs/adr/0020-dokforge-toml.md.\n")
 	fmt.Fprintf(&b, "project = %s\n", quote(project))
 	b.Write(ExportServices(services))
 	return []byte(b.String())
@@ -51,9 +51,9 @@ func writeService(b *strings.Builder, s state.Service) {
 	fmt.Fprintf(b, "\n[services.%s]\n", key(s.Name))
 	switch {
 	case s.Git != nil && s.Git.Uploaded():
-		// Slipway keeps the archive, not the folder's name: name the
-		// folder after the service, as slip eject does.
-		fmt.Fprintf(b, "# Uploaded with slip up: put its source in ./%s, next to this file.\n", s.Name)
+		// DokForge keeps the archive, not the folder's name: name the
+		// folder after the service, as dok eject does.
+		fmt.Fprintf(b, "# Uploaded with dok up: put its source in ./%s, next to this file.\n", s.Name)
 		fmt.Fprintf(b, "build = %s\n", quote(s.Name))
 	case s.Git != nil:
 		g := s.Git

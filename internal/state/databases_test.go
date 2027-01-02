@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestDatabaseNormalized(t *testing.T) {
@@ -47,7 +47,7 @@ func TestDatabaseNormalized(t *testing.T) {
 func TestNewEngines(t *testing.T) {
 	mongo := Database{Engine: EngineMongoDB, Version: "8.0"}
 	env := mongo.DefaultEnv("docs")
-	if want := "mongodb://${{docs.MONGO_INITDB_ROOT_USERNAME}}:${{docs.MONGO_INITDB_ROOT_PASSWORD}}@${{docs.SLIPWAY_PRIVATE_HOST}}:27017/${{docs.MONGO_INITDB_DATABASE}}?authSource=admin&replicaSet=rs0"; env["MONGO_URL"] != want {
+	if want := "mongodb://${{docs.MONGO_INITDB_ROOT_USERNAME}}:${{docs.MONGO_INITDB_ROOT_PASSWORD}}@${{docs.DOKFORGE_PRIVATE_HOST}}:27017/${{docs.MONGO_INITDB_DATABASE}}?authSource=admin&replicaSet=rs0"; env["MONGO_URL"] != want {
 		t.Errorf("MONGO_URL = %s", env["MONGO_URL"])
 	}
 	if env["MONGO_INITDB_ROOT_PASSWORD"] != "" || env["MONGO_REPLICA_KEY"] != "" || !mongo.IsDatabaseSecret("MONGO_REPLICA_KEY") {
@@ -57,7 +57,7 @@ func TestNewEngines(t *testing.T) {
 		t.Errorf("image %s, path %s, command %q", mongo.Image(), mongo.DataPath(), mongo.Command())
 	}
 	maria := Database{Engine: EngineMariaDB, Version: "11.8"}
-	if want := "mysql://${{shop-db.MARIADB_USER}}:${{shop-db.MARIADB_PASSWORD}}@${{shop-db.SLIPWAY_PRIVATE_HOST}}:3306/${{shop-db.MARIADB_DATABASE}}"; maria.DefaultEnv("shop-db")["DATABASE_URL"] != want {
+	if want := "mysql://${{shop-db.MARIADB_USER}}:${{shop-db.MARIADB_PASSWORD}}@${{shop-db.DOKFORGE_PRIVATE_HOST}}:3306/${{shop-db.MARIADB_DATABASE}}"; maria.DefaultEnv("shop-db")["DATABASE_URL"] != want {
 		t.Errorf("DATABASE_URL = %s", maria.DefaultEnv("shop-db")["DATABASE_URL"])
 	}
 	if backupExt(EngineMongoDB) != ".archive.gz" || backupExt(EngineMariaDB) != ".sql.gz" {
@@ -100,7 +100,7 @@ func TestDatabases(t *testing.T) {
 	}
 
 	// A Postgres database: its image, volume, health check, user and
-	// passwords come from Slipway.
+	// passwords come from DokForge.
 	db, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "db"}, ServiceOptions{Database: &Database{Engine: "postgres"}}, t0)
 	if err != nil {
 		t.Fatal(err)
@@ -221,8 +221,8 @@ func TestBackups(t *testing.T) {
 	if _, err := s.SaveBackupStorage(ctx, BackupStorage{Endpoint: "s3.example.com", Bucket: "b", AccessKey: "a", SecretKey: "s"}, t0); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("endpoint without a scheme: %v", err)
 	}
-	st, err := s.SaveBackupStorage(ctx, BackupStorage{Endpoint: "https://s3.example.com/", Bucket: "b", Prefix: "/slipway", AccessKey: "a", SecretKey: "s"}, t0)
-	if err != nil || st.Region != "us-east-1" || st.Prefix != "slipway/" || st.Endpoint != "https://s3.example.com" {
+	st, err := s.SaveBackupStorage(ctx, BackupStorage{Endpoint: "https://s3.example.com/", Bucket: "b", Prefix: "/dokforge", AccessKey: "a", SecretKey: "s"}, t0)
+	if err != nil || st.Region != "us-east-1" || st.Prefix != "dokforge/" || st.Endpoint != "https://s3.example.com" {
 		t.Fatalf("storage %+v %v", st, err)
 	}
 	if st, err = s.SaveBackupStorage(ctx, BackupStorage{Endpoint: "https://s3.example.com", Bucket: "c", AccessKey: "a"}, t0); err != nil || st.SecretKey != "s" {

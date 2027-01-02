@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/failover"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/failover"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // A Postgres database with a second copy on another server, that takes over
@@ -42,7 +42,7 @@ type Failover struct {
 	Stage FailoverStage `json:"stage"`
 	// Since is when the stage began.
 	Since time.Time `json:"since"`
-	// Message says why Slipway turned it off by itself.
+	// Message says why DokForge turned it off by itself.
 	Message string `json:"message,omitempty"`
 	// Copies are where the two copies run, and Keepers where the three
 	// keepers do, which vote on which copy is the main one.
@@ -60,7 +60,7 @@ type Failover struct {
 // FailoverPart is a copy or a keeper on a server.
 type FailoverPart struct {
 	N int `json:"n"`
-	// NodeID is empty once the server was removed from Slipway.
+	// NodeID is empty once the server was removed from DokForge.
 	NodeID string `json:"node_id,omitempty"`
 
 	gen   int
@@ -134,7 +134,7 @@ func (f *Failover) Active() bool { return f != nil && f.Stage != FailoverOff }
 // Copied reports whether the database runs as one of two copies.
 func (f *Failover) Copied() bool { return f.Active() && f.Stage != FailoverPreparing }
 
-// Timeline is the newest count of main copies Slipway heard of.
+// Timeline is the newest count of main copies DokForge heard of.
 func (f *Failover) Timeline() int64 { return f.timeline }
 
 // PrepareSQL is what the database has to be told before it can be copied.
@@ -292,7 +292,7 @@ func (svc Service) FailoverWorkloads(nodeID string) []FailoverWorkload {
 }
 
 // FailoverServers are the servers chosen for a second copy, and for the third
-// keeper; empty ones are for Slipway to choose.
+// keeper; empty ones are for DokForge to choose.
 type FailoverServers struct {
 	Second, Third string
 }
@@ -307,7 +307,7 @@ func errNotAlone(svc Service, what string) error {
 // not connected.
 func (s *PostgresStore) StartFailover(ctx context.Context, project, env, name string, want FailoverServers, codename string, away []string, now time.Time) (Service, Change, error) {
 	if !failover.ValidCodename(codename) {
-		return Service{}, Change{}, kindError(ErrInvalid, errors.New("Slipway could not tell which Debian release the database runs on"))
+		return Service{}, Change{}, kindError(ErrInvalid, errors.New("DokForge could not tell which Debian release the database runs on"))
 	}
 	return s.changeFailover(ctx, project, env, name, func(tx pgx.Tx, cur Service) error {
 		if err := s.failoverable(cur); err != nil {
@@ -553,7 +553,7 @@ func nodeLabel(ctx context.Context, tx pgx.Tx, id string) string {
 
 // ReplaceFailover gives what a lost server had, the second copy, a vote or
 // both, to another one. lost is empty for a server that was removed from
-// Slipway, and to for Slipway to choose.
+// DokForge, and to for DokForge to choose.
 func (s *PostgresStore) ReplaceFailover(ctx context.Context, project, env, name, lost, to string, away []string, now time.Time) (Service, Change, error) {
 	return s.changeFailover(ctx, project, env, name, func(tx pgx.Tx, cur Service) error {
 		f := cur.Failover

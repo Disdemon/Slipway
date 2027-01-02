@@ -8,7 +8,7 @@ Logs (ADR-014) and AI diagnosis (ADR-013) answer most "why is it broken"
 questions, but sometimes you need to look inside: run a migration, check a
 file, open `rails console`, query the database. Railway, Dokploy and
 Coolify all offer a terminal into a running container. Without one,
-Slipway users had to SSH into the server and find the container by hand,
+DokForge users had to SSH into the server and find the container by hand,
 which skips the role checks (ADR-031) and the audit log (ADR-028).
 
 ## Decision
@@ -20,34 +20,34 @@ otherwise cannot read back (ADR-031). That adds convenience, not reach: a
 Developer could already deploy code that prints it.
 
 **Where.** A Shell tab in the service panel (xterm.js, loaded only when
-the tab opens), a "Shell into …" item in Ctrl+K, and `slip shell <name>`
-from your own terminal. `slip shell <name> -- cmd args` runs one command
+the tab opens), a "Shell into …" item in Ctrl+K, and `dok shell <name>`
+from your own terminal. `dok shell <name> -- cmd args` runs one command
 and exits with its exit code, with piped input going to it; `--console`
 opens a database's own client.
 
 **Databases.** A database service's tab has a second button for its own
-client, signed in as the user Slipway made: `psql`, `mysql`, `mariadb`,
+client, signed in as the user DokForge made: `psql`, `mysql`, `mariadb`,
 `mongosh` or `redis-cli`. Passwords come from the container's environment
 or a file only the user can read, never a command line, except mongosh's,
 which reads it from nowhere else.
 
-**The path.** The browser or `slip` opens a WebSocket to slipd at
-`GET /api/v1/projects/{p}/services/{n}/shell`. slipd asks the service's
+**The path.** The browser or `dok` opens a WebSocket to dokd at
+`GET /api/v1/projects/{p}/services/{n}/shell`. dokd asks the service's
 node, over the request stream every node already keeps (ADR-013), to start
 the command; the node finds the service's running container, starts a
 `docker exec` with a TTY, and opens a new two-way gRPC stream, `Shell`,
-naming the session. slipd pairs the stream with the WebSocket by session
+naming the session. dokd pairs the stream with the WebSocket by session
 ID and node, and bytes flow both ways: input and resizes down, output up,
 and finally the exit code. Docker's exec is taken over on its own
 connection, so a command without a terminal can read end of file.
 
 Messages on the WebSocket are JSON both ways: typed text (`i`), piped
-bytes (`b`, base64), `resize`, `eof`; and from slipd the session, output
+bytes (`b`, base64), `resize`, `eof`; and from dokd the session, output
 (`o`, base64), `exit`, or `error` alone when it could not start.
 
 **Cross-site requests.** A WebSocket cannot carry the custom header the
 API asks browsers for (ADR-008), so a session cookie is accepted only with
-an Origin header naming slipd's own host. API tokens need no Origin.
+an Origin header naming dokd's own host. API tokens need no Origin.
 
 **Limits.** At most 32 sessions open at once across the cluster; a session
 with no input or output for 30 minutes is closed. Closing the tab or

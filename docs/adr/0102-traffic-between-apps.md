@@ -38,9 +38,9 @@ That is the worst case: a core kept busy with nothing but tiny packets.
   behind at each crash.
 - **Each server counts what its own containers send.** What came back is in the
   count of the other one's server. The agent turns addresses into workloads
-  every minute; for one on another server it sends the address, and slipd knows
+  every minute; for one on another server it sends the address, and dokd knows
   who reported it. A server can only report its own workloads.
-- slipd keeps `workload_links` like the other metrics: a row a minute for 7
+- dokd keeps `workload_links` like the other metrics: a row a minute for 7
   days, a row an hour for 30, not in its own backups.
 - `GET /projects/{project}/traffic/between` adds the two directions of a pair
   together. The app that started the connections is the one that calls. If none

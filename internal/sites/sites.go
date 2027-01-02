@@ -46,7 +46,7 @@ const (
 
 // notServed are files at the top of a website that say how to build or serve
 // it, as when a whole repository is one.
-var notServed = []string{"slipway.toml", "Dockerfile", "Caddyfile", "Caddyfile.template", "Staticfile",
+var notServed = []string{"dokforge.toml", "Dockerfile", "Caddyfile", "Caddyfile.template", "Staticfile",
 	"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml", "railpack.json"}
 
 // Site is a version of a website on this node.

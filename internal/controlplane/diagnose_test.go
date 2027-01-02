@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // fakeModel answers diagnoses and remembers what it was sent.
@@ -246,7 +246,7 @@ func TestDiagnoseLimitsRunning(t *testing.T) {
 	if _, err := cp.store.CreateDiagnosis(ctx, "shop", "", "web", state.SubjectService, 0, "", now); !errors.Is(err, state.ErrConflict) {
 		t.Fatalf("over the limit: %v", err)
 	}
-	// slipd restarted: the sweep fails them once they are past the timeout.
+	// dokd restarted: the sweep fails them once they are past the timeout.
 	now = now.Add(DiagnosisTimeout + 2*time.Minute)
 	if err := cp.SweepBackups(ctx); err != nil {
 		t.Fatal(err)

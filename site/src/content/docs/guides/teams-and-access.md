@@ -6,7 +6,7 @@ sidebar: { order: 18 }
 
 ## Members and roles
 
-Add your team in Settings → Team, or with `slip members add`. Each member has one role:
+Add your team in Settings → Team, or with `dok members add`. Each member has one role:
 
 | Role | Can |
 |---|---|
@@ -18,18 +18,18 @@ Add your team in Settings → Team, or with `slip members add`. Each member has 
 Only the Owner manages Admins. Admins manage Developers and Viewers.
 
 ```sh
-slip members                                              # members, roles and projects
-slip members add --role developer --projects shop,blog sam@example.com
-slip members set --role viewer --all-projects sam@example.com
-slip members set --role developer --projects shop sam@example.com
-slip members password sam@example.com                     # a new temporary password
-slip members rm sam@example.com
+dok members                                              # members, roles and projects
+dok members add --role developer --projects shop,blog sam@example.com
+dok members set --role viewer --all-projects sam@example.com
+dok members set --role developer --projects shop sam@example.com
+dok members password sam@example.com                     # a new temporary password
+dok members rm sam@example.com
 ```
 
 - `--role` is `admin`, `developer` or `viewer`.
 - An Admin can limit a Developer or Viewer to some projects. To them, other projects do not exist. Without `--projects`, they reach every project.
-- `slip members add` makes the account at once with a temporary password, printed once. The member must choose their own at their first sign-in. There are no invite links or emails.
-- Developers set secrets but cannot read them back. Only Admins can get secrets out, with `slip eject --with-secrets` or a database backup download.
+- `dok members add` makes the account at once with a temporary password, printed once. The member must choose their own at their first sign-in. There are no invite links or emails.
+- Developers set secrets but cannot read them back. Only Admins can get secrets out, with `dok eject --with-secrets` or a database backup download.
 
 ## Two-factor sign-in
 
@@ -37,38 +37,38 @@ Two-factor sign-in is optional, and each member turns it on in Settings → Acco
 
 - It uses an authenticator app (TOTP). The dashboard shows a QR code, and you confirm with a code.
 - Turning it on gives ten one-time recovery codes, shown once. Each one works once. There is no email or server command to turn it off: if you lose your phone and the codes, an Admin must reset it.
-- Every sign-in asks for a code. `slip login` asks for it after the password, or takes `--code`.
+- Every sign-in asks for a code. `dok login` asks for it after the password, or takes `--code`.
 - API tokens are not asked for a code.
 
 ```sh
-slip members require-2fa on          # everyone needs two-factor; an Admin with it on can set this
-slip members reset-2fa sam@example.com    # also removes their passkeys
+dok members require-2fa on          # everyone needs two-factor; an Admin with it on can set this
+dok members reset-2fa sam@example.com    # also removes their passkeys
 ```
 
 When the rule is on, a member without two-factor must set it up before they can do anything else. An authenticator app, a passkey or a single sign-on sign-in all meet it.
 
 ## Single sign-on
 
-Members can sign in with Google, GitHub or any OpenID Connect provider (Authentik, Keycloak, Okta, Entra ID and others). Make an OAuth app at the provider first, and register the callback URL that `slip sso` shows.
+Members can sign in with Google, GitHub or any OpenID Connect provider (Authentik, Keycloak, Okta, Entra ID and others). Make an OAuth app at the provider first, and register the callback URL that `dok sso` shows.
 
 ```sh
-slip sso                                                    # providers and their callback URLs
-echo "$GITHUB_SECRET" | slip sso set github --client-id Iv1.abc --client-secret-stdin --join-orgs acme
-echo "$OIDC_SECRET" | slip sso set oidc --client-id ID --client-secret-stdin \
+dok sso                                                    # providers and their callback URLs
+echo "$GITHUB_SECRET" | dok sso set github --client-id Iv1.abc --client-secret-stdin --join-orgs acme
+echo "$OIDC_SECRET" | dok sso set oidc --client-id ID --client-secret-stdin \
   --issuer https://id.example.com --name "Company login"
-slip sso rm github                                          # remove it and unlink the accounts
+dok sso rm github                                          # remove it and unlink the accounts
 ```
 
 In the dashboard this is Settings → Team → Single sign-on.
 
-- A member's provider account links by a **verified email** they have in Slipway. `--trust-email` accepts a provider's addresses when it sends no verified flag.
+- A member's provider account links by a **verified email** they have in DokForge. `--trust-email` accepts a provider's addresses when it sends no verified flag.
 - `--join-domains` (and, for GitHub, `--join-orgs`) let people join on their own at first sign-in, as `--join-role` (`viewer` unless given, or `developer`), reaching `--join-projects` or every project. They never join as Admins.
-- `slip members add --sso EMAIL` adds a member who has no password and signs in only with single sign-on.
+- `dok members add --sso EMAIL` adds a member who has no password and signs in only with single sign-on.
 - Changing an OIDC issuer, or removing a provider, unlinks its accounts.
-- Removing someone at the provider stops new sign-ins, but not their existing session or tokens. Remove the member in Slipway to end both.
+- Removing someone at the provider stops new sign-ins, but not their existing session or tokens. Remove the member in DokForge to end both.
 
 ```sh
-slip sso require on        # no passwords for anyone but the owner
+dok sso require on        # no passwords for anyone but the owner
 ```
 
 **Require single sign-on** ends password sessions. The owner keeps a password, as the way back in if the provider breaks. It can be turned on only if a provider exists, and an Admin who is not the owner must have signed in with single sign-on or have a passkey. The last provider cannot be removed while it is required.
@@ -84,10 +84,10 @@ Settings → Account → Passkeys adds one, up to 20 per member. A passkey signs
 Make a token in Settings → API tokens, or with the CLI, for CI or an agent:
 
 ```sh
-slip tokens                                         # list your tokens
-slip tokens create ci                               # prints the token once
-slip tokens create claude --read-only --project shop --expires 30d
-slip tokens rm 5
+dok tokens                                         # list your tokens
+dok tokens create ci                               # prints the token once
+dok tokens create claude --read-only --project shop --expires 30d
+dok tokens rm 5
 ```
 
 - `--read-only` makes the token act as at most a Viewer.
@@ -95,19 +95,19 @@ slip tokens rm 5
 - `--expires 30d` stops it working after that time.
 - A scoped token cannot widen itself. Tokens it makes inherit its scope and expiry, and it can revoke only itself.
 
-Use a token in CI by setting `SLIP_TOKEN`:
+Use a token in CI by setting `DOK_TOKEN`:
 
 ```sh
-SLIP_TOKEN=... slip ps --project shop
+DOK_TOKEN=... dok ps --project shop
 ```
 
 For members with no password (single sign-on or a passkey), save a token on your computer:
 
 ```sh
-echo "$SLIP_TOKEN" | slip login --token-stdin
+echo "$DOK_TOKEN" | dok login --token-stdin
 ```
 
-`slip login` otherwise signs in with email and password, asking for the two-factor code if needed, and saves a token for the computer. `slip logout` revokes it.
+`dok login` otherwise signs in with email and password, asking for the two-factor code if needed, and saves a token for the computer. `dok logout` revokes it.
 
 ## Learn more
 

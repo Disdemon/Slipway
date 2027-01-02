@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 const domainRules = `

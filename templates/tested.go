@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/upgrade"
 )
 
 // The tested templates between two releases: see
@@ -19,7 +19,7 @@ func LoadTested(index []byte) (CatalogueResult, error) {
 	return loadIndex(index, TierVerified, "")
 }
 
-// For leaves out the templates that need a newer Slipway than version, with
+// For leaves out the templates that need a newer DokForge than version, with
 // the reason.
 func (res CatalogueResult) For(version string) CatalogueResult {
 	res.Templates = slices.DeleteFunc(res.Templates, func(t Template) bool {
@@ -27,7 +27,7 @@ func (res CatalogueResult) For(version string) CatalogueResult {
 		if t.Needs == "" || !upgrade.Newer(t.Needs, version) {
 			return false
 		}
-		res.Skipped = append(res.Skipped, fmt.Sprintf("%s: needs Slipway %s", t.Name, t.Needs))
+		res.Skipped = append(res.Skipped, fmt.Sprintf("%s: needs DokForge %s", t.Name, t.Needs))
 		return true
 	})
 	return res
@@ -36,7 +36,7 @@ func (res CatalogueResult) For(version string) CatalogueResult {
 // Newest puts the published templates over the built-in ones where they are
 // newer: where the built-in one is one of those the published one replaces.
 // Otherwise the built-in one is the newer: what was fetched is from before an
-// upgrade of Slipway, or the test of the newer one failed. Published ones that
+// upgrade of DokForge, or the test of the newer one failed. Published ones that
 // this release does not have at all are added.
 func Newest(builtin, published []Template) []Template {
 	out := slices.Clone(builtin)
@@ -138,7 +138,7 @@ func OpenPublished(raw []byte) (index, signature []byte, err error) {
 		return nil, nil, fmt.Errorf("it is not JSON: %w", err)
 	}
 	if p.Version != IndexVersion || p.Index == "" || len(p.Signature) == 0 {
-		return nil, nil, fmt.Errorf("version %d of it, or a part of it, is not for this Slipway", p.Version)
+		return nil, nil, fmt.Errorf("version %d of it, or a part of it, is not for this DokForge", p.Version)
 	}
 	return []byte(p.Index), p.Signature, nil
 }

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Deploys community apps one after another on a fresh server and writes down
-# which start and answer: install Slipway from built binaries, add the
+# which start and answer: install DokForge from built binaries, add the
 # catalogue, then for each app deploy it with test inputs, wait until every
 # deploy has gone well, open its page through the edge proxy, and delete it.
 # An app that fails is a result, not an error of this script, unless it asks
@@ -15,7 +15,7 @@ catalogue="${2:?$usage}"
 results="${3:?$usage}"
 shift 3
 [ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
-domain="slipway.localhost"
+domain="dokforge.localhost"
 jar="$(mktemp)"
 body="$(mktemp)"
 trap 'rm -f "$jar" "$body"' EXIT
@@ -24,12 +24,12 @@ minutes="${CHECK_MINUTES:-8}" # one app may take to start, downloads included
 # api METHOD PATH [BODY]: a request to the API through the edge proxy.
 api() {
 	curl -fsS -k --max-time 120 --resolve "$domain:443:127.0.0.1" -b "$jar" -c "$jar" \
-		-H "X-Slipway-Request: 1" -H "Content-Type: application/json" \
+		-H "X-Dokforge-Request: 1" -H "Content-Type: application/json" \
 		-X "$1" "https://$domain$2" ${3:+--data "$3"}
 }
 die() {
 	echo "FAIL: $*" >&2
-	journalctl -u slipd -u slip-agent --no-pager -n 60 >&2 || true
+	journalctl -u dokd -u dok-agent --no-pager -n 60 >&2 || true
 	exit 1
 }
 
@@ -37,7 +37,7 @@ echo "--- install"
 edge="$(sh deploy/test-address.sh)"
 # shellcheck disable=SC2086 # none, or two arguments
 sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" $edge
-code="$(cat /var/lib/slipd/setup-code)" || die "no setup code file"
+code="$(cat /var/lib/dokd/setup-code)" || die "no setup code file"
 api POST /api/v1/auth/setup "{\"code\":\"$code\",\"email\":\"ci@example.com\",\"password\":\"correct-horse-battery\"}" >/dev/null ||
 	die "set up the owner account"
 api POST /api/v1/template-catalogues "{\"id\":\"ci\",\"title\":\"CI\",\"url\":\"$catalogue\"}" |
@@ -53,15 +53,15 @@ check() {
 		{key: .key, value: (if .kind == "domain" then (if .key == "domain" then $n + ".localhost"
 			else (.key | sub("_domain$"; "") | gsub("_"; "-")) + "." + $n + ".localhost" end)
 		elif .kind == "email" then "ci@example.com" else (.default // "ci") end)}] | from_entries')"
-	# Without -f, to have what Slipway says when it refuses.
-	got="$(curl -sS -k --max-time 120 --resolve "$domain:443:127.0.0.1" -b "$jar" -H "X-Slipway-Request: 1" \
+	# Without -f, to have what DokForge says when it refuses.
+	got="$(curl -sS -k --max-time 120 --resolve "$domain:443:127.0.0.1" -b "$jar" -H "X-Dokforge-Request: 1" \
 		-H "Content-Type: application/json" -d "{\"inputs\":$inputs}" \
 		"https://$domain/api/v1/projects/$2/templates/$1?catalogue=ci")" || got='{"error":"no answer"}'
-	why="$(printf '%s\n' "$got" | jq -r 'if .stack then "" else "Slipway did not deploy it: \(.error)" end')"
+	why="$(printf '%s\n' "$got" | jq -r 'if .stack then "" else "DokForge did not deploy it: \(.error)" end')"
 	[ -z "$why" ] || return 0
 	until="$(($(date +%s) + minutes * 60))"
 	while :; do
-		all="$(api GET "/api/v1/projects/$2/services")" || die "Slipway stopped answering"
+		all="$(api GET "/api/v1/projects/$2/services")" || die "DokForge stopped answering"
 		why="$(printf '%s\n' "$all" | jq -r '[.services[] | select(.deploy.status == "failed") | "\(.name): \(.deploy.message)"][0] // ""')"
 		[ -z "$why" ] || return 0
 		waiting="$(printf '%s\n' "$all" | jq -r '[.services[] | select(.deploy.status != "succeeded") | .name] | join(", ")')"
@@ -82,14 +82,14 @@ check() {
 	while :; do
 		got="$(curl -sk -o "$body" -w '%{http_code}' --max-time 20 --resolve "$host:443:127.0.0.1" "https://$host$path" || true)"
 		[ "$got" != "$want" ] || break
-		case "$got" in [1234]??) grep -q "^No Slipway service has this domain" "$body" || break ;; esac
+		case "$got" in [1234]??) grep -q "^No DokForge service has this domain" "$body" || break ;; esac
 		i=$((i + 1))
 		[ "$i" -lt 20 ] || { why="its page answered $got"; return 0; }
 		sleep 3
 	done
 	sleep 15
 	why="$(api GET "/api/v1/projects/$2/services" | jq -r '[.services[] | select(.status.state == "failed" or .status.state == "starting") |
-		"\(.name) did not stay up"][0] // ""')" || die "Slipway stopped answering"
+		"\(.name) did not stay up"][0] // ""')" || die "DokForge stopped answering"
 }
 
 # report shows what each service of a project was doing, and its logs.
@@ -111,7 +111,7 @@ clear() {
 		done
 	done
 	i=0
-	while [ -n "$(docker ps -aq --filter "label=slipway.workload" | head -n 1)" ] && [ "$i" -lt 30 ]; do
+	while [ -n "$(docker ps -aq --filter "label=dokforge.workload" | head -n 1)" ] && [ "$i" -lt 30 ]; do
 		i=$((i + 1))
 		sleep 2
 	done

@@ -9,19 +9,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/cpbackup"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/version"
+	"github.com/Disdemon/DokForge/internal/cpbackup"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/version"
 )
 
 // Control-plane backups: see docs/adr/0030-control-plane-backup.md.
 
-// ControlPlaneBackupConfig is how slipd backs itself up.
+// ControlPlaneBackupConfig is how dokd backs itself up.
 type ControlPlaneBackupConfig struct {
-	// Blocked says why slipd cannot back itself up here, if it cannot.
+	// Blocked says why dokd cannot back itself up here, if it cannot.
 	Blocked string
-	// Source is what to back up; its DataDir defaults to slipd's.
+	// Source is what to back up; its DataDir defaults to dokd's.
 	Source cpbackup.Source
 }
 
@@ -90,7 +90,7 @@ func (b *cpBackups) runningNow() string {
 // ControlPlaneBackupView is the control plane's backups as the API shows
 // them.
 type ControlPlaneBackupView struct {
-	// Available is false when slipd cannot back itself up here; Blocked
+	// Available is false when dokd cannot back itself up here; Blocked
 	// says why.
 	Available         bool   `json:"available"`
 	Blocked           string `json:"blocked,omitempty"`
@@ -173,7 +173,7 @@ func (cp *ControlPlane) cpBackupConditions(ctx context.Context, now time.Time, l
 		add(state.Alert{Rule: RuleCPBackup, Key: key, Subject: "control plane", Message: msg})
 	}
 	if run := set.LastRun; run != nil && !run.OK {
-		msg := "The backup of Slipway itself failed"
+		msg := "The backup of DokForge itself failed"
 		if run.Error != "" {
 			msg += ": " + strings.TrimSuffix(run.Error, ".")
 		}
@@ -184,12 +184,12 @@ func (cp *ControlPlane) cpBackupConditions(ctx context.Context, now time.Time, l
 	if set.LastSuccessAt != nil && set.LastSuccessAt.After(newest) {
 		newest = *set.LastSuccessAt
 	}
-	// Slipway makes up for the nights it was off once it is back: it gets the
+	// DokForge makes up for the nights it was off once it is back: it gets the
 	// time for that.
 	if now.Sub(newest) < cpBackupOld || !lasted(RuleCPBackup, key, CPBackupTimeout) {
 		return nil
 	}
-	msg := fmt.Sprintf("Slipway itself has not been backed up since %s", newest.UTC().Format(time.RFC3339))
+	msg := fmt.Sprintf("DokForge itself has not been backed up since %s", newest.UTC().Format(time.RFC3339))
 	if why := cp.cpBackups.cfg.Blocked; why != "" {
 		msg += ": " + strings.TrimSuffix(why, ".")
 	} else if _, err := cp.store.BackupStorage(ctx); errors.Is(err, state.ErrNotFound) {
@@ -201,7 +201,7 @@ func (cp *ControlPlane) cpBackupConditions(ctx context.Context, now time.Time, l
 
 // EnableControlPlaneBackup makes a new recovery key and backs the control
 // plane up to it from now on, starting with a backup now. It returns the
-// key, which slipd does not keep: backups made for an earlier key still
+// key, which dokd does not keep: backups made for an earlier key still
 // need that key.
 func (cp *ControlPlane) EnableControlPlaneBackup(ctx context.Context, by string) (string, error) {
 	b := cp.cpBackups
@@ -255,11 +255,11 @@ func (cp *ControlPlane) StartControlPlaneBackup(ctx context.Context) error {
 }
 
 func (cp *ControlPlane) startCPBackup(ctx context.Context, trigger string) {
-	go func() {
+	go cp.pass(func() {
 		if _, err := cp.BackUpControlPlane(context.WithoutCancel(ctx), trigger); err != nil && !errors.Is(err, ErrConflict) {
 			cp.log.Error("control-plane backup", "trigger", trigger, "err", err)
 		}
-	}()
+	})
 }
 
 // BackUpControlPlane backs the control plane up now, and waits for it.
@@ -283,8 +283,11 @@ func (cp *ControlPlane) BackUpControlPlane(ctx context.Context, trigger string) 
 	cp.emit(EventSettings, "", "", "")
 	defer cp.emit(EventSettings, "", "", "")
 
-	m := cpbackup.Manifest{ID: upgrade.NewID(), CreatedAt: cp.now().UTC(), Trigger: trigger, SlipdVersion: version.Version,
+	m := cpbackup.Manifest{ID: upgrade.NewID(), CreatedAt: cp.now().UTC(), Trigger: trigger, DokdVersion: version.Version,
 		Hostname: b.hostname, PublicURL: cp.publicURL, AgentAddress: cp.agentEndpoint}
+	for _, a := range cp.addressList() {
+		m.PanelDomains = append(m.PanelDomains, a.Domain)
+	}
 	if nodes, err := cp.store.ListNodes(ctx); err == nil {
 		for _, n := range nodes {
 			m.Nodes = append(m.Nodes, cpbackup.Node{ID: n.ID, Hostname: n.Hostname})
@@ -314,7 +317,7 @@ func (cp *ControlPlane) BackUpControlPlane(ctx context.Context, trigger string) 
 	return res, err
 }
 
-// backupBeforeUpgrade backs the control plane up before slipd replaces
+// backupBeforeUpgrade backs the control plane up before dokd replaces
 // itself, if its backups are on.
 func (cp *ControlPlane) backupBeforeUpgrade(ctx context.Context) error {
 	if cp.cpBackups.cfg.Blocked != "" {
@@ -325,7 +328,7 @@ func (cp *ControlPlane) backupBeforeUpgrade(ctx context.Context) error {
 	}
 	if _, err := cp.BackUpControlPlane(ctx, CPBackupUpgrade); err != nil {
 		return fmt.Errorf("back up the control plane before upgrading: %w (turn control-plane backups off in Settings, "+
-			"or run sudo slipd upgrade --skip-backup, to upgrade without one)", err)
+			"or run sudo dokd upgrade --skip-backup, to upgrade without one)", err)
 	}
 	return nil
 }
@@ -336,12 +339,12 @@ func (cp *ControlPlane) scheduleControlPlaneBackups(ctx context.Context) {
 	if b.cfg.Blocked != "" {
 		return
 	}
-	// Left by a backup slipd stopped in the middle of.
+	// Left by a backup dokd stopped in the middle of.
 	_ = os.RemoveAll(cpbackup.WorkDir(b.cfg.Source.DataDir))
 	t := time.NewTicker(cpBackupCheck)
 	defer t.Stop()
 	for {
-		cp.nightlyCPBackup(ctx)
+		cp.pass(func() { cp.nightlyCPBackup(ctx) })
 		select {
 		case <-ctx.Done():
 			return

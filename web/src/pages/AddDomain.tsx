@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, type FreeDomain, type Service } from '../api'
+import { api, PRODUCTION, type DNSStatus, type FreeDomain, type Service } from '../api'
+import { useResource } from '../live'
+import { useCan } from '../me'
 import { Button, ErrorNote, Field, Host, Icon, Input, Tabs } from '../ui'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -13,7 +15,7 @@ export const domainHint = (host: string) => cleanHost(host).endsWith('.sslip.io'
   ? 'Works without any DNS setup. It is tied to this server, so it stops working if the app moves to another one.'
   : 'Point its DNS at your server. HTTPS is set up for you.'
 
-// FreeAddress asks slipd for an address that needs no DNS, and hands it on.
+// FreeAddress asks dokd for an address that needs no DNS, and hands it on.
 export function FreeAddress({ project, env, name, onPick }: { project: string; env: string; name: string; onPick: (host: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -43,7 +45,12 @@ export function FreeAddress({ project, env, name, onPick }: { project: string; e
 // AddDomain gives a service another domain, or its first. A free address and
 // a domain of one's own are equal choices; the first is offered first to a
 // service without any.
-export function AddDomain({ s, managed, onAdded, onCancel }: { s: Service; managed?: boolean; onAdded: () => void; onCancel?: () => void }) {
+export function AddDomain({ s, onAdded, onCancel }: { s: Service; onAdded: () => void; onCancel?: () => void }) {
+  // Only an Admin sees every zone; others those the project uses already.
+  const admin = useCan('admin')
+  const dns = useResource<DNSStatus>(admin ? ['dns'] : ['project-dns', s.project], () => (admin ? api.dns() : api.projectDNS(s.project)))
+  const managed = !!dns.data?.configured
+  const zones = [...new Set([...(dns.data?.zones.map((z) => z.name) ?? []), ...(dns.data?.hosts.flatMap((h) => (h.zone ? [h.zone] : [])) ?? [])])]
   const [free, setFree] = useState<FreeDomain | null>(null)
   const [mode, setMode] = useState<'free' | 'own'>(s.domains.length ? 'own' : 'free')
   const [own, setOwn] = useState('')
@@ -58,9 +65,13 @@ export function AddDomain({ s, managed, onAdded, onCancel }: { s: Service; manag
       .then((d) => !gone && setFree(d))
     return () => { gone = true }
   }, [s.project, s.environment, s.name])
+  const typed = cleanHost(own)
+  const inZone = zones.find((z) => typed === z || typed.endsWith(`.${z}`))
+  const sub = s.environment === PRODUCTION ? s.name : `${s.name}-${s.environment}`
+  const ideas = zones.map((z) => `${sub}.${z}`).filter((d) => !dns.data?.hosts.some((h) => h.host === d)).slice(0, 3)
   const taken = !!free?.host && s.domains.some((d) => d.host === free.host)
   const host = mode === 'free' ? (taken ? '' : free?.host ?? '') : cleanHost(own)
-  // Slipway serves a website without a container itself, at no port.
+  // DokForge serves a website without a container itself, at no port.
   const site = !!s.spec.site
   const p = port === '' || site ? 80 : Number(port)
   const valid = host !== '' && p >= 1 && p <= 65535
@@ -82,9 +93,17 @@ export function AddDomain({ s, managed, onAdded, onCancel }: { s: Service; manag
       <div><Tabs className="-mx-3 h-9" value={mode} onChange={setMode} tabs={[{ id: 'free', label: 'Free address' }, { id: 'own', label: 'Your own domain' }]} /></div>
       <div className={`grid gap-3 ${site ? '' : 'sm:grid-cols-[1fr_7rem]'}`}>
         {mode === 'own' ? (
-          <Field label="Domain" hint={<>{managed ? 'In your Cloudflare zones its DNS is set for you. Otherwise point it at' : 'Point its DNS at'} {free?.address ? <>your server, <span className="font-mono text-zinc-300">{free.address}</span></> : 'your server'}. HTTPS is set up for you.</>}>
-            <Input mono autoFocus value={own} onChange={(e) => setOwn(e.target.value)} placeholder="app.example.com" />
-          </Field>
+          <div className="space-y-2">
+            <Field label="Domain" hint={inZone ? <><span className="text-zinc-300">{inZone}</span> is at your Cloudflare, so its DNS is set for you, and HTTPS too.</>
+              : <>{managed && !typed ? 'In your Cloudflare zones its DNS is set for you. Otherwise point it at' : 'Point its DNS at'} {free?.address ? <>your server, <span className="font-mono text-zinc-300">{free.address}</span></> : 'your server'}. HTTPS is set up for you.</>}>
+              <Input mono autoFocus value={own} onChange={(e) => setOwn(e.target.value)} placeholder="app.example.com" autoCapitalize="none" />
+            </Field>
+            {ideas.length > 0 && !own && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ideas.map((d) => <button key={d} type="button" onClick={() => setOwn(d)} className="max-w-full rounded-md border border-line bg-raised/60 px-2 py-1 text-left font-mono text-xs text-zinc-200 hover:border-line-strong hover:bg-hover"><Host name={d} /></button>)}
+              </div>
+            )}
+          </div>
         ) : (
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-zinc-400">Address</div>

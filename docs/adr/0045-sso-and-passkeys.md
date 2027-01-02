@@ -22,13 +22,13 @@ can be phished, and codes from an app can be phished along with them.
 
 **Google, GitHub, and any OpenID Connect provider**, one of each.
 - The admin makes an OAuth app at the provider and pastes its client ID and
-  secret into Settings → Single sign-on (`slip sso set`). Slipway shows the
+  secret into Settings → Single sign-on (`dok sso set`). DokForge shows the
   callback URL to register, `<dashboard>/api/v1/auth/sso/<provider>/callback`.
 - The secret is sealed like every other secret (ADR-027).
 - Google and OIDC use OpenID Connect discovery, with PKCE and a nonce. An
   OIDC issuer must be `https://`, or `http://` on a loopback address, and
-  Slipway reads its discovery document before saving it.
-- GitHub uses OAuth with PKCE. Slipway reads `/user`, the verified emails
+  DokForge reads its discovery document before saving it.
+- GitHub uses OAuth with PKCE. DokForge reads `/user`, the verified emails
   from `/user/emails` (primary first, never the `noreply` addresses), and,
   only when the provider lets organisations join, `/user/memberships/orgs`.
 - A flow lives in memory for 10 minutes and is used once. A `SameSite=Lax`
@@ -72,7 +72,7 @@ can be phished, and codes from an app can be phished along with them.
 ### Passwords and the rules
 
 **Passwords stay; admins may require SSO.**
-- Settings → Single sign-on → **Require single sign-on** (`slip sso require
+- Settings → Single sign-on → **Require single sign-on** (`dok sso require
   on`) turns off password sign-in for everyone but the owner, and ends their
   password sessions. The owner keeps a password as the way back in if the
   provider breaks.
@@ -80,10 +80,10 @@ can be phished, and codes from an app can be phished along with them.
   owner, they have signed in with SSO or have a passkey, so they cannot lock
   themselves out.
 - The last provider cannot be removed while it is required.
-- A sign-in with SSO or a passkey skips Slipway's own code: the provider, or
+- A sign-in with SSO or a passkey skips DokForge's own code: the provider, or
   the device, did that check. The **require two-factor** rule (ADR-031) is
   met by an authenticator app, a passkey, or an SSO sign-in.
-- API tokens keep working under both rules. `slip login --token-stdin` signs
+- API tokens keep working under both rules. `dok login --token-stdin` signs
   the CLI in with a token, for members who have no password.
 - Resetting a member's two-factor also removes their passkeys.
 - Sessions record how they signed in; the audit log records each SSO and
@@ -97,7 +97,7 @@ can be phished, and codes from an app can be phished along with them.
 - SSO and passkeys need the dashboard's real address. An install reached
   only by IP gets neither, and says so.
 - Removing someone at the provider stops new sign-ins but not their existing
-  Slipway session or API tokens; removing the member in Slipway does both.
+  DokForge session or API tokens; removing the member in DokForge does both.
 - There is no SAML and no SCIM: OIDC covers most identity providers, and
   member removal stays manual.
 
@@ -105,7 +105,7 @@ can be phished, and codes from an app can be phished along with them.
 
 - **SAML.** Older and heavier; almost every provider that speaks SAML also
   speaks OIDC.
-- **Built-in OAuth apps.** Slipway cannot hold one OAuth app for every
+- **Built-in OAuth apps.** DokForge cannot hold one OAuth app for every
   install, since each has its own callback URL.
 - **Passkeys as a second factor only.** Simpler, but it keeps the password
   as the weak link.

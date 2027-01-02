@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // OldFolder is a folder of another platform's app on this server, and the
@@ -31,7 +31,7 @@ type OldCopy struct{ State, Message string }
 
 // LabelOldCopy marks the container that copies another platform's files, with
 // the workload that gets them.
-const LabelOldCopy = "slipway.old-copy"
+const LabelOldCopy = "dokforge.old-copy"
 
 // How copyOld ends besides 0, which is that every file is in its place.
 const (
@@ -40,7 +40,13 @@ const (
 	// oldNone is that there was no copy to finish.
 	oldNone   = 4
 	oldNoRoom = 5
+	// oldEmpty is that there is not a single file to copy. Replacing what is
+	// here with nothing helps nobody.
+	oldEmpty = 6
 )
+
+// ErrOldEmpty is that the old app has no files, so that nothing changed.
+var ErrOldEmpty = errors.New("there is not a single file in its folders there, so nothing was copied and nothing here changed")
 
 // heldByCopy says why a workload is stopped.
 const heldByCopy = "stopped while its files are copied"
@@ -50,7 +56,7 @@ const heldByCopy = "stopped while its files are copied"
 // change places with them once all are there, so that wherever it is
 // interrupted, running it again with settle either finishes it or undoes it. Its
 // arguments are what to do, copy or settle, and where the folders are.
-const copyOld = `o=${2:-/old}; n=${3:-/new}; s=.slipway-copy
+const copyOld = `o=${2:-/old}; n=${3:-/new}; s=.dokforge-copy
 any() { for v in "$n"/*; do if [ -e "$v/$s" ]; then return 0; fi; done; return 1; }
 # Without the mark no half of it is taken for a whole.
 undo() {
@@ -91,13 +97,14 @@ while [ -d "$n/$i" ]; do
   if [ ! -d "$o/$i" ]; then echo "the old one has a single file there, not a folder"; exit 3; fi
   i=$((i + 1))
 done
+if [ -z "$(find "$o" -mindepth 2 ! -type d | head -n 1)" ]; then exit 6; fi
 need=$(du -sk "$o" | cut -f1)
 # A file with holes in it takes its full size once copied.
 full=$(find "$o" -type f -exec stat -c %s {} + | awk '{ s += $1 } END { printf "%.0f", s / 1024 }')
 if [ "$full" -gt "$need" ]; then need=$full; fi
 set -- $(df -Pk "$n/0" | tail -n 1); all=$2 free=$4
 ` + keepFree + `
-if [ $((need + keep)) -gt "$free" ]; then echo "slipway-copy: room $need $free $keep"; exit 5; fi
+if [ $((need + keep)) -gt "$free" ]; then echo "dokforge-copy: room $need $free $keep"; exit 5; fi
 i=0
 while [ -d "$n/$i" ]; do
   mkdir -p "$n/$i/$s/new" && cp -a "$o/$i/." "$n/$i/$s/new/" || { undo; exit 3; }
@@ -231,7 +238,7 @@ func (r *Runner) settleCopies(ctx context.Context) {
 		}
 		if err != nil {
 			r.Log.Error("put the files right after a copy that was interrupted", "workload", j.Workload, "err", err)
-			end = OldCopy{State: "failed", Message: "The copy was interrupted, and its files are not all in place. The service stays stopped while Slipway keeps trying to put that right: " + err.Error()}
+			end = OldCopy{State: "failed", Message: "The copy was interrupted, and its files are not all in place. The service stays stopped while DokForge keeps trying to put that right: " + err.Error()}
 		}
 		r.mu.Lock()
 		r.settledLocked(j.Workload, end)
@@ -244,7 +251,7 @@ func (r *Runner) settleCopies(ctx context.Context) {
 	}
 }
 
-// settleRestore lets the workloads go that wait for a restore which slipd has
+// settleRestore lets the workloads go that wait for a restore which dokd has
 // given up. One it still asks for runs again, and lets them go itself.
 func (r *Runner) settleRestore(ctx context.Context, j oldJob) error {
 	if r.Current() == nil || r.listed(key{j.Workload, j.Restore}) {
@@ -282,19 +289,10 @@ func (r *Runner) settleOld(ctx context.Context, j oldJob) (OldCopy, error) {
 		return OldCopy{}, err
 	}
 	again := OldCopy{State: "failed", Message: "The server's agent restarted while the files were copied. Nothing here changed. Copy them again."}
-	// Docker would make a volume that was deleted meanwhile.
-	if l, ok := d.(interface {
-		ListVolumes(ctx context.Context, labels map[string]string) ([]docker.Volume, error)
-	}); ok {
-		list, err := l.ListVolumes(ctx, nil)
-		if err != nil {
-			return OldCopy{}, err
-		}
-		for _, v := range j.Volumes {
-			if !slices.ContainsFunc(list, func(x docker.Volume) bool { return x.Name == v }) {
-				return OldCopy{State: "failed", Message: "The volume the files were copied to was deleted meanwhile."}, nil
-			}
-		}
+	if gone, err := goneVolumes(ctx, d, j.Volumes); err != nil {
+		return OldCopy{}, err
+	} else if len(gone) > 0 {
+		return OldCopy{State: "failed", Message: "The volume the files were copied to was deleted meanwhile."}, nil
 	}
 	code, logs, err := r.runOldCopy(ctx, d, j.Workload, "settle", nil, j.Volumes)
 	switch {
@@ -309,6 +307,24 @@ func (r *Runner) settleOld(ctx context.Context, j oldJob) (OldCopy, error) {
 		return again, nil
 	}
 	return OldCopy{}, fmt.Errorf("it ended with %d: %s", code, lastLines(logs))
+}
+
+// goneVolumes are those of volumes that this server does not have. Docker would
+// make them, and empty.
+func goneVolumes(ctx context.Context, d VolumeDocker, volumes []string) ([]string, error) {
+	l, ok := d.(interface {
+		ListVolumes(ctx context.Context, labels map[string]string) ([]docker.Volume, error)
+	})
+	if !ok || len(volumes) == 0 {
+		return nil, nil
+	}
+	list, err := l.ListVolumes(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(volumes), func(v string) bool {
+		return slices.ContainsFunc(list, func(x docker.Volume) bool { return x.Name == v })
+	}), nil
 }
 
 // dropOldCopy removes a container that still copies files to a workload.
@@ -347,7 +363,7 @@ func (r *Runner) runOldCopy(ctx context.Context, d VolumeDocker, workload, do st
 	for i, v := range volumes {
 		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts, docker.Mount{Type: "volume", Source: v, Target: fmt.Sprintf("/new/%d", i)})
 	}
-	id, err := d.CreateContainer(ctx, fmt.Sprintf("slipway-old-copy-%s-%d", workload, time.Now().UnixNano()), cfg)
+	id, err := d.CreateContainer(ctx, fmt.Sprintf("dokforge-old-copy-%s-%d", workload, time.Now().UnixNano()), cfg)
 	if err != nil {
 		return 0, "", fmt.Errorf("create the container that copies: %w", err)
 	}
@@ -379,15 +395,25 @@ func (r *Runner) CopyOld(ctx context.Context, workload string, folders []OldFold
 	}
 	job := &agentv1.Backup{Workload: workload}
 	var from []docker.Mount
+	var theirs []string
 	begun := oldJob{Workload: workload, Note: note}
 	for i, f := range folders {
 		job.Volumes = append(job.Volumes, &agentv1.BackupVolume{Name: fmt.Sprint(i), Volume: f.Volume})
 		from, begun.Volumes = append(from, f.From), append(begun.Volumes, f.Volume)
+		if f.From.Type == "volume" {
+			theirs = append(theirs, f.From.Source)
+		}
 	}
 	if err := checkVolumes(job); err != nil {
 		return err
 	}
-	// Docker would make a missing volume, and without the labels Slipway
+	// The old platform may have cleaned up the volumes of what is stopped.
+	if gone, err := goneVolumes(ctx, d, theirs); err != nil {
+		return err
+	} else if len(gone) > 0 {
+		return fmt.Errorf("the old app's volume %s is no longer on this server, so there is nothing to copy. Nothing here changed", strings.Join(gone, ", "))
+	}
+	// Docker would make a missing volume, and without the labels DokForge
 	// knows its own by.
 	mine, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelWorkload: workload})
 	if err != nil {
@@ -435,10 +461,13 @@ func (r *Runner) CopyOld(ctx context.Context, workload string, folders []OldFold
 	notes, rest := CopySaid(strings.Join(logLines(logs), "\n"))
 	switch {
 	case err != nil:
-		return fmt.Errorf("the copy was interrupted: %w. Slipway puts the files right and then starts the service again", err)
+		return fmt.Errorf("the copy was interrupted: %w. DokForge puts the files right and then starts the service again", err)
 	case code == 0:
 		settled = true
 		return nil
+	case code == oldEmpty:
+		settled = true
+		return ErrOldEmpty
 	case code == oldNoRoom:
 		settled = true
 		return errors.New(strings.Join(append(notes, "Nothing here changed."), " "))
@@ -446,5 +475,5 @@ func (r *Runner) CopyOld(ctx context.Context, workload string, folders []OldFold
 		settled = true
 		return fmt.Errorf("Nothing here changed. If the old app was running, its files may have moved meanwhile: stop it there and copy again. What went wrong: %s", rest) //nolint:staticcheck // shown to people as it is
 	}
-	return fmt.Errorf("copying ended with %d. Slipway puts the files right and then starts the service again. What went wrong: %s", code, rest)
+	return fmt.Errorf("copying ended with %d. DokForge puts the files right and then starts the service again. What went wrong: %s", code, rest)
 }

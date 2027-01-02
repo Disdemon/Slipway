@@ -16,12 +16,12 @@ privately, which is what a registry needs.
 ## Decision
 
 **A registry on each builder.** A builder runs `registry:3` (pinned) as
-`slipway-registry`, on the host network, listening only on its mesh address,
-port 5443. Its images stay in the `slipway-registry` volume, on the builder's
+`dokforge-registry`, on the host network, listening only on its mesh address,
+port 5443. Its images stay in the `dokforge-registry` volume, on the builder's
 disk. A server that stops being a builder removes the container and keeps the
 volume.
 
-**Certificates, both ways.** The builder makes a key and has slipd sign a
+**Certificates, both ways.** The builder makes a key and has dokd sign a
 server certificate for its mesh address (`IssueRegistryCertificate`, only for
 builders on the mesh); the key never leaves the builder. The certificate is
 renewed 30 days before it expires, or when the address changes. The registry
@@ -36,15 +36,15 @@ pulls are the first of.
 
 **Builds and pulls.** After a build loads its image into the builder's Docker,
 the agent pushes it to the registry as `<address>/<project>-<service>:<tag>`,
-the same tag as `slipway.local/...`; a failed push fails the build. A build
+the same tag as `dokforge.local/...`; a failed push fails the build. A build
 records the builder it ran on. In each server's desired state, a workload whose
-image Slipway built names the registry to pull it from. A server that lacks the
-image pulls it from there and tags it with its `slipway.local` name, so specs
+image DokForge built names the registry to pull it from. A server that lacks the
+image pulls it from there and tags it with its `dokforge.local` name, so specs
 and rollbacks do not change.
 
 **Placement.** A service built from git now runs on any server, chosen like
 any other service. Its builds go to a builder: its own server if that is one,
-or else the builder with the fewest builds waiting. Slipway still needs at
+or else the builder with the fewest builds waiting. DokForge still needs at
 least one builder for a service built from git. A server stops being a
 builder only when it has no builds in progress.
 
@@ -62,15 +62,15 @@ Rollback reaches back as far as the images kept.
 - If a builder is lost, its images go with it. Services keep running from the
   copies on their servers; a server that needs an image it does not have fails
   the deploy until the service is built again.
-- Servers off the mesh (`SLIP_AGENT_MESH=off`) cannot pull; a service built on
+- Servers off the mesh (`DOK_AGENT_MESH=off`) cannot pull; a service built on
   another server cannot run on them.
 - Images pulled onto servers are not pruned yet; neither are the builder's own
   copies in Docker.
 
 ## Alternatives considered
 
-- **A registry in slipd.** It puts image traffic through the control plane and
-  its server's disk, and slipd's outage would stop deploys.
+- **A registry in dokd.** It puts image traffic through the control plane and
+  its server's disk, and dokd's outage would stop deploys.
 - **Copying images with `docker save` and `docker load` between agents.** No
   registry to run, but every deploy moves the whole image instead of the
   layers that changed.

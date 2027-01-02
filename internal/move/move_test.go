@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/pki"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/pki"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 type file struct {
@@ -124,7 +124,7 @@ func (f *fakeDocker) app(state, started string) {
 	defer f.mu.Unlock()
 	f.containers["app"] = docker.Container{ID: "app", Names: []string{"/shop-db"}, State: state,
 		Labels: map[string]string{reconcile.LabelNode: "node_old", reconcile.LabelWorkload: "shop-db"}}
-	f.mounts["app"] = []docker.Mount{{Source: "slipway_shop-data"}}
+	f.mounts["app"] = []docker.Mount{{Source: "dokforge_shop-data"}}
 	f.started = map[string]string{"app": started}
 }
 
@@ -337,7 +337,7 @@ func run(t *testing.T, n *node) (stop func()) {
 	return stop
 }
 
-var vols = []*agentv1.BackupVolume{{Name: "shop-data", Volume: "slipway_shop-data"}, {Name: "shop-up", Volume: "slipway_shop-up"}}
+var vols = []*agentv1.BackupVolume{{Name: "shop-data", Volume: "dokforge_shop-data"}, {Name: "shop-up", Volume: "dokforge_shop-up"}}
 
 func step(s agentv1.MoveStep, peer string) *agentv1.Move {
 	return &agentv1.Move{Workload: "shop-db", Number: 2, Id: "mov_b", Step: s, Volumes: vols, ServiceId: "svc_1", Peer: peer, Address: "10.240.0.1:5444"}
@@ -347,8 +347,8 @@ func send() *agentv1.Move    { return step(agentv1.MoveStep_MOVE_STEP_SEND, "nod
 func receive() *agentv1.Move { return step(agentv1.MoveStep_MOVE_STEP_RECEIVE, "node_old") }
 
 func fill(n *node) {
-	n.docker.volumes["slipway_shop-data"] = map[string]file{"PG_VERSION": {"17", 0o600, 999}, "base": {strings.Repeat("rows", 50_000), 0o600, 999}}
-	n.docker.volumes["slipway_shop-up"] = map[string]file{"a.png": {"png", 0o644, 33}}
+	n.docker.volumes["dokforge_shop-data"] = map[string]file{"PG_VERSION": {"17", 0o600, 999}, "base": {strings.Repeat("rows", 50_000), 0o600, 999}}
+	n.docker.volumes["dokforge_shop-up"] = map[string]file{"a.png": {"png", 0o644, 33}}
 }
 
 func same(t *testing.T, from, to *node) {
@@ -363,7 +363,7 @@ func same(t *testing.T, from, to *node) {
 func TestMoveFiles(t *testing.T) {
 	from, to := pair(t)
 	fill(from)
-	want := maps.Clone(from.docker.volumes["slipway_shop-data"])
+	want := maps.Clone(from.docker.volumes["dokforge_shop-data"])
 	run(t, from)
 	run(t, to)
 
@@ -386,13 +386,13 @@ func TestMoveFiles(t *testing.T) {
 	// The service has not quite stopped yet: the new node waits.
 	from.docker.mu.Lock()
 	from.docker.containers["app"] = docker.Container{ID: "app", Names: []string{"/shop-db"}, State: "running"}
-	from.docker.mounts["app"] = []docker.Mount{{Source: "slipway_shop-data"}}
+	from.docker.mounts["app"] = []docker.Mount{{Source: "dokforge_shop-data"}}
 	from.docker.mu.Unlock()
 	from.set(send())
 	to.set(receive())
 	time.Sleep(100 * time.Millisecond)
 	to.docker.mu.Lock()
-	early := len(to.docker.volumes["slipway_shop-data"])
+	early := len(to.docker.volumes["dokforge_shop-data"])
 	to.docker.mu.Unlock()
 	if early != 0 {
 		t.Fatal("copied while the service ran")
@@ -408,10 +408,10 @@ func TestMoveFiles(t *testing.T) {
 		t.Fatalf("status %v", st)
 	}
 	same(t, from, to)
-	if !maps.Equal(want, from.docker.volumes["slipway_shop-data"]) {
+	if !maps.Equal(want, from.docker.volumes["dokforge_shop-data"]) {
 		t.Fatal("the original changed")
 	}
-	if got := to.docker.labels["slipway_shop-data"][LabelMove]; got != "svc_1/mov_b" {
+	if got := to.docker.labels["dokforge_shop-data"][LabelMove]; got != "svc_1/mov_b" {
 		t.Fatalf("label %q", got)
 	}
 	for _, n := range []*node{from, to} {
@@ -433,7 +433,7 @@ func TestFinishedCopyIsNotMadeAgain(t *testing.T) {
 	to.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
 	stop()
 	made := to.docker.created
-	to.docker.volumes["slipway_shop-up"]["new.png"] = file{"written since", 0o644, 33}
+	to.docker.volumes["dokforge_shop-up"]["new.png"] = file{"written since", 0o644, 33}
 
 	again := &node{docker: to.docker, ds: to.ds, ch: make(chan struct{})}
 	again.Mover = &Mover{Docker: to.docker, NodeID: "node_new", Dir: to.Dir, TLSFiles: to.TLSFiles, dial: to.dial, listen: to.listen,
@@ -444,7 +444,7 @@ func TestFinishedCopyIsNotMadeAgain(t *testing.T) {
 	if st := again.wait(t, agentv1.MoveState_MOVE_STATE_DONE); st.GetFiles() != 3 {
 		t.Fatalf("status %v", st)
 	}
-	if to.docker.created != made || to.docker.volumes["slipway_shop-up"]["new.png"].body == "" {
+	if to.docker.created != made || to.docker.volumes["dokforge_shop-up"]["new.png"].body == "" {
 		t.Fatal("the copy was made again")
 	}
 }
@@ -460,26 +460,26 @@ func TestMoveRefusals(t *testing.T) {
 	}
 	t.Run("other files in the way", func(t *testing.T) {
 		_, to := pair(t)
-		to.docker.volumes["slipway_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
-		fails(t, to, step(agentv1.MoveStep_MOVE_STEP_PREPARE, "node_old"), "already a volume slipway_shop-data")
-		if to.docker.volumes["slipway_shop-data"]["mine"].body != "keep" {
+		to.docker.volumes["dokforge_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
+		fails(t, to, step(agentv1.MoveStep_MOVE_STEP_PREPARE, "node_old"), "already a volume dokforge_shop-data")
+		if to.docker.volumes["dokforge_shop-data"]["mine"].body != "keep" {
 			t.Fatal("other files were deleted")
 		}
 	})
-	t.Run("files of this service that slipd does not know of", func(t *testing.T) {
+	t.Run("files of this service that dokd does not know of", func(t *testing.T) {
 		_, to := pair(t)
-		to.docker.volumes["slipway_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
-		to.docker.labels["slipway_shop-data"] = map[string]string{LabelMove: "svc_1/mov_a"}
-		fails(t, to, step(agentv1.MoveStep_MOVE_STEP_PREPARE, "node_old"), "already a volume slipway_shop-data")
+		to.docker.volumes["dokforge_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
+		to.docker.labels["dokforge_shop-data"] = map[string]string{LabelMove: "svc_1/mov_a"}
+		fails(t, to, step(agentv1.MoveStep_MOVE_STEP_PREPARE, "node_old"), "already a volume dokforge_shop-data")
 	})
 	t.Run("other files when the copy begins", func(t *testing.T) {
 		from, to := pair(t)
 		fill(from)
 		run(t, from)
 		from.set(send())
-		to.docker.volumes["slipway_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
-		fails(t, to, receive(), "already a volume slipway_shop-data")
-		if to.docker.volumes["slipway_shop-data"]["mine"].body != "keep" {
+		to.docker.volumes["dokforge_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
+		fails(t, to, receive(), "already a volume dokforge_shop-data")
+		if to.docker.volumes["dokforge_shop-data"]["mine"].body != "keep" {
 			t.Fatal("other files were deleted")
 		}
 	})
@@ -537,7 +537,7 @@ func TestServiceRanDuringTheCopy(t *testing.T) {
 	from.docker.during = func() {
 		from.docker.app("exited", "10:05") // it started, wrote, and stopped
 		from.docker.mu.Lock()
-		from.docker.volumes["slipway_shop-up"]["b.png"] = file{"late", 0o644, 33}
+		from.docker.volumes["dokforge_shop-up"]["b.png"] = file{"late", 0o644, 33}
 		from.docker.mu.Unlock()
 	}
 	run(t, from)
@@ -566,7 +566,7 @@ func TestNotQuiet(t *testing.T) {
 	to.set(receive())
 	time.Sleep(100 * time.Millisecond)
 	to.docker.mu.Lock()
-	early := len(to.docker.volumes["slipway_shop-data"])
+	early := len(to.docker.volumes["dokforge_shop-data"])
 	to.docker.mu.Unlock()
 	if early != 0 || from.done() {
 		t.Fatal("went on while the server was still at work on the service")
@@ -611,7 +611,7 @@ func TestRelease(t *testing.T) {
 	n.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
 }
 
-// After slipd was restored from a backup, a move may have the number of an
+// After dokd was restored from a backup, a move may have the number of an
 // earlier one, whose copy is not the one that is asked for.
 func TestCopyOfAnotherMoveDoesNotCount(t *testing.T) {
 	for name, spoil := range map[string]func(to *node){
@@ -639,22 +639,22 @@ func TestCopyOfAnotherMoveDoesNotCount(t *testing.T) {
 // A service that starts on files this node has gets them as they are.
 func TestUseCopy(t *testing.T) {
 	_, to := pair(t)
-	to.docker.volumes["slipway_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
+	to.docker.volumes["dokforge_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
 	run(t, to)
 	mv := step(agentv1.MoveStep_MOVE_STEP_PREPARE, "node_old")
 	mv.UseCopy = true
 	to.set(mv)
-	if st := to.wait(t, agentv1.MoveState_MOVE_STATE_FAILED); !strings.Contains(st.GetMessage(), "slipway_shop-up is no longer there") {
+	if st := to.wait(t, agentv1.MoveState_MOVE_STATE_FAILED); !strings.Contains(st.GetMessage(), "dokforge_shop-up is no longer there") {
 		t.Fatalf("message %q", st.GetMessage())
 	}
 	to.docker.mu.Lock()
-	to.docker.volumes["slipway_shop-up"] = map[string]file{}
+	to.docker.volumes["dokforge_shop-up"] = map[string]file{}
 	to.docker.mu.Unlock()
 	mv = receive()
 	mv.UseCopy = true
 	to.set(mv)
 	to.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
-	if to.docker.created != 0 || to.docker.volumes["slipway_shop-data"]["mine"].body != "keep" {
+	if to.docker.created != 0 || to.docker.volumes["dokforge_shop-data"]["mine"].body != "keep" {
 		t.Fatal("the files that were there changed")
 	}
 }
@@ -685,12 +685,12 @@ func TestBusyWhenTheCopyEnds(t *testing.T) {
 // Only the volumes that are known to be an older copy are replaced.
 func TestReplacesOnlyTheOlderCopy(t *testing.T) {
 	_, to := pair(t)
-	to.docker.volumes["slipway_shop-up"] = map[string]file{"mine": {"keep", 0o600, 0}}
+	to.docker.volumes["dokforge_shop-up"] = map[string]file{"mine": {"keep", 0o600, 0}}
 	run(t, to)
 	mv := step(agentv1.MoveStep_MOVE_STEP_PREPARE, "node_old")
-	mv.Replace = []string{"slipway_shop-data"}
+	mv.Replace = []string{"dokforge_shop-data"}
 	to.set(mv)
-	if st := to.wait(t, agentv1.MoveState_MOVE_STATE_FAILED); !strings.Contains(st.GetMessage(), "already a volume slipway_shop-up") {
+	if st := to.wait(t, agentv1.MoveState_MOVE_STATE_FAILED); !strings.Contains(st.GetMessage(), "already a volume dokforge_shop-up") {
 		t.Fatalf("message %q", st.GetMessage())
 	}
 }
@@ -698,12 +698,12 @@ func TestReplacesOnlyTheOlderCopy(t *testing.T) {
 func TestReplaceOlderCopy(t *testing.T) {
 	from, to := pair(t)
 	fill(from)
-	to.docker.volumes["slipway_shop-data"] = map[string]file{"stale": {"old", 0o600, 999}}
+	to.docker.volumes["dokforge_shop-data"] = map[string]file{"stale": {"old", 0o600, 999}}
 	run(t, from)
 	run(t, to)
 	from.set(send())
 	mv := receive()
-	mv.Replace = []string{"slipway_shop-data"}
+	mv.Replace = []string{"dokforge_shop-data"}
 	to.set(mv)
 	to.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
 	same(t, from, to)
@@ -711,9 +711,9 @@ func TestReplaceOlderCopy(t *testing.T) {
 
 func TestCleanup(t *testing.T) {
 	_, n := pair(t)
-	n.docker.volumes = map[string]map[string]file{"slipway_shop-data": {}, "slipway_shop-up": {}, "other": {}}
-	n.docker.labels["slipway_shop-data"] = map[string]string{LabelMove: "svc_1/mov_b"}
-	n.docker.labels["slipway_shop-up"] = map[string]string{LabelMove: "svc_1/mov_a"}
+	n.docker.volumes = map[string]map[string]file{"dokforge_shop-data": {}, "dokforge_shop-up": {}, "other": {}}
+	n.docker.labels["dokforge_shop-data"] = map[string]string{LabelMove: "svc_1/mov_b"}
+	n.docker.labels["dokforge_shop-up"] = map[string]string{LabelMove: "svc_1/mov_a"}
 	if err := n.rememberCopy(receive(), 1, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -722,7 +722,7 @@ func TestCleanup(t *testing.T) {
 	mv.OnlyMoved = true
 	n.set(mv)
 	n.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
-	if got := slices.Sorted(maps.Keys(n.docker.volumes)); !slices.Equal(got, []string{"other", "slipway_shop-up"}) {
+	if got := slices.Sorted(maps.Keys(n.docker.volumes)); !slices.Equal(got, []string{"dokforge_shop-up", "other"}) {
 		t.Fatalf("volumes %v", got)
 	}
 	if _, err := os.Stat(n.finishedFile("shop-db")); !errors.Is(err, os.ErrNotExist) {
@@ -733,7 +733,7 @@ func TestCleanup(t *testing.T) {
 	n.Patience = 50 * time.Millisecond
 	n.docker.mu.Lock()
 	n.docker.containers["app"] = docker.Container{ID: "app", Names: []string{"/shop-db"}, State: "exited"}
-	n.docker.mounts["app"] = []docker.Mount{{Source: "slipway_shop-up"}}
+	n.docker.mounts["app"] = []docker.Mount{{Source: "dokforge_shop-up"}}
 	n.docker.mu.Unlock()
 	mv = step(agentv1.MoveStep_MOVE_STEP_CLEANUP, "")
 	mv.Id = "mov_c"

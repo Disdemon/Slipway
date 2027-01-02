@@ -1,4 +1,4 @@
-// Package api serves the slipd HTTP API: the REST endpoints, the
+// Package api serves the dokd HTTP API: the REST endpoints, the
 // server-sent events stream the dashboard and CLI follow, and the dashboard
 // itself. Every /api/v1 route but a few needs a signed-in user: a session
 // cookie from the dashboard or an API token (ADR-008).
@@ -16,20 +16,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/cloud"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/dbdata"
-	"github.com/Disdemon/Slipway/internal/discover"
-	"github.com/Disdemon/Slipway/internal/eject"
-	"github.com/Disdemon/Slipway/internal/files"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/uptime"
-	"github.com/Disdemon/Slipway/internal/version"
-	"github.com/Disdemon/Slipway/internal/workload"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/cloud"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/dbdata"
+	"github.com/Disdemon/DokForge/internal/discover"
+	"github.com/Disdemon/DokForge/internal/eject"
+	"github.com/Disdemon/DokForge/internal/files"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/version"
+	"github.com/Disdemon/DokForge/internal/workload"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // ControlPlane is what the API needs from the control plane.
@@ -85,7 +85,7 @@ type ControlPlane interface {
 	// HookConnection or HookApp).
 	KnowsHook(ctx context.Context, kind, id string) bool
 	GitHook(ctx context.Context, webhookID string, h http.Header, body []byte) controlplane.HookResult
-	// GitConnectionHook handles a delivery to a webhook Slipway added
+	// GitConnectionHook handles a delivery to a webhook DokForge added
 	// through a git connection.
 	GitConnectionHook(ctx context.Context, id string, h http.Header, body []byte) controlplane.HookResult
 	RegistryLogins(ctx context.Context) (controlplane.RegistryLoginsView, error)
@@ -148,7 +148,7 @@ type ControlPlane interface {
 	SearchEnvironmentLogs(ctx context.Context, project, env string, services []string, q controlplane.LogSearchQuery) (controlplane.LogSearch, error)
 	ServiceUsage(ctx context.Context, project, env, name string) (controlplane.ServiceUsage, error)
 	NodeMetrics(ctx context.Context, nodeID, rng string) (controlplane.Metrics, error)
-	ListAlerts(ctx context.Context, firingOnly bool) ([]state.Alert, error)
+	ListAlerts(ctx context.Context, firingOnly bool, projects []string) ([]state.Alert, error)
 	Inbox(ctx context.Context, u state.User) (controlplane.Inbox, error)
 	Overview(ctx context.Context, u state.User) (controlplane.Overview, error)
 	DeployRecords(ctx context.Context, u state.User, project string, f state.RecordFilter) ([]state.DeployRecord, error)
@@ -195,6 +195,9 @@ type ControlPlane interface {
 	CloudServers(ctx context.Context) ([]state.CloudServer, error)
 	CopyFrom(ctx context.Context, project, env, name string, src backup.Source) (controlplane.DataCopy, error)
 	CopyOld(ctx context.Context, project, env, name string) (controlplane.DataCopy, error)
+	OldGroups(ctx context.Context, nodeID string) ([]controlplane.OldGroup, error)
+	MoveOld(ctx context.Context, nodeID, project, env, service string, jobs bool) (controlplane.OldGroup, error)
+	BackOld(ctx context.Context, nodeID, project, env, service string) (controlplane.OldGroup, error)
 	SwitchDomain(ctx context.Context, nodeID, host string, here bool) (controlplane.NodeStatus, error)
 	TakePorts(ctx context.Context, nodeID string, take bool) (controlplane.NodeStatus, error)
 	OldPlatform(ctx context.Context, nodeID string) (controlplane.OldPlatform, error)
@@ -205,8 +208,20 @@ type ControlPlane interface {
 	CreateCloudServer(ctx context.Context, req controlplane.CreateCloudServerRequest) (state.CloudServer, error)
 	RemoveCloudServer(ctx context.Context, id string) error
 	DNSStatus(ctx context.Context) (controlplane.DNSStatus, error)
+	// PublicURL is the dashboard's main address, OwnURL its address at a host,
+	// and OwnURLs are all of them; "" and none when it is not known.
+	PublicURL() string
+	OwnURL(host string) string
+	OwnURLs() []string
+	Addresses(ctx context.Context) (controlplane.PanelAddresses, error)
+	AddAddress(ctx context.Context, domain string) (controlplane.PanelAddresses, error)
+	RemoveAddress(ctx context.Context, domain string) (controlplane.PanelAddresses, error)
+	UseAddress(ctx context.Context, domain string) (controlplane.PanelAddresses, error)
+	AddressCheckArrived(word string) bool
 	SaveDNSToken(ctx context.Context, token string) (controlplane.DNSStatus, error)
 	DeleteDNSToken(ctx context.Context) error
+	// CheckDNS looks at Cloudflare again at once.
+	CheckDNS(ctx context.Context) (controlplane.DNSStatus, error)
 	Wildcards(ctx context.Context) ([]state.WildcardCert, error)
 	AddWildcard(ctx context.Context, name string) (state.WildcardCert, error)
 	RemoveWildcard(ctx context.Context, name string) error
@@ -246,6 +261,8 @@ type ControlPlane interface {
 	CleanUpMoves(ctx context.Context, project, env, name string, force bool, seen []string) (controlplane.ServiceView, error)
 	MoveDNS(ctx context.Context, project, env, name string) (controlplane.MoveDNS, error)
 	SetWatch(ctx context.Context, project, env, name string, watch []string) (controlplane.ServiceView, error)
+	// SetSource changes what a service is built from, and builds it.
+	SetSource(ctx context.Context, project, env, name string, git state.GitSource, token *string) (controlplane.ServiceView, error)
 	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration) (controlplane.ServiceView, error)
 	SetBuildTimeout(ctx context.Context, project, env, name string, timeout time.Duration) (controlplane.ServiceView, error)
 	CancelBuild(ctx context.Context, project, env, name string, number int) (state.Build, error)
@@ -287,6 +304,8 @@ type ControlPlane interface {
 	FreeDomain(ctx context.Context, project, env, name string) (controlplane.FreeDomain, error)
 	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy) (controlplane.ServiceView, error)
 	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (state.PreDeployLog, error)
+	// GetDeployOutput returns what the container of a failed deploy wrote.
+	GetDeployOutput(ctx context.Context, project, env, name string, number int) (state.DeployOutput, error)
 	ScanSettings(ctx context.Context) (state.ScanSettings, error)
 	SetScanSettings(ctx context.Context, set state.ScanSettings) (state.ScanSettings, error)
 	ImageScans(ctx context.Context) ([]state.ServiceScan, error)
@@ -357,7 +376,8 @@ type ControlPlane interface {
 	ListProbes(ctx context.Context) ([]state.Probe, error)
 	CreateProbe(ctx context.Context, name string) (controlplane.NewProbe, error)
 	DeleteProbe(ctx context.Context, id string) error
-	ProbeExchange(ctx context.Context, token, address string, results []uptime.Result) ([]uptime.Check, error)
+	ProbeByToken(ctx context.Context, token string) (state.Probe, error)
+	ProbeExchange(ctx context.Context, p state.Probe, address string, results []uptime.Result) ([]uptime.Check, error)
 	ListStatusPages(ctx context.Context) ([]state.StatusPage, error)
 	SaveStatusPage(ctx context.Context, p state.StatusPage) (state.StatusPage, error)
 	DeleteStatusPage(ctx context.Context, id int64) error
@@ -381,13 +401,14 @@ type Options struct {
 	// nothing there.
 	UI  http.Handler
 	Log *slog.Logger
-	// PublicURL is the dashboard's URL: single sign-on providers send
+	// PublicURL is the dashboard's URL if the control plane knows none:
+	// single sign-on providers send
 	// people back to it, and passkeys belong to its host. Empty takes each
 	// request's own.
 	PublicURL string
 }
 
-// NewHandler returns the HTTP handler for the slipd API and dashboard.
+// NewHandler returns the HTTP handler for the dokd API and dashboard.
 func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	if opts.Log == nil {
 		opts.Log = slog.New(slog.DiscardHandler)
@@ -463,6 +484,9 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/tunnel", admin(s.disableTunnel))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/domains", admin(s.switchDomain))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/ports", admin(s.takePorts))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/beside/apps", admin(s.oldGroups))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/apps", admin(s.moveOld))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/apps/back", admin(s.backOld))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/beside/platform", admin(s.oldPlatform))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/beside/platform", admin(s.changeOldPlatform))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/prune", admin(s.pruneNode))
@@ -497,7 +521,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/changes/copy", deploy(holdable(s.copyChanges)))
 	mux.HandleFunc("GET /api/v1/projects/{project}/shared", view(s.getShared))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/shared", deploy(holdable(s.setShared)))
-	// slipd sends requests to the address a store has, so an admin sets it.
+	// dokd sends requests to the address a store has, so an admin sets it.
 	mux.HandleFunc("PUT /api/v1/projects/{project}/secret-store", admin(s.setSecretStore))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/secret-store", admin(s.removeSecretStore))
 	mux.HandleFunc("POST /api/v1/projects/{project}/secret-store/sync", deploy(s.syncSecretStore))
@@ -539,6 +563,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move/cancel", deploy(s.cancelMove))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move/cleanup", deploy(s.cleanUpMoves))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/move/dns", view(s.moveDNS))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/source", deploy(s.setSource))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/watch", deploy(s.setWatch))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/wait-for-ci", deploy(s.setCIGate))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/build-limit", deploy(s.setBuildLimit))
@@ -555,6 +580,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/image", deploy(holdable(s.setImage)))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pre-deploy", deploy(holdable(s.setPreDeploy)))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys/{number}/pre-deploy", view(s.getPreDeployLog))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys/{number}/output", view(s.getDeployOutput))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds", deploy(s.build))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", view(s.listBuilds))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/branches", deploy(s.listBranches))
@@ -690,9 +716,15 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/move-in", admin(s.readMoveIn))
 	mux.HandleFunc("POST /api/v1/move-in/{id}", admin(s.makeMoveIn))
 	mux.HandleFunc("DELETE /api/v1/cloud/servers/{id}", admin(s.removeCloudServer))
+	mux.HandleFunc("GET /api/v1/addresses", admin(s.listAddresses))
+	mux.HandleFunc("PUT /api/v1/addresses/{domain}", admin(s.ownerOnly(s.addAddress)))
+	mux.HandleFunc("DELETE /api/v1/addresses/{domain}", admin(s.ownerOnly(s.removeAddress)))
+	mux.HandleFunc("POST /api/v1/addresses/{domain}/main", admin(s.ownerOnly(s.useAddress)))
+	mux.HandleFunc("GET "+controlplane.AddressCheckPath+"{word}", s.addressCheck)
 	mux.HandleFunc("GET /api/v1/dns", admin(s.getDNS))
 	mux.HandleFunc("PUT /api/v1/dns", admin(s.setDNS))
 	mux.HandleFunc("DELETE /api/v1/dns", admin(s.deleteDNS))
+	mux.HandleFunc("POST /api/v1/dns/check", admin(s.checkDNS))
 	mux.HandleFunc("GET /api/v1/certificates", admin(s.listCertificates))
 	mux.HandleFunc("POST /api/v1/certificates", admin(s.addCertificate))
 	mux.HandleFunc("DELETE /api/v1/certificates/{name}", admin(s.removeCertificate))
@@ -796,7 +828,7 @@ type server struct {
 	// hooks are the slots for reading large webhook deliveries.
 	hooks    chan struct{}
 	refusals refusals
-	// self answers the requests slipd makes to its own API.
+	// self answers the requests dokd makes to its own API.
 	self http.Handler
 	// publicURL is Options.PublicURL.
 	publicURL   string
@@ -982,7 +1014,7 @@ type PutServiceRequest struct {
 	// GitToken replaces the service's git token; "" removes it, and leaving
 	// it out keeps it.
 	GitToken *string `json:"git_token,omitempty"`
-	// Database makes the service a database Slipway runs; see
+	// Database makes the service a database DokForge runs; see
 	// docs/adr/0012-databases.md.
 	Database *state.Database `json:"database,omitempty"`
 	// BuildVars names the variables and secrets the builds get, each

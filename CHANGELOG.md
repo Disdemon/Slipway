@@ -2,7 +2,169 @@
 
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one. A release that fixes a security problem has a
-"### Security" section, and only such a release: Slipway's update message looks for it.
+"### Security" section, and only such a release: DokForge's update message looks for it.
+
+## v0.6.0
+
+Slipway is called DokForge now, and this is its first release under that name. It moves an app
+over from Dokploy or Coolify with one press, and puts it back if anything goes wrong. You can
+give the dashboard a domain of your own without editing a file, connect Cloudflare in two
+steps, and see why a deploy failed.
+
+Look around in the [live demo](https://disdemon.github.io/DokForge/demo/), the real
+dashboard on made-up apps, or [install it](https://disdemon.github.io/DokForge/start/install/).
+
+### Before you upgrade
+
+**A server with Slipway v0.5.0 or older cannot be upgraded.** DokForge is installed afresh, and reads
+neither Slipway's settings nor its backups. Save what you want to keep from your apps first, then
+take Slipway off with the installer of its own release, and install DokForge:
+
+```sh
+curl -fsSL https://github.com/Disdemon/DokForge/releases/download/v0.5.0/install.sh | sudo sh -s -- --remove
+```
+
+That leaves the data of your apps on the server, in Docker volumes that DokForge does not use.
+`--remove --delete-data` deletes it for good.
+
+Good to know:
+
+- **Try it on a spare server first.** DokForge is young. We test moves with a real Dokploy and a real
+  Coolify, but on a small server with made-up apps. For Railway and Cloudflare our tests use stand-ins,
+  as they do for letting the AI fix a repository and for notifications on a phone. Back up before a
+  move, and begin with the app that matters least.
+- **An app is offline while it moves over with one press**, so that nothing it saves is lost. In our
+  tests that took 9 to 16 seconds. With more data to copy it takes longer.
+- **It runs on Ubuntu 22.04, 24.04 and 26.04 and on Debian 12 and 13.** We install it on a new server of
+  each, move apps between servers, back up, upgrade and restore.
+
+### Slipway is called DokForge now
+
+- **The new name is DokForge, and the command is `dok`.** All names follow: `dokforge.toml`,
+  `DOKFORGE_PRIVATE_HOST` and the other variables, `dokd`, `dok-agent`, `/etc/dokforge`.
+  Nothing accepts the old ones.
+- **There is a new logo**, a D made of three stacked containers.
+- **The teal is gone.** The dashboard, the website and the status pages are black, gray and white, so
+  that what fails stands out. Pick a color for the buttons in Settings → Appearance if you want one.
+
+### Security
+
+If you use templates of your own, or from a catalogue you added, your audit log may hold a secret
+that somebody typed into one.
+
+- **The audit log kept some secrets in clear.** What you type into a template was left out only if its
+  name told that it is a secret, such as `api_key`. One called `smtp_login` was kept, where Admins can
+  read it. The names in DokForge's own marketplace all tell, so its apps are not affected. New entries
+  leave every one out. Old ones stay, as nobody can change the log: if yours has such a secret,
+  change it where it is used. Rows, SQL and files in refused requests are left out now too.
+- **Nobody can hold up the dashboard without signing in.** A request that stopped half way stayed
+  open for ever, and a made-up report of an uptime probe used hundreds of megabytes.
+- **Every change is in the audit log again.** One sent with certain bytes was made but not
+  written down.
+- **AI changes that need no approval keep to six an hour.** Many at once could go over that.
+
+### The dashboard at your own domain
+
+- **Give the dashboard a domain in Settings → Address**, or with `dok address add`. Until now
+  that meant editing a file on the server. DokForge shows the DNS record to add, or sets it itself
+  if the domain is at your Cloudflare, gets the certificate, and uses the domain for links,
+  webhooks and invitations once it works. The address you installed DokForge with always keeps
+  working, so a typing error locks nobody out.
+- **At a new address you sign in again**, and a passkey works only at the address it was made at.
+  Somebody who tries one elsewhere is told where it works.
+
+### Cloudflare
+
+- **Connecting takes two steps.** Settings opens the page at Cloudflare with the permissions
+  filled in, and you paste the token. It says which permission to add by hand for tunnels.
+- **You see whether tunnels will work before you turn one on**, and each server's tunnel beside the
+  Cloudflare connection. After you changed the token, **Check again** or `dok dns check` looks
+  at once.
+- **A new domain is suggested** from those you have at Cloudflare.
+
+### Build and deploy
+
+- **See why a deploy failed.** DokForge keeps the end of what the new container wrote, and shows it
+  with the deploy. `dok up`, `dok run` and `dok deploy` print it, so a CI job shows the
+  reason. Before, it was gone once the deploy was rolled back.
+- **Change the repository, branch or folder of an app** in its settings, or go from an image to
+  git. Everything else about the app stays.
+- **Restart really restarts.** Until now **Restart** and `dok redeploy` said that they were done
+  while the same containers ran on. It takes as long as a deploy now.
+- **Builds survive a restart** of DokForge or Docker on the server that builds, as in an upgrade.
+  They failed before, along with every build that waited.
+- **Two pushes at once build the newer commit.** The older one could win. Commits at GitHub and
+  the other hosts no longer stay on "pending" when a newer push took over.
+- **Cleaning the built-in registry no longer fails builds**, and it deletes the images of
+  apps you removed.
+- **DokForge goes back to the last working version once.** When that one failed too, it was deployed
+  again and again.
+
+### Moving in from Dokploy and Coolify
+
+- **Move an app over with one press**, on a server you share with Dokploy or Coolify. DokForge stops the
+  old app, copies its data once more, starts the new one with it, and then switches its domains. Apps
+  that use the same database go together. If anything fails, the old app runs again by itself, and
+  **Go back** undoes a move that is done. It is on the server's page, and in
+  `dok nodes beside --move`.
+- **It rather stops than loses something.** An app that keeps files where Dokploy would delete them,
+  or that still answers after it was stopped, is not moved, and DokForge says why.
+- **An app's own folders on the server become volumes**, in Compose files too. They were left out
+  before, and what people saved there was lost at the next deploy. **Copy files** brings them over.
+  Apps you have already stay as they are.
+- **A copy no longer waits for ever for an app that has the new database open.** After five
+  seconds that app is signed out, and signs in again by itself.
+- **Database files are not copied while the database runs**, which damaged them. Nothing is
+  replaced either when the old folder is empty or its volume is gone.
+- **You see what is stopped at Dokploy or Coolify**, and it is not ticked, as it would start here.
+  What runs on another server of Dokploy says so, and so do commands it runs on a schedule on the
+  server.
+- **The switch says whether the old app still runs and how old the copy is.** Before you turn
+  Dokploy off, DokForge names what has no backups here.
+- **What a copy left out is shown on the Move in page**, and not only on the page of each app.
+- **Recreating goes on when you close the page.** Apps without their domains were left behind.
+- **You can give the ports back after a clean-up of Coolify's.** It deletes the networks its stopped
+  proxy was on, and then that proxy did not start any more. And when DokForge deletes Dokploy or
+  Coolify, the networks that those made for your Compose files go too, and so do their own images
+  that no container uses.
+- **What is left at Coolify has the names you gave it**, and not Coolify's made-up ones. Once Coolify is
+  deleted, DokForge tells you that its SSH key still opens the server.
+
+### Dashboard
+
+- **Search finds everything.** `Ctrl K` goes to every tab of a service, every
+  section of Settings and every environment, and makes a new service, database, project or server.
+- **Paste a whole `.env` file** where a variable's name goes, also for a new service. A variable's
+  value can be copied from its row.
+- **What you typed for a new service is kept** when the box closes by accident.
+- **A build's log can be searched, copied, downloaded and seen over the whole window**, and a
+  deploy links to its commit and to what changed since the one before.
+- **Apps of the marketplace come with a free address** if you have one server, so they can be
+  deployed as they are. With several, the address depends on the one an app goes to.
+- **The first time an app is online, DokForge says so**, with its address and what to do next.
+- **The dashboard starts faster**: it downloads a fifth less, and a project's page a quarter less.
+- **The keyboard keeps its place** when a dialog or a service closes, and no screen is wider
+  than a phone.
+
+### Fixed
+
+- One alert rule that cannot be checked, such as when the database is slow, no longer keeps
+  all others from being checked. Nobody was told about an app that was down.
+- A mistake in DokForge's own work on one app no longer stops it for all apps.
+- A copy, a database's console or `dok shell` no longer says now and then that the connection to the
+  server was lost when it had just ended well. And a command that quits early gets to say why.
+- A slow database no longer holds up the dashboard request by request.
+- A clean-up of Docker, such as Dokploy's, no longer stops DokForge from taking over the ports when both
+  happen at once, and its web server starts again after one that deleted its network.
+- File storage starts on a server that has IPv6 turned off.
+- Members limited to some projects see all alerts and AI changes of theirs. Those of other
+  projects took up the list.
+- Undoing an AI change long after it was made no longer says that DokForge was restarted.
+- One of several copies of an app that keeps crashing now says so, instead of "starting".
+- Logs no longer show pieces of color codes such as `[31m`.
+- The dashboard's own domain uses a wildcard certificate that covers it.
+- On a server where Docker has a disk of its own, the disk with the images is watched and cleaned too.
+  Docker 29 keeps them elsewhere.
 
 ## v0.5.0
 

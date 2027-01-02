@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // checkAndSend does what Run's loops do: it checks the alert rules and sends
@@ -117,7 +117,7 @@ func TestAlertsAreTriedAgain(t *testing.T) {
 	if h.tries["down.example.com"] != 2 {
 		t.Fatalf("tried %d times after the first pause", h.tries["down.example.com"])
 	}
-	// slipd restarts, and the channel answers again.
+	// dokd restarts, and the channel answers again.
 	cp.sender = newAlertSender()
 	h.down["down.example.com"] = false
 	send()
@@ -235,8 +235,8 @@ func TestAlertNoLongerWanted(t *testing.T) {
 	}
 }
 
-// slipd may stop between recording an alert and sending it.
-func TestAlertOutlivesSlipd(t *testing.T) {
+// dokd may stop between recording an alert and sending it.
+func TestAlertOutlivesDokd(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
 	cp, h := sendSetup(t, &now, "up.example.com")

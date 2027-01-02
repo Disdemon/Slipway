@@ -5,7 +5,7 @@
 ## Context
 
 The spec lists "automatic restore drills" and "point-in-time recovery for
-Postgres" for v1 databases. Slipway backs databases up to S3 (ADR-012), but a
+Postgres" for v1 databases. DokForge backs databases up to S3 (ADR-012), but a
 backup nobody has restored is a hope, not a backup:
 - a dump can be cut short or empty and still upload;
 - a version change can make a dump that no longer loads;
@@ -59,7 +59,7 @@ from the newest drill that passed.
 
 ### Point-in-time recovery
 
-**Slipway ships the write-ahead log itself.** No pgBackRest or WAL-G in the
+**DokForge ships the write-ahead log itself.** No pgBackRest or WAL-G in the
 image; the stock `postgres` image is kept.
 - Turning it on restarts the database with `wal_level=replica`,
   `archive_mode=on`, `archive_timeout=60` and an `archive_command` that copies
@@ -69,8 +69,8 @@ image; the stock `postgres` image is kept.
   the spool holds more than 5 GiB, so a long outage of the bucket stops
   Postgres from recycling the log instead of filling the disk silently.
 - The agent looks at each spool every 15 seconds, gets presigned URLs from
-  slipd, uploads each segment gzipped, removes it from the spool, and reports
-  what it shipped. The bucket's keys stay on slipd, as for backups.
+  dokd, uploads each segment gzipped, removes it from the spool, and reports
+  what it shipped. The bucket's keys stay on dokd, as for backups.
 - A **base backup** (`pg_basebackup -Ft -X none`) runs every night, and again
   15 minutes after one fails. The node reads where it starts in the log from
   its `backup_label`.
@@ -84,7 +84,7 @@ last time it was empty: with `archive_timeout=60` nothing older can be
 unshipped.
 
 **Restoring.** Into a **new database beside the old one**, never over it.
-- The user picks a time in the window (or the newest) and a name. Slipway makes
+- The user picks a time in the window (or the newest) and a name. DokForge makes
   a new database with the old one's passwords, settings and variables, which
   does not run until its volume is filled.
 - A helper container unpacks the base backup into the new volume and adds the
@@ -116,7 +116,7 @@ unshipped.
 ## Alternatives considered
 
 - **pgBackRest or WAL-G in a custom image.** More features (parallel restore,
-  delta backups), but Slipway would ship and patch its own Postgres images,
+  delta backups), but DokForge would ship and patch its own Postgres images,
   and their S3 credentials would live on every database server.
 - **Restore in place.** Simpler, but a mistake in picking the time loses data
   for good; the new-database way keeps both.

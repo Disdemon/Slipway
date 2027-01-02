@@ -13,7 +13,7 @@ import (
 )
 
 // What people ask in the search box: a question or a change, answered with
-// tools that read Slipway and prepare changes. See
+// tools that read DokForge and prepare changes. See
 // docs/adr/0103-ask-or-change.md.
 
 // Callable is a tool the model may use while it answers.
@@ -142,7 +142,7 @@ func (a *Anthropic) Converse(ctx context.Context, conv Conversation) (Reply, err
 
 // AskSystemPrompt tells the model how to answer what people ask in the
 // search box. It does not change between requests.
-const AskSystemPrompt = `You answer people who type a question or a change into the search box of Slipway, a self-hosted platform that runs their apps and databases on their own servers. Projects hold environments (production unless named), and environments hold services: apps, databases and file storage.
+const AskSystemPrompt = `You answer people who type a question or a change into the search box of DokForge, a self-hosted platform that runs their apps and databases on their own servers. Projects hold environments (production unless named), and environments hold services: apps, databases and file storage.
 
 How to work:
 - Look things up with the tools before you answer; never answer from a guess. Use as few calls as you can, several at once when they do not depend on each other. The question says where in the dashboard the person is: names without a project mean that place first.

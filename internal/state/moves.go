@@ -220,7 +220,7 @@ func (s *PostgresStore) StartMove(ctx context.Context, project, env, name, to st
 }
 
 // movingVolumes are the names on a server of the volumes a service's container
-// uses, those Slipway adds included.
+// uses, those DokForge adds included.
 func movingVolumes(svc Service) []string {
 	out := []string{}
 	for _, v := range svc.Workload().Volumes {
@@ -239,9 +239,9 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 	case cur.Failover.Active():
 		return conflict("%s has a second copy on another server; make that the main copy instead of moving it, or turn it off first", label)
 	case cur.Autoscale != nil:
-		return invalid("%s scales automatically, on servers Slipway chooses itself; turn that off, and scale it to 1, to move it", label)
+		return invalid("%s scales automatically, on servers DokForge chooses itself; turn that off, and scale it to 1, to move it", label)
 	case cur.Replicas > 1:
-		return invalid("%s runs as %d replicas on several servers, which Slipway places itself; scale it to 1 to move it", label, cur.Replicas)
+		return invalid("%s runs as %d replicas on several servers, which DokForge places itself; scale it to 1 to move it", label, cur.Replicas)
 	case cur.NodeID == "":
 		return invalid("%s is not on a server yet", label)
 	case cur.NodeID == to:
@@ -267,7 +267,7 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 	case useCopy && copied == nil:
 		return conflict("that server has no copy of the files of %s", label)
 	case copied != nil && copied.CopiedAt == nil && (useCopy || cur.strayOn(to)):
-		return conflict("the copy on that server may not be whole, because a move to it broke off while it was copying, so %s cannot run on it. It may still have files that are nowhere else, so it is not replaced either. If you do not need them, delete it first with: slip move --clean-up --force %s", label, cur.Name)
+		return conflict("the copy on that server may not be whole, because a move to it broke off while it was copying, so %s cannot run on it. It may still have files that are nowhere else, so it is not replaced either. If you do not need them, delete it first with: dok move --clean-up --force %s", label, cur.Name)
 	case useCopy:
 		for _, v := range volumes {
 			if !slices.Contains(copied.Volumes, v) {
@@ -275,7 +275,7 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 			}
 		}
 	case copied != nil && cur.strayOn(to):
-		return conflict("that server has a copy of the files of %s that may be the only one with what is in it, and moving there would replace it. To run %s on that copy, use: slip move --use-copy %s SERVER. If you do not need it, delete it first with: slip move --clean-up --force %s",
+		return conflict("that server has a copy of the files of %s that may be the only one with what is in it, and moving there would replace it. To run %s on that copy, use: dok move --use-copy %s SERVER. If you do not need it, delete it first with: dok move --clean-up --force %s",
 			label, cur.Name, cur.Name, cur.Name)
 	}
 	var arch [2]string
@@ -681,7 +681,7 @@ func (s *PostgresStore) leaveMoves(ctx context.Context, tx pgx.Tx, nodeID string
 			return out, kindError(ErrConflict, fmt.Errorf("%s is being moved off this server; wait until that is done, or cancel it", svc.Label()))
 		}
 		if m.Status == MoveStarting || m.Status == MoveReturning {
-			return out, kindError(ErrConflict, fmt.Errorf("%s is being moved to this server and may be running on it; wait until that is done. If the server is off for good, take the service back first with: slip move --cancel --force %s", svc.Label(), svc.Name))
+			return out, kindError(ErrConflict, fmt.Errorf("%s is being moved to this server and may be running on it; wait until that is done. If the server is off for good, take the service back first with: dok move --cancel --force %s", svc.Label(), svc.Name))
 		}
 		change, err := failMove(ctx, tx, svc, *m, "the server it was moving to was removed", now)
 		if err != nil {

@@ -10,7 +10,7 @@ number. Chosen for the busiest hour, most of them do nothing for the rest of
 the day. Chosen for a quiet one, visitors wait when it gets busy, and it is
 often the middle of the night when it does.
 
-Slipway already measures each replica once a minute: its CPU use (ADR-014) and
+DokForge already measures each replica once a minute: its CPU use (ADR-014) and
 its requests (ADR-073).
 
 ## Decision
@@ -18,8 +18,8 @@ its requests (ADR-073).
 **A service can have its number of replicas follow how busy it is.** One sets
 the fewest and the most it may have, and what each should do: use some percent
 of its CPU, 70 unless set, or get some number of requests a minute, or both.
-It is in the service's settings, `slip scale --min 2 --max 6 web`, and
-`autoscale` in `slipway.toml`. A number that stays is still what a new service
+It is in the service's settings, `dok scale --min 2 --max 6 web`, and
+`autoscale` in `dokforge.toml`. A number that stays is still what a new service
 has.
 
 **The number is worked out, not felt for.** It is what all replicas did
@@ -55,12 +55,12 @@ has time to finish. If the service gets busy meanwhile, it stays.
 **Domains point at the servers of the fewest replicas**, which are always there.
 A visitor's resolver may remember an address for hours, and a replica that was
 added may be gone by then. The proxies of those servers send visitors to all
-replicas over the mesh. Slipway sets the DNS records it manages that way, and
+replicas over the mesh. DokForge sets the DNS records it manages that way, and
 the settings say which servers to use for others.
 
 **It is not mixed with a number that stays.** Setting the number by hand is
 refused while it is on, also for the AI (ADR-039). A `replicas` in
-`slipway.toml` turns it off, as the file says what the service should be. In a
+`dokforge.toml` turns it off, as the file says what the service should be. In a
 Compose file, which has no way to say it, `deploy.replicas` is left alone then.
 What cannot have replicas cannot have this either, and such a service does not
 sleep (ADR-070) and is not moved by hand (ADR-060). Copies of an environment and

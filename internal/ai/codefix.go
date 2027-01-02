@@ -18,7 +18,7 @@ import (
 
 // Code fixes: when a diagnosis finds the cause in the code, the model reads
 // the repository and changes a copy of it held in memory. A person reads the
-// change before Slipway opens a pull request with it. See
+// change before DokForge opens a pull request with it. See
 // docs/adr/0118-code-fixes.md.
 
 const (
@@ -489,7 +489,7 @@ func (w *Workspace) Tools() []Callable {
 
 // FixSystemPrompt tells the model how to fix the code. It does not change
 // between requests.
-const FixSystemPrompt = `You fix a bug in the source code of an app that runs on Slipway, a self-hosted platform. A diagnosis found that the cause is in the code. You read the repository with tools, make the smallest change that fixes the cause, and hand it in with propose. A person reads your change, and only then does Slipway open a pull request with it.
+const FixSystemPrompt = `You fix a bug in the source code of an app that runs on DokForge, a self-hosted platform. A diagnosis found that the cause is in the code. You read the repository with tools, make the smallest change that fixes the cause, and hand it in with propose. A person reads your change, and only then does DokForge open a pull request with it.
 
 How to work:
 - Find the code the diagnosis points at before you change anything: search for the error text, the file in the stack trace, or the variable's name. Read what calls it. Several independent lookups can go in one step.

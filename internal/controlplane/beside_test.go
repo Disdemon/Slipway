@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/movein"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/movein"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func TestMovingInOnTheSameServer(t *testing.T) {
@@ -59,6 +60,9 @@ func TestMovingInOnTheSameServer(t *testing.T) {
 	if err := json.Unmarshal(b, &answers); err != nil {
 		t.Fatal(err)
 	}
+	// The cache runs on another server of Dokploy's.
+	const cache = "/api/redis.one?redisId=rd_demo0001"
+	answers[cache] = json.RawMessage(strings.Replace(string(answers[cache]), "{", `{"server": {"name": "worker-2", "ipAddress": "203.0.113.9"},`, 1))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a, ok := answers[r.URL.RequestURI()]
 		if !ok {
@@ -97,6 +101,13 @@ func TestMovingInOnTheSameServer(t *testing.T) {
 	}
 	if o, err := cp.store.OriginOf(ctx, db.ID); err != nil || o != (state.Origin{NodeID: "n1", Platform: "dokploy", Name: item.Hosts[0]}) {
 		t.Errorf("origin %+v %v", o, err)
+	}
+	away, err := cp.store.GetService(ctx, "shop", e.Here, "cache")
+	if err != nil || away.PinnedNode != "" {
+		t.Errorf("one from another server: %+v %v", away, err)
+	}
+	if _, err := cp.store.OriginOf(ctx, away.ID); !errors.Is(err, state.ErrNotFound) {
+		t.Errorf("its data is not on this one: %v", err)
 	}
 	for _, r := range res {
 		for _, d := range r.Databases {
@@ -218,10 +229,10 @@ func TestMovingInOnTheSameServer(t *testing.T) {
 			t.Errorf("asked %v", req)
 		}
 		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_OldPlatform{OldPlatform: &agentv1.OldPlatformReply{Folder: "/etc/dokploy", Things: []*agentv1.OldThing{
-			{Name: "dokploy", Core: true, Running: true}, {Name: item.Hosts[0], Running: true, Volumes: []string{"main-db-data"}}, {Name: "bot", Running: true}}}}}
+			{Name: "dokploy", Core: true, Running: true}, {Name: item.Hosts[0], Running: true, Volumes: []string{"main-db-data"}}, {Name: "x0abc", Title: "bot", Running: true}}}}}
 	})
 	old, err := cp.OldPlatform(ctx, "n1")
-	if err != nil || len(old.Core) != 1 || len(old.Apps) != 2 || old.Apps[0].Name != "bot" || old.Apps[0].Service != "" {
+	if err != nil || len(old.Core) != 1 || len(old.Apps) != 2 || old.Apps[0].Title != "bot" || old.Apps[0].Service != "" {
 		t.Fatalf("%+v %v", old, err)
 	}
 	if a := old.Apps[1]; a.Service != "main-db" || a.Project != "shop" || a.CopiedAt == nil || !a.CopiedAt.Equal(copiedAt) || a.Note != "the database logs stayed there" {

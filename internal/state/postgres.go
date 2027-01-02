@@ -17,8 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // placementLockID is the advisory lock held by every transaction that
@@ -397,11 +397,11 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string, services
 			return err
 		}
 		if previews > 0 {
-			return kindError(ErrConflict, fmt.Errorf("project %s still has %d preview(s); turn them off with: slip previews disable --project %s", name, previews, name))
+			return kindError(ErrConflict, fmt.Errorf("project %s still has %d preview(s); turn them off with: dok previews disable --project %s", name, previews, name))
 		}
 		if found != services {
 			if services == 0 {
-				return kindError(ErrConflict, fmt.Errorf("project %s still has %d service(s); to delete them too: slip projects rm --services %d %s", name, found, found, name))
+				return kindError(ErrConflict, fmt.Errorf("project %s still has %d service(s); to delete them too: dok projects rm --services %d %s", name, found, found, name))
 			}
 			return kindError(ErrConflict, fmt.Errorf("project %s has %d service(s) now, not %d: nothing was deleted", name, found, services))
 		}
@@ -457,7 +457,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb),
 	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
 	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false), coalesce(dl.pre_deploy, ''), coalesce(dl.scan, ''),
-	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0),
+	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0), coalesce(dl.created_at, s.created_at),
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''), coalesce(bl.ci_url, ''),
 	CASE WHEN bl.status = 'running' THEN bl.started_at END, coalesce(bl.tail, ''), bl.site,
@@ -484,7 +484,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
 	                   ORDER BY number DESC LIMIT 1) dr ON s.database IS NOT NULL
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy, scan,
-	                   pre_deploy_node, pre_deploy_replica FROM deploys
+	                   pre_deploy_node, pre_deploy_replica, created_at FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
 	LEFT JOIN LATERAL (SELECT number, status, commit, message, ci_url, started_at, site,
 	                   CASE WHEN status = 'running' THEN right(log, 32768) END AS tail FROM builds
@@ -509,7 +509,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy, &svc.Deploy.Scan,
-		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica,
+		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica, &svc.Deploy.MadeAt,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &buildStarted, &buildLog, &site, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
@@ -760,7 +760,7 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 		if err == nil && opts.New {
 			return kindError(ErrConflict, fmt.Errorf("%s has a service named %s already: pick another name", scopeLabel(project, env), spec.Name))
 		}
-		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{buildFollows: opts.BuildFollows})
+		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{buildFollows: opts.Build != nil})
 		if err != nil {
 			return err
 		}
@@ -771,11 +771,73 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 				return err
 			}
 		}
-		token := opts.GitToken
-		if token == nil && svc.Git != nil && svc.Git.Repository != had {
-			token = new(string) // it goes to no other repository
+		return s.sourceSet(ctx, tx, &svc, had, opts.GitToken, opts.Build, now, &change)
+	})
+	return svc, change, err
+}
+
+// sourceSet finishes a change to what a service is built from: its token,
+// which goes to no other repository than the one it was given for, and its
+// build, if there is to be one.
+func (s *PostgresStore) sourceSet(ctx context.Context, tx pgx.Tx, svc *Service, had string, token *string, build *BuildRequest, now time.Time, change *Change) error {
+	if token == nil && svc.Git != nil && svc.Git.Repository != had {
+		token = new(string)
+	}
+	if err := s.setGitSecrets(ctx, tx, svc, token); err != nil || build == nil {
+		return err
+	}
+	// The same push can arrive twice: a build of the commit under way is
+	// enough.
+	if build.Trigger == TriggerPush && svc.Build.Status.Active() && svc.Build.Commit == build.Commit {
+		return nil
+	}
+	var built Change
+	b, err := s.queueBuildTx(ctx, tx, *svc, *build, now, &built)
+	if err != nil {
+		return err
+	}
+	svc.Build = b.BuildSummary
+	built.Rebuilt = []Service{*svc}
+	change.merge(built)
+	return bumpNodes(ctx, tx, built.Nodes)
+}
+
+// SourceChange is what a service is to be built from.
+type SourceChange struct {
+	Git GitSource
+	// Token, if not nil, replaces the service's git token; "" removes it.
+	// Nil keeps it, for the same repository.
+	Token *string
+	// Build, if set, is queued with the change.
+	Build *BuildRequest
+}
+
+// SetSource implements Store.
+func (s *PostgresStore) SetSource(ctx context.Context, project, env, name string, src SourceChange, now time.Time) (Service, Change, error) {
+	var svc Service
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		old, err := s.getService(ctx, tx, project, env, name, true)
+		if err != nil {
+			return err
 		}
-		return s.setGitSecrets(ctx, tx, &svc, token)
+		if old.Database != nil {
+			return kindError(ErrInvalid, fmt.Errorf("%s is a database, which is not built from git", old.Label()))
+		}
+		g, err := src.Git.Normalized()
+		if err != nil {
+			return kindError(ErrInvalid, err)
+		}
+		had := ""
+		if old.Git != nil {
+			had = old.Git.Repository
+		}
+		settings := settingsOf(old)
+		settings.git = &g
+		if svc, change, err = s.putServiceTx(ctx, tx, old.Project, old.Environment, old.Spec, settings, now, deployMeta{buildFollows: src.Build != nil}); err != nil {
+			return err
+		}
+		return s.sourceSet(ctx, tx, &svc, had, src.Token, src.Build, now, &change)
 	})
 	return svc, change, err
 }
@@ -802,7 +864,7 @@ type serviceSettings struct {
 	dataVolume string
 }
 
-// carryDigest keeps the version Slipway looked up with the image it was
+// carryDigest keeps the version DokForge looked up with the image it was
 // looked up for, whoever saves the service without knowing it.
 func carryDigest(from workload.Spec, to *workload.Spec) {
 	switch {
@@ -878,10 +940,13 @@ type deployMeta struct {
 	// they were looked up.
 	exactImage bool
 	// buildFollows is true when the caller queues a build of the service
-	// itself after the change.
+	// itself, which takes the changed variables with it.
 	buildFollows bool
 	// upgrade is true when a database moves to the data of another version.
 	upgrade bool
+	// restart is true when new containers are the point of the deploy, though
+	// nothing else about the service changes.
+	restart bool
 }
 
 // putServiceTx creates or replaces a service and places it. It makes a new
@@ -913,7 +978,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		}
 		svc = Service{ID: newID("svc"), Project: project, Environment: env, Name: spec.Name, CreatedAt: now, Replicas: 1}
 	}
-	// A database stays one; Slipway keeps its image, volume and variables
+	// A database stays one; DokForge keeps its image, volume and variables
 	// right, and makes its passwords when it is new.
 	if found && settings.database == nil && existing.Database != nil && settings.git == nil {
 		settings.database = existing.Database
@@ -964,17 +1029,34 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		settings.secrets = maps.Clone(settings.initialSecrets)
 	}
 	if settings.git != nil && spec.Image == "" && found {
-		// The image is Slipway's: the last build's, or until the first build
+		// The image is DokForge's: the last build's, or until the first build
 		// the image the service ran before.
 		spec.Image = existing.Spec.Image
 	}
-	if settings.git != nil || settings.database != nil {
+	switch {
+	case settings.database != nil:
 		spec.Digest = ""
-	} else if found && !meta.exactImage && meta.rollbackOf == 0 {
+	case settings.git != nil && meta.rollbackOf == 0:
+		// A build has no digest to look up. Until the first one is done the
+		// service runs the image it ran before, in the version it ran.
+		if spec.Digest = ""; found && spec.Image == existing.Spec.Image {
+			spec.Digest = existing.Spec.Digest
+		}
+	case found && !meta.exactImage && meta.rollbackOf == 0:
 		carryDigest(existing.Spec, &spec)
 	}
 	if spec.Site, err = withFound(ctx, tx, spec); err != nil {
 		return svc, change, err
+	}
+	// Only a restart makes new containers of the same version. A rollback goes
+	// back to the restart of the deploy it restores, whose containers may still
+	// run. What runs once runs again with every deploy, and files served without
+	// a container have nothing to restart.
+	switch {
+	case meta.restart && spec.Once == nil && spec.Site == nil:
+		spec.Restarted = existing.Deploy.Number + 1
+	case meta.rollbackOf == 0:
+		spec.Restarted = existing.Spec.Restarted
 	}
 	svc.Spec = spec
 	svc.PinnedNode = pinnedNode
@@ -1059,10 +1141,10 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		return svc, change, kindError(ErrInvalid, err)
 	}
 	if spec.PreDeploy != nil && settings.database != nil {
-		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no pre-deploy command; set it on the service that uses it"))
+		return svc, change, kindError(ErrInvalid, errors.New("a database DokForge runs takes no pre-deploy command; set it on the service that uses it"))
 	}
 	if len(spec.Files) > 0 && settings.database != nil && !settings.database.KeepsFiles() {
-		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no config files"))
+		return svc, change, kindError(ErrInvalid, errors.New("a database DokForge runs takes no config files"))
 	}
 	if spec.Site != nil {
 		probe := svc
@@ -1109,7 +1191,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if found && len(existing.Spec.Volumes) > 0 && len(spec.Volumes) > 0 && existing.WasPlaced && existing.NodeID != "" &&
 		pinnedNode != "" && pinnedNode != existing.NodeID {
 		return svc, change, kindError(ErrInvalid, fmt.Errorf(
-			"%s keeps files on its server, and would start without them on another; move it with its files with: slip move %s <server>", existing.Label(), svc.Name))
+			"%s keeps files on its server, and would start without them on another; move it with its files with: dok move %s <server>", existing.Label(), svc.Name))
 	}
 	svc.UpdatedAt = now
 	if err := s.checkNamesFree(ctx, tx, e.id, svc); err != nil {
@@ -1158,7 +1240,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if found && spec.StopFirst && existing.WasPlaced && existing.NodeID != "" && nodeID != "" && nodeID != existing.NodeID &&
 		svc.Replicas <= 1 && svc.Autoscale == nil {
 		return svc, change, kindError(ErrInvalid, fmt.Errorf(
-			"%s must never run twice, and would for a moment if it changed servers this way; move it with: slip move %s <server>", svc.Label(), svc.Name))
+			"%s must never run twice, and would for a moment if it changed servers this way; move it with: dok move %s <server>", svc.Label(), svc.Name))
 	}
 	svc.NodeID = nodeID
 	svc.WasPlaced = svc.WasPlaced || placed
@@ -1224,6 +1306,13 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	for _, n := range previewNodes {
 		change.Nodes = appendNode(change.Nodes, n)
 	}
+	// A build of the source it had would put its image over the one it is
+	// given now.
+	if found && existing.Git != nil && svc.Git == nil {
+		if err := cancelBuilds(ctx, tx, existing, active, 0, noLongerBuilt, now, &change); err != nil {
+			return svc, change, err
+		}
+	}
 	changes := describeChange(existing, found, svc)
 	if deploy {
 		if meta.changes == nil {
@@ -1287,7 +1376,7 @@ func (s *PostgresStore) rebuild(ctx context.Context, tx pgx.Tx, before Service, 
 	if err != nil {
 		return err
 	}
-	b, nodes, err := s.queueBuildTx(ctx, tx, svc, BuildRequest{Commit: commit, Trigger: TriggerChange}, now)
+	b, err := s.queueBuildTx(ctx, tx, svc, BuildRequest{Commit: commit, Trigger: TriggerChange}, now, change)
 	if errors.Is(err, ErrInvalid) {
 		return nil
 	}
@@ -1298,9 +1387,10 @@ func (s *PostgresStore) rebuild(ctx context.Context, tx pgx.Tx, before Service, 
 		if err := requeueWaiting(ctx, tx, svc.ID, before.Build.Number, now); err != nil {
 			return err
 		}
-	}
-	for _, n := range nodes {
-		change.Nodes = appendNode(change.Nodes, n)
+		// It did not end: it waits on under another number.
+		change.Ended = slices.DeleteFunc(change.Ended, func(e EndedBuild) bool {
+			return e.Service.ID == svc.ID && e.Build.Number == before.Build.Number
+		})
 	}
 	svc.Build = b.BuildSummary
 	change.Rebuilt = append(change.Rebuilt, svc)
@@ -1364,7 +1454,7 @@ func nonNil(m map[string]string) map[string]string {
 	return m
 }
 
-// ownImage refuses an image Slipway built for another project: who may change
+// ownImage refuses an image DokForge built for another project: who may change
 // one project may not be allowed to see the other's code.
 func ownImage(ctx context.Context, tx pgx.Tx, projectID, image string) error {
 	var own bool
@@ -1442,7 +1532,7 @@ func useVolumes(ctx context.Context, tx pgx.Tx, svc Service) error {
 
 // leaveVolumes writes down the volumes of the services cond matches, which
 // are about to be deleted, and what opens the databases among them. Those
-// saved before Slipway kept this list are not in it yet.
+// saved before DokForge kept this list are not in it yet.
 func (s *PostgresStore) leaveVolumes(ctx context.Context, tx pgx.Tx, cond string, args ...any) error {
 	services, err := s.listServices(ctx, tx, cond, args...)
 	if err != nil {
@@ -1571,7 +1661,7 @@ func (s *PostgresStore) chooseNodeAvoiding(ctx context.Context, tx pgx.Tx, svc S
 	// A service built from git runs anywhere: its builder's registry serves
 	// the image to the other servers. See docs/adr/0017-registry.md.
 	if svc.Git != nil && builders == 0 {
-		return "", false, errors.New("no server builds images yet; choose one on the Servers page, or with: slip nodes builder <server>")
+		return "", false, errors.New("no server builds images yet; choose one on the Servers page, or with: dok nodes builder <server>")
 	}
 
 	var candidates []string

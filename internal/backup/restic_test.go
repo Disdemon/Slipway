@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // fakeRestic answers restic commands. Each backup makes the next snapshot,

@@ -7,7 +7,7 @@ notes = """
 Open https://{{domain}} to make your account, then use it from any Bitwarden app
 with the server URL https://{{domain}}. The admin page is https://{{domain}}/admin,
 with the ADMIN_TOKEN shown when you deployed it. Once your accounts exist, turn
-sign-ups off: slip env set vaultwarden SIGNUPS_ALLOWED=false
+sign-ups off: dok env set vaultwarden SIGNUPS_ALLOWED=false
 """
 
 [generate.vaultwarden]

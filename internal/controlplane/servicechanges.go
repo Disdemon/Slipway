@@ -8,12 +8,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// checkDomain refuses a domain that something of Slipway's already serves.
+// checkDomain refuses a domain that something of DokForge's already serves.
 func (cp *ControlPlane) checkDomain(ctx context.Context, host string) error {
-	if own := cp.dashboardHost(); own != "" && strings.EqualFold(host, own) {
+	if cp.OwnURL(host) != "" {
 		return fmt.Errorf("%w: %s is the dashboard's own domain", ErrInvalidArgument, host)
 	}
 	if cp.statusDomainTaken(ctx, host) {
@@ -103,7 +103,7 @@ func (cp *ControlPlane) FreeDomain(ctx context.Context, project, env, name strin
 	}
 	ip := addrs[node].IPv4
 	if ip == "" {
-		out.Message = "Slipway does not know a public IP address of its server, so it has no address to offer. Use a domain of your own."
+		out.Message = "DokForge does not know a public IP address of its server, so it has no address to offer. Use a domain of your own."
 		return out, nil
 	}
 	out.Address = ip
@@ -126,8 +126,8 @@ func freeHost(project, env, name, ip string) string {
 var sslipRe = regexp.MustCompile(`(?:^|\.)(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.sslip\.io$`)
 
 // nodeAddresses is where each node can be reached from the internet. The
-// agent on slipd's own server connects over loopback, and is known by the
-// name slipd advertises: its address is the one in that name, for an install
+// agent on dokd's own server connects over loopback, and is known by the
+// name dokd advertises: its address is the one in that name, for an install
 // without a domain, or else the one this server reaches the internet from.
 func (cp *ControlPlane) nodeAddresses(ctx context.Context) (map[string]state.NodeAddress, error) {
 	addrs, err := cp.store.NodeAddresses(ctx)

@@ -46,8 +46,8 @@ const kinds: Record<Kind, KindInfo> = {
     help: 'In PagerDuty, open the service to page, then Integrations, and add Events API V2. An account in Europe has eu in its address. An alert opens an incident, and closes it when it is over.' },
   email: { label: 'Email', group: 'Other', fields: [{ key: 'recipients', label: 'Addresses', placeholder: 'ops@example.com, you@example.com' }],
     help: 'Up to 20 addresses, separated by commas. Emails go through the SMTP server set in Settings.' },
-  webhook: { label: 'Webhook', group: 'Other', fields: [{ key: 'url', label: 'URL', placeholder: 'https://example.com/slipway-alerts' }],
-    help: <>Slipway POSTs JSON and signs it: <Code>X-Slipway-Signature: v1=hex(HMAC-SHA256(secret, timestamp + "." + body))</Code>, with the timestamp in <Code>X-Slipway-Timestamp</Code>.</> },
+  webhook: { label: 'Webhook', group: 'Other', fields: [{ key: 'url', label: 'URL', placeholder: 'https://example.com/dokforge-alerts' }],
+    help: <>DokForge POSTs JSON and signs it: <Code>X-Dokforge-Signature: v1=hex(HMAC-SHA256(secret, timestamp + "." + body))</Code>, with the timestamp in <Code>X-Dokforge-Timestamp</Code>.</> },
 }
 const kindGroups = ['Chat', 'Phone and on call', 'Other']
 
@@ -58,7 +58,7 @@ export function Alerts() {
   const firing = list.filter((a) => a.firing)
   const resolved = list.filter((a) => !a.firing)
   return (
-    <Page title="Alerts" about="Slipway checks its rules every 30 seconds, and tells your channels when something goes wrong and when it is fixed.">
+    <Page title="Alerts" about="DokForge checks its rules every 30 seconds, and tells your channels when something goes wrong and when it is fixed.">
       {alerts.error && <ErrorNote>{alerts.error}</ErrorNote>}
 
       <div className="grid items-start gap-6 3xl:grid-cols-2">
@@ -121,6 +121,8 @@ function ChannelsCard() {
   const [created, setCreated] = useState<AlertChannel | null>(null)
   // The form is there at once when there is no channel yet.
   const [adding, setAdding] = useState(false)
+  // The button and the form take each other's place, and the focus goes along.
+  const [opened, setOpened] = useState(false)
   const [testing, setTesting] = useState('')
   const [tested, setTested] = useState<{ id: string; error?: string } | null>(null)
   const [remove, setRemove] = useState<AlertChannel | null>(null)
@@ -161,7 +163,7 @@ function ChannelsCard() {
   const noSMTP = kind === 'email' && smtp.data?.configured === false
   const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
   return (
-    <Card title="Channels" actions={list.length > 0 && !adding && <Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add a channel</Button>}>
+    <Card title="Channels" actions={list.length > 0 && !adding && <Button size="sm" autoFocus={opened} onClick={() => { setAdding(true); setOpened(true) }}><Icon name="plus" className="size-3.5" /> Add a channel</Button>}>
       {channels.error && <div className="px-5 py-4"><ErrorNote>{channels.error}</ErrorNote></div>}
       {!channels.data && !channels.error && <Loading rows={2} />}
       {channels.data?.length === 0 && <Empty>No channels yet: alerts are only shown here.</Empty>}
@@ -199,7 +201,7 @@ function ChannelsCard() {
         <h3 className="text-sm font-medium text-zinc-100">Add a channel</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Send to">
-            <select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setValues({}); setError('') }} className={selectClass}>
+            <select value={kind} autoFocus={adding} onChange={(e) => { setKind(e.target.value as Kind); setValues({}); setError('') }} className={selectClass}>
               {kindGroups.map((g) => (
                 <optgroup key={g} label={g}>
                   {(Object.keys(kinds) as Kind[]).filter((k) => kinds[k].group === g).map((k) => <option key={k} value={k}>{kinds[k].label}</option>)}
@@ -230,7 +232,7 @@ function ChannelsCard() {
           </p>
         ) : (
           <p className="text-xs leading-relaxed text-zinc-500 [overflow-wrap:anywhere]">
-            {kinds[kind].fields.some((f) => f.secret) && 'Slipway keeps keys and tokens encrypted and never shows them again. '}A new channel gets every alert until you choose some. Press Send test once it is added.
+            {kinds[kind].fields.some((f) => f.secret) && 'DokForge keeps keys and tokens encrypted and never shows them again. '}A new channel gets every alert until you choose some. Press Send test once it is added.
           </p>
         )}
         {error && <ErrorNote>{error[0].toUpperCase() + error.slice(1)}</ErrorNote>}
@@ -294,7 +296,7 @@ function RulesDialog({ channel, rules, onClose, onSaved }: {
       <form onSubmit={save} className="space-y-4 text-sm">
         <label className="flex items-start gap-2.5">
           <input type="checkbox" className="mt-1" checked={every} onChange={(e) => setEvery(e.target.checked)} />
-          <span><span className="text-zinc-100">Every alert</span><span className="block text-xs text-zinc-500">Including rules added in later versions of Slipway.</span></span>
+          <span><span className="text-zinc-100">Every alert</span><span className="block text-xs text-zinc-500">Including rules added in later versions of DokForge.</span></span>
         </label>
         <fieldset disabled={every} className={`space-y-2 rounded-xl border border-line p-3 ${every ? 'opacity-50' : ''}`}>
           <legend className="sr-only">Rules</legend>
@@ -406,7 +408,7 @@ function SMTPForm({ current, onDone, onCancel }: { current?: SMTPSettings; onDon
     <form onSubmit={submit} className="space-y-3">
       <p className="text-sm text-zinc-400">
         Alert emails go through an SMTP server you already have: Amazon SES, Resend, Postmark, Mailgun, Gmail, Microsoft 365 or your own.
-        Slipway connects and signs in, to check, before saving.
+        DokForge connects and signs in, to check, before saving.
       </p>
       <div className="grid gap-3 sm:grid-cols-[1fr_9rem_6rem]">
         <Field label="Server"><Input mono required value={host} onChange={(e) => setHost(e.target.value)} placeholder="smtp.resend.com" /></Field>
@@ -426,7 +428,7 @@ function SMTPForm({ current, onDone, onCancel }: { current?: SMTPSettings; onDon
           placeholder={current?.password_set && username === current.username && host.trim().toLowerCase() === current.host?.toLowerCase() ? 'unchanged' : ''} /></Field>
       </div>
       <Field label="From" hint="The sender alerts come from. Your provider may require a verified domain.">
-        <Input required value={from} onChange={(e) => setFrom(e.target.value)} placeholder="Slipway <alerts@example.com>" />
+        <Input required value={from} onChange={(e) => setFrom(e.target.value)} placeholder="DokForge <alerts@example.com>" />
       </Field>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex justify-end gap-2">

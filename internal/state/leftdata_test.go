@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/seal"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/seal"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func putDatabase(t *testing.T, s *PostgresStore, env, name string) Service {
@@ -111,7 +111,7 @@ func TestDeletedDatabaseLeavesItsFiles(t *testing.T) {
 	if again.dataVolume() != "db-data-2" || again.Secrets["POSTGRES_PASSWORD"] == old {
 		t.Fatalf("made again on %q", again.dataVolume())
 	}
-	// Setting it again, as slip up does, changes nothing about that.
+	// Setting it again, as dok up does, changes nothing about that.
 	if same := putDatabase(t, s, "", "db"); same.dataVolume() != "db-data-2" || same.Deploy.Number != again.Deploy.Number {
 		t.Fatalf("set again: %q, deploy %d", same.dataVolume(), same.Deploy.Number)
 	}
@@ -398,7 +398,14 @@ func TestUsedVolumesAreFilledIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Down(ctx, 2); err != nil {
+	// Back to before migration 0082, which fills them in.
+	since := 0
+	for _, mig := range m.migrations {
+		if mig.Version >= 82 {
+			since++
+		}
+	}
+	if _, err := m.Down(ctx, since); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.pool.Exec(ctx, "DELETE FROM used_volumes"); err != nil {

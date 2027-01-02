@@ -18,8 +18,8 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 var (
@@ -209,7 +209,7 @@ func (s *Service) checkSSOProvider(ctx context.Context, p *state.SSOProvider) er
 		p.Issuer = strings.TrimSuffix(strings.TrimSpace(p.Issuer), "/")
 		u, err := url.Parse(p.Issuer)
 		if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname()))) {
-			return bad("the issuer is the provider's https:// URL, such as https://auth.example.com/application/o/slipway")
+			return bad("the issuer is the provider's https:// URL, such as https://auth.example.com/application/o/dokforge")
 		}
 		if _, err := s.oidcProvider(ctx, p.Issuer, true); err != nil {
 			return bad("%s does not answer OpenID Connect discovery: %v", p.Issuer, err)

@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Disdemon/Slipway/internal/seal"
+	"github.com/Disdemon/DokForge/internal/seal"
 )
 
 // Secrets at rest: see docs/adr/0027-secrets-at-rest.md. Every secret the
@@ -92,7 +92,7 @@ func (k *keyring) box(scope string) (*seal.Box, error) {
 	if b != nil {
 		return b, nil
 	}
-	// Made by another slipd process since this one started.
+	// Made by another dokd process since this one started.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var wrapped []byte
@@ -147,7 +147,7 @@ func (k *keyring) newKey(ctx context.Context, tx pgx.Tx, scope, projectID string
 		return err
 	}
 	if rotated {
-		return fmt.Errorf("%w; restart slipd", ErrMasterKeyChanged)
+		return fmt.Errorf("%w; restart dokd", ErrMasterKeyChanged)
 	}
 	k.mu.Lock()
 	k.boxes[scope] = seal.NewBox(data)
@@ -336,7 +336,7 @@ func (s *PostgresStore) UnlockSecrets(ctx context.Context, master seal.Key, now 
 	}
 	n := 0
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		// Another slipd process starting at once waits here.
+		// Another dokd process starting at once waits here.
 		if _, err := tx.Exec(ctx, "LOCK TABLE data_keys IN EXCLUSIVE MODE"); err != nil {
 			return err
 		}
@@ -473,7 +473,7 @@ func sealPlainSecrets(ctx context.Context, tx pgx.Tx, k *keyring) (int, error) {
 }
 
 // RotateMasterKey wraps every data key with next instead of current, in
-// one transaction; the secrets they seal are not touched. slipd must not be
+// one transaction; the secrets they seal are not touched. dokd must not be
 // running: it keeps current to wrap the keys of new projects.
 func (s *PostgresStore) RotateMasterKey(ctx context.Context, current, next seal.Key) (int, error) {
 	n := 0
@@ -513,11 +513,11 @@ func (s *PostgresStore) RotateMasterKey(ctx context.Context, current, next seal.
 	return n, err
 }
 
-// servingLock is the advisory lock a serving slipd holds.
-const servingLock = 0x736c6970 // "slip"
+// servingLock is the advisory lock a serving dokd holds.
+const servingLock = 0x736c6970 // "dok"
 
-// ServingLock is the lock a serving slipd holds for as long as it runs, so
-// that slipd keys rotate can tell it is running.
+// ServingLock is the lock a serving dokd holds for as long as it runs, so
+// that dokd keys rotate can tell it is running.
 type ServingLock struct {
 	store *PostgresStore
 	// conn holds the lock; nil while it is lost.
@@ -560,8 +560,8 @@ func (l *ServingLock) Release() {
 }
 
 // ErrMasterKeyChanged is returned when the master key was rotated under a
-// running slipd, which has to start again to read the new one.
-var ErrMasterKeyChanged = errors.New("the master key was changed while slipd was running")
+// running dokd, which has to start again to read the new one.
+var ErrMasterKeyChanged = errors.New("the master key was changed while dokd was running")
 
 // Watch looks after the lock until ctx ends: Postgres forgets it when it
 // restarts, and then it is taken again. It returns ErrMasterKeyChanged if the
@@ -592,14 +592,14 @@ func (l *ServingLock) check(parent context.Context, log *slog.Logger) error {
 		_ = l.conn.Conn().Close(ctx)
 		l.conn.Release()
 		l.conn = nil
-		log.Warn("lost the connection that holds slipd's lock on the database; taking it again")
+		log.Warn("lost the connection that holds dokd's lock on the database; taking it again")
 	}
 	ok, err := l.take(ctx)
 	switch {
 	case err != nil:
 		return nil // the database is away: the next look tries again
 	case !ok:
-		log.Warn("another process holds slipd's lock on the database: slipd keys rotate, or a second slipd, which must not run")
+		log.Warn("another process holds dokd's lock on the database: dokd keys rotate, or a second dokd, which must not run")
 	}
 	id, err := l.store.MasterKeyID(ctx)
 	if err == nil && id != "" && l.store.keys != nil && id != l.store.keys.master.ID() {

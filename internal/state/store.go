@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 var (
@@ -37,7 +37,7 @@ type Node struct {
 	Generation uint64 `json:"generation"`
 	// Builder is set when the node runs builds.
 	Builder *BuilderSettings `json:"builder,omitempty"`
-	// Switched are the domains that lead to Slipway there although the
+	// Switched are the domains that lead to DokForge there although the
 	// platform it shares the server with still has them.
 	Switched []string `json:"-"`
 }
@@ -117,7 +117,7 @@ type Service struct {
 	SleepAfter int `json:"sleep_after_minutes,omitempty"`
 	// Deploy is the service's latest deploy.
 	Deploy DeploySummary `json:"deploy"`
-	// Git is set for a service built from git; its image is Slipway's.
+	// Git is set for a service built from git; its image is DokForge's.
 	Git *GitSource `json:"git,omitempty"`
 	// GitTokenSet is true when the service has a git token. The token
 	// itself is never shown.
@@ -130,7 +130,7 @@ type Service struct {
 	// Preview is true for a service of a preview environment, whose
 	// volumes are thrown away with it.
 	Preview bool `json:"preview,omitempty"`
-	// Database is set when the service is a database Slipway runs.
+	// Database is set when the service is a database DokForge runs.
 	Database *Database `json:"database,omitempty"`
 	// Public is set when the database has a public port.
 	Public *PublicAccess `json:"public,omitempty"`
@@ -163,7 +163,7 @@ type Service struct {
 	// of one, and older ones that left data behind. See
 	// docs/adr/0119-database-care.md.
 	Upgrades []Upgrade `json:"upgrades,omitempty"`
-	// PasswordChangedAt is when Slipway last changed a database's password.
+	// PasswordChangedAt is when DokForge last changed a database's password.
 	PasswordChangedAt *time.Time `json:"password_changed_at,omitempty"`
 	// PendingPasswords are new ones that the database was told to take, until
 	// it is known whether it did.
@@ -184,7 +184,7 @@ type Service struct {
 	// Secrets are the secret variables, kept out of the API.
 	Secrets map[string]string `json:"-"`
 	// Resolved are the variables the container gets: references resolved,
-	// secrets and Slipway's own added. Nil for a service not deployed since
+	// secrets and DokForge's own added. Nil for a service not deployed since
 	// environments came in; it then runs with Spec.Env.
 	Resolved map[string]string `json:"-"`
 	// projectID picks the data key its secrets are sealed with.
@@ -264,12 +264,20 @@ type NotRebuilt struct {
 // the caller can tell them.
 type Change struct {
 	Nodes []string
-	// Rebuilt are the services the change queued a build for, because it
-	// changed what their builds get.
+	// Rebuilt are the services the change queued a build for: it changed
+	// their source, or what their builds get.
 	Rebuilt []Service
+	// Ended are the builds the change ended before they were done.
+	Ended []EndedBuild
 	// NotRebuilt are services whose builds would now get different
 	// variables, which the change did not build again.
 	NotRebuilt []NotRebuilt
+}
+
+// EndedBuild is a build that ended because something else took its place.
+type EndedBuild struct {
+	Service Service
+	Build   Build
 }
 
 // Store holds the control plane's state.
@@ -415,6 +423,10 @@ type Store interface {
 	// RecordSkip records a push that did not build a service, for the
 	// timeline.
 	RecordSkip(ctx context.Context, serviceID string, p SkippedPush, now time.Time) error
+	// SetSource changes what a service is built from and queues the build
+	// given, keeping the rest of the service. It runs what it ran until that
+	// build is done.
+	SetSource(ctx context.Context, project, env, name string, src SourceChange, now time.Time) (Service, Change, error)
 	// SetWatch changes the paths a service watches, building nothing.
 	SetWatch(ctx context.Context, project, env, name string, watch []string, now time.Time) (Service, error)
 	// SetCIGate turns waiting for CI on or off for a service built from git,
@@ -525,7 +537,7 @@ type Store interface {
 	CacheCleared(ctx context.Context, hosts []CachedHost, now time.Time, again *time.Time) error
 	// ReplaceDNSRecords stores a host's records after all of them changed.
 	ReplaceDNSRecords(ctx context.Context, host string, records []DNSRecord) error
-	// SwitchDomain has a domain lead to Slipway on a server although the
+	// SwitchDomain has a domain lead to DokForge on a server although the
 	// other platform there still has it, or to that one again.
 	SwitchDomain(ctx context.Context, nodeID, host string, here bool) (Change, error)
 	// SetOrigin records what a service was at the other platform on its
@@ -536,6 +548,12 @@ type Store interface {
 	// records that the data came over, and what of it did not.
 	OriginsOn(ctx context.Context, nodeID string) (map[string]Origin, error)
 	SetCopied(ctx context.Context, serviceID, note string, now time.Time) error
+	// AddOldMove records that apps move over from the other platform on a
+	// node, of which there is one at a time, and SaveOldMove how that goes.
+	// OldMoves are a node's, newest first; with no node, all that go on.
+	AddOldMove(ctx context.Context, m OldMove) (OldMove, error)
+	SaveOldMove(ctx context.Context, m OldMove) error
+	OldMoves(ctx context.Context, nodeID string) ([]OldMove, error)
 	Tunnels(ctx context.Context) ([]Tunnel, error)
 	AddTunnel(ctx context.Context, t Tunnel) error
 	RemoveTunnel(ctx context.Context, nodeID string) error
@@ -543,6 +561,15 @@ type Store interface {
 	// SetNodeDashboard stores the domain a server serves the dashboard at.
 	SetNodeDashboard(ctx context.Context, nodeID, domain string) error
 	Dashboards(ctx context.Context) (map[string]string, error)
+	// PanelAddresses are the dashboard's domains besides the one it was
+	// installed with.
+	PanelAddresses(ctx context.Context) ([]PanelAddress, error)
+	AddPanelAddress(ctx context.Context, domain string, now time.Time) error
+	SetMainPanelAddress(ctx context.Context, domain string) error
+	// PromotePanelAddress makes a domain that waits to be the main one that,
+	// and reports whether it still waited.
+	PromotePanelAddress(ctx context.Context, domain string) (bool, error)
+	DeletePanelAddress(ctx context.Context, domain string) error
 	// SetDomainRules replaces the redirects, basic auth and response headers
 	// of a domain of a service in project.
 	SetDomainRules(ctx context.Context, project, host string, rules EdgeRules, now time.Time) (Service, Change, error)
@@ -577,7 +604,7 @@ type Store interface {
 	// GetShared returns the variables every service of an environment can
 	// refer to; SetShared changes them, and deploys the services that do.
 	// SharedService has them as a service would, with the secrets' values: it
-	// never leaves slipd but in an export that asks for secrets.
+	// never leaves dokd but in an export that asks for secrets.
 	SharedService(ctx context.Context, project, env string) (Service, error)
 	GetShared(ctx context.Context, project, env string) (SharedVariables, error)
 	SetShared(ctx context.Context, project, env string, change EnvChange, now time.Time) (SharedVariables, Change, error)
@@ -677,6 +704,10 @@ type Store interface {
 	SetPreDeployRunner(ctx context.Context, serviceID string, number int, from, to string, replica int) (bool, error)
 	// GetPreDeployLog returns what a deploy's pre-deploy command did.
 	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (PreDeployLog, error)
+	// SaveDeployOutput keeps what the container of a failed deploy wrote, and
+	// GetDeployOutput returns it.
+	SaveDeployOutput(ctx context.Context, serviceID string, number int, output string) error
+	GetDeployOutput(ctx context.Context, project, env, name string, number int) (DeployOutput, error)
 	// SetPreDeploy sets or, with nil, removes a service's pre-deploy command
 	// and deploys the change.
 	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy, now time.Time) (Service, Change, error)
@@ -716,8 +747,10 @@ type Store interface {
 	ServiceByDeployLink(ctx context.Context, linkID string) (Service, DeployLink, error)
 	// DeployLinkUsed notes that a link deployed its service.
 	DeployLinkUsed(ctx context.Context, linkID string, now time.Time) error
-	// GitToken returns a service's git token, or "".
-	GitToken(ctx context.Context, serviceID string) (string, error)
+	// GitToken returns a service's git token for the repository it is built
+	// from, or "". A token goes to no other repository than the one it was
+	// given for, also when that changed a moment ago.
+	GitToken(ctx context.Context, serviceID, repository string) (string, error)
 	// Webhook returns a service's webhook ID and secret.
 	Webhook(ctx context.Context, serviceID string) (id, secret string, err error)
 	// ServiceByWebhook returns the service built from git with a webhook ID,
@@ -741,20 +774,28 @@ type Store interface {
 	SetBuildTimeout(ctx context.Context, project, env, name string, timeout time.Duration, now time.Time) (Service, error)
 	// BuildForDeploy returns the build that made a deploy.
 	BuildForDeploy(ctx context.Context, serviceID string, deploy int) (Build, error)
+	// SupersededBuilds returns the builds whose deploys a deploy took the
+	// place of before they were done.
+	SupersededBuilds(ctx context.Context, serviceID string, deploy int) ([]Build, error)
+	// BuildGitHubDeployment returns the GitHub deployment recorded for a
+	// build, or 0.
+	BuildGitHubDeployment(ctx context.Context, serviceID string, number int) (int64, error)
 	// ActiveBuilds returns the running and the oldest queued builds of a
 	// node, MaxJobsSent at most.
 	ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error)
-	// BuildNodes returns the builder that made each of images that Slipway
+	// BuildNodes returns the builder that made each of images that DokForge
 	// built, by image. Images without a known builder are left out.
 	BuildNodes(ctx context.Context, images []string) (map[string]string, error)
 	// RegistryKeep returns the images built on a builder that services use
 	// now, which its registry keeps past retention.
 	RegistryKeep(ctx context.Context, nodeID string) ([]string, error)
+	// WorkloadNames returns the workload of every service.
+	WorkloadNames(ctx context.Context) ([]string, error)
 	// RecentDeployImages returns the images of the services' newest deploys
 	// and of their last KeepDeploys that succeeded.
 	RecentDeployImages(ctx context.Context, serviceIDs []string) ([]string, error)
 	// DeployedImages returns the images deploys have named, besides those
-	// Slipway built: the MaxKnownImages newest.
+	// DokForge built: the MaxKnownImages newest.
 	DeployedImages(ctx context.Context) ([]string, error)
 	// PruneDeployedImages forgets images that no service has used for
 	// ForgetImages.
@@ -782,7 +823,7 @@ type Store interface {
 	// FinishDiagnosis records how a running diagnosis ended.
 	FinishDiagnosis(ctx context.Context, project, env, name string, number int, out DiagnosisOutcome, now time.Time) error
 	// FailStaleDiagnoses fails running diagnoses created before a time,
-	// which slipd stopped before finishing.
+	// which dokd stopped before finishing.
 	FailStaleDiagnoses(ctx context.Context, before, now time.Time) (int, error)
 	// ListDiagnoses returns a service's diagnoses, newest first, without
 	// their prompts.
@@ -889,7 +930,10 @@ type Store interface {
 	// it up.
 	AlertFailed(ctx context.Context, delivery int64, reason string, next *time.Time) error
 	// ListAlerts returns firing alerts, then resolved ones, newest first.
-	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
+	// Unless projects is nil, those of other projects are left out: see
+	// User.OnlyProjects. One without a project, about a server, is for
+	// everyone.
+	ListAlerts(ctx context.Context, firingOnly bool, projects []string, limit int) ([]Alert, error)
 	// PruneHistory removes old logs, builds, deploys, diagnoses and plans,
 	// and returns how many of each, by name.
 	PruneHistory(ctx context.Context, now time.Time) (map[string]int64, error)
@@ -924,7 +968,7 @@ type Store interface {
 	// RecordPush records that a device's push service took a message, or why
 	// it did not, and whether the device's address is gone.
 	RecordPush(ctx context.Context, id string, at time.Time, failed string, gone bool) error
-	// PushKey returns the key pair push services know this Slipway by, and
+	// PushKey returns the key pair push services know this DokForge by, and
 	// keeps the one it is given by make the first time.
 	PushKey(ctx context.Context, make func() (PushKey, error)) (PushKey, error)
 	// InboxRead returns what a member has read of their inbox.
@@ -1023,7 +1067,7 @@ type Store interface {
 	AIPolicies(ctx context.Context) ([]AIPolicy, error)
 	AddAIPolicy(ctx context.Context, p AIPolicy, now time.Time) (AIPolicy, error)
 	DeleteAIPolicy(ctx context.Context, id int64) error
-	// TemplateCatalogues lists the community catalogues, Slipway's first;
+	// TemplateCatalogues lists the community catalogues, DokForge's first;
 	// TemplateCatalogue returns one.
 	TemplateCatalogues(ctx context.Context) ([]TemplateCatalogue, error)
 	TemplateCatalogue(ctx context.Context, id string) (TemplateCatalogue, error)
@@ -1276,15 +1320,15 @@ type Store interface {
 	// ErrNotFound if none does.
 	GitConnectionFor(ctx context.Context, repository string) (GitConnection, error)
 	// DeleteGitConnection forgets a connection and returns the webhooks
-	// Slipway added through it.
+	// DokForge added through it.
 	DeleteGitConnection(ctx context.Context, id string) ([]ConnectionHook, error)
-	// ConnectionHook returns the webhook Slipway added to a repository
+	// ConnectionHook returns the webhook DokForge added to a repository
 	// through a connection; ErrNotFound if there is none.
 	ConnectionHook(ctx context.Context, connectionID, repository string) (ConnectionHook, error)
 	// GitRepositories lists the repositories services and stacks are built
 	// from, each once whatever its case.
 	GitRepositories(ctx context.Context) ([]string, error)
-	// SaveConnectionHook records a webhook Slipway added.
+	// SaveConnectionHook records a webhook DokForge added.
 	SaveConnectionHook(ctx context.Context, h ConnectionHook) error
 
 	// UpdateBuild records what a node reported about a build of one of its

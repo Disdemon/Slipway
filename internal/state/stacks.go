@@ -12,18 +12,18 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Stack is a Compose file or a slipway.toml deployed into an environment:
-// each of its services is a Slipway service the stack made. See
-// docs/adr/0019-compose.md and docs/adr/0020-slipway-toml.md.
+// Stack is a Compose file or a dokforge.toml deployed into an environment:
+// each of its services is a DokForge service the stack made. See
+// docs/adr/0019-compose.md and docs/adr/0020-dokforge-toml.md.
 type Stack struct {
 	ID          string `json:"id"`
 	Project     string `json:"project"`
 	Environment string `json:"environment"`
 	Name        string `json:"name"`
-	// Kind is the file's format: StackCompose or StackSlipway.
+	// Kind is the file's format: StackCompose or StackDokForge.
 	Kind string    `json:"kind"`
 	Git  *StackGit `json:"git,omitempty"`
-	// Uploads name, for a slipway.toml applied with slip up, the source
+	// Uploads name, for a dokforge.toml applied with dok up, the source
 	// uploaded for each service it builds from a folder.
 	Uploads map[string]string `json:"uploads,omitempty"`
 	// Content is the file as last applied; Commit is where it came from.
@@ -36,9 +36,9 @@ type Stack struct {
 	// Template is what the file was made from, for an app deployed from a
 	// template whose file nobody replaced since.
 	Template *StackTemplate `json:"template,omitempty"`
-	// Services are the Slipway services the file makes.
+	// Services are the DokForge services the file makes.
 	Services []string `json:"services"`
-	// Warnings name what the file has that Slipway left out; Error is why
+	// Warnings name what the file has that DokForge left out; Error is why
 	// the last apply failed, if it did.
 	Warnings  []string  `json:"warnings"`
 	Error     string    `json:"error,omitempty"`
@@ -51,21 +51,21 @@ type StackGit struct {
 	Repository string `json:"repository"`
 	Branch     string `json:"branch,omitempty"`
 	// Path is the file in the repository; empty means, at the root, the
-	// first of ComposeFileNames, or slipway.toml for a slipway.toml.
+	// first of ComposeFileNames, or dokforge.toml for a dokforge.toml.
 	Path string `json:"path,omitempty"`
 }
 
 // Stack kinds.
 const (
-	StackCompose = "compose"
-	StackSlipway = "slipway"
+	StackCompose  = "compose"
+	StackDokForge = "dokforge"
 )
 
 // StackKindOf is the kind of a stack's file, by its name: a .toml file is
-// a slipway.toml.
+// a dokforge.toml.
 func StackKindOf(file string) string {
 	if strings.HasSuffix(strings.ToLower(file), ".toml") {
-		return StackSlipway
+		return StackDokForge
 	}
 	return StackCompose
 }
@@ -229,8 +229,8 @@ func (s *PostgresStore) PutStack(ctx context.Context, st Stack, now time.Time) (
 	if st.Kind == "" {
 		st.Kind = StackCompose
 	}
-	if st.Kind != StackCompose && st.Kind != StackSlipway {
-		return st, kindError(ErrInvalid, fmt.Errorf("stack kind %q is not %s or %s", st.Kind, StackCompose, StackSlipway))
+	if st.Kind != StackCompose && st.Kind != StackDokForge {
+		return st, kindError(ErrInvalid, fmt.Errorf("stack kind %q is not %s or %s", st.Kind, StackCompose, StackDokForge))
 	}
 	if st.Uploads == nil {
 		st.Uploads = map[string]string{}

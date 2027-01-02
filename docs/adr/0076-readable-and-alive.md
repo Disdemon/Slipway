@@ -18,7 +18,7 @@ which they mean, not how large it is. The grays for secondary text are lighter
 in dark mode and darker in light mode: at least 5.3 to 1 on
 pages, panels and raised surfaces.
 
-**What a build does.** `slipd` reads it from the end of the build's log, which
+**What a build does.** `dokd` reads it from the end of the build's log, which
 agents already send while a build runs: the last BuildKit step that wrote
 something and is not done, in words (`npm ci`, "Copying files", "Storing the
 image"). It is `build.progress` in a service's view, only while it runs. The
@@ -33,7 +33,7 @@ whole would be made up. The bar on a card only says that something moves.
 a minute, over the last five minutes that are complete, and the share that
 fails from 5% on. Dashes flow into the card, faster with more requests. It
 uses the counts of ADR-073 and asks again every half minute while the page is
-visible. Lines between services do not move: Slipway does not measure what
+visible. Lines between services do not move: DokForge does not measure what
 services ask each other, and would only be guessing.
 
 **Trouble.** The map names what is wrong at its top, each name a link, and

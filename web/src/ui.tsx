@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu as BaseMenu } from '@base-ui/react/menu'
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
@@ -59,9 +59,9 @@ export function Card({ title, actions, children, className = '' }: {
   return (
     <section className={`card rounded-xl border border-line bg-panel ${className}`}>
       {(title || actions) && (
-        <header className="flex min-h-12 items-center justify-between gap-4 border-b border-line px-5 py-2.5">
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-5 py-2.5">
           <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
-          <div className="flex items-center gap-2">{actions}</div>
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </header>
       )}
       {children}
@@ -76,9 +76,9 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 }
 
 export function Button({ variant = 'secondary', size = 'md', busy, className = '', children, disabled, ...rest }: ButtonProps) {
-  // The one thing to do next is teal everywhere; primary and accent are the
-  // same button.
-  const main = 'bg-accent text-accent-ink hover:brightness-110 shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]'
+  // The one thing to do next is the filled button everywhere; primary and
+  // accent are the same button.
+  const main = 'bg-accent text-accent-ink hover:bg-accent/85 shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]'
   const styles = {
     primary: main,
     accent: main,
@@ -332,7 +332,7 @@ export function duration(from?: string, to?: string): string {
   return text(Math.floor(s / 86400), 'd', Math.floor((s % 86400) / 3600), 'h')
 }
 
-// localTimes writes the times in one of slipd's messages, which are in UTC,
+// localTimes writes the times in one of dokd's messages, which are in UTC,
 // as this browser's.
 export const localTimes = (text: string) =>
   text.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g, (t) => dayClock(t))
@@ -348,8 +348,37 @@ export function Time({ iso }: { iso?: string | null }) {
   return <time dateTime={iso} title={exact(iso)}>{ago(iso)}</time>
 }
 
-// overlayOpen reports whether a dialog or a menu has the keyboard.
-export const overlayOpen = () => !!document.querySelector('[role=dialog], [role=menu]')
+// overlayOpen reports whether a dialog or a menu has the keyboard, other than
+// but.
+export const overlayOpen = (but?: Element | null) => [...document.querySelectorAll('[role=dialog], [role=menu]')].some((e) => e !== but)
+
+// useOpener gives the focus back to what had it when a dialog opened, once the
+// dialog is gone. If that is gone too it goes to the button of the menu it was
+// in, or to what opened the dialog before it. It is read while rendering, as a
+// field with autoFocus has the focus already when effects run. It gives a ref
+// for the dialog.
+let openers: Element[] = []
+function useOpener() {
+  const [list] = useState(() => {
+    const from = document.activeElement
+    const menu = from?.closest('[role=menu]')
+    const button = menu?.id ? document.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`) : null
+    openers = [from, button, ...(from?.closest('[role=dialog]') ? openers : [])].filter((e): e is Element => !!e && e !== document.body)
+    return openers
+  })
+  const box = useRef<Element>(null)
+  useLayoutEffect(() => () => queueMicrotask(() => {
+    if (box.current?.isConnected) return
+    const to = list.find((e): e is HTMLElement => e instanceof HTMLElement && e.isConnected)
+    // What took its place, such as the next dialog, has the focus and keeps it.
+    if (document.activeElement && document.activeElement !== document.body) return
+    const others = [...document.querySelectorAll('[role=dialog]')]
+    if (to && (!others.length || others.some((e) => e.contains(to)))) to.focus({ preventScroll: true })
+  }), [list])
+  return (e: Element | null) => {
+    if (e) box.current = e
+  }
+}
 
 // Overlay is a box over the page, with everything behind it out of reach.
 export function Overlay({ children, onClose, focus, label, className }: {
@@ -360,12 +389,13 @@ export function Overlay({ children, onClose, focus, label, className }: {
   label?: string
   className: string
 }) {
+  const box = useOpener()
   return (
     <Dialog.Root open onOpenChange={(open, e) => !open && onClose(e)}>
       <Dialog.Portal>
         <Dialog.Backdrop forceRender className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Viewport className="fixed inset-0 z-50 flex justify-center overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <Dialog.Popup aria-label={label} initialFocus={() => focus() ?? true}
+          <Dialog.Popup ref={box} aria-label={label} initialFocus={() => focus() ?? true} finalFocus={false}
             className={`pop-in h-fit max-h-full w-full overflow-y-auto border border-line-strong bg-panel text-zinc-100 shadow-2xl shadow-black/60 outline-none ${className}`}>
             {children}
           </Dialog.Popup>
@@ -376,21 +406,26 @@ export function Overlay({ children, onClose, focus, label, className }: {
 }
 
 // Modal is a dialog over the page. Escape or a click outside closes it, but
-// a slip of the mouse does not throw away what somebody typed. With keep it
-// shows what is not shown again, and only its own button closes it.
-export function Modal({ title, children, onClose, wide, keep }: { title: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean; keep?: boolean }) {
+// a dok of the mouse does not throw away what somebody typed. With keep it
+// shows what is not shown again, and only its own button closes it. onBack goes
+// to the dialog before it.
+export function Modal({ title, children, onClose, onBack, wide, keep }: { title: ReactNode; children: ReactNode; onClose: () => void; onBack?: () => void; wide?: boolean; keep?: boolean }) {
   const body = useRef<HTMLDivElement>(null)
   const typed = useRef(false)
   const [at] = useState(here)
   useUnsaved(!!keep, { at, what: 'what is shown here now, as it is not shown again' })
   return (
-    <Overlay className={`my-auto rounded-2xl ${wide ? 'max-w-xl' : 'max-w-md'}`}
+    // What is in a wide one comes and goes, so its top stays where it is.
+    <Overlay className={`rounded-2xl ${wide ? 'mb-auto max-w-xl sm:mt-[min(10vh,5rem)] sm:max-h-[calc(100%-min(10vh,5rem))]' : 'my-auto max-w-md'}`}
       onClose={(e) => (keep || (e.reason === 'outside-press' && typed.current) ? e.cancel() : onClose())}
       // The body's first field, or a button marked data-autofocus, is a better
       // start than the close button.
       focus={() => body.current?.querySelector<HTMLElement>('[data-autofocus]') ?? body.current?.querySelector<HTMLElement>('input:not([type=radio]), textarea, select, input')}>
       <div className="flex items-center justify-between px-6 pb-1 pt-5">
-        <Dialog.Title className="text-lg font-semibold tracking-tight">{title}</Dialog.Title>
+        <div className="flex min-w-0 items-center gap-1">
+          {onBack && <button type="button" aria-label="Back" title="Back" onClick={onBack} className="-ml-2 rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="arrow" className="size-4 rotate-180" /></button>}
+          <Dialog.Title className="min-w-0 text-lg font-semibold tracking-tight">{title}</Dialog.Title>
+        </div>
         {!keep && <Dialog.Close aria-label="Close" className="rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="x" /></Dialog.Close>}
       </div>
       <div ref={body} onInput={() => { typed.current = true }} className="px-6 pb-6 pt-4">{children}</div>
@@ -478,7 +513,7 @@ export function Loading({ rows = 3, className = 'p-6' }: { rows?: number; classN
 }
 
 type Toast = { text: string; kind: 'done' | 'note' | 'failed' }
-const say = (detail: Toast) => void window.dispatchEvent(new CustomEvent('slipway:toast', { detail }))
+const say = (detail: Toast) => void window.dispatchEvent(new CustomEvent('dokforge:toast', { detail }))
 
 // toast says in the corner that something was done, for a few seconds.
 export const toast = (text: string) => say({ text, kind: 'done' })
@@ -498,8 +533,8 @@ export function Toaster() {
       setList((l) => [...l.filter((x) => x.text !== t.text).slice(-2), t])
       window.setTimeout(() => drop(t.id), t.kind === 'failed' ? 12_000 : 3500)
     }
-    window.addEventListener('slipway:toast', on)
-    return () => window.removeEventListener('slipway:toast', on)
+    window.addEventListener('dokforge:toast', on)
+    return () => window.removeEventListener('dokforge:toast', on)
   }, [])
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar)+1.25rem)] z-50 flex flex-col items-center gap-2 px-4">
@@ -516,25 +551,35 @@ export function Toaster() {
 
 export const shortCommit = (c?: string) => (c ? c.slice(0, 7) : '')
 
-// Mark is the Bow wave (site/public/favicon.svg).
+// Mark is the Stacked D (site/public/favicon.svg): three containers, the lowest
+// fresh from the forge.
 export function Mark() {
   return (
     <svg viewBox="0 0 64 64" className="size-7 shrink-0" aria-hidden>
       <defs>
-        <linearGradient id="slipway-mark" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2dd4bf" />
-          <stop offset="1" stopColor="#0f766e" />
+        <linearGradient id="mark-tile" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#2b2723" />
+          <stop offset="1" stopColor="#151210" />
         </linearGradient>
+        <linearGradient id="mark-hot" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fdba3b" />
+          <stop offset=".5" stopColor="#f9731a" />
+          <stop offset="1" stopColor="#dc2c1b" />
+        </linearGradient>
+        <clipPath id="mark-d"><path d="M17 12h14a20 20 0 0 1 0 40H17a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z" /></clipPath>
       </defs>
-      <rect width="64" height="64" rx="15" fill="url(#slipway-mark)" />
-      <path d="M10 44C27 45 42 36 53 12c3 25-10 38-33 39z" fill="#fff" />
-      <path d="M10 53.5h20M16 58.5h12" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".75" />
+      <rect width="64" height="64" rx="15" fill="url(#mark-tile)" />
+      <g clipPath="url(#mark-d)">
+        <path d="M14 12h38v11.3H14z" fill="#fff" />
+        <path d="M14 26.35h38v11.3H14z" fill="#a8a5a2" />
+        <path d="M14 40.7h38V52H14z" fill="url(#mark-hot)" />
+      </g>
     </svg>
   )
 }
 
 // Icons, drawn on a 24px grid with a 1.75 stroke.
-const paths: Record<string, ReactNode> = {
+const paths = {
   home: <><path d="M4 10.5 12 4l8 6.500V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" /><path d="M9.500 20v-6h5v6" /></>,
   alert: <><path d="M12 4 2.8 19.5h18.4Z" /><path d="M12 10v4.5M12 17v.01" /></>,
   box: <><path d="M21 8 12 3 3 8v8l9 5 9-5Z" /><path d="m3 8 9 5 9-5M12 13v8" /></>,
@@ -549,6 +594,7 @@ const paths: Record<string, ReactNode> = {
   arrow: <path d="M4.5 12h15M13.5 6l6 6-6 6" />,
   swap: <path d="M4.5 8.5h14M15 5l3.5 3.5L15 12M19.5 15.5h-14M9 12l-3.5 3.5L9 19" />,
   chevron: <path d="m7 10 5 5 5-5" />,
+  up: <path d="m7 14 5-5 5 5" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>,
   layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></>,
@@ -594,7 +640,7 @@ const paths: Record<string, ReactNode> = {
   pulse: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />,
   keyboard: <><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14h8" /></>,
   terminal: <><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5" /></>,
-}
+} satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof paths
 
@@ -629,6 +675,38 @@ export function CopyButton({ text, label = 'Copy', size = 'sm', variant = 'ghost
       window.setTimeout(() => setDone(''), there ? 1200 : 4000)
     }}>{done || label}</Button>
   )
+}
+
+// IconButton is a small one in a row of them, named by its tooltip.
+export function IconButton({ label, icon, onClick, active }: { label: string; icon: IconName; onClick: () => void; active?: boolean }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick}
+      className={`shrink-0 rounded-md p-1.5 hover:bg-hover ${active ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-100'}`}>
+      <Icon name={icon} className="size-3.5" />
+    </button>
+  )
+}
+
+// CopyIcon is a CopyButton as small as that.
+export function CopyIcon({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <IconButton label={done ? 'Copied' : label} icon={done ? 'check' : 'copy'} onClick={async () => {
+      if (!await copy(text)) return toastError(notCopied)
+      setDone(true)
+      window.setTimeout(() => setDone(false), 1200)
+    }} />
+  )
+}
+
+// saveText saves text as a file in the browser.
+export function saveText(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name.split('/').at(-1) ?? name
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 // typing reports whether a key press goes into a field: the code editor's is

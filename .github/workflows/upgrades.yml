@@ -35,11 +35,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # v0.1.0 is left out: its installer cannot share ports, and GitHub's
-          # runners have something on 443. Its database is that of v0.1.1.
+          # Up to v0.5.0 it was called Slipway, and nothing upgrades from that.
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
             --jq '.[] | select((.draft or .prerelease) | not) | .tag_name' |
-            grep -vx v0.1.0 | sort -V >releases
+            { grep -vE '^v0\.[0-5]\.' || true; } | sort -V >releases
           {
             echo "all=$(jq -R . releases | jq -cs .)"
             echo "newest=$(tail -n 1 releases)"
@@ -48,6 +47,7 @@ jobs:
 
   from:
     needs: releases
+    if: needs.releases.outputs.all != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -63,8 +63,8 @@ jobs:
       - name: Build the binaries, as a release newer than any
         run: |
           mkdir -p dist-next
-          for c in slipd slip-agent; do
-            CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/Slipway/internal/version.Version=v99.0.0-test" \
+          for c in dokd dok-agent; do
+            CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/DokForge/internal/version.Version=v99.0.0-test" \
               -o "dist-next/$c-linux-amd64" "./cmd/$c"
           done
           (cd dist-next && sha256sum -- * >SHA256SUMS)
@@ -73,10 +73,11 @@ jobs:
       - name: Upgrade it
         env:
           RELEASE: ${{ matrix.release }}
-        run: sudo deploy/test-upgrade.sh dist-next "$RELEASE"
+        run: sudo --preserve-env=GITHUB_REPOSITORY deploy/test-upgrade.sh dist-next "$RELEASE"
 
   signed:
     needs: releases
+    if: needs.releases.outputs.before != needs.releases.outputs.newest
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -87,4 +88,4 @@ jobs:
         env:
           FROM: ${{ needs.releases.outputs.before }}
           TO: ${{ needs.releases.outputs.newest }}
-        run: sudo deploy/test-signed-upgrade.sh "$FROM" "$TO"
+        run: sudo --preserve-env=GITHUB_REPOSITORY deploy/test-signed-upgrade.sh "$FROM" "$TO"

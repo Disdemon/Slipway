@@ -9,25 +9,25 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/cron"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/cron"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Pre-deploy commands run in a container of their own, started by one pass
 // and looked at by the next ones, so a long command holds up nothing else on
-// the server. The container stays until slipd has heard how it ended, which
+// the server. The container stays until dokd has heard how it ended, which
 // is how an agent restart does not run it twice. See
 // docs/adr/0048-pre-deploy-command.md.
 
 // Labels on a pre-deploy command's container. It has no LabelWorkload or
 // LabelManaged, so nothing takes it for the service's own.
 const (
-	LabelPreDeploy         = "slipway.pre-deploy"
-	LabelPreDeployWorkload = "slipway.pre-deploy.workload"
-	LabelPreDeployDeploy   = "slipway.pre-deploy.deploy"
-	LabelPreDeployTimeout  = "slipway.pre-deploy.timeout"
+	LabelPreDeploy         = "dokforge.pre-deploy"
+	LabelPreDeployWorkload = "dokforge.pre-deploy.workload"
+	LabelPreDeployDeploy   = "dokforge.pre-deploy.deploy"
+	LabelPreDeployTimeout  = "dokforge.pre-deploy.timeout"
 )
 
 // ImageInspector reads an image's entrypoint and variables. *docker.Client
@@ -77,7 +77,7 @@ func (w *Workloads) preDeploy(ctx context.Context, spec workload.Spec, deploy ui
 			return st
 		}
 	}
-	// Once a start has been reported as failed, slipd ends the deploy: a
+	// Once a start has been reported as failed, dokd ends the deploy: a
 	// later pass must not run the command after all.
 	couldNotStart := func(err error) *agentv1.PreDeployStatus {
 		if ctx.Err() != nil {
@@ -207,7 +207,7 @@ func (w *Workloads) startPreDeploy(ctx context.Context, spec workload.Spec, depl
 		LabelPreDeployDeploy:   strconv.FormatUint(deploy, 10),
 		LabelPreDeployTimeout:  strconv.Itoa(spec.PreDeployTimeout()),
 	}
-	name := "slipway-" + spec.Name + "-pre-deploy-" + strconv.FormatUint(deploy, 10)
+	name := "dokforge-" + spec.Name + "-pre-deploy-" + strconv.FormatUint(deploy, 10)
 	id, err := w.Runtime.CreateContainer(ctx, name, cfg)
 	if err != nil {
 		return "", err
@@ -262,7 +262,7 @@ func (w *Workloads) watch(ctx context.Context, id string, deadline time.Time) {
 }
 
 // cleanPreDeploys removes pre-deploy containers that are over: all but the
-// one of the deploy slipd still asks this node about. One still running is
+// one of the deploy dokd still asks this node about. One still running is
 // left to finish within its timeout, whether its deploy was superseded or its
 // workload moved away: a migration stopped halfway is worse than a late one.
 func (w *Workloads) cleanPreDeploys(ctx context.Context, d Desired, runs map[string][]docker.Container) error {

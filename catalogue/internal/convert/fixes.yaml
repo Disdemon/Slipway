@@ -41,8 +41,8 @@ docmost: # must be smtp or postmark, or not there
   docmost:
     environment: {MAIL_DRIVER: null}
 
-# These three stream the changes of their Postgres, which Slipway's own does
-# not write down. The same Postgres in an image Slipway runs as it is.
+# These three stream the changes of their Postgres, which DokForge's own does
+# not write down. The same Postgres in an image DokForge runs as it is.
 electricsql:
   postgres:
     image: pgvector/pgvector:pg16

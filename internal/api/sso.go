@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"html/template"
@@ -9,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // SSOAuthenticator signs people in with single sign-on and passkeys
@@ -27,6 +28,7 @@ type SSOAuthenticator interface {
 	BeginPasskeyLogin(base string, c auth.Client) (auth.PasskeyChallenge, error)
 	FinishPasskeyLogin(ctx context.Context, a auth.PasskeyAnswer, base string, c auth.Client) (auth.NewSession, error)
 	BeginSecondFactorPasskey(ctx context.Context, e *auth.SecondFactorError, base string) (auth.PasskeyChallenge, error)
+	PasskeyHome(ctx context.Context, e *auth.SecondFactorError, urls []string) string
 	LoginWithPasskey(ctx context.Context, email, password string, a auth.PasskeyAnswer, base string, c auth.Client) (auth.NewSession, error)
 	BeginPasskeyRegistration(ctx context.Context, u state.User, base string) (auth.PasskeyChallenge, error)
 	FinishPasskeyRegistration(ctx context.Context, u state.User, a auth.PasskeyAnswer, name, base string) (state.Passkey, error)
@@ -37,13 +39,18 @@ type SSOAuthenticator interface {
 // ssoCookie keeps which sign-in at a provider this browser began. It is
 // Lax, unlike the session cookie, because the provider sends the browser
 // back from another site.
-const ssoCookie = "slipway_sso"
+const ssoCookie = "dokforge_sso"
 
-// base is the dashboard's URL: --public-url, or else this request's own
-// scheme and host.
+// base is the dashboard's URL: the address this request came to, if it is one
+// of its own, or else the main one. Without any, it is this request's own scheme
+// and host.
+//
+// Passkeys belong to the name they were made at, and a provider sends people
+// back to the addresses it was told of. So whoever can sign in at one address
+// still can there when another becomes the main one.
 func (s *server) base(r *http.Request) string {
-	if s.publicURL != "" {
-		return s.publicURL
+	if u := cmp.Or(s.cp.OwnURL(r.Host), s.cp.PublicURL(), s.publicURL); u != "" {
+		return u
 	}
 	scheme := "http"
 	if secureRequest(r) {
@@ -115,7 +122,7 @@ func (s *server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	if e := q.Get("error"); e != "" {
 		msg := "the sign-in was cancelled"
 		if e != "access_denied" {
-			msg = "the provider refused the sign-in: " + truncate(e+" "+q.Get("error_description"), 200)
+			msg = "the provider refused the sign-in: " + strings.TrimSpace(cut(e+" "+q.Get("error_description"), 200))
 		}
 		s.ssoPage(w, http.StatusUnauthorized, "", msg)
 		return
@@ -150,13 +157,6 @@ func (s *server) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	s.ssoPage(w, http.StatusOK, next, "")
 }
 
-func truncate(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return strings.TrimSpace(s)
-}
-
 // ssoMessage is what the sign-in page says when single sign-on fails.
 func ssoMessage(err error) string {
 	switch {
@@ -165,14 +165,14 @@ func ssoMessage(err error) string {
 	case errors.Is(err, auth.ErrNotMember), errors.Is(err, auth.ErrRateLimited), errors.Is(err, state.ErrConflict):
 		return err.Error()
 	}
-	return "something went wrong; see slipd's log"
+	return "something went wrong; see dokd's log"
 }
 
 var ssoPageTemplate = template.Must(template.New("sso").Parse(`<!doctype html>
 <meta charset="utf-8"><meta name="referrer" content="no-referrer">
 <meta http-equiv="refresh" content="0;url={{.}}">
-<title>Slipway</title>
-<p>Continue to <a href="{{.}}">Slipway</a>.</p>`))
+<title>DokForge</title>
+<p>Continue to <a href="{{.}}">DokForge</a>.</p>`))
 
 // ssoPage moves the browser on to next, or to the sign-in page with a
 // message when msg is set.

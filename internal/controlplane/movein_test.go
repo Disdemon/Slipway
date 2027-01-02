@@ -3,7 +3,9 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -15,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/movein"
-	"github.com/Disdemon/Slipway/internal/movein/moveintest"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/movein"
+	"github.com/Disdemon/DokForge/internal/movein/moveintest"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
 )
 
 func TestMoveIn(t *testing.T) {
@@ -258,6 +260,44 @@ func TestMoveIn(t *testing.T) {
 		}
 	})
 
+	// Whoever closes the page finds all of it made, with what was left out.
+	t.Run("nobody waits", func(t *testing.T) {
+		locked = false
+		survey, err := cp.ReadMoveIn(ctx, MoveInRequest{Platform: "railway", Address: moveintest.Railway(t, "../movein/testdata/railway.json", "the-key").URL, Key: "the-key"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := survey.Projects[0]
+		req := MoveInMake{Project: p.ID, Environment: p.Environments[0].ID, Into: "nobody-waits"}
+		closing, closed := context.WithCancel(ctx)
+		time.AfterFunc(20*time.Millisecond, closed)
+		first, err := cp.MakeMoveIn(closing, survey.ID, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := cp.MakeMoveIn(ctx, survey.ID, req)
+		if err != nil || len(again) != len(first) {
+			t.Fatalf("%+v %v", again, err)
+		}
+		noted := 0
+		for i, r := range again {
+			if first[i].Status != MoveInMade {
+				continue
+			}
+			noted += len(r.Notes)
+			if r.Status != MoveInExists || !slices.Equal(r.Notes, first[i].Notes) || !maps.Equal(r.Domains, first[i].Domains) || r.Service != first[i].Service {
+				t.Errorf("first %+v, then %+v", first[i], r)
+			}
+		}
+		if noted == 0 {
+			t.Error("nothing was left out, so this tests nothing")
+		}
+		// It does not begin for somebody who is gone already.
+		if _, err := cp.MakeMoveIn(closing, survey.ID, MoveInMake{Project: p.ID, Environment: "none"}); !errors.Is(err, context.Canceled) {
+			t.Errorf("it began: %v", err)
+		}
+	})
+
 	now = now.Add(2 * time.Hour)
 	if _, err := cp.MakeMoveIn(ctx, "gone", MoveInMake{}); err == nil || !strings.Contains(err.Error(), "read the old server again") {
 		t.Errorf("%v", err)
@@ -265,7 +305,7 @@ func TestMoveIn(t *testing.T) {
 }
 
 // A domain that works through a wildcard at Cloudflare would be here at once
-// if Slipway made it a record.
+// if DokForge made it a record.
 func TestSwitchesAtOnce(t *testing.T) {
 	h := newCloudflare(t, "n1")
 	h.lookupHost = func(_ context.Context, host string) ([]netip.Addr, error) {
@@ -275,7 +315,7 @@ func TestSwitchesAtOnce(t *testing.T) {
 		return []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nil
 	}
 	if h.switchesAtOnce(t.Context(), "wild.example.com") {
-		t.Error("without a token Slipway makes no records")
+		t.Error("without a token DokForge makes no records")
 	}
 	h.token()
 	for host, want := range map[string]bool{

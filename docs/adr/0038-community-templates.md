@@ -5,7 +5,7 @@ and [ADR-123](0123-templates-between-releases.md)
 
 ## Context
 
-Slipway ships twenty verified templates (ADR-021). CI deploys each one
+DokForge ships twenty verified templates (ADR-021). CI deploys each one
 every week, which keeps the list short. People expect hundreds:
 
 - **Coolify** has about 400 Compose templates in its repository.
@@ -29,17 +29,17 @@ off as tested ones.
 
 **Catalogues.** A catalogue is one `index.json`: a version, a title, and
 for each template its folder's two files (`template.toml` and
-`slipway.toml`), in the format verified templates use.
+`dokforge.toml`), in the format verified templates use.
 - `go run ./catalogue/cmd/build-index` writes `index.json` from a folder of
   templates.
-- Slipway's own catalogue is `catalogue/` in this repository, fetched from
+- DokForge's own catalogue is `catalogue/` in this repository, fetched from
   `raw.githubusercontent.com`. It can be turned off but not removed or
   pointed elsewhere.
 - Admins add other catalogues by https URL, with an optional bearer token
   (sealed like every other secret) for a private one.
 - Catalogues are stored in `template_catalogues`, managed with
   `/api/v1/template-catalogues`, **Settings → Template catalogues**, or
-  `slip templates catalogues`, and audited.
+  `dok templates catalogues`, and audited.
 
 **The default catalogue is seeded from Coolify's.**
 `catalogue/cmd/import-coolify` converts Coolify's Compose templates
@@ -47,19 +47,19 @@ for each template its folder's two files (`template.toml` and
 - `SERVICE_URL_*` / `SERVICE_FQDN_*` become domain inputs.
 - `SERVICE_PASSWORD_*` and similar become `[generate]` secrets, read by
   other services through `${{svc.KEY}}`.
-- Database images become databases Slipway manages and backs up, and other
-  services reach them through `SLIPWAY_PRIVATE_HOST` references.
+- Database images become databases DokForge manages and backs up, and other
+  services reach them through `DOKFORGE_PRIVATE_HOST` references.
 - Required variables become inputs. Unset optional ones are left for the
   Variables tab.
 - A template is left out, with the reason in `catalogue/import-report.md`,
   if it:
-  - needs what Slipway does not do (the Docker socket, bind mounts, host
+  - needs what DokForge does not do (the Docker socket, bind mounts, host
     ports, privileged mode, `entrypoint`);
   - is marked ignored in Coolify;
-  - is one Slipway already has a verified template of.
+  - is one DokForge already has a verified template of.
 - About 180 of Coolify's 400 convert.
 
-**Fetching.** slipd fetches each enabled catalogue when it starts, every
+**Fetching.** dokd fetches each enabled catalogue when it starts, every
 hour after that, and on **Refresh**.
 - https only, 30-second timeout, 16 MiB at most, at most 2,000 templates.
 - `If-None-Match` with the last ETag.
@@ -75,10 +75,10 @@ hour after that, and on **Refresh**.
 - The gallery list leaves out community templates' files.
 - Opening one fetches it and shows a warning: which catalogue it is from,
   where it came from, and its images, volumes and the ports its domains
-  route to. Its `slipway.toml` is shown open, and the button reads
+  route to. Its `dokforge.toml` is shown open, and the button reads
   **Deploy untested template**.
-- `slip templates show catalogue/name` prints the same, and
-  `slip templates deploy` takes `--untested` for a community template.
+- `dok templates show catalogue/name` prints the same, and
+  `dok templates deploy` takes `--untested` for a community template.
 - Anyone who may deploy apps may deploy one: choosing the sources is the
   admin's control.
 
@@ -95,7 +95,7 @@ Deploying goes through the same path as a verified template
   match the release.
 - A catalogue runs whatever images it names: adding one means trusting it,
   which the form says.
-- Templates and images in Slipway's catalogue go stale unless the importer
+- Templates and images in DokForge's catalogue go stale unless the importer
   is run again. Renovate does not cover them.
 
 ## Alternatives considered

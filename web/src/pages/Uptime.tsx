@@ -104,7 +104,7 @@ function ChecksTab({ checks, loading, failed, reload }: { checks: UptimeCheck[];
     <>
       <Card title="Checks" actions={deploy && <Button size="sm" variant="accent" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add check</Button>}>
         {checks.length === 0 ? (
-          <Empty>{failed ? 'Not known right now.' : loading ? 'Loading…' : <>No checks yet. Every domain you give a service gets one; add others for addresses Slipway doesn't host.</>}</Empty>
+          <Empty>{failed ? 'Not known right now.' : loading ? 'Loading…' : <>No checks yet. Every domain you give a service gets one; add others for addresses DokForge doesn't host.</>}</Empty>
         ) : (
           <ul className="divide-y divide-line">
             {sorted.map((c) => (
@@ -371,7 +371,7 @@ function PagesTab({ checks }: { checks: UptimeCheck[] }) {
 function PageEditor({ page, checks, onClose, onSaved }: { page?: StatusPage; checks: UptimeCheck[]; onClose: () => void; onSaved: () => void }) {
   const [was] = useState<StatusPageInput>(() => page
     ? { slug: page.slug, title: page.title, domain: page.domain ?? '', description: page.description ?? '', logo_url: page.logo_url ?? '', accent: page.accent ?? '', groups: page.groups }
-    : { slug: '', title: '', domain: '', description: '', logo_url: '', accent: '#0d9488', groups: [{ name: 'Services', components: [] }] })
+    : { slug: '', title: '', domain: '', description: '', logo_url: '', accent: '#71717a', groups: [{ name: 'Services', components: [] }] })
   const [p, setP] = useState(was)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -404,7 +404,7 @@ function PageEditor({ page, checks, onClose, onSaved }: { page?: StatusPage; che
             <Input value={p.slug} onChange={(e) => set({ slug: e.target.value.toLowerCase() })} placeholder={slugify(p.title) || 'acme'} mono />
           </Field>
         </div>
-        <Field label="Domain" hint={<>Optional. Point its DNS at your Slipway dashboard’s server; Slipway gets the certificate.</>}>
+        <Field label="Domain" hint={<>Optional. Point its DNS at your DokForge dashboard’s server; DokForge gets the certificate.</>}>
           <Input value={p.domain} onChange={(e) => set({ domain: e.target.value.trim().toLowerCase() })} placeholder="status.example.com" mono />
         </Field>
         <Field label="Description"><Input value={p.description} onChange={(e) => set({ description: e.target.value })} placeholder="Optional" /></Field>
@@ -412,7 +412,7 @@ function PageEditor({ page, checks, onClose, onSaved }: { page?: StatusPage; che
           <Field label="Logo URL"><Input value={p.logo_url} onChange={(e) => set({ logo_url: e.target.value.trim() })} placeholder="https://…/logo.svg" mono /></Field>
           <Field label="Accent">
             <div className="flex gap-2">
-              <input type="color" value={p.accent || '#0d9488'} onChange={(e) => set({ accent: e.target.value })} aria-label="Accent colour"
+              <input type="color" value={p.accent || '#71717a'} onChange={(e) => set({ accent: e.target.value })} aria-label="Accent colour"
                 className="h-8 w-9 shrink-0 cursor-pointer rounded border border-line bg-canvas" />
               <Input value={p.accent} onChange={(e) => set({ accent: e.target.value.trim() })} mono />
             </div>
@@ -510,7 +510,7 @@ function IncidentsTab({ incidents, error, loading, checks, reload }: { incidents
       {error && <ErrorNote>{error}</ErrorNote>}
       <Card title="Open" actions={admin && pages.length > 0 && <Button size="sm" variant="accent" onClick={() => setWriting(true)}><Icon name="plus" className="size-3.5" /> Write incident</Button>}>
         {loading ? (error ? <Empty>Not known right now.</Empty> : <Loading rows={2} />) : openList.length === 0
-          ? <div className="flex items-center gap-2 px-5 py-4 text-sm text-zinc-400"><Icon name="check" className="size-4 text-emerald-400" /> No open incidents. Slipway opens one when a check goes down, and closes it when it recovers.</div>
+          ? <div className="flex items-center gap-2 px-5 py-4 text-sm text-zinc-400"><Icon name="check" className="size-4 text-emerald-400" /> No open incidents. DokForge opens one when a check goes down, and closes it when it recovers.</div>
           : <ul className="divide-y divide-line">{openList.map(row)}</ul>}
       </Card>
       {past.length > 0 && <Card title="Resolved, last 90 days"><ul className="divide-y divide-line">{past.map(row)}</ul></Card>}
@@ -606,7 +606,7 @@ function UpdateIncident({ incident, onClose, onDone }: { incident: Incident; onC
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} required
             className="w-full rounded-lg border border-line bg-canvas px-2.5 py-2 text-sm text-zinc-100 outline-none focus:border-accent" />
         </Field>
-        {incident.auto && status === 'resolved' && <p className="text-xs text-zinc-500">If the check is still down, Slipway opens a new incident.</p>}
+        {incident.auto && status === 'resolved' && <p className="text-xs text-zinc-500">If the check is still down, DokForge opens a new incident.</p>}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -639,8 +639,8 @@ function ProbesTab() {
     }
     setBusy(false)
   }
-  const command = made ? `SLIP_PROBE_TOKEN=${made.token} slip --server ${server} probe` : ''
-  const docker = made ? `docker run -d --restart unless-stopped -e SLIP_PROBE_TOKEN=${made.token} ghcr.io/disdemon/slip-probe --server ${server} probe` : ''
+  const command = made ? `DOK_PROBE_TOKEN=${made.token} dok --server ${server} probe` : ''
+  const docker = made ? `docker run -d --restart unless-stopped -e DOK_PROBE_TOKEN=${made.token} ghcr.io/disdemon/dok-probe --server ${server} probe` : ''
   return (
     <>
       <Card title="Probes">
@@ -678,7 +678,7 @@ function ProbesTab() {
               <div className="flex items-start gap-2"><pre className="min-w-0 flex-1 overflow-x-auto rounded-lg bg-canvas p-3 font-mono text-xs text-zinc-200">{docker}</pre><CopyButton text={docker} /></div>
             </div>
             <div className="space-y-1.5">
-              <div className="text-xs font-medium text-zinc-400">With the slip CLI</div>
+              <div className="text-xs font-medium text-zinc-400">With the dok CLI</div>
               <div className="flex items-start gap-2"><pre className="min-w-0 flex-1 overflow-x-auto rounded-lg bg-canvas p-3 font-mono text-xs text-zinc-200">{command}</pre><CopyButton text={command} /></div>
             </div>
             <div className="flex justify-end"><Button variant="accent" onClick={() => setMade(null)}>I saved it</Button></div>

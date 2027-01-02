@@ -1,44 +1,51 @@
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type Service } from '../api'
 import { dropDrafts, useDraft } from '../drafts'
-import { isStorage, plural, privateHost, takesFrom } from '../cluster'
+import { activeMove, isStorage, plural, privateHost, takesFrom } from '../cluster'
 import { Contents } from '../Contents'
-import { readEnv, writeEnv } from '../dotenv'
+import { pastedEnv, readEnv, writeEnv } from '../dotenv'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
-import { CronTab } from './Cron'
 import { AppOverview } from './AppOverview'
-import { DatabaseOverview } from './DatabaseOverview'
-import { AppLink, DatabaseTab, VolumeBackupsTab } from './Database'
-import { DataTab } from './Data'
-import { FilesTab } from './Files'
-import { ConnectList, harmless, ValueInput } from './Connect'
+import { AppLink, DatabaseOverview } from './DatabaseOverview'
+import { ConnectList, ValueInput } from './Connect'
 import { buildKey, Deployments, openBuild } from './Deployments'
 import { DeployLink } from './DeployLink'
-import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
-import { DomainsTab } from './Domains'
+import type { DiagnoseStart } from './Diagnosis'
 import { WakeButton } from './Sleep'
 import { ServiceMetricsTab } from './Metrics'
-import { activeMove, MoveStatus, ServerSection } from './Move'
 import { PanelFrame } from './PanelFrame'
 import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, replaceText, StopFirstEditor, siteText, StorageEditor, TraceEditor, traceText, variablesOf, WaitForEditor, WebsiteEditor } from './ServiceEditors'
-import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
-import { changeOf, formOf, fromText, merge, newRow, scopeOf, unsaved, type Form, type Row, type Saved } from '../variables'
+import { hasOverview as startsWithOverview, tabsOf } from '../find'
+import { changeOf, formOf, fromText, harmless, merge, newRow, paste, scopeOf, unsaved, type Form, type Row, type Saved } from '../variables'
 import { folderOf } from '../website'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
+import { later } from '../later'
 import { useRenewed, useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
-import { needed } from '../needed'
 import { setPrefs, usePrefs } from '../prefs'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { HolesTab, holesText } from './Holes'
-import { Button, Code, Confirm, CopyButton, Empty, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing, Switch } from '../ui'
+import { Button, Code, Confirm, CopyButton, CopyIcon, IconButton, Empty, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem,  Pill, Status, Tabs, toast,  type IconName, type Tone, typing, Switch } from '../ui'
 import { Editor } from '../Editor'
 import { canFollow } from '../traces'
 // The terminal loads only when opened: xterm.js is most of its weight.
-const ShellTab = lazy(() => needed(() => import('./Shell')).then((m) => ({ default: m.ShellTab })))
+// Most visits to a service need none of these.
+const ShellTab = later(() => import('./Shell'), 'ShellTab', true)
+const FilesTab = later(() => import('./Files'), 'FilesTab')
+const DataTab = later(() => import('./Data'), 'DataTab')
+const CronTab = later(() => import('./Cron'), 'CronTab')
+const LogsTab = later(() => import('./Diagnosis'), 'LogsTab')
+const DiagnosisTab = later(() => import('./Diagnosis'), 'DiagnosisTab')
+const DomainsTab = later(() => import('./Domains'), 'DomainsTab')
+const DatabaseTab = later(() => import('./Database'), 'DatabaseTab')
+const VolumeBackupsTab = later(() => import('./Database'), 'VolumeBackupsTab')
+const MoveStatus = later(() => import('./Move'), 'MoveStatus')
+const ServerSection = later(() => import('./Move'), 'ServerSection')
+const Duplicate = later(() => import('./Duplicate'), 'Duplicate')
+const SourceForm = later(() => import('./SourceForm'), 'SourceForm')
 
 type Action = { title: string; body: ReactNode; confirm: string; close?: string; danger?: boolean; disabled?: boolean; run: () => Promise<void> }
 
@@ -61,7 +68,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
     return { service, deploys, builds, nodes, node: nodes.find((n) => n.id === service.node_id) }
   })
   // What runs once and stops, and file storage, open on their deployments.
-  const hasOverview = !!res.data && !isStorage(res.data.service) && !res.data.service.spec.once
+  const hasOverview = !!res.data && startsWithOverview(res.data.service)
   const tab: PanelTab = asked === 'overview' && !hasOverview ? 'deployments' : asked
   // The tabs' forms were filled from what an earlier visit left, if that is what
   // shows first: they are made again when the service turns out to differ.
@@ -94,7 +101,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   }, [elsewhere, project, env, name])
 
   const shell = (children: ReactNode) => (
-    <PanelFrame label={`Service ${name}`} wide={tab === 'data'}>{children}</PanelFrame>
+    <PanelFrame label={`Service ${name}`} service={name} wide={tab === 'data'}>{children}</PanelFrame>
   )
   if (res.error && !res.data) {
     return shell(
@@ -112,6 +119,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   const next = deploy ? staged(s) : s
   // Of a website without a container there is nothing to look into.
   const site = !!s.spec.site
+  const tabs = tabsOf(s, deploy)
   const saved = () => { toast(savedText(s)); res.reload() }
   // What opens first needs no name in the address.
   const go = (t: PanelTab) => navigate(servicePath(project, env, name, t === 'deployments' && !hasOverview ? undefined : t), { replace: true, keepScroll: true })
@@ -119,14 +127,16 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   // The service that failed and that this one waits for.
   const blocker = s.deploy.status === 'pending' ? s.waits?.find((w) => w.state === 'failed')?.service : undefined
 
-  // A healthy service says so beside its name; anything else gets a box.
-  const calm = health.tone === 'ok' || (health.tone === 'busy' && !health.detail)
+  // What is well or under way is said beside its name, in the same lines, so
+  // that a deploy moves nothing. Anything else gets a box.
+  const calm = health.tone === 'ok' || health.tone === 'busy'
+  const underWay = health.tone === 'busy' && !activeMove(s) ? health.detail : undefined
   const canRedeploy = !!s.spec.image && !activeMove(s)
   const redeploy: Action = {
     title: s.spec.once ? `Run ${s.name} again?` : `Redeploy ${s.name}?`,
-    body: s.spec.site ? <>Slipway copies its files out of the current version again, as deploy #{s.deploy.number + 1}. It stays online meanwhile.{leftOut(s)}</> : s.spec.once
+    body: s.spec.site ? <>DokForge copies its files out of the current version again, as deploy #{s.deploy.number + 1}. It stays online meanwhile.{leftOut(s)}</> : s.spec.once
       ? <>It runs again from the start, as deploy #{s.deploy.number + 1}. If it still runs, that run is stopped first.{leftOut(s)}</>
-      : <>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>,
+      : <>DokForge starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>,
     confirm: s.spec.once ? 'Run again' : 'Redeploy',
     run: async () => {
       await api.redeploy(project, env, name)
@@ -135,7 +145,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   }
   const newest: Action = {
     title: `Get the newest ${s.spec.image}?`,
-    body: <>Slipway asks for the newest version of <Code>{s.spec.image}</Code> and deploys it as deploy #{s.deploy.number + 1}.{!s.spec.once && ' It takes traffic only once it passes the health check.'}{leftOut(s)}</>,
+    body: <>DokForge asks for the newest version of <Code>{s.spec.image}</Code> and deploys it as deploy #{s.deploy.number + 1}.{!s.spec.once && ' It takes traffic only once it passes the health check.'}{leftOut(s)}</>,
     confirm: 'Get and deploy',
     run: async () => {
       await api.redeploy(project, env, name, true)
@@ -144,7 +154,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   }
   const build: Action = {
     title: `Build ${s.name}?`,
-    body: <>Slipway builds the head of <Code>{s.git?.branch || 'main'}</Code> and deploys it if the build succeeds. A build in progress is canceled.{leftOut(s)}</>,
+    body: <>DokForge builds the head of <Code>{s.git?.branch || 'main'}</Code> and deploys it if the build succeeds. A build in progress is canceled.{leftOut(s)}</>,
     confirm: 'Build and deploy',
     run: async () => {
       const b = await api.startBuild(project, env, name)
@@ -158,7 +168,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
   const takers = siblings.filter((a) => takesFrom(a).includes(name))
   const onRollback = !deploy ? undefined : (d: Deploy) => setAction({
     title: `Roll back to deploy #${d.number}?`,
-    body: <>Slipway runs the version of #{d.number} (<Code>{d.spec.image}</Code>) again, as a new deploy, health-checked like any other.</>,
+    body: <>DokForge runs the version of #{d.number} (<Code>{d.spec.image}</Code>) again, as a new deploy, health-checked like any other.</>,
     confirm: `Roll back to #${d.number}`,
     danger: true,
     run: async () => {
@@ -187,15 +197,15 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-3">
               <h2 className="truncate text-xl font-semibold tracking-tight">{s.name}</h2>
-              {calm && <span className="shrink-0 text-xs"><Status tone={health.tone}>{health.label}</Status></span>}
+              <span role="status" title={calm ? health.label : undefined} className="max-w-[65%] shrink-0 text-xs empty:hidden">{calm && <Status tone={health.tone}>{health.label}</Status>}</span>
             </div>
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <div className="mt-1 flex min-w-0 items-center gap-x-3 gap-y-1 text-xs max-sm:flex-wrap">
               {s.domains[0] ? (
-                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
+                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-1 text-zinc-200 hover:text-accent-strong sm:max-w-[75%] sm:shrink-0">
                   <span className="truncate">{s.domains[0].host}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
               ) : s.path_of?.[0] ? (
-                <a href={`https://${s.path_of[0].host}${s.path_of[0].path}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
+                <a href={`https://${s.path_of[0].host}${s.path_of[0].path}`} target="_blank" rel="noreferrer" className="flex min-w-0 max-w-full items-center gap-1 text-zinc-200 hover:text-accent-strong sm:max-w-[75%] sm:shrink-0">
                   <span className="truncate">{s.path_of[0].host}{s.path_of[0].path}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
               ) : deploy && (!s.database || isStorage(s)) && !s.spec.once && (
@@ -203,7 +213,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
                   <Icon name="plus" className="size-3.5" />Add a domain
                 </button>
               )}
-              <span className="truncate text-zinc-500">{sourceOf(s) || 'no image yet'}</span>
+              <span className="truncate text-zinc-500 max-sm:basis-full" title={underWay || sourceOf(s)}>{underWay || sourceOf(s) || 'no image yet'}</span>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:w-full">
@@ -231,7 +241,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           </div>
           <span className="flex shrink-0 items-center"><FullButton /><CloseButton onClose={onClose} /></span>
         </div>
-        {!calm && (!activeMove(s) || activeMove(s)?.status === 'preparing') && <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
+        {!calm && !(activeMove(s) && activeMove(s)?.status !== 'preparing') && <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
           onDiagnose={deploy && health.tone === 'bad' && !plan ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined}
           onLimit={deploy && !plan && /out of memory/.test(health.detail ?? '') ? () => {
             go('settings')
@@ -242,10 +252,10 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               : plan && hasOverview && tab !== 'overview' ? <Button size="sm" onClick={() => go('overview')}><Icon name="sparkle" className="size-3.5" />See the proposed fix</Button>
               : deploy && asleep(s) && <WakeButton s={s} onWoken={res.reload} onError={setWakeError} />} />}
         {asleep(s) && wakeError && <ErrorNote>{wakeError}</ErrorNote>}
-        <MoveStatus s={s} nodes={nodes} canEdit={deploy} onChanged={res.reload} onSettings={() => {
+        {!!s.moves?.length && <Suspense><MoveStatus s={s} nodes={nodes} canEdit={deploy} onChanged={res.reload} onSettings={() => {
           go('settings')
           window.setTimeout(() => document.getElementById('server')?.scrollIntoView({ block: 'start' }), 150)
-        }} />
+        }} /></Suspense>}
         {s.maintenance?.enabled && (
           <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-accent/50 bg-accent/10 px-3.5 py-2 text-sm">
             <Status tone="warn"><span className="font-medium">In maintenance: visitors get a 503 page</span></Status>
@@ -253,23 +263,23 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           </div>
         )}
         <PanelTabs tab={tab} onChange={go} tabs={[
-          ...(hasOverview ? [{ id: 'overview' as const, label: 'Overview' }] : []),
-          { id: 'deployments', label: 'Deployments' },
-          ...(s.database && !isStorage(s) && deploy ? [{ id: 'data' as const, label: 'Data' }] : []),
-          ...(s.database ? [{ id: 'database' as const, label: isStorage(s) ? 'Storage' : 'Database' }] : []),
-          { id: 'logs', label: 'Logs' },
-          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(next).env).length + variablesOf(next).secrets.length}</span></> },
-          { id: 'metrics', label: 'Metrics' },
-          ...((!s.database || isStorage(s)) && !s.spec.once ? [{ id: 'domains' as const, label: 'Domains' }] : []),
-          { id: 'settings', label: 'Settings' },
-        ]} more={[
-          ...(deploy && !isStorage(s) && !site ? [{ id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' }] : []),
-          ...(!s.database && deploy && !site ? [{ id: 'files' as const, label: 'Files', icon: 'folder' as const, text: 'Look, change, upload, download' }] : []),
-          ...(!s.database ? [{ id: 'cron' as const, label: 'Cron jobs', icon: 'clock' as const, text: 'Commands on a schedule' }] : []),
-          ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups', icon: 'disk' as const, text: 'Copies of its files' }] : []),
-          ...(site ? [] : [{ id: 'security' as const, label: 'Security', icon: 'shield' as const, text: holesText(s.holes) }]),
-          { id: 'diagnosis', label: 'Diagnosis', icon: 'sparkle', text: 'Ask the AI what is wrong' },
-        ]} />
+          { id: 'overview' as const, label: 'Overview' },
+          { id: 'deployments' as const, label: 'Deployments' },
+          { id: 'data' as const, label: 'Data' },
+          { id: 'database' as const, label: isStorage(s) ? 'Storage' : 'Database' },
+          { id: 'logs' as const, label: 'Logs' },
+          { id: 'variables' as const, label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(next).env).length + variablesOf(next).secrets.length}</span></> },
+          { id: 'metrics' as const, label: 'Metrics' },
+          { id: 'domains' as const, label: 'Domains' },
+          { id: 'settings' as const, label: 'Settings' },
+        ].filter((t) => tabs.includes(t.id))} more={[
+          { id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' },
+          { id: 'files' as const, label: 'Files', icon: 'folder' as const, text: 'Look, change, upload, download' },
+          { id: 'cron' as const, label: 'Cron jobs', icon: 'clock' as const, text: 'Commands on a schedule' },
+          { id: 'backups' as const, label: 'Backups', icon: 'disk' as const, text: 'Copies of its files' },
+          { id: 'security' as const, label: 'Security', icon: 'shield' as const, text: holesText(s.holes) },
+          { id: 'diagnosis' as const, label: 'Diagnosis', icon: 'sparkle' as const, text: 'Ask the AI what is wrong' },
+        ].filter((t) => tabs.includes(t.id))} />
       </header>
 
       <div className={`@container min-h-0 flex-1 overflow-y-auto ${wideTabs.includes(tab) ? '' : '[&>*]:max-w-[96rem]'}`}>
@@ -282,7 +292,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               broken={health.tone === 'bad'} onDiagnose={onDiagnose} onRollback={onRollback} onCancel={onCancel} />
           </div>
         )}
-        <Fragment key={renewed}>
+        <Suspense key={renewed} fallback={<div className="p-6"><Loading /></div>}>
           {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
           {tab === 'variables' && deploy && (
             <Variables key={s.id} service={next} siblings={siblings.map(staged)}
@@ -293,10 +303,8 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               }} />
           )}
           {tab === 'logs' && <LogsTab s={s} />}
-          {site && (tab === 'shell' || tab === 'files' || tab === 'security') && <div className="p-6"><Empty>{s.name} runs in no container: Slipway serves its files itself. There is nothing here to look into.</Empty></div>}
-          {tab === 'shell' && deploy && !site && (
-            <Suspense fallback={<Loading />}><ShellTab key={s.id} s={s} /></Suspense>
-          )}
+          {site && (tab === 'shell' || tab === 'files' || tab === 'security') && <div className="p-6"><Empty>{s.name} runs in no container: DokForge serves its files itself. There is nothing here to look into.</Empty></div>}
+          {tab === 'shell' && deploy && !site && <ShellTab key={s.id} s={s} />}
           {tab === 'files' && !s.database && deploy && !site && <FilesTab key={s.id} s={s} />}
           {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
           {tab === 'security' && !site && <HolesTab s={s} deploy={deploy} onChanged={res.reload} />}
@@ -331,10 +339,10 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
               navigate(projectPath(project, env))
             },
           })} />}
-        </Fragment>
+        </Suspense>
       </div>
 
-      {duplicating && <Duplicate s={s} onClose={() => setDuplicating(false)} />}
+      {duplicating && <Suspense><Duplicate s={s} onClose={() => setDuplicating(false)} /></Suspense>}
       {action && (
         <Confirm title={action.title} body={action.body} confirm={action.confirm} close={action.close} danger={action.danger} disabled={action.disabled}
           onConfirm={async () => {
@@ -484,6 +492,8 @@ function HealthStrip({ tone, label, detail, onDiagnose, onLimit, extra }: { tone
 // Variables edits a service's variables and secrets together. Changes are
 // staged, and deploy at once with one button.
 
+// A name gets a third, and its value what is left.
+const nameWidth = 'w-[32%] @4xl:w-[30%]'
 const scopeLabels: Record<BuildScope, string> = { runtime: 'Running app', build: 'App and build', 'build-only': 'Build only' }
 
 const savedOf = (s: Service): Saved => ({ ...variablesOf(s), scopes: s.build_vars ?? {} })
@@ -581,7 +591,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       const k = r.key.trim()
       if (!problem && /[=\s]/.test(k)) problem = `${k}: a name cannot contain = or spaces.`
       if (!problem && files.includes(k)) problem = `${k} holds the content of a config file. Change it in Settings.`
-      if (!problem && k.startsWith('SLIPWAY_')) problem = `${k}: names starting with SLIPWAY_ are Slipway's.`
+      if (!problem && k.startsWith('DOKFORGE_')) problem = `${k}: names starting with DOKFORGE_ are DokForge's.`
       if (!problem && r.secret && (!r.stored || r.replace) && !r.value) problem = `Give ${k} a value.`
       const builds = change.build?.[k] ?? 'runtime'
       if (!problem && builds !== 'runtime' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) problem = `${k}: a build variable's name is letters, digits and underscores.`
@@ -590,7 +600,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     return { change, count: names.length, problem, rebuilds }
   }, [whole, s])
   const clashes = known.filter((k) => k in (change.change_env ?? {}) || k in (change.secrets ?? {}))
-  // Slipway's own rollback of a failed deploy does not hold builds back.
+  // DokForge's own rollback of a failed deploy does not hold builds back.
   const rolledBack = !!s.git && !!s.deploy.rollback_of && !s.deploy.automatic
   // Names marked for the build that this environment gives no value, as in
   // a copy, which gets no secrets.
@@ -611,11 +621,11 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
   }
 
   const builtins: [string, string][] = [
-    ['SLIPWAY_PROJECT', s.project],
-    ['SLIPWAY_ENVIRONMENT', s.environment],
-    ['SLIPWAY_SERVICE', s.name],
-    ['SLIPWAY_PRIVATE_HOST', privateHost(s)],
-    ...(s.domains[0] ? [['SLIPWAY_PUBLIC_URL', `https://${s.domains[0].host}`] as [string, string]] : []),
+    ['DOKFORGE_PROJECT', s.project],
+    ['DOKFORGE_ENVIRONMENT', s.environment],
+    ['DOKFORGE_SERVICE', s.name],
+    ['DOKFORGE_PRIVATE_HOST', privateHost(s)],
+    ...(s.domains[0] ? [['DOKFORGE_PUBLIC_URL', `https://${s.domains[0].host}`] as [string, string]] : []),
   ]
   const others = siblings.filter((x) => x.name !== s.name)
   const shared = useResource(['shared', s.project, s.environment], () => api.shared(s.project, s.environment)).data
@@ -625,7 +635,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
 
   return (
     <div className="flex min-h-full flex-col">
-      <div className="flex-1 space-y-6 p-6">
+      <div className="flex-1 space-y-6 p-4 sm:p-6">
         <Section title={plural(live.length, 'variable')} hint="for this service in this environment" actions={
           <>
             <Button size="sm" variant="ghost" onClick={() => (raw === null ? setRaw(rawOf(form)) : take(null))}>
@@ -643,16 +653,16 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
             </div>
           ) : rows.length + gone.length === 0 ? (
             <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">
-              No variables. Add one, or paste a .env file into the raw editor.
+              No variables. Add one, or paste a .env file where the name of a new one goes.
             </div>
           ) : (
             <ul className="rounded-xl border border-line">
               <li className="flex items-center gap-2 rounded-t-xl border-b border-line bg-raised/40 px-2 py-1.5 text-xs text-zinc-500 max-sm:hidden">
                 <span className="w-5 shrink-0" />
-                <span className="w-[38%] shrink-0 px-2">Name</span>
+                <span className={`${nameWidth} shrink-0 px-2`}>Name</span>
                 <span className="flex-1 px-2">Value</span>
-                {s.git && <span className="w-32 shrink-0 px-1">Used by</span>}
-                <span className="flex w-[5.25rem] shrink-0 justify-end">
+                {s.git && <span className="w-32 shrink-0 px-1 @max-4xl:hidden">Used by</span>}
+                <span className="flex w-28 shrink-0 justify-end">
                   <button type="button" className="hover:text-zinc-200" onClick={() => setReveal(new Set(allShown ? [] : rows.map((r) => r.id)))}>{allShown ? 'Hide all' : 'Show all'}</button>
                 </span>
               </li>
@@ -665,14 +675,21 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                 const mine = unsaved(r, saved)
                 return (
                   <li key={r.id} title={mine ? 'Not saved yet' : waiting ? 'Saved, not deployed yet' : undefined}
-                    className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:rounded-b-xl last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 ${mine ? 'bg-accent/[0.07]' : ''} ${mine || waiting ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''} ${r.removed ? '[&>*]:opacity-40' : ''}`}>
+                    className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:rounded-b-xl last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 sm:@max-4xl:flex-wrap sm:@max-4xl:gap-y-0 ${mine ? 'bg-accent/[0.07]' : ''} ${mine || waiting ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''} ${r.removed ? '[&>*]:opacity-40' : ''}`}>
                     <span className="flex w-5 shrink-0 justify-center" title={r.secret ? 'Secret: never shown again, never copied to other environments or previews' : undefined}>
                       {r.secret && <Icon name="lock" className="size-3.5 text-amber-300/80" />}
                     </span>
-                    <input aria-label="Name" value={r.key} placeholder="NAME" readOnly={r.stored} autoFocus={r.id === focus}
+                    <input aria-label="Name" value={r.key} title={r.key || undefined} placeholder="NAME" readOnly={r.stored} autoFocus={r.id === focus}
                       onChange={(e) => update(r.id, { key: e.target.value.replace(/\s/g, '') })}
-                      className={`${cell} ${waiting && !mine ? 'w-[calc(38%-5.5rem)]' : 'w-[38%]'} shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
-                    {waiting && !mine && <span className="w-20 shrink-0 text-right"><Pill tone="accent">not deployed</Pill></span>}
+                      // A whole .env file is as easy to paste as one name.
+                      onPaste={(e) => {
+                        const lines = pastedEnv(e.clipboardData.getData('text'))
+                        if (!lines.length || r.stored) return
+                        e.preventDefault()
+                        setKept((t) => ({ ...t, form: paste(t.form, r.id, lines) }))
+                      }}
+                      className={`${cell} ${waiting && !mine ? '@4xl:w-[calc(30%-5.5rem)] sm:@max-4xl:w-[32%]' : nameWidth} shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
+                    {waiting && !mine && <span className="w-20 shrink-0 text-right sm:@max-4xl:order-5 sm:@max-4xl:w-auto"><Pill tone="accent">not deployed</Pill></span>}
                     {editable ? (
                       <ValueInput aria-label={`Value of ${r.key || 'variable'}`} value={r.value} others={others} shared={shared}
                         placeholder={r.replace ? 'new value' : others.length ? 'value, or ${ for another service\'s' : 'value'} type={shown ? 'text' : 'password'}
@@ -683,11 +700,12 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                     {(s.git || scopeOf(saved, r.key.trim()) !== 'runtime') && (
                       <select aria-label={`What uses ${r.key || 'the variable'}`} title="Who gets it: the running app, its build, or both" disabled={r.removed}
                         value={r.scope ?? scopeOf(saved, r.key.trim())} onChange={(e) => update(r.id, { scope: e.target.value as BuildScope })}
-                        className="h-7 w-32 shrink-0 rounded-md max-sm:order-4 max-sm:ml-7 max-sm:w-auto border border-transparent bg-transparent px-1 text-xs text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
+                        className="h-7 w-32 shrink-0 rounded-md max-sm:order-4 max-sm:ml-8 max-sm:w-auto sm:@max-4xl:order-4 sm:@max-4xl:ml-8 sm:@max-4xl:mb-0.5 sm:@max-4xl:h-6 sm:@max-4xl:w-auto border border-transparent bg-transparent px-1 text-xs text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
                         {(Object.keys(scopeLabels) as BuildScope[]).map((id) => <option key={id} value={id}>{scopeLabels[id]}</option>)}
                       </select>
                     )}
-                    <span className="flex w-[5.25rem] shrink-0 items-center justify-end gap-0.5 opacity-60 group-hover:opacity-100 max-sm:opacity-100">
+                    <span className="flex w-28 shrink-0 items-center justify-end gap-0.5 opacity-60 group-focus-within:opacity-100 group-hover:opacity-100 max-sm:w-auto max-sm:opacity-100">
+                      {!r.secret && !r.removed && !!r.value && <CopyIcon text={r.value} label={`Copy the value of ${r.key || 'the variable'}`} />}
                       {editable && (
                         <IconButton label={shown ? 'Hide value' : 'Show value'} icon="eye" onClick={() => setReveal((s0) => {
                           const n = new Set(s0)
@@ -706,7 +724,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                       }} />
                     </span>
                     <span aria-hidden className="order-1 hidden h-0 basis-full max-sm:block" />
-                    <span aria-hidden className="order-3 hidden h-0 basis-full max-sm:block" />
+                    <span aria-hidden className="order-3 hidden h-0 basis-full max-sm:block sm:@max-4xl:block" />
                   </li>
                 )
               })}
@@ -755,7 +773,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           {shared && !hasShared && <p className="text-xs text-zinc-500">When several services need the same value, such as an API key, keep it in one place and use it here.</p>}
         </Section>
 
-        <Section title="Provided by Slipway">
+        <Section title="Provided by DokForge">
           <ul className="overflow-hidden rounded-xl border border-line">
             {builtins.map(([k, v]) => (
               <li key={k} className="flex items-center gap-x-2 border-b border-line px-4 py-2 font-mono text-xs last:border-b-0 max-sm:flex-col max-sm:items-start">
@@ -787,15 +805,6 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
         </div>
       )}
     </div>
-  )
-}
-
-function IconButton({ label, icon, onClick, active }: { label: string; icon: Parameters<typeof Icon>[0]['name']; onClick: () => void; active?: boolean }) {
-  return (
-    <button type="button" aria-label={label} title={label} onClick={onClick}
-      className={`rounded-md p-1.5 hover:bg-hover ${active ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-100'}`}>
-      <Icon name={icon} className="size-3.5" />
-    </button>
   )
 }
 
@@ -973,7 +982,7 @@ function Webhook({ s }: { s: Service }) {
   if (wh.data.via_connection) {
     return (
       <span className="text-zinc-400">
-        Builds and deploys. Slipway added its webhook through its connection{wh.data.connection ? ` to ${wh.data.connection}` : ''}: pushes
+        Builds and deploys. DokForge added its webhook through its connection{wh.data.connection ? ` to ${wh.data.connection}` : ''}: pushes
         and merge/pull requests arrive, and commits get build and deploy statuses.
       </span>
     )
@@ -1129,6 +1138,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
   onChanged: () => void
   onDelete?: () => void
 }) {
+  const [sourcing, setSourcing] = useState(false)
   const row = (k: string, v: ReactNode) => (
     <div key={k} className="grid gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 text-sm last:border-b-0 sm:grid-cols-[9rem_1fr]">
       <dt className="text-zinc-500">{k}</dt>
@@ -1137,7 +1147,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
   )
   const mono = (v: ReactNode) => <span className="break-all font-mono text-xs">{v}</span>
   const host = privateHost(s)
-  // A database's container is Slipway's to run: only its limits change.
+  // A database's container is DokForge's to run: only its limits change.
   const canEdit = canScale && !s.database
   const once = !!s.spec.once
   const site = !!s.spec.site
@@ -1160,7 +1170,12 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
         <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">
           {s.git ? (
             <>
-              {row('Repository', mono(s.git.repository))}
+              {row('Repository', (
+                <span className="flex items-center justify-between gap-2">
+                  <span className="min-w-0">{s.git.repository === 'upload' ? 'Sent by dok up' : mono(s.git.repository)}</span>
+                  {canEdit && <Button size="sm" variant="ghost" onClick={() => setSourcing(true)}>Change</Button>}
+                </span>
+              ))}
               {row('Branch', mono(s.git.branch || 'main'))}
               {row('Build', <BuildWith git={s.git} />)}
               {row('Time limit', <BuildLimit key={s.git.timeout_seconds} s={s} />)}
@@ -1170,6 +1185,12 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
               {s.git.repository !== 'upload' && row('Wait for CI', <WaitForCI key={`${s.git.wait_for_ci}:${s.git.ci_timeout_seconds}:${s.git.ci_min_wait_seconds}`} s={s} />)}
             </>
           ) : row('Image', canScale && !s.database ? <ImageEditor key={s.spec.image} s={s} onSaved={onSaved} /> : mono(s.spec.image))}
+          {!s.git && !s.database && !s.spec.site && canEdit && row('Git', (
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500">Build it from a repository instead</span>
+              <Button size="sm" variant="ghost" onClick={() => setSourcing(true)}>Build from git</Button>
+            </span>
+          ))}
           {!s.git && !s.database && !s.spec.image.includes('@') && row('Version', (
             <span className="flex items-center justify-between gap-2">
               {s.spec.digest ? <span title={s.spec.digest} className="font-mono text-xs">{shortDigest(s.spec.digest)}</span> : <span className="text-zinc-500">The one its server has</span>}
@@ -1178,6 +1199,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           ))}
           {!canEdit && s.spec.command?.length ? row('Command', mono(commandText(s.spec.command))) : null}
         </dl>
+        {sourcing && <SourceForm s={s} onSaved={onChanged} onClose={() => setSourcing(false)} />}
       </Section>
       {canEdit && (
         <Section title="Deploy link">

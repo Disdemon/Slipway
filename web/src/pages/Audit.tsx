@@ -19,7 +19,7 @@ const inputClass =
 const statusTone = (s?: number): Tone => (!s || s < 300 ? 'ok' : s < 500 ? 'warn' : 'bad')
 
 function Who({ e }: { e: AuditEntry }) {
-  if (e.actor_kind === 'system') return <Pill tone="accent">slipd</Pill>
+  if (e.actor_kind === 'system') return <Pill tone="accent">dokd</Pill>
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <span className="truncate">{e.actor || 'unknown'}</span>
@@ -211,7 +211,7 @@ function ChainCheck() {
 export function AuditPage() {
   return (
     <Page title="Audit log" above={<Link to="/settings#logs" className="mb-2 inline-block text-sm text-zinc-400 hover:text-zinc-100">← Settings</Link>}
-      about="Every change made through the dashboard, the CLI or the API, sign-ins, reads that reveal secrets, and what Slipway did on its own. Secret values are never recorded. Each entry is chained to the one before it, so a changed or removed entry shows.">
+      about="Every change made through the dashboard, the CLI or the API, sign-ins, reads that reveal secrets, and what DokForge did on its own. Secret values are never recorded. Each entry is chained to the one before it, so a changed or removed entry shows.">
       <ChainCheck />
       <AuditLog />
     </Page>
@@ -247,7 +247,7 @@ export function AuditCard() {
     <Card title="Audit log" actions={<Link to="/settings/audit" className="text-xs text-zinc-400 hover:text-zinc-100">Open the audit log →</Link>}>
       <div className="space-y-3 px-5 py-4 text-sm">
         <p className="text-zinc-400">
-          Who changed what, and from where. From the command line: <Code>slip audit</Code>.
+          Who changed what, and from where. From the command line: <Code>dok audit</Code>.
         </p>
         <label className="flex items-center gap-3">
           <span className="text-zinc-500">Keep entries for</span>

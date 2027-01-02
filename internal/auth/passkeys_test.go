@@ -15,7 +15,7 @@ import (
 	"github.com/fxamacker/cbor/v2"
 	"github.com/go-webauthn/webauthn/protocol"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // authenticator is a software passkey for one site.
@@ -95,7 +95,7 @@ func TestPasskeys(t *testing.T) {
 	if _, err := s.CreateUser(ctx, "me@example.com", pw, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, base := range []string{"https://203.0.113.5", "http://slip.example.com", "https://slip"} {
+	for _, base := range []string{"https://203.0.113.5", "http://dok.example.com", "https://dok"} {
 		if PasskeysAvailable(base) {
 			t.Errorf("passkeys at %s", base)
 		}
@@ -180,6 +180,18 @@ func TestPasskeys(t *testing.T) {
 	two, err := s.LoginWithPasskey(ctx, "me@example.com", pw, a.get(ch, me.ID), testBase, c)
 	if err != nil || two.User.SignInMethod != state.SignInPassword {
 		t.Fatalf("password and passkey %+v %v", two.User, err)
+	}
+	// At another address of the dashboard it cannot work, so a browser is not
+	// asked for it, and the person learns where it does.
+	const other = "https://panel.example.com"
+	if _, err := s.BeginSecondFactorPasskey(ctx, sf, other); !errors.Is(err, ErrPasskeyElsewhere) {
+		t.Fatalf("at another address: %v", err)
+	}
+	if at := s.PasskeyHome(ctx, sf, []string{other, testBase}); at != testBase {
+		t.Fatalf("the passkey works at %q", at)
+	}
+	if at := s.PasskeyHome(ctx, sf, []string{other}); at != "" {
+		t.Fatalf("the passkey works at %q", at)
 	}
 	// A passkey whose count goes back may be a copy.
 	ch, _ = s.BeginPasskeyLogin(testBase, Client{})

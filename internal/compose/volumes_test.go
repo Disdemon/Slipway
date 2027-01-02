@@ -2,7 +2,7 @@ package compose
 
 import "testing"
 
-// Compose takes a path that ends in a slash; Slipway's own must not.
+// Compose takes a path that ends in a slash; DokForge's own must not.
 func TestVolumePathEndsInSlash(t *testing.T) {
 	f, err := Load([]byte("services:\n  app:\n    image: example/app:1\n    volumes: [data:/var/lib/app/]\nvolumes:\n  data:\n"), nil)
 	if err != nil {

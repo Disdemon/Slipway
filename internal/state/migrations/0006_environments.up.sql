@@ -52,7 +52,7 @@ CREATE TABLE previews (
     title          text NOT NULL DEFAULT '',
     url            text NOT NULL DEFAULT '',
     author         text NOT NULL DEFAULT '',
-    -- The pull request comment Slipway keeps up to date, once posted.
+    -- The pull request comment DokForge keeps up to date, once posted.
     comment_id     bigint,
     created_at     timestamptz NOT NULL,
     updated_at     timestamptz NOT NULL,

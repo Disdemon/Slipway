@@ -51,7 +51,7 @@ func nodeRestic(ctx context.Context, tx pgx.Tx, nodeID string) (bool, error) {
 
 // ensureRepository returns where the service's repository is, and makes it
 // one, with a password of its own, unless it has one. The place goes by the
-// service's ID, so a rename does not move it, and by a random part: a slipd
+// service's ID, so a rename does not move it, and by a random part: a dokd
 // restored from before the repository was made would find it with a password
 // it does not know, and starts another beside it instead.
 func (s *PostgresStore) ensureRepository(ctx context.Context, tx pgx.Tx, svc Service, now time.Time) (string, error) {

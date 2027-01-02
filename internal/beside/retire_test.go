@@ -3,6 +3,7 @@ package beside
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // retiring is a Docker that can forget things too.
@@ -19,7 +20,10 @@ type retiring struct {
 	nets    []docker.Network
 	servers int
 	stuck   string // a container that does not stop
-	forgets bool   // the swarm leaves a stopped container of each service
+	// patience is how long the last one had to stop.
+	patience time.Duration
+	images   []docker.Image
+	forgets  bool // the swarm leaves a stopped container of each service
 }
 
 func (r *retiring) ListNetworks(context.Context, map[string]string) ([]docker.Network, error) {
@@ -32,6 +36,7 @@ func (r *retiring) StopContainer(ctx context.Context, id string, d time.Duration
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.call("stop " + id)
+	r.patience = d
 	for i := range r.list {
 		if r.list[i].ID == id {
 			r.list[i].State = "exited"
@@ -75,6 +80,7 @@ func (r *retiring) RemoveNetwork(_ context.Context, n string) error {
 func (r *retiring) RemoveVolume(_ context.Context, n string) error {
 	return r.note("remove volume " + n)
 }
+func (r *retiring) ListImages(context.Context) ([]docker.Image, error) { return r.images, nil }
 func (r *retiring) DeleteImage(_ context.Context, ref string) ([]string, error) {
 	return nil, r.note("remove image " + ref)
 }
@@ -95,7 +101,7 @@ func (r *retiring) running() []string {
 
 // theirServer is a server with a Dokploy whose proxy is stopped, an app, a
 // database and a Compose app of it, one of its apps that its owner stopped, a
-// container of somebody else's and one of Slipway's.
+// container of somebody else's and one of DokForge's.
 func theirServer(t *testing.T) (*Manager, *retiring) {
 	t.Helper()
 	r := &retiring{fakeDocker: &fakeDocker{details: map[string]docker.ContainerDetails{}}, servers: 1}
@@ -134,7 +140,7 @@ func theirServer(t *testing.T) (*Manager, *retiring) {
 	}
 	old := traefik()
 	old.State = "exited"
-	mine := docker.Container{ID: "mine", Names: []string{"/slipway-shop-web"}, State: "running", Labels: map[string]string{"slipway.managed": "true"}}
+	mine := docker.Container{ID: "mine", Names: []string{"/dokforge-shop-web"}, State: "running", Labels: map[string]string{"dokforge.managed": "true"}}
 	mine.NetworkSettings.Networks = old.NetworkSettings.Networks
 	r.list = append(r.list, old, mine,
 		compose("wiki-app-1", "wiki", "/etc/dokploy/compose/wiki/code", "running"),
@@ -176,7 +182,7 @@ func TestTurningThePlatformOffAndOn(t *testing.T) {
 	if old := m.finished(t); old.Off.IsZero() || old.Failed != "" || slices.ContainsFunc(old.Things, func(x Thing) bool { return x.Running }) {
 		t.Errorf("off: %+v", old)
 	}
-	if got := r.running(); !slices.Equal(got, []string{"slipway-shop-web", "theirs-app-1"}) {
+	if got := r.running(); !slices.Equal(got, []string{"dokforge-shop-web", "theirs-app-1"}) {
 		t.Errorf("still running: %v", got)
 	}
 	// Its proxy would reach nothing.
@@ -233,12 +239,21 @@ func TestTurningOffHalfway(t *testing.T) {
 func TestDeletingThePlatform(t *testing.T) {
 	m, r := theirServer(t)
 	r.forgets = true
+	// Two of Dokploy's own that no container has, one that somebody else's has,
+	// and one that only sounds like it.
+	r.images = []docker.Image{{RepoTags: []string{"dokploy/dokploy:v0.31.13", "dokploy/monitoring:latest"}},
+		{RepoTags: []string{"ghcr.io/dokploy/dokploy:canary"}}, {RepoTags: []string{"me/dokploy:1", "nginx:1"}}}
+	for i := range r.list {
+		if r.list[i].ID == "theirs-app-1" {
+			r.list[i].Image = "ghcr.io/dokploy/dokploy:canary"
+		}
+	}
 	if err := m.TurnOff(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	m.finished(t)
 	// Never a volume that is not its own.
-	if err := m.Delete(t.Context(), []string{"slipway-shop-db"}, false); err != nil {
+	if err := m.Delete(t.Context(), []string{"dokforge-shop-db"}, false); err != nil {
 		t.Fatal(err)
 	}
 	if old := m.finished(t); !strings.Contains(old.Failed, "not a volume of Dokploy") || len(old.Things) == 0 {
@@ -259,12 +274,22 @@ func TestDeletingThePlatform(t *testing.T) {
 		left = append(left, c.Name())
 	}
 	slices.Sort(left)
-	if !slices.Equal(left, []string{"slipway-shop-web", "theirs-app-1"}) || len(r.services) != 0 {
+	if !slices.Equal(left, []string{"dokforge-shop-web", "theirs-app-1"}) || len(r.services) != 0 {
 		t.Errorf("left: %v, %d services", left, len(r.services))
 	}
 	for _, want := range []string{"remove image dokploy:1", "remove image dokploy:1@sha256:abc"} {
 		if !slices.Contains(r.calls, want) {
 			t.Errorf("no %q", want)
+		}
+	}
+	for _, want := range []string{"remove image dokploy/dokploy:v0.31.13", "remove image dokploy/monitoring:latest"} {
+		if !slices.Contains(r.calls, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	for _, c := range r.calls {
+		if c == "remove image ghcr.io/dokploy/dokploy:canary" || c == "remove image me/dokploy:1" || c == "remove image nginx:1" {
+			t.Errorf("%s: it is not Dokploy's to lose", c)
 		}
 	}
 	var removed []string
@@ -280,7 +305,7 @@ func TestDeletingThePlatform(t *testing.T) {
 	if _, err := os.Stat(m.path("/etc/dokploy")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("its folder is still there: %v", err)
 	}
-	// From now on the server is Slipway's alone.
+	// From now on the server is DokForge's alone.
 	again, err := New("dokploy", r, m.NodeID, m.File, m.Log)
 	if err != nil {
 		t.Fatal(err)
@@ -288,6 +313,119 @@ func TestDeletingThePlatform(t *testing.T) {
 	plan, err := again.Plan(t.Context())
 	if st := again.Publish(t.Context(), plan, []string{"a.example.com"}, nil, nil); err != nil || plan.Beside || plan.Step != Stay || !st.GetGone() {
 		t.Errorf("plan = %+v, %v, status = %v", plan, err, st)
+	}
+}
+
+// Both platforms make networks by hand that are called like an app and say no
+// more about whose they are. They go with it, unless somebody else is on one.
+func TestDeletingTheNetworksMadeByHand(t *testing.T) {
+	m, r := theirServer(t)
+	for _, n := range []string{"wiki", "blog", "cleaned", "bridge", "dokforge-shop"} {
+		r.nets = append(r.nets, docker.Network{ID: "id-" + n, Name: n})
+	}
+	on := func(id string, nets ...string) {
+		for i := range r.list {
+			if r.list[i].ID == id {
+				r.list[i].NetworkSettings = traefik().NetworkSettings
+				was := r.list[i].NetworkSettings.Networks["dokploy-network"]
+				r.list[i].NetworkSettings.Networks = maps.Clone(r.list[i].NetworkSettings.Networks)
+				clear(r.list[i].NetworkSettings.Networks)
+				for _, n := range nets {
+					r.list[i].NetworkSettings.Networks[n] = was
+				}
+			}
+		}
+	}
+	on("wiki-app-1", "wiki")
+	on("theirs-app-1", "theirs", "blog")
+	on("mine", "bridge", "dokforge-shop", "wiki")
+	// The containers of one that moved here are gone: a clean-up had them. And
+	// names that are also Docker's or DokForge's mean nothing.
+	for _, n := range []string{"cleaned", "bridge", "dokforge-shop"} {
+		m.state.Halted = append(m.state.Halted, halted{App: App{Name: n}})
+	}
+	if err := m.TurnOff(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	m.finished(t)
+	if err := m.Delete(t.Context(), nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if old := m.finished(t); !old.Gone || old.Failed != "" {
+		t.Fatalf("%+v", old)
+	}
+	var done []string
+	for _, c := range r.calls {
+		if strings.HasPrefix(c, "remove network") || strings.HasPrefix(c, "disconnect") {
+			done = append(done, c)
+		}
+	}
+	slices.Sort(done)
+	if want := []string{"disconnect mine wiki", "remove network cleaned", "remove network dokploy-network", "remove network wiki", "remove network wiki_default"}; !slices.Equal(done, want) {
+		t.Errorf("done = %v, want %v", done, want)
+	}
+}
+
+// Coolify makes up the names of apps, but says on them what people call them.
+func TestWhatPeopleCallAnApp(t *testing.T) {
+	for _, tc := range []struct {
+		want   string
+		labels map[string]string
+	}{
+		{"", map[string]string{composeProject: "wiki"}},
+		{"web", map[string]string{"coolify.resourceName": "web"}},
+		{"shop/web", map[string]string{"coolify.resourceName": "web", "coolify.projectName": "shop", "coolify.pullRequestId": "0"}},
+		{"shop/web, pull request 7", map[string]string{"coolify.resourceName": "web", "coolify.projectName": "shop", "coolify.pullRequestId": "7"}},
+	} {
+		var thing Thing
+		thing.add(docker.Container{Labels: tc.labels})
+		thing.add(docker.Container{}) // one that says nothing
+		if thing.Title != tc.want {
+			t.Errorf("%v: %q, want %q", tc.labels, thing.Title, tc.want)
+		}
+	}
+}
+
+// An SSH key that Coolify signed in with opens the server as long as it stays.
+func TestTheKeyThatStaysIsNamed(t *testing.T) {
+	m, _ := theirServer(t)
+	file := m.path(authorizedKeys)
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		key, keys string
+		want      bool
+	}{
+		{"coolify", "ssh-ed25519 AAAA me@laptop\nssh-ed25519 BBBB coolify\n", true},
+		{"coolify", "from=\"10.0.0.0/8\" ssh-ed25519 BBBB coolify", true},
+		{"coolify", "ssh-ed25519 AAAA me@coolify\n# ssh-ed25519 BBBB coolify\n\n", false},
+		{"", "ssh-ed25519 BBBB coolify\n", false},
+	} {
+		m.Platform.Key = tc.key
+		if err := os.WriteFile(file, []byte(tc.keys), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := m.signsIn(); got != tc.want {
+			t.Errorf("%q in %q: %v", tc.key, tc.keys, got)
+		}
+	}
+	m.Platform.Key = "coolify"
+	if err := m.TurnOff(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	m.finished(t)
+	if err := os.WriteFile(file, []byte("ssh-ed25519 BBBB coolify\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Delete(t.Context(), nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if old := m.finished(t); !old.Gone || !strings.Contains(strings.Join(old.Kept, "; "), `the SSH key "coolify" in /root/.ssh/authorized_keys`) {
+		t.Errorf("%+v", old)
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Error(err)
 	}
 }
 

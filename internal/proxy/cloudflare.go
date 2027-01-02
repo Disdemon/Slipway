@@ -1,5 +1,11 @@
 package proxy
 
+import (
+	"net/netip"
+	"slices"
+	"sync"
+)
+
 // Visitors who come through Cloudflare: its proxy, or a tunnel. See
 // docs/adr/0087-cloudflare.md.
 
@@ -15,12 +21,26 @@ var CloudflareRanges = []string{
 	"2a06:98c0::/29", "2c0f:f248::/32",
 }
 
+var cloudflareRanges = sync.OnceValue(func() []netip.Prefix {
+	out := make([]netip.Prefix, len(CloudflareRanges))
+	for i, r := range CloudflareRanges {
+		out[i] = netip.MustParsePrefix(r)
+	}
+	return out
+})
+
+// FromCloudflare reports whether an address is one of Cloudflare's proxy.
+func FromCloudflare(a netip.Addr) bool {
+	a = a.Unmap()
+	return slices.ContainsFunc(cloudflareRanges(), func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
 const (
 	// visitorHeader is where Cloudflare puts the visitor's address.
 	visitorHeader = "Cf-Connecting-Ip"
 	// visitorVar holds, for a proxied domain's request, the address of whoever
 	// it says it is from. Nothing may be allowed because of it.
-	visitorVar = "slipway_visitor"
+	visitorVar = "dokforge_visitor"
 	// VisitorField is the request log's field for it.
 	VisitorField = "visitor"
 	// noCacheHeader is for Cloudflare alone, which does not pass it on.
@@ -32,7 +52,7 @@ const (
 const TunnelPort = 8088
 
 // tunnelServer is the name of the Caddy server on TunnelPort.
-const tunnelServer = "slipway-tunnel"
+const tunnelServer = "dokforge-tunnel"
 
 // visitorOf finds out who a proxied domain's request is from: whom Cloudflare
 // names if it comes from there, and whoever connected otherwise. Behind

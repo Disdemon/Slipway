@@ -13,7 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Build variables: which of a service's variables and secrets its builds
@@ -50,8 +50,8 @@ func ValidBuildName(name string) error {
 	switch {
 	case !buildNameRe.MatchString(name):
 		return fmt.Errorf("%q cannot reach a build: a build variable's name is letters, digits and underscores, not starting with a digit", name)
-	case strings.HasPrefix(name, "SLIPWAY_"):
-		return fmt.Errorf("%s: names starting with SLIPWAY_ are Slipway's", name)
+	case strings.HasPrefix(name, "DOKFORGE_"):
+		return fmt.Errorf("%s: names starting with DOKFORGE_ are DokForge's", name)
 	case strings.HasPrefix(name, "BUILDKIT_"):
 		return fmt.Errorf("%s: names starting with BUILDKIT_ are BuildKit's, and change how it builds", name)
 	case name == "GIT_AUTH_TOKEN" || name == "GIT_AUTH_HEADER":

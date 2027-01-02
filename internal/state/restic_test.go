@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestRepositoryPlace proves that a service's repository stays where it is,
-// and that a slipd that lost its record starts another in a new place, not
+// and that a dokd that lost its record starts another in a new place, not
 // one it has no password for.
 func TestRepositoryPlace(t *testing.T) {
 	s := openStore(t)
@@ -52,6 +52,6 @@ func TestRepositoryPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	if third, other := queue(); third.Key == first.Key || other == password {
-		t.Fatalf("a repository slipd does not know is used again: %s", third.Key)
+		t.Fatalf("a repository dokd does not know is used again: %s", third.Key)
 	}
 }

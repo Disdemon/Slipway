@@ -15,7 +15,7 @@ goes wrong, and it is offline as briefly as that allows.
 
 ## Decision
 
-**A move is a job of its own**, not a deploy: `slip move NAME SERVER`, or a
+**A move is a job of its own**, not a deploy: `dok move NAME SERVER`, or a
 button in the service's settings. It goes through these steps:
 
 1. **Preparing.** The service runs as usual. The new server checks that it can
@@ -49,7 +49,7 @@ the copy is thrown away and made again.
 The service may be running there and taking writes. Two copies that both take
 writes are worse than waiting. When it reconnects it gets the full time to
 start again. If it is off for good, someone has to say so, with
-`slip move --cancel --force` or in the dashboard. Slipway refuses that while the
+`dok move --cancel --force` or in the dashboard. DokForge refuses that while the
 server is connected, and refuses to remove the server before.
 
 **The files go straight from server to server**, over the private network, as
@@ -58,26 +58,26 @@ server that the move names can ask for them, and only while the move is at that
 step. Both ends hash every file, and the copy counts only if the lists are the
 same. The new server remembers a finished copy, so that an agent that restarts
 never copies again over files in use. Each move has a random ID, so that one
-with the same number from before a restore of slipd is not mistaken for it.
+with the same number from before a restore of dokd is not mistaken for it.
 
 **The old server keeps its copy** and passes visitors of the service's domains
-on to the new one, until someone cleans up. Slipway looks up where the domains
+on to the new one, until someone cleans up. DokForge looks up where the domains
 point, says what to change, and does not clean up while one still points at the
 old server, unless forced. Moving back replaces the old copy with the current
 files, but no other volume that has the same name.
 
-**A copy the current files do not come from is protected.** Slipway marks a copy
+**A copy the current files do not come from is protected.** DokForge marks a copy
 as stray when the service may have written to it before it went back, and when
 the server with the service's files is removed. A stray copy may be the only one
 with what is in it. No move replaces it, and a clean-up needs force, or is
 refused altogether while the service is on no server. A clean-up that still
-waits for its server is called off. `slip move --use-copy` starts the service on
+waits for its server is called off. `dok move --use-copy` starts the service on
 such a copy, through the same steps but without copying, and the files it had
 until then become the stray copy, like every other copy left elsewhere. A copy
 that a later move began to replace and did not finish is not offered for this.
 
 **Pinning a service that has files to another server is refused**, with a
-pointer to `slip move`.
+pointer to `dok move`.
 
 Services without files move the same way, with nothing to copy.
 
@@ -87,7 +87,7 @@ A service with several replicas, a preview, one with a deploy, backup, restore
 or cron run in progress, and one that shares a volume with another service.
 Files do not move between servers that are not both on the private network. A
 database does not move between processor types, since its files may differ. Both
-agents must know about moves: slipd says which server to upgrade.
+agents must know about moves: dokd says which server to upgrade.
 
 ## Consequences
 
@@ -104,7 +104,7 @@ agents must know about moves: slipd says which server to upgrade.
 
 - **Copy twice**: once while it runs, then only what changed. It would shorten
   the time offline for large volumes. It can be added to the same steps later.
-- **Through slipd, or through the backup bucket.** Every byte would travel
+- **Through dokd, or through the backup bucket.** Every byte would travel
   twice, and the bucket would be needed to move anything.
 - **Delete the old copy when the move succeeds.** Visitors still arrive at the
   old server then, and nobody has checked the new one yet.

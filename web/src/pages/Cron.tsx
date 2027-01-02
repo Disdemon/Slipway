@@ -330,7 +330,7 @@ function CronForm({ job, taken, onClose, onSave }: { job?: CronJob; taken: strin
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  // The next runs, asked of slipd a moment after typing stops.
+  // The next runs, asked of dokd a moment after typing stops.
   const [preview, setPreview] = useState<{ runs: string[]; error: string; loading: boolean }>({ runs: [], error: '', loading: true })
   useEffect(() => {
     let stale = false

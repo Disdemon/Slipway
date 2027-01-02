@@ -167,9 +167,9 @@ func TestSetStatus(t *testing.T) {
 	defer srv.Close()
 	c := &StatusClient{API: srv.URL, HTTP: srv.Client()}
 	err := c.Set(context.Background(), "ghp_x", "acme", "web", mainSHA,
-		Status{State: StatusPending, Description: strings.Repeat("x", 200), Context: "slipway/default/web"})
+		Status{State: StatusPending, Description: strings.Repeat("x", 200), Context: "dokforge/default/web"})
 	if err != nil || auth != "Bearer ghp_x" || path != "/repos/acme/web/statuses/"+mainSHA ||
-		got.Context != "slipway/default/web" || len([]rune(got.Description)) != 140 {
+		got.Context != "dokforge/default/web" || len([]rune(got.Description)) != 140 {
 		t.Fatalf("err %v auth %q path %q status %+v", err, auth, path, got)
 	}
 	if err := c.Set(context.Background(), "t", "a", "b", mainSHA, Status{State: "error"}); err == nil || !strings.Contains(err.Error(), "422") {

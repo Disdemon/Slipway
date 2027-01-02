@@ -67,6 +67,16 @@ func (c *Client) CreateTunnel(ctx context.Context, account, name string) (Tunnel
 	return out, err
 }
 
+// MayTunnel asks whether the token may use an account's tunnels. Cloudflare
+// has no way to ask what a token may do, so it asks for one tunnel.
+func (c *Client) MayTunnel(ctx context.Context, account string) (bool, error) {
+	err := c.do(ctx, http.MethodGet, tunnels(account)+"?per_page=1&is_deleted=false", nil, nil)
+	if e, ok := err.(*Error); ok && (e.Status == http.StatusUnauthorized || e.Status == http.StatusForbidden) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // TunnelToken returns what cloudflared signs in with.
 func (c *Client) TunnelToken(ctx context.Context, account, id string) (string, error) {
 	var out string

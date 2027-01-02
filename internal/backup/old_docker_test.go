@@ -7,16 +7,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // TestCopyOldInDocker copies files between real volumes with the image that is
 // used for it, and finishes a copy that was interrupted. It needs Docker, so it
-// runs only with SLIPWAY_DOCKER_TESTS=1, as in CI.
+// runs only with DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestCopyOldInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to copy files in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to copy files in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {
@@ -28,9 +28,9 @@ func TestCopyOldInDocker(t *testing.T) {
 		t.Fatal(err)
 	}
 	theirs := docker.Mount{Type: "bind", Source: t.TempDir(), Target: "/theirs"}
-	const volume, workload = "slipway-test-old-copy", "test-old-copy"
+	const volume, workload = "dokforge-test-old-copy", "test-old-copy"
 	// The app is a container that waits, with the volume it writes to.
-	app, err := dc.CreateContainer(ctx, "slipway-test-old-copy-app", docker.ContainerConfig{Image: HelperImage, Cmd: []string{"sleep", "600"},
+	app, err := dc.CreateContainer(ctx, "dokforge-test-old-copy-app", docker.ContainerConfig{Image: HelperImage, Cmd: []string{"sleep", "600"},
 		Labels:     map[string]string{reconcile.LabelWorkload: workload},
 		HostConfig: docker.HostConfig{Mounts: []docker.Mount{theirs, {Type: "volume", Source: volume, Target: "/mine"}}}})
 	if err != nil {
@@ -67,8 +67,8 @@ func TestCopyOldInDocker(t *testing.T) {
 		}
 	}
 	// As if it had been interrupted once all was there.
-	sh(`cd /mine && mkdir -p .slipway-copy/new && mv sub .slipway-copy/new/ && chown 70:70 .slipway-copy/new && chmod 700 .slipway-copy/new &&
-		mv link '.hidden one' .slipway-copy/new/ && echo old > gone && touch .slipway-copy/ready`)
+	sh(`cd /mine && mkdir -p .dokforge-copy/new && mv sub .dokforge-copy/new/ && chown 70:70 .dokforge-copy/new && chmod 700 .dokforge-copy/new &&
+		mv link '.hidden one' .dokforge-copy/new/ && echo old > gone && touch .dokforge-copy/ready`)
 	d, err := r.volumeDocker()
 	if err != nil {
 		t.Fatal(err)

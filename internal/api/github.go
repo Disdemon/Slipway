@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 // The GitHub App routes; see docs/adr/0011-github-app.md.

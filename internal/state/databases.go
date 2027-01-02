@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
-// Database makes a service a database Slipway runs: it picks the image, the
+// Database makes a service a database DokForge runs: it picks the image, the
 // volume, the health check and the credentials. See
 // docs/adr/0012-databases.md.
 type Database struct {
@@ -61,7 +61,7 @@ const (
 	EngineGarage = "garage"
 )
 
-// engine is what Slipway knows about running one database engine.
+// engine is what DokForge knows about running one database engine.
 type engine struct {
 	image string
 	// tag is what comes before the version in the image's tag.
@@ -71,7 +71,7 @@ type engine struct {
 	// path is where its data lives, for a version.
 	path func(version string) string
 	// user and name are plain variables it is set up with; secrets are the
-	// passwords Slipway generates.
+	// passwords DokForge generates.
 	plain   map[string]string
 	secrets []string
 	// hex are the secrets that must be 32 bytes in hex.
@@ -120,7 +120,7 @@ var engines = map[string]engine{
 			return fmt.Sprintf("postgresql://%s:%s@%s:%d/%s", ref("POSTGRES_USER"), ref("POSTGRES_PASSWORD"), ref(VarPrivateHost), port, ref("POSTGRES_DB"))
 		},
 		tlsOwner: "postgres",
-		tlsStart: `exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/slipway-tls.crt -c ssl_key_file=/tmp/slipway-tls.key`,
+		tlsStart: `exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/dokforge-tls.crt -c ssl_key_file=/tmp/dokforge-tls.key`,
 	},
 	EngineMySQL: {
 		image: "mysql", defaultVersion: "8.4", port: 3306,
@@ -132,7 +132,7 @@ var engines = map[string]engine{
 			return fmt.Sprintf("mysql://%s:%s@%s:%d/%s", ref("MYSQL_USER"), ref("MYSQL_PASSWORD"), ref(VarPrivateHost), port, ref("MYSQL_DATABASE"))
 		},
 		tlsOwner: "mysql",
-		tlsStart: `exec docker-entrypoint.sh mysqld --ssl-cert=/tmp/slipway-tls.crt --ssl-key=/tmp/slipway-tls.key`,
+		tlsStart: `exec docker-entrypoint.sh mysqld --ssl-cert=/tmp/dokforge-tls.crt --ssl-key=/tmp/dokforge-tls.key`,
 	},
 	EngineMariaDB: {
 		image: "mariadb", defaultVersion: "11.8", port: 3306,
@@ -145,7 +145,7 @@ var engines = map[string]engine{
 			return fmt.Sprintf("mysql://%s:%s@%s:%d/%s", ref("MARIADB_USER"), ref("MARIADB_PASSWORD"), ref(VarPrivateHost), port, ref("MARIADB_DATABASE"))
 		},
 		tlsOwner: "mysql",
-		tlsStart: `exec docker-entrypoint.sh mariadbd --ssl-cert=/tmp/slipway-tls.crt --ssl-key=/tmp/slipway-tls.key`,
+		tlsStart: `exec docker-entrypoint.sh mariadbd --ssl-cert=/tmp/dokforge-tls.crt --ssl-key=/tmp/dokforge-tls.key`,
 	},
 	EngineMongoDB: {
 		image: "mongo", defaultVersion: "8.0", port: 27017,
@@ -163,7 +163,7 @@ var engines = map[string]engine{
 		// The self-signed certificate is its own CA; clients need not
 		// present one.
 		tlsStart: strings.Replace(strings.Replace(mongoStart, mongoLimit, "", 1), "--bind_ip_all",
-			"--bind_ip_all --tlsMode allowTLS --tlsCertificateKeyFile /tmp/slipway-tls.pem --tlsCAFile /tmp/slipway-tls.crt --tlsAllowConnectionsWithoutCertificates", 1),
+			"--bind_ip_all --tlsMode allowTLS --tlsCertificateKeyFile /tmp/dokforge-tls.pem --tlsCAFile /tmp/dokforge-tls.crt --tlsAllowConnectionsWithoutCertificates", 1),
 	},
 	EngineRedis: {
 		image: "redis", defaultVersion: "7.4", port: 6379,
@@ -174,7 +174,7 @@ var engines = map[string]engine{
 			return fmt.Sprintf("redis://default:%s@%s:%d", ref("REDIS_PASSWORD"), ref(VarPrivateHost), port)
 		},
 		// The password comes from the environment, so it is not in the
-		// command line Docker shows. A restore leaves slipway-restore.rdb in
+		// command line Docker shows. A restore leaves dokforge-restore.rdb in
 		// the volume and starts the container again: Redis then loads it
 		// with the append-only file off, and turns that on again, which
 		// rewrites it from what was loaded.
@@ -182,7 +182,7 @@ var engines = map[string]engine{
 		tlsOwner: "redis",
 		tlsPort:  6380,
 		tlsStart: strings.ReplaceAll(redisStart, `--requirepass "$REDIS_PASSWORD"`,
-			`--requirepass "$REDIS_PASSWORD" --tls-port 6380 --tls-cert-file /tmp/slipway-tls.crt --tls-key-file /tmp/slipway-tls.key --tls-auth-clients no`),
+			`--requirepass "$REDIS_PASSWORD" --tls-port 6380 --tls-cert-file /tmp/dokforge-tls.crt --tls-key-file /tmp/dokforge-tls.key --tls-auth-clients no`),
 	},
 	EngineGarage: {
 		image: "dxflrs/garage", tag: "v", defaultVersion: strings.TrimPrefix(DefaultStorageImage, "dxflrs/garage:v"), port: 3900,
@@ -215,9 +215,10 @@ const storageRegion = "us-east-1"
 
 // garageConfig is for one server with one copy of the data: an index that a
 // power cut does not break, and files that are flushed to the disk. Only the
-// S3 port listens outside the container. Its root_domain has it read the
-// bucket from the host name too, which is where many S3 libraries put it.
-const garageConfig = `# Written by Slipway. Its secrets come from the service's variables.
+// S3 port listens outside the container, on IPv4 as the networks of apps are:
+// on [::] it does not start on a server without IPv6. Its root_domain has it
+// read the bucket from the host name too, where many S3 libraries put it.
+const garageConfig = `# Written by DokForge. Its secrets come from the service's variables.
 metadata_dir = "/var/lib/garage/meta"
 data_dir = "/var/lib/garage/data"
 db_engine = "sqlite"
@@ -230,15 +231,15 @@ rpc_bind_addr = "127.0.0.1:3901"
 rpc_public_addr = "127.0.0.1:3901"
 
 [s3_api]
-api_bind_addr = "[::]:3900"
+api_bind_addr = "0.0.0.0:3900"
 s3_region = "` + storageRegion + `"
 root_domain = ".%s"
 `
 
 const redisStart = `cd /data
-if [ -f slipway-restore.rdb ]; then
+if [ -f dokforge-restore.rdb ]; then
   rm -rf appendonlydir appendonly.aof
-  mv slipway-restore.rdb dump.rdb
+  mv dokforge-restore.rdb dump.rdb
   (until REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli config set appendonly yes 2>/dev/null | grep -q OK; do sleep 1; done) &
   exec docker-entrypoint.sh redis-server --appendonly no --requirepass "$REDIS_PASSWORD"
 fi
@@ -257,19 +258,19 @@ const mongoReplicaSet = "rs0"
 // hangs, nothing else starts the replica set, and the database never takes a
 // write.
 const mongoStart = `umask 077
-printf '%s' "$MONGO_REPLICA_KEY" > /tmp/slipway-keyfile
-chown mongodb:mongodb /tmp/slipway-keyfile
-chmod 400 /tmp/slipway-keyfile
-export SLIPWAY_MONGO_HOST="${SLIPWAY_PRIVATE_HOST:-$(hostname)}:27017"
+printf '%s' "$MONGO_REPLICA_KEY" > /tmp/dokforge-keyfile
+chown mongodb:mongodb /tmp/dokforge-keyfile
+chmod 400 /tmp/dokforge-keyfile
+export DOKFORGE_MONGO_HOST="${DOKFORGE_PRIVATE_HOST:-$(hostname)}:27017"
 (until ` + mongoLimit + `mongosh --quiet --host 127.0.0.1 --eval '
   db.getSiblingDB("admin").auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD);
   try { rs.status() } catch (e) {
     if (e.codeName !== "NotYetInitialized") throw e;
-    rs.initiate({ _id: "rs0", members: [{ _id: 0, host: process.env.SLIPWAY_MONGO_HOST }] });
+    rs.initiate({ _id: "rs0", members: [{ _id: 0, host: process.env.DOKFORGE_MONGO_HOST }] });
   }
   if (!db.hello().isWritablePrimary) throw new Error("not primary yet");
 ' >/dev/null 2>&1; do sleep 1; done) &
-exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/slipway-keyfile --bind_ip_all`
+exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/dokforge-keyfile --bind_ip_all`
 
 // mongoLimit ends a try that hangs. A public database's command is without it:
 // that one is made anew on every push to the server, so a change would restart
@@ -317,7 +318,7 @@ func (d Database) Normalized() (Database, error) {
 	}
 	if d.Engine == EngineMongoDB && major(d.Version) < 5 {
 		// Older images lack mongosh, which sets the database up.
-		return d, fmt.Errorf("MongoDB %s is older than Slipway can run as a database: use 5.0 or newer", d.Version)
+		return d, fmt.Errorf("MongoDB %s is older than DokForge can run as a database: use 5.0 or newer", d.Version)
 	}
 	d.Backup = strings.ToLower(strings.TrimSpace(d.Backup))
 	if _, ok := BackupEvery[d.Backup]; !ok && d.Backup != "" {
@@ -343,7 +344,7 @@ func (d *Database) Copied() *Database {
 	return &Database{Engine: d.Engine, Version: d.Version}
 }
 
-// IsDatabaseSecret reports whether key is one of the passwords Slipway made
+// IsDatabaseSecret reports whether key is one of the passwords DokForge made
 // for the database.
 func (d *Database) IsDatabaseSecret(key string) bool {
 	return d != nil && slices.Contains(engines[d.Engine].secrets, key)
@@ -400,7 +401,7 @@ func (d Database) Major() int { return major(d.Version) }
 // DataPath is where the database keeps its data in its container.
 func (d Database) DataPath() string { return engines[d.Engine].path(d.Version) }
 
-// Secrets names the passwords Slipway generates for the database.
+// Secrets names the passwords DokForge generates for the database.
 func (d Database) Secrets() []string { return slices.Clone(engines[d.Engine].secrets) }
 
 // DefaultEnv is the variables a database named name is given when it is
@@ -493,7 +494,7 @@ func keepDatabaseSecrets(d Database, have map[string]string) map[string]string {
 	return out
 }
 
-// NewPassword is what Slipway gives databases.
+// NewPassword is what DokForge gives databases.
 func NewPassword() string { return password() }
 
 // password is 32 random letters and digits: safe in a URL without escaping.
@@ -525,9 +526,9 @@ func checkDatabaseChange(old, d *Database) error {
 	case old.Engine != d.Engine:
 		return fmt.Errorf("a %s cannot become a %s; make a new service", old.Noun(), d.Noun())
 	case old.Engine == EnginePostgres && major(old.Version) != major(d.Version):
-		return errors.New("another major version of Postgres cannot read this data: move the database with New version on its Database tab, or with slip db upgrade")
+		return errors.New("another major version of Postgres cannot read this data: move the database with New version on its Database tab, or with dok db upgrade")
 	case old.Engine == EnginePostgres && strings.HasSuffix(old.Version, "-alpine") != strings.HasSuffix(d.Version, "-alpine"):
-		return errors.New("Alpine's Postgres sorts text in another order, which breaks the indexes of a database made without it, and the other way round: move the database with New version on its Database tab, or with slip db upgrade")
+		return errors.New("Alpine's Postgres sorts text in another order, which breaks the indexes of a database made without it, and the other way round: move the database with New version on its Database tab, or with dok db upgrade")
 	case old.Engine == EngineGarage && major(old.Version) != major(d.Version):
 		return errors.New("a major version of the file storage changes how it keeps its data; make a new one and copy the files")
 	case old.Engine == EngineMongoDB && major(d.Version) < major(old.Version):

@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/guard"
-	"github.com/Disdemon/Slipway/internal/links"
-	"github.com/Disdemon/Slipway/internal/traffic"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/guard"
+	"github.com/Disdemon/DokForge/internal/links"
+	"github.com/Disdemon/DokForge/internal/traffic"
 )
 
 // Runtime is the part of Docker the sampler reads.
@@ -32,7 +32,7 @@ type HostReader interface {
 // DefaultInterval is how often the sampler reads the counters.
 const DefaultInterval = 10 * time.Second
 
-// MaxPending is how many minutes the sampler keeps while slipd cannot be
+// MaxPending is how many minutes the sampler keeps while dokd cannot be
 // reached; older ones are dropped.
 const MaxPending = 60
 
@@ -50,7 +50,7 @@ type Sampler struct {
 	// Links, if set, gives what addresses in the mesh sent each other since
 	// it was last asked, and the node's own block of the mesh.
 	Links func() (map[links.Pair]links.Count, netip.Prefix, error)
-	// Send delivers samples to slipd.
+	// Send delivers samples to dokd.
 	Send     func(ctx context.Context, req *agentv1.ReportMetricsRequest) error
 	Interval time.Duration
 	Log      *slog.Logger

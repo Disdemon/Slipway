@@ -1,5 +1,5 @@
 // Package prune deletes the images a node no longer needs, so its disk does
-// not fill up with every image it ever ran. It deletes only Slipway's
+// not fill up with every image it ever ran. It deletes only DokForge's
 // images (built ones, and ones some service deployed), never one a
 // container uses, and keeps the images of each service's last deploys so a
 // rollback starts at once. See docs/adr/0025-image-cleanup.md.
@@ -19,10 +19,10 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // When cleanups run.
@@ -63,7 +63,7 @@ type Docker interface {
 type Pruner struct {
 	Docker Docker
 	// Settings returns the current desired state's image settings; nil
-	// until slipd has sent them, and then nothing is deleted.
+	// until dokd has sent them, and then nothing is deleted.
 	Settings func() *agentv1.ImageSettings
 	// Disk returns the bytes used and in all on the disk holding Docker's
 	// data.
@@ -152,7 +152,7 @@ func (p *Pruner) Prune(ctx context.Context, trigger string) *agentv1.PruneReport
 	report := &agentv1.PruneReport{Time: timestamppb.New(p.now()), Trigger: trigger}
 	settings := p.Settings()
 	if settings == nil {
-		report.Error = "slipd has not told this server which images are Slipway's yet, so none were deleted"
+		report.Error = "dokd has not told this server which images are DokForge's yet, so none were deleted"
 		return report
 	}
 	removed, freed, err := p.prune(ctx, settings)
@@ -250,7 +250,7 @@ type Removal struct {
 }
 
 // Plan returns the names to remove: those of images no container uses,
-// built in Slipway or deployed by some service, unless the image is one
+// built in DokForge or deployed by some service, unless the image is one
 // keep lists or was built in the last MinAge. Other names on the same image
 // stay, and so the image does too.
 func Plan(images []docker.Image, containers []docker.Container, settings *agentv1.ImageSettings, now time.Time) []Removal {

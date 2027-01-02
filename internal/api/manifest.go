@@ -4,20 +4,20 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// slipway.toml, uploaded source and eject. See
-// docs/adr/0020-slipway-toml.md.
+// dokforge.toml, uploaded source and eject. See
+// docs/adr/0020-dokforge-toml.md.
 
-// uploadSource takes a gzipped tar archive of source for slip up.
+// uploadSource takes a gzipped tar archive of source for dok up.
 func (s *server) uploadSource(w http.ResponseWriter, r *http.Request) {
 	body := http.MaxBytesReader(w, r.Body, controlplane.MaxSourceSize+1)
 	info, err := s.cp.UploadSource(r.Context(), body)
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
-		writeError(w, http.StatusRequestEntityTooLarge, "the source is larger than the most a server takes, gzipped; leave out what the build does not need with .slipwayignore")
+		writeError(w, http.StatusRequestEntityTooLarge, "the source is larger than the most a server takes, gzipped; leave out what the build does not need with .dokforgeignore")
 		return
 	}
 	if err != nil {
@@ -27,7 +27,7 @@ func (s *server) uploadSource(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, info)
 }
 
-// exportManifest writes an environment as a slipway.toml.
+// exportManifest writes an environment as a dokforge.toml.
 func (s *server) exportManifest(w http.ResponseWriter, r *http.Request) {
 	content, err := s.cp.ExportManifest(r.Context(), r.PathValue("project"), environment(r))
 	if err != nil {

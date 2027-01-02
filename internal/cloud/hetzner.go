@@ -114,9 +114,9 @@ func (s hetznerServer) server() Server {
 }
 
 func (h *hetzner) Create(ctx context.Context, req CreateRequest) (Server, error) {
-	labels := map[string]string{"slipway": "true"}
+	labels := map[string]string{"dokforge": "true"}
 	if req.Marker != "" {
-		labels["slipway-id"] = req.Marker
+		labels["dokforge-id"] = req.Marker
 	}
 	body := map[string]any{
 		"name":        req.Name,
@@ -140,7 +140,7 @@ func (h *hetzner) Find(ctx context.Context, marker string) (Server, error) {
 	var out struct {
 		Servers []hetznerServer `json:"servers"`
 	}
-	if err := h.do(ctx, http.MethodGet, "/servers?label_selector="+url.QueryEscape("slipway-id=="+marker), nil, &out); err != nil {
+	if err := h.do(ctx, http.MethodGet, "/servers?label_selector="+url.QueryEscape("dokforge-id=="+marker), nil, &out); err != nil {
 		return Server{}, err
 	}
 	if len(out.Servers) == 0 {

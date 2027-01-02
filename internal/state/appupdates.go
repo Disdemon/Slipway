@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Updates of apps deployed from a template: see docs/adr/0083-app-updates.md.
@@ -19,7 +19,7 @@ import (
 type StackTemplate struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
-	// Catalogue is empty for a template built into Slipway.
+	// Catalogue is empty for a template built into DokForge.
 	Catalogue string `json:"catalogue,omitempty"`
 	// Inputs are what the person who deployed it gave.
 	Inputs map[string]string `json:"inputs"`

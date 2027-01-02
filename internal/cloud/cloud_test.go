@@ -136,8 +136,8 @@ func TestDigitalOcean(t *testing.T) {
 }
 
 func TestUserDataAndNames(t *testing.T) {
-	ud := UserData("curl -fsSL https://example.com/install.sh | sudo sh -s -- join --server slip.example.com:7443 --token sj1.abc")
-	if !strings.HasPrefix(ud, "#!/bin/sh\n") || !strings.Contains(ud, "| sh -s -- join --server slip.example.com:7443 --token sj1.abc") || strings.Contains(ud, "sudo") {
+	ud := UserData("curl -fsSL https://example.com/install.sh | sudo sh -s -- join --server dok.example.com:7443 --token sj1.abc")
+	if !strings.HasPrefix(ud, "#!/bin/sh\n") || !strings.Contains(ud, "| sh -s -- join --server dok.example.com:7443 --token sj1.abc") || strings.Contains(ud, "sudo") {
 		t.Fatalf("user data:\n%s", ud)
 	}
 	for _, ok := range []string{"web-1", "a", "node9"} {
@@ -160,9 +160,9 @@ func TestUserDataAndNames(t *testing.T) {
 func TestFind(t *testing.T) {
 	for provider, c := range map[string]struct{ path, body, none, create, asked string }{
 		Hetzner: {"/servers", `{"servers":[{"id":42,"status":"running","public_net":{"ipv4":{"ip":"203.0.113.10"},"ipv6":{"ip":""}}}]}`, `{"servers":[]}`,
-			`"slipway-id":"cs_1"`, "GET /servers?label_selector=slipway-id%3D%3Dcs_1"},
+			`"dokforge-id":"cs_1"`, "GET /servers?label_selector=dokforge-id%3D%3Dcs_1"},
 		DigitalOcean: {"/droplets", `{"droplets":[{"id":42,"status":"active","networks":{"v4":[{"ip_address":"203.0.113.10","type":"public"}],"v6":[]}}]}`, `{"droplets":[]}`,
-			`"slipway_cs_1"`, "GET /droplets?tag_name=slipway_cs_1"},
+			`"dokforge_cs_1"`, "GET /droplets?tag_name=dokforge_cs_1"},
 	} {
 		var got []string
 		routes := map[string]string{"GET " + c.path: c.body, "POST " + c.path: `{}`}

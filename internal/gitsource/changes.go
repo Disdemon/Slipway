@@ -24,7 +24,7 @@ const (
 	githubCompareFiles = 300
 	// githubRequestFiles is the most files GitHub lists for a pull request.
 	githubRequestFiles = 3000
-	// maxChangedFiles is where Slipway stops counting on other hosts, which
+	// maxChangedFiles is where DokForge stops counting on other hosts, which
 	// have limits of their own that they do not always state.
 	maxChangedFiles = 1000
 	maxFilePages    = 100

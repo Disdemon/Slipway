@@ -1,18 +1,21 @@
-import { openInbox } from './Inbox'
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
-import { api, type Node, type Service } from './api'
-import { isStorage } from './cluster'
+import { api, can, type Node, type Project, type Service } from './api'
+import { isStorage, useCluster } from './cluster'
 import { asleep, diagnose, minutesText } from './diagnose'
-import { label, navigate, projectPath, serverPath, servicePath, useRoute, type PanelTab } from './router'
-import { Button, ErrorNote, Icon, StatusDot, type Tone, Overlay, typing } from './ui'
-import { useCan } from './me'
+import { near, places, score, servicePages, type Place } from './find'
+import { openInbox } from './Inbox'
+import { useResource } from './live'
+import { label, navigate, serverPath, servicePath, useRoute, type PanelTab } from './router'
+import { Button, ErrorNote, Icon, StatusDot, type Tone, Overlay } from './ui'
+import { useMe } from './me'
 import { usePrefs, type Prefs } from './prefs'
-import { ask, asksSomething, forget, isAsking, useAsking, type AskAbout } from './asking'
+import { ask, asksSomething, isAsking, useAsking, type AskAbout } from './asking'
 import { AskView } from './Ask'
+import { want } from './wanted'
 
 // The ⌘K palette: from anywhere, a few keystrokes reach any service, server
-// or page, or run a service action (redeploy, build, roll back, back up,
-// diagnose). An action that changes something asks first, inside the
+// or page, make something new, or run a service action (redeploy, build, roll
+// back, back up, diagnose). SearchBox opens it; what it finds is in find.ts. An action that changes something asks first, inside the
 // palette, and shows how it went there. A sentence is a question for Claude,
 // or a change to prepare (ADR-0103).
 
@@ -31,6 +34,8 @@ type Item = {
   keywords?: string
   // service is the service the item belongs to: Tab shows only its items.
   service?: string
+  project?: string
+  env?: string
   go?: () => void
   act?: () => Step | Promise<Step>
   // ask is the question it asks, or '' to go back to the one before.
@@ -43,7 +48,7 @@ type Pending =
   | { phase: 'done'; done: Done }
   | { phase: 'error'; message: string; step?: Step }
 
-const RECENT_KEY = 'slipway.palette.recent'
+const RECENT_KEY = 'dokforge.palette.recent'
 const RECENT_MAX = 6
 const noFilters: NonNullable<Prefs['saved']> = []
 
@@ -66,37 +71,17 @@ function remember(id: string) {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-// score ranks how well query matches text as a subsequence; 0 is no match.
-export function score(query: string, text: string): number {
-  const q = query.toLowerCase().replace(/\s+/g, '')
-  const t = text.toLowerCase()
-  if (!q) return 1
-  let s = 0
-  let ti = 0
-  let run = 0
-  for (const c of q) {
-    const i = t.indexOf(c, ti)
-    if (i < 0) return 0
-    run = i === ti ? run + 1 : 1
-    // Matches at word starts and in runs count more.
-    s += run * (i === 0 || /[\s/@.-]/.test(t[i - 1]) ? 3 : 1)
-    ti = i + 1
-  }
-  return s / t.length + s
-}
-
-const itemScore = (q: string, i: Item) => Math.max(score(q, i.label), i.keywords ? score(q, i.keywords) * 0.9 : 0)
-
-type Data = { services: Service[]; nodes: Node[]; ai: boolean; storage: boolean; loaded: boolean }
+type Data = { services: Service[]; nodes: Node[]; projects: Project[]; ai: boolean; storage: boolean; loaded: boolean }
 
 // serviceItems lists a service's row and its actions.
-function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
+function serviceItems(s: Service, node: Node | undefined, data: Data, deploy: boolean): Item[] {
   const { project, environment: env, name } = s
   const path = servicePath(project, env, name)
   const tab = (t: PanelTab) => servicePath(project, env, name, t)
   const who = label(s)
   const h = diagnose(s, node)
   const out: Item[] = [{ id: `s:${s.id}`, group: 'Services', label: who, hint: h.label, tone: h.tone, service: s.id, go: () => navigate(path) }]
+  if (!deploy) return [...out, ...pagesOf(s, who, deploy)]
   const action = (key: string, verb: string, keywords: string, act: () => Step | Promise<Step>, hint = '') =>
     out.push({ id: `${key}:${s.id}`, group: 'Actions', label: `${verb} ${who}`, hint, keywords: `${keywords} ${who}`, service: s.id, act })
 
@@ -126,7 +111,7 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
   if (s.git) {
     action('b', 'Build', 'deploy push', () => ({
       title: `Build ${who}?`,
-      body: `Slipway builds the head of ${s.git?.branch || 'main'} and deploys it if the build succeeds. A build in progress is canceled.`,
+      body: `DokForge builds the head of ${s.git?.branch || 'main'} and deploys it if the build succeeds. A build in progress is canceled.`,
       confirm: 'Build and deploy',
       run: async () => {
         const b = await api.startBuild(project, env, name)
@@ -140,7 +125,7 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
       if (!to) throw new Error(`${who} has no earlier deploy that succeeded.`)
       return {
         title: `Roll back ${who} to deploy #${to.number}?`,
-        body: `Slipway runs the version of #${to.number}${to.spec.image ? ` (${to.spec.image})` : ''} again, as a new deploy, health-checked like any other.`,
+        body: `DokForge runs the version of #${to.number}${to.spec.image ? ` (${to.spec.image})` : ''} again, as a new deploy, health-checked like any other.`,
         confirm: `Roll back to #${to.number}`,
         danger: true,
         run: async () => {
@@ -156,10 +141,10 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
       if (!s.node_id) throw new Error(`${who} is not running on a server yet.`)
       return {
         title: `Back up ${who} now?`,
-        body: isStorage(s) ? `Slipway copies the files of ${who} to your backup bucket. It stops for a moment at the end.`
-          : s.database ? 'Slipway dumps the database and uploads it to your backup bucket. The database stays online.'
-          : s.volume_backup?.stop ? `Slipway stops ${who}, copies the files in its volumes, starts it again, and uploads them to your backup bucket.`
-          : `Slipway copies the files in its volumes, while it runs, to your backup bucket.`,
+        body: isStorage(s) ? `DokForge copies the files of ${who} to your backup bucket. It stops for a moment at the end.`
+          : s.database ? 'DokForge dumps the database and uploads it to your backup bucket. The database stays online.'
+          : s.volume_backup?.stop ? `DokForge stops ${who}, copies the files in its volumes, starts it again, and uploads them to your backup bucket.`
+          : `DokForge copies the files in its volumes, while it runs, to your backup bucket.`,
         confirm: 'Back up now',
         run: async () => {
           const b = await api.backupNow(project, env, name)
@@ -170,7 +155,7 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
   }
   if (!s.preview) {
     out.push({ id: `dup:${s.id}`, group: 'Actions', label: `Duplicate ${who}`, hint: '', keywords: `copy clone ${who}`, service: s.id,
-      go: () => window.dispatchEvent(new CustomEvent('slipway:duplicate', { detail: s })) })
+      go: () => window.dispatchEvent(new CustomEvent('dokforge:duplicate', { detail: s })) })
   }
   if (!isStorage(s)) out.push({ id: `sh:${s.id}`, group: 'Actions', label: `Shell into ${who}`, hint: s.database ? 'or its console' : '',
     keywords: `terminal exec ssh console bash ${who}`, service: s.id, go: () => navigate(tab('shell')) })
@@ -195,7 +180,16 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
       }
     }, 'with AI')
   }
-  return out
+  return [...out, ...pagesOf(s, who, deploy)]
+}
+
+const pagesOf = (s: Service, who: string, deploy: boolean): Item[] => servicePages(s, who, deploy).map(({ tab, label, keywords }) => (
+  { id: `t:${tab}:${s.id}`, group: 'Service', label, hint: '', keywords, service: s.id, go: () => navigate(servicePath(s.project, s.environment, s.name, tab)) }))
+
+// visit goes to a place, or opens what it is for.
+function visit(p: Place) {
+  if (!p.to || (p.open && want(p.open, p.to))) return
+  navigate(p.to)
 }
 
 // previousDeploy picks the newest deploy that succeeded before the current
@@ -218,110 +212,77 @@ function ideas(data: Data, about: AskAbout): string[] {
   return ['Does anything need attention?', 'What changed today?', 'Which server has the most room?']
 }
 
-export function Palette({ onSignOut }: { onSignOut: () => void }) {
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
+// Palette is the box while it is open. text is what was typed before it came.
+export function Palette({ text, onClose: close, onSignOut }: { text: string; onClose: () => void; onSignOut: () => void }) {
+  const [query, setQuery] = useState(text)
   const [active, setActive] = useState(0)
   const [scope, setScope] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
-  const [recent, setRecent] = useState<string[]>([])
-  const [data, setData] = useState<Data>({ services: [], nodes: [], ai: false, storage: false, loaded: false })
+  const [recent] = useState(readRecent)
   const route = useRoute()
   const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLUListElement>(null)
   // Viewers get no service actions.
-  const deploy = useCan('developer')
+  const me = useMe()
+  const deploy = !!me && can(me, 'developer')
+  const admin = !!me && can(me, 'admin')
   const panel = useRef<HTMLDivElement>(null)
   // talking shows the conversation in place of the results.
-  const [talking, setTalking] = useState(false)
+  const [talking, setTalking] = useState(isAsking)
   const talk = useRef<HTMLTextAreaElement>(null)
   const conversation = useAsking()
-  // It ends with the session.
-  useEffect(() => forget, [])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing(e))) {
-        e.preventDefault()
-        setOpen((o) => !o && !document.querySelector('[role=dialog]'))
-      }
-    }
-    const onOpen = () => setOpen(true)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('slipway:palette', onOpen)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('slipway:palette', onOpen)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!open) return
-    setQuery('')
-    setActive(0)
-    setScope(null)
-    setPending(null)
-    setTalking(isAsking())
-    setRecent(readRecent())
-    input.current?.focus()
-    const ok = <T,>(p: Promise<T>) => p.catch(() => undefined)
-    Promise.all([ok(api.services()), ok(api.nodes()), ok(api.aiSettings()), ok(api.backupStorage())]).then(([services, nodes, ai, storage]) =>
-      setData({ services: services ?? [], nodes: nodes ?? [], ai: !!ai?.configured, storage: !!storage?.configured, loaded: true }),
-    )
-  }, [open])
+  // What is listed stays as it was when the box opened: a row must not move
+  // under the key that picks it.
+  const cluster = useCluster().data
+  const [seen, setSeen] = useState(cluster)
+  if (!seen && cluster) setSeen(cluster)
+  const ai = useResource(['ai-settings'], api.aiSettings)
+  const storage = useResource(['backup-storage'], api.backupStorage)
+  const data = useMemo((): Data => ({ services: seen?.services ?? [], nodes: seen?.nodes ?? [], projects: seen?.projects ?? [],
+    ai: !!ai.data?.configured, storage: !!storage.data?.configured, loaded: !!seen && !ai.loading }), [seen, ai.data, ai.loading, storage.data])
 
   // Focus follows the mode: the search box, or the confirm panel.
   useEffect(() => {
-    if (!open) return
     if (pending) panel.current?.focus()
     else input.current?.focus()
-  }, [open, pending, talking])
+  }, [pending, talking])
 
   const saved = usePrefs().saved ?? noFilters
+  const { project, env, service } = route.page === 'project' ? route : {}
   const items = useMemo<Item[]>(() => {
     const byNode = new Map(data.nodes.map((n) => [n.id, n]))
     const out: Item[] = []
+    for (const s of data.services) out.push(...serviceItems(s, s.node_id ? byNode.get(s.node_id) : undefined, data, deploy))
     for (const s of data.services) {
-      out.push(...serviceItems(s, s.node_id ? byNode.get(s.node_id) : undefined, data).filter((i) => deploy || i.group !== 'Actions'))
-    }
-    for (const s of data.services) {
-      for (const d of s.domains) out.push({ id: `d:${d.host}`, group: 'Domains', label: d.host, hint: label(s), go: () => navigate(servicePath(s.project, s.environment, s.name)) })
+      for (const d of s.domains) out.push({ id: `d:${d.host}`, group: 'Domains', label: d.host, hint: label(s), service: s.id, go: () => navigate(servicePath(s.project, s.environment, s.name)) })
     }
     for (const n of data.nodes) {
       out.push({ id: `n:${n.id}`, group: 'Servers', label: n.hostname, hint: n.connected ? 'connected' : 'disconnected', tone: n.connected ? 'ok' : 'warn', go: () => navigate(serverPath(n.id)) })
     }
+    const who = { deploy, admin, create: deploy && (admin || me?.all_projects !== false), projects: data.projects.map((p) => ({ name: p.name, envs: p.environments?.map((e) => e.name) ?? [] })) }
     out.push(
-      { id: 'p:overview', group: 'Go to', label: 'Home', hint: 'all projects', keywords: 'overview projects dashboard', go: () => navigate('/') },
-      { id: 'p:everything', group: 'Go to', label: 'Everything', hint: 'all apps', keywords: 'list services filter', go: () => navigate('/everything') },
-      { id: 'p:all-domains', group: 'Go to', label: 'All domains', hint: '', keywords: 'certificates hosts', go: () => navigate('/everything/domains') },
-      { id: 'p:all-deployments', group: 'Go to', label: 'All deployments', hint: '', keywords: 'deploys builds failed', go: () => navigate('/everything/deployments') },
-      { id: 'p:all-backups', group: 'Go to', label: 'All backups', hint: '', keywords: 'restore', go: () => navigate('/everything/backups') },
-      ...saved.map((v) => ({ id: `f:${v.name}`, group: 'Go to' as const, label: v.name, hint: 'saved filter', go: () => navigate(v.to) })),
-      { id: 'p:marketplace', group: 'Go to', label: 'Marketplace', hint: 'ready-made apps', keywords: 'templates apps install', go: () => navigate('/marketplace') },
-      { id: 'p:move-in', group: 'Go to', label: 'Move in', hint: 'from Railway, Dokploy or Coolify', keywords: 'import migrate switch transfer dokploy coolify railway', go: () => navigate('/move-in') },
-      { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', go: () => navigate('/servers') },
-      { id: 'p:uptime', group: 'Go to', label: 'Uptime', hint: 'checks, status pages', go: () => navigate('/uptime') },
-      ...(route.page === 'project' ? ([['logs', 'Logs', 'output errors'], ['traces', 'Traces', 'slow requests tracing follow steps opentelemetry'], ['metrics', 'Metrics', 'cpu memory network'], ['activity', 'Activity', 'changes deploys'], ['settings', 'Project settings', '']] as const).map(([id, name, keywords]) => (
-        { id: `pp:${route.project}/${route.env}/${id}`, group: 'Go to', label: name, hint: `all of ${route.project}/${route.env}`, keywords, go: () => navigate(projectPath(route.project, route.env, '/' + id)) }
-      )) : []),
+      ...places(who, project && env ? { project, env } : undefined).map((p): Item => ({ ...p, go: () => visit(p) })),
+      ...saved.map((v) => ({ id: `f:${v.name}`, group: 'Go to', label: v.name, hint: 'saved filter', go: () => navigate(v.to) })),
       { id: 'p:inbox', group: 'Go to', label: 'Inbox', hint: 'what happened', keywords: 'notifications unread news', go: openInbox },
-      { id: 'p:alerts', group: 'Go to', label: 'Alerts', hint: '', go: () => navigate('/alerts') },
-      { id: 'p:devices', group: 'Go to', label: 'Your devices', keywords: 'phone install app notifications push mobile', hint: '', go: () => navigate('/settings#devices') },
-      { id: 'p:appearance', group: 'Go to', label: 'Appearance', keywords: 'theme dark light color accent text size spacing clock', hint: '', go: () => navigate('/settings#appearance') },
-      { id: 'p:settings', group: 'Go to', label: 'Settings and API tokens', hint: '', go: () => navigate('/settings') },
-      { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', go: onSignOut },
+      { id: 'a:shortcuts', group: 'Go to', label: 'Keyboard shortcuts', hint: '', keywords: 'keys help', go: () => window.dispatchEvent(new Event('dokforge:shortcuts')) },
+      { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', keywords: 'log out logout leave', go: onSignOut },
     )
     return out
-  }, [data, onSignOut, deploy, saved])
+  }, [data, onSignOut, deploy, admin, me, saved, project, env])
 
   // sections is what the palette lists: with no query, recent items, then
   // what belongs to the page on screen, then the rest; with a query, the
   // best matches.
   const sections = useMemo<{ title: string; items: Item[] }[]>(() => {
     const pool = scope ? items.filter((i) => i.service === scope) : items
-    if (query) {
+    const inEnv = data.services.filter((s) => s.project === project && s.environment === env)
+    const open = inEnv.find((s) => s.name === service)
+    if (query.trim()) {
       const found = pool
-        .map((i) => ({ i, s: itemScore(query, i) }))
+        .map((i) => ({ i, s: score(query, i) }))
         .filter((x) => x.s > 0)
+        .map(({ i, s }) => ({ i, s: s + near(query, i, { project, env, service: open?.id }) }))
         .sort((a, b) => b.s - a.s)
         .slice(0, 50)
         .map((x) => x.i)
@@ -337,19 +298,16 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       if (l.length) out.push({ title, items: l })
     }
     add('Recent', recent.map((id) => byId.get(id)).filter((i): i is Item => !!i))
-    if (route.page === 'project') {
-      const here = data.services.filter((s) => s.project === route.project && s.environment === route.env)
-      const current = route.service ? here.find((s) => s.name === route.service) : undefined
-      if (current) add(label(current), items.filter((i) => i.service === current.id))
-      else add(`${route.project} · ${route.env}`, items.filter((i) => i.group === 'Services' && here.some((s) => `s:${s.id}` === i.id)))
-    }
-    add(out.length ? 'Everything' : '', items.filter((i) => i.group !== 'Actions').slice(0, 50))
+    if (open) add(label(open), items.filter((i) => i.service === open.id))
+    else if (project) add(`${project} · ${env}`, items.filter((i) => i.group === 'Services' && inEnv.some((s) => `s:${s.id}` === i.id)))
+    add(out.length ? 'Everything' : '', items.filter((i) => ['Services', 'Domains', 'Servers', 'Projects', 'Go to'].includes(i.group)).slice(0, 50))
+    add('New', items.filter((i) => i.group === 'Create' && (!i.project || i.project === project)))
     return out
-  }, [items, query, scope, recent, route, data.services])
+  }, [items, query, scope, recent, project, env, service, data.services])
 
   const scoped = scope ? data.services.find((s) => s.id === scope) : undefined
   const about: AskAbout = scoped ? { project: scoped.project, environment: scoped.environment, service: scoped.name }
-    : route.page === 'project' ? { project: route.project, environment: route.env, service: route.service } : {}
+    : { project, environment: env, service }
   // A sentence comes first, as what else it matches is chance; the name of a
   // thing finds the thing, and can still be asked about.
   const shown = ((): { title: string; items: Item[] }[] => {
@@ -365,10 +323,6 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     return asksSomething(q, known) ? [row, ...sections] : [...sections, row]
   })()
   const results = shown.flatMap((s) => s.items)
-
-  if (!open) return null
-
-  const close = () => setOpen(false)
 
   const put = (question: string) => {
     if (!data.ai) return setPending({ phase: 'done', done: { message: 'Asking uses your own Anthropic API key, and none is set yet. An Admin adds it in Settings, under AI.', open: '/settings#ai' } })
@@ -413,12 +367,13 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const item = results[active]
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      setActive((a) => Math.min(a + 1, results.length - 1))
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setActive((a) => Math.max(a - 1, 0))
+      const next = Math.max(0, Math.min(active + (e.key === 'ArrowDown' ? 1 : -1), results.length - 1))
+      setActive(next)
+      // The first row has a title above it.
+      if (next === 0) list.current?.scrollTo({ top: 0 })
+      else document.getElementById(results[next].id)?.scrollIntoView({ block: 'nearest' })
     } else if (e.key === 'Enter') {
       e.preventDefault()
       if (!e.repeat) void choose(item)
@@ -512,7 +467,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
               ))}
             </div>
           )}
-          <ul id="palette-results" role="listbox" className="max-h-[50vh] overflow-y-auto py-2">
+          <ul ref={list} id="palette-results" role="listbox" aria-label="Results" tabIndex={-1} className="max-h-[50vh] overflow-y-auto py-2">
             {results.length === 0 && <li className="px-4 py-6 text-center text-sm text-zinc-500">{data.loaded ? 'Nothing matches.' : 'Loading…'}</li>}
             {shown.map((sec, si) => (
               <li key={si} role="presentation">
@@ -521,7 +476,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
                   {sec.items.map((r) => {
                     const i = index++
                     return (
-                      <li key={r.id} id={r.id} role="option" aria-selected={i === active} onMouseMove={() => setActive(i)} onClick={() => void choose(r)}
+                      <li key={r.id} id={r.id} role="option" aria-selected={i === active} onMouseMove={(e) => (e.movementX || e.movementY) && setActive(i)} onClick={() => void choose(r)}
                         className={`flex cursor-pointer items-center justify-between gap-4 px-4 py-2 text-sm ${i === active ? 'bg-hover' : ''}`}>
                         <span className="flex min-w-0 items-center gap-2.5">
                           {r.ask !== undefined ? <Icon name="sparkle" className="-mx-0.5 size-3.5 text-accent-strong" /> : r.tone ? <StatusDot tone={r.tone} /> : <span className="size-2" />}

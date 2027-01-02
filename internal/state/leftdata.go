@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Files that outlive what they were made for: of a deleted database, and of a
@@ -157,7 +157,7 @@ func (s *PostgresStore) UseLeftDatabase(ctx context.Context, project, env, id, n
 		}
 		switch {
 		case left.NodeID == "" && nodeID == "":
-			return kindError(ErrInvalid, fmt.Errorf("the server with the files of %s was removed from Slipway; join it again, and say that they are on it", left.Name))
+			return kindError(ErrInvalid, fmt.Errorf("the server with the files of %s was removed from DokForge; join it again, and say that they are on it", left.Name))
 		case left.NodeID != "" && nodeID != "" && nodeID != left.NodeID:
 			return kindError(ErrInvalid, fmt.Errorf("the files of %s are on another server; start it there, and move it afterwards", left.Name))
 		case nodeID == "":
@@ -256,7 +256,7 @@ func (s *PostgresStore) checkFilesStay(ctx context.Context, tx pgx.Tx, nodeID st
 	if len(names) == 0 {
 		return nil
 	}
-	then := "they stay on its disk, where Slipway no longer reaches them"
+	then := "they stay on its disk, where DokForge no longer reaches them"
 	if how.Destroyed {
 		then = "they are deleted with it"
 	}

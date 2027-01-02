@@ -16,18 +16,18 @@ with it.
 ### One Caddy per node, run by the agent
 
 Every node is an ingress node for now. The agent runs Caddy as a container
-named `slipway-proxy`, using an image pinned in the agent (`caddy:2.11.9` since ADR-088;
+named `dokforge-proxy`, using an image pinned in the agent (`caddy:2.11.9` since ADR-088;
 `--proxy-image` overrides it):
 
 - It publishes 80/tcp, 443/tcp and 443/udp (HTTP/3) on the host.
-- Certificates and ACME accounts live in the volume `slipway-proxy-data`,
+- Certificates and ACME accounts live in the volume `dokforge-proxy-data`,
   which is never deleted, so a recreated proxy keeps its certificates.
-- It is labelled `slipway.proxy=<node-id>` rather than `slipway.workload`, so
+- It is labelled `dokforge.proxy=<node-id>` rather than `dokforge.workload`, so
   the workload reconciler never touches it.
 - It is replaced only when its own settings (image, ports) change, the same
   way workloads are (ADR-003).
 
-Because the proxy owns them, host ports 80 and 443 are **reserved**: slipd
+Because the proxy owns them, host ports 80 and 443 are **reserved**: dokd
 refuses a service that publishes either, and points to domains instead.
 
 ### Configuration through a private admin socket
@@ -73,9 +73,9 @@ behind a domain change.
 ### Switches without a reload
 
 A route does not name its containers. It names a lookup:
-`dynamic_upstreams` of type `a` for `<workload>.upstreams.slipway.`, at the
+`dynamic_upstreams` of type `a` for `<workload>.upstreams.dokforge.`, at the
 route's port, refreshed every second, with a resolver at
-`unix//run/slipway/dns.sock`. The agent answers on that socket, in the
+`unix//run/dokforge/dns.sock`. The agent answers on that socket, in the
 directory it already shares with Caddy for the admin socket. The answer is
 the address of each container that `Proxy.Serving` names, on a network the
 proxy shares with it, plus the mesh addresses of replicas on other nodes
@@ -109,7 +109,7 @@ The trade-offs:
   before (round-robin, 5 seconds of retries). Caddy forgets a dynamic
   upstream's failures once no request is using it, so a dead replica gets
   skipped by retries rather than left out for 30 seconds when traffic is
-  light. A replica's mesh address must use the route's port, as slipd
+  light. A replica's mesh address must use the route's port, as dokd
   makes them.
 - **Domain and certificate changes still reload.** Adding, removing or
   re-certifying a domain on a busy node can still drop a few HTTP/1.1
@@ -123,7 +123,7 @@ HTTP/1.1 one, which they report.
 
 ### Reaching containers
 
-The agent creates a Docker bridge network, `slipway`, and attaches every
+The agent creates a Docker bridge network, `dokforge`, and attaches every
 workload to it under its workload name (`<project>-<service>`). Containers
 created before this change are attached on the next pass, without a restart.
 Caddy, on the same network, reaches the containers that serve each workload
@@ -138,14 +138,14 @@ cannot claim one. They are ordinary host names. Wildcards need a DNS-01
 challenge and wait for DNS provider integration (v1). Changing a service's
 domains changes only the proxy configuration; its container is not replaced.
 
-slipd puts the routes for the services placed on a node into that node's
+dokd puts the routes for the services placed on a node into that node's
 signed desired state, alongside its workloads.
 
 ### TLS
 
 Caddy's automatic HTTPS does the work. It gets and renews certificates from
 Let's Encrypt over HTTP-01 or TLS-ALPN-01, and redirects HTTP to HTTPS.
-`slipd --acme-email` gives the CA a contact address and, as Caddy itself does
+`dokd --acme-email` gives the CA a contact address and, as Caddy itself does
 when it has one, adds ZeroSSL as a fallback CA. That policy covers only public
 names. Names under `.localhost` get certificates from Caddy's local CA, which
 is useful for development and tests. Renewal happens on the node, so it
@@ -155,16 +155,16 @@ reaches a node with its next desired-state change.
 ### Status
 
 The agent reports whether the proxy runs, and the last error if not, with its
-workload status. `slip nodes` shows it.
+workload status. `dok nodes` shows it.
 
 ## Consequences
 
 **Good**
 
-- `slip run --domain app.example.com` is enough for a service on HTTPS, with
+- `dok run --domain app.example.com` is enough for a service on HTTPS, with
   certificates renewed on the node.
 - Route changes never restart containers, and a proxy restart keeps working
-  without slipd.
+  without dokd.
 - A workload cannot rewrite the proxy's configuration.
 
 **Costs**
@@ -175,7 +175,7 @@ workload status. `slip nodes` shows it.
 - The spec's "DNS verification" of custom domains is not done yet. It needs
   each node's public address, which comes with the mesh. Until then a
   misconfigured domain shows up as a certificate error in Caddy's logs.
-- Ports 80 and 443 on every node now belong to Slipway. A host that already
+- Ports 80 and 443 on every node now belong to DokForge. A host that already
   runs a web server must stop it before it joins.
 - Certificate status per domain is not reported yet.
 - Caddy depends on the agent's resolver to follow switches. Without it,

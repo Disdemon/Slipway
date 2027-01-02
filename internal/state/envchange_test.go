@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Two people who change different variables both keep what they typed.

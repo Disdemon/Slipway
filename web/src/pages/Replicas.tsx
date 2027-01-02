@@ -213,7 +213,7 @@ function ReplicasForm({ s, canEdit, onChanged }: { s: Service; canEdit: boolean;
           {goBy('byCPU', <>each uses about {small('cpu', 'CPU percent')} % of its CPU</>,
             cores ? <>100% is its CPU limit, {cores} {cores === 1 ? 'core' : 'cores'}.</> : <>100% is one core, as it has no CPU limit. <a href="#memory-and-cpu" className="text-accent-strong underline underline-offset-2">Set one</a> if it may use more or less.</>)}
           {goBy('byRequests', <>each gets about {small('requests', 'Requests a minute')} requests/min</>,
-            s.domains.length || s.path_of?.length ? 'For apps that get slow while their CPU is not busy, such as when they wait for a database.' : 'It has no domain, so Slipway sees no requests to it.')}
+            s.domains.length || s.path_of?.length ? 'For apps that get slow while their CPU is not busy, such as when they wait for a database.' : 'It has no domain, so DokForge sees no requests to it.')}
           <p className="text-xs text-zinc-500">
             {v.byCPU && v.byRequests ? 'When either is passed for 2 minutes' : 'When that is passed for 2 minutes'}, more replicas start on servers with room for them. They leave after 10 minutes in which fewer would do.
             {a && <> Each change is in the project's <Link to={activity} className="text-accent-strong underline underline-offset-2">Activity</Link>.</>}

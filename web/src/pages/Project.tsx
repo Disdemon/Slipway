@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { startTransition, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Environment, type Node, type Project, type Service } from '../api'
 import { dropDrafts } from '../drafts'
 import { RulesCard } from './AlertRules'
@@ -10,21 +10,24 @@ import { Link, marketPath, navigate, projectPath, servicePath, type Route } from
 import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast, MenuRule } from '../ui'
 import { Canvas } from './Canvas'
 import { CreateBox, type Creating } from './Create'
-import { CreateService } from './CreateService'
-import { CreateDatabase } from './Database'
 import { SharedCard } from './Shared'
 import { ChangesBar, openReview, ReviewCard } from './Changes'
-import { CopyChanges } from './CopyChanges'
 import { ServicePanel } from './ServicePanel'
 import { ViewSwitch } from './ServiceList'
 import { ProjectLogs, ProjectMetrics } from './Observe'
-import { OneTrace } from './Trace'
-import { ProjectTraces } from './Traces'
 import { AuditLog } from './Audit'
 import { Timeline } from './Timeline'
 import { SaveTemplate, TemplateCard } from './SaveTemplate'
 import { CreateStack, ExportEnvironment } from './Stacks'
+import { later } from '../later'
 import { useCan } from '../me'
+import { useWanted } from '../wanted'
+
+const CreateService = later(() => import('./CreateService'), 'CreateService')
+const CreateDatabase = later(() => import('./Database'), 'CreateDatabase')
+const CopyChanges = later(() => import('./CopyChanges'), 'CopyChanges')
+const OneTrace = later(() => import('./Trace'), 'OneTrace')
+const ProjectTraces = later(() => import('./Traces'), 'ProjectTraces')
 
 type ProjectRoute = Extract<Route, { page: 'project' }>
 
@@ -40,13 +43,16 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const deploy = useCan('developer')
   const admin = useCan('admin')
   const { project: name, env } = route
-  // An app of the marketplace has its own page, which knows where it goes.
-  const create = (c: Creating) => c.kind === 'template' ? navigate(marketPath(c.template, `${name}/${env}`)) : setCreating(c)
+  // The search stays until the form that comes after it is there. An app of the
+  // marketplace has its own page, which knows where it goes.
+  const create = (c: Creating) => c.kind === 'template' ? navigate(marketPath(c.template, `${name}/${env}`)) : startTransition(() => setCreating(c))
+  const back = creating?.query === undefined ? undefined : () => create({ kind: 'search', query: creating.query })
+  useWanted(projectPath(name, env), { service: () => create({ kind: 'search' }), database: () => create({ kind: 'database' }), environment: () => setNewEnv(true) })
   // The C key opens it from anywhere in the project.
   useEffect(() => {
     const on = () => deploy && setCreating((c) => c ?? { kind: 'search' })
-    window.addEventListener('slipway:create', on)
-    return () => window.removeEventListener('slipway:create', on)
+    window.addEventListener('dokforge:create', on)
+    return () => window.removeEventListener('dokforge:create', on)
   }, [deploy])
 
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
@@ -71,16 +77,16 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       <header className="flex flex-wrap items-center gap-x-2 border-b border-line bg-panel px-4 @4xl:h-14 @4xl:flex-nowrap">
         <Link to="/" className="hidden text-sm text-zinc-400 hover:text-zinc-100 @5xl:block">Projects</Link>
         <span className="hidden text-zinc-500 @5xl:block">/</span>
-        <h1 className="min-w-14 truncate text-sm font-semibold" title={project.name}>{project.name}</h1>
+        <h1 className="min-w-0 truncate text-sm font-semibold" title={project.name}>{project.name}</h1>
         <span className="text-zinc-500">/</span>
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={deploy ? () => setNewEnv(true) : undefined} onPreview={deploy ? () => setNewPreview(true) : undefined} onCopy={deploy ? () => setCopying(true) : undefined} />
-        <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 @4xl:order-none @4xl:mx-0 @4xl:ml-1 @4xl:h-full @4xl:w-auto @5xl:ml-4`} value={route.tab}
+        <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full scroll-fade-x sm:animate-none sm:[mask-image:none] max-sm:-mx-4 max-sm:-mb-px max-sm:h-[41px] max-sm:w-[calc(100%+2rem)] max-sm:justify-between max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:px-1.5 max-sm:pb-px max-sm:[scrollbar-width:none] max-sm:[&>button]:shrink-0 max-sm:[&>button]:px-2.5 @4xl:order-none @4xl:mx-0 @4xl:ml-1 @4xl:h-full @4xl:w-auto @5xl:ml-4`} value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
           tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'traces', label: 'Traces' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
         <div className="ml-auto flex h-12 items-center gap-2 @4xl:h-auto">
           {route.tab === 'canvas' && services.length > 0 && <span className="max-sm:hidden"><ViewSwitch project={name} /></span>}
           {deploy && environment && (
-            <Button variant="accent" title="Add a service (C)" onClick={() => setCreating({ kind: 'search' })}><Icon name="plus" /> Create</Button>
+            <Button variant="accent" title="Add a service (C)" onClick={() => create({ kind: 'search' })}><Icon name="plus" /> Create</Button>
           )}
         </div>
       </header>
@@ -96,8 +102,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <div className="min-h-0 flex-1"><ProjectLogs key={env} project={name} env={env} services={services} /></div>
       ) : route.tab === 'traces' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {route.trace ? <OneTrace key={route.trace} project={name} env={env} services={services} id={route.trace} />
-            : <ProjectTraces key={env} project={name} env={env} services={services} onChanged={reload} />}
+          <Suspense fallback={<Loading className="p-10" />}>
+            {route.trace ? <OneTrace key={route.trace} project={name} env={env} services={services} id={route.trace} />
+              : <ProjectTraces key={env} project={name} env={env} services={services} onChanged={reload} />}
+          </Suspense>
         </div>
       ) : route.tab === 'metrics' ? (
         <div className="min-h-0 flex-1 overflow-y-auto"><ProjectMetrics key={env} project={name} env={env} services={services} /></div>
@@ -127,38 +135,40 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         </div>
       )}
 
-      {creating?.kind === 'search' && environment && (
-        <CreateBox env={env} onPick={create} onClose={() => setCreating(null)}
-          onNewEnv={() => { setCreating(null); setNewEnv(true) }} onExport={() => { setCreating(null); setExporting(true) }}
-          onSave={services.length > 0 && !environment.preview ? () => { setCreating(null); setSaving(true) } : undefined} project={name} />
-      )}
-      {(creating?.kind === 'image' || creating?.kind === 'git') && environment && (
-        <CreateService kind={creating.kind} initial={creating} onDatabase={(engine) => setCreating({ kind: 'database', engine })}
-          onCompose={(source, branch, path) => setCreating({ kind: 'compose', source, branch, path })} project={name} env={env} nodes={data.nodes} services={services} onClose={() => setCreating(null)} onCreated={(svc) => {
-          reload()
-          navigate(servicePath(name, env, svc))
-        }} />
-      )}
-      {creating?.kind === 'database' && environment && (
-        <CreateDatabase initial={creating.engine} project={name} env={env} taken={services.map((s) => s.name)} onClose={() => setCreating(null)} onCreated={(svc) => {
-          reload()
-          navigate(servicePath(name, env, svc, 'database'))
-        }} />
-      )}
-      {creating?.kind === 'compose' && environment && (
-        <CreateStack initial={creating} project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
-      )}
-      {saving && <SaveTemplate project={name} env={env} onClose={() => setSaving(false)} />}
-      {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}
-      {copying && (
-        <CopyChanges project={project} current={env} services={data.services.filter((s) => s.project === name)} onClose={() => setCopying(false)}
-          onCopied={(from, to, review) => {
-            setCopying(false)
+      <Suspense>
+        {creating?.kind === 'search' && environment && (
+          <CreateBox env={env} query={creating.query} onPick={create} onClose={() => setCreating(null)}
+            onNewEnv={() => { setCreating(null); setNewEnv(true) }} onExport={() => { setCreating(null); setExporting(true) }}
+            onSave={services.length > 0 && !environment.preview ? () => { setCreating(null); setSaving(true) } : undefined} project={name} />
+        )}
+        {(creating?.kind === 'image' || creating?.kind === 'git') && environment && (
+          <CreateService kind={creating.kind} initial={creating} onBack={back} onDatabase={(engine) => create({ kind: 'database', engine, query: creating.query })}
+            onCompose={(source, branch, path) => create({ kind: 'compose', source, branch, path, query: creating.query })} project={name} env={env} nodes={data.nodes} services={services} onClose={() => setCreating(null)} onCreated={(svc) => {
             reload()
-            navigate(projectPath(name, to))
-            if (review) openReview(name, to, `Copied from ${from}`)
+            navigate(servicePath(name, env, svc))
           }} />
-      )}
+        )}
+        {creating?.kind === 'database' && environment && (
+          <CreateDatabase initial={creating.engine} project={name} env={env} taken={services.map((s) => s.name)} onBack={back} onClose={() => setCreating(null)} onCreated={(svc) => {
+            reload()
+            navigate(servicePath(name, env, svc, 'database'))
+          }} />
+        )}
+        {creating?.kind === 'compose' && environment && (
+          <CreateStack initial={creating} project={name} env={env} onBack={back} onClose={() => setCreating(null)} onCreated={reload} />
+        )}
+        {saving && <SaveTemplate project={name} env={env} onClose={() => setSaving(false)} />}
+        {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}
+        {copying && (
+          <CopyChanges project={project} current={env} services={data.services.filter((s) => s.project === name)} onClose={() => setCopying(false)}
+            onCopied={(from, to, review) => {
+              setCopying(false)
+              reload()
+              navigate(projectPath(name, to))
+              if (review) openReview(name, to, `Copied from ${from}`)
+            }} />
+        )}
+      </Suspense>
       {newPreview && (
         <NewPreview project={project} services={data.services} onClose={() => setNewPreview(false)} onTurnedOn={reload}
           onMade={(e) => { setNewPreview(false); navigate(projectPath(name, e)) }} />
@@ -490,7 +500,7 @@ function DeleteProject({ project: p, services, onClose }: { project: Project; se
                 <li key={s.id} className="flex items-center gap-2 rounded-lg border border-line bg-canvas py-1 pl-1 pr-2.5 text-xs text-zinc-200"><ServiceTile service={s} size="sm" />{label(s)}</li>
               ))}
             </ul>
-            {kept && <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-amber-200">You lose access to {databases.length > 0 ? 'its files and databases' : 'its files'}. They stay on the server's disk, but Slipway stops showing them{databases.length > 0 && ' and deletes the database passwords'}. Back up first if you need the data.</p>}
+            {kept && <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-amber-200">You lose access to {databases.length > 0 ? 'its files and databases' : 'its files'}. They stay on the server's disk, but DokForge stops showing them{databases.length > 0 && ' and deletes the database passwords'}. Back up first if you need the data.</p>}
             <Field label={`Type ${p.name} to confirm`}>
               <Input mono value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
             </Field>

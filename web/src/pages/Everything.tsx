@@ -11,7 +11,8 @@ import { inOrder, useProjectPrefs } from '../projects'
 import { Link, navigate, servicePath, useSearch, type EverythingTab, type PanelTab } from '../router'
 import { Button, duration, ErrorNote, Field, Icon, Input, Loading, Modal, Page, Pill, shortCommit, Status, Tabs, Time, type Tone } from '../ui'
 import { stateOf, type Visitors } from './Canvas'
-import { schedules, Select, statusTone as backupTone } from './Database'
+import { schedules } from '../engines'
+import { Select, statusTone as backupTone } from './Database'
 import { buildState, capital } from './Deployments'
 import { ServiceViews, Together, usePicked } from './ServiceList'
 import { pct, statusTone as checkTone } from './Uptime'
@@ -361,7 +362,7 @@ function Deploys({ f, services, bar, nodes }: Props & { nodes: Node[] }) {
                   small(tone, text),
                   <Time iso={d.created_at} />,
                   tone !== 'busy' && duration(d.created_at, d.finished_at),
-                  ...(admin ? [d.automatic ? 'Slipway' : d.actor] : []),
+                  ...(admin ? [d.automatic ? 'DokForge' : d.actor] : []),
                 ],
               }
             })} />

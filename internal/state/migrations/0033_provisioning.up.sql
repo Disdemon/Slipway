@@ -7,7 +7,7 @@ CREATE TABLE cloud_tokens (
     updated_at timestamptz NOT NULL
 );
 
--- A server Slipway made at a provider. node_id is set when it joins, and
+-- A server DokForge made at a provider. node_id is set when it joins, and
 -- kept after the node is removed until the server is destroyed.
 CREATE TABLE cloud_servers (
     id            text PRIMARY KEY,
@@ -37,7 +37,7 @@ CREATE TABLE dns_settings (
     updated_at timestamptz NOT NULL
 );
 
--- The DNS records Slipway created; it changes no others.
+-- The DNS records DokForge created; it changes no others.
 CREATE TABLE dns_records (
     host       text NOT NULL,
     type       text NOT NULL,
@@ -52,7 +52,7 @@ CREATE TABLE dns_records (
 -- Whether a domain's records go through Cloudflare's proxy.
 ALTER TABLE service_domains ADD COLUMN proxied boolean NOT NULL DEFAULT false;
 
--- A wildcard certificate slipd issues; key_pem is sealed. auto marks one
+-- A wildcard certificate dokd issues; key_pem is sealed. auto marks one
 -- added for a preview domain.
 CREATE TABLE wildcard_certs (
     name       text PRIMARY KEY,

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // ShellProcess is a command running in a container for a terminal session.
@@ -24,9 +24,9 @@ type ShellStarter func(ctx context.Context, req *agentv1.StartShellRequest) (She
 // shellChunk is the most output one message carries.
 const shellChunk = 32 << 10
 
-// StartShell starts a terminal session slipd asked for: it starts the
+// StartShell starts a terminal session dokd asked for: it starts the
 // command, opens a Shell stream naming the session, and copies the
-// command's output to slipd and slipd's input to the command until either
+// command's output to dokd and dokd's input to the command until either
 // ends. It replies once the stream is open. See
 // docs/adr/0032-container-shell.md.
 func (a *Agent) StartShell(ctx context.Context, req *agentv1.StartShellRequest, start ShellStarter) *agentv1.ReplyRequest {
@@ -52,19 +52,23 @@ func (a *Agent) StartShell(ctx context.Context, req *agentv1.StartShellRequest, 
 	}
 	a.log.Info("shell started", "session", req.GetSession(), "workload", req.GetWorkload())
 
-	// slipd's side: input, resizes, end of input. When it goes away, so
+	// dokd's side: input, resizes, end of input. When it goes away, so
 	// does the command's terminal.
+	gone := make(chan struct{})
 	go func() {
+		defer close(gone)
 		defer proc.Close()
+		reads := true
 		for {
 			msg, err := stream.Recv()
 			if err != nil {
 				return
 			}
-			if len(msg.GetInput()) > 0 {
-				if _, err := proc.Write(msg.GetInput()); err != nil {
-					return
-				}
+			if reads && len(msg.GetInput()) > 0 {
+				// A command that ended early takes no more. What it said of
+				// why is still to come, so nothing is closed here.
+				_, err := proc.Write(msg.GetInput())
+				reads = err == nil
 			}
 			if msg.GetRows() > 0 && msg.GetCols() > 0 {
 				_ = proc.Resize(sctx, uint(msg.GetRows()), uint(msg.GetCols()))
@@ -100,6 +104,11 @@ func (a *Agent) StartShell(ctx context.Context, req *agentv1.StartShellRequest, 
 				_ = stream.Send(end)
 				_ = stream.CloseSend()
 				a.log.Info("shell ended", "session", req.GetSession(), "exit_code", end.ExitCode)
+				_ = proc.Close()
+				// What was sent may still be on its way, and a stream that is
+				// cancelled drops it: dokd would take a command that ended
+				// for a lost connection. So it is dokd that hangs up.
+				<-gone
 				return
 			}
 		}

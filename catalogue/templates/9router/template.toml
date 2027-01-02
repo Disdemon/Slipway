@@ -5,7 +5,7 @@ website = "https://github.com/decolua/9router"
 tags = ["ai", "gateway", "routing", "coding", "llm", "providers"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
 show = ["9router.INITIAL_PASSWORD"]
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Coolify's catalogue; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.9router]

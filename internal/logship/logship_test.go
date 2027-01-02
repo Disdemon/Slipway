@@ -17,11 +17,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/logstore"
-	"github.com/Disdemon/Slipway/internal/tracing"
-	"github.com/Disdemon/Slipway/internal/traffic"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/logstore"
+	"github.com/Disdemon/DokForge/internal/tracing"
+	"github.com/Disdemon/DokForge/internal/traffic"
 )
 
 type fakeLine struct {
@@ -184,7 +184,7 @@ func TestOnlyContainersFromBeforeAreReadFromTheirEnd(t *testing.T) {
 }
 
 func accessJSON(at time.Time, host, uri string, status int) string {
-	return `{"level":"info","ts":"` + at.UTC().Format(time.RFC3339Nano) + `","logger":"http.log.access.slipway","msg":"handled request",` +
+	return `{"level":"info","ts":"` + at.UTC().Format(time.RFC3339Nano) + `","logger":"http.log.access.dokforge","msg":"handled request",` +
 		`"request":{"remote_ip":"172.18.0.1","client_ip":"203.0.113.9","proto":"HTTP/2.0","method":"GET","host":"` + host +
 		`","uri":"` + uri + `"},"bytes_read":0,"duration":0.012345,"size":512,"status":` + strings.TrimSpace(string(mustJSON(status))) + "}\n"
 }

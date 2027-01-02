@@ -1,6 +1,6 @@
-// Package mcpserver is Slipway's MCP server: tools an AI agent such as
-// Claude Code or Cursor calls to deploy, inspect and fix what Slipway runs.
-// Every tool calls Slipway's public API with the agent's token, so the
+// Package mcpserver is DokForge's MCP server: tools an AI agent such as
+// Claude Code or Cursor calls to deploy, inspect and fix what DokForge runs.
+// Every tool calls DokForge's public API with the agent's token, so the
 // member's role, the token's scope, the AI policies and the audit log all
 // apply as they do to the CLI. See docs/adr/0040-mcp-server.md.
 package mcpserver
@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// API calls Slipway's public API as one token.
+// API calls DokForge's public API as one token.
 type API struct {
 	// Base is the server's address, such as https://panel.example.com.
 	Base  string
@@ -73,7 +73,7 @@ func (a *API) do(ctx context.Context, method, path string, body, out any) error 
 	req.Header.Set("User-Agent", a.UserAgent)
 	res, err := a.client().Do(req)
 	if err != nil {
-		return fmt.Errorf("could not reach Slipway: %w", err)
+		return fmt.Errorf("could not reach DokForge: %w", err)
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
@@ -86,7 +86,7 @@ func (a *API) do(ctx context.Context, method, path string, body, out any) error 
 		}
 		_ = json.Unmarshal(raw, &e)
 		if e.Error == "" {
-			e.Error = fmt.Sprintf("Slipway answered %s", res.Status)
+			e.Error = fmt.Sprintf("DokForge answered %s", res.Status)
 		}
 		return &APIError{Status: res.StatusCode, Message: e.Error}
 	}
@@ -123,7 +123,7 @@ type inProcessKey struct{}
 func InProcess(ctx context.Context) bool { return ctx.Value(inProcessKey{}) != nil }
 
 // HandlerTransport sends requests straight to an http.Handler in the same
-// process, as slipd's /mcp endpoint does with its own API. From names the
+// process, as dokd's /mcp endpoint does with its own API. From names the
 // client the requests act for, for the audit log.
 type HandlerTransport struct {
 	Handler http.Handler

@@ -5,14 +5,14 @@
 
 ## Context
 
-Compose files say more of a container than Slipway kept: the folder a program
+Compose files say more of a container than DokForge kept: the folder a program
 starts in, a host name, extra names, limits such as open files, and rights taken
-away. Slipway warned about each and left it out, so a file that locks its
+away. DokForge warned about each and left it out, so a file that locks its
 containers down lost that, and an app that needs 65,536 open files got Docker's
 default. The catalogue left such apps out.
 
 Supabase was left out for another reason. Its services recognise each other by
-two tokens signed with a key of the same deployment, and Slipway could only make
+two tokens signed with a key of the same deployment, and DokForge could only make
 random values.
 
 ## Decision
@@ -20,7 +20,7 @@ random values.
 **One block of settings, which can only add names and limits or take rights
 away.** ADR-003 says that an app gets no power over its server. That stays:
 
-| Compose | Slipway |
+| Compose | DokForge |
 | --- | --- |
 | `working_dir` | the folder it starts in |
 | `hostname` | what the container calls itself |
@@ -36,7 +36,7 @@ away.** ADR-003 says that an app gets no power over its server. That stays:
 - `cap_add` or `cap_drop` that changes nothing is taken without a word.
 - Services keep their own names. A host name is not a way to reach a service, as
   two in a project could claim the same one.
-- They are in the dashboard, in `slipway.toml`, and in Compose files; `slip run`
+- They are in the dashboard, in `dokforge.toml`, and in Compose files; `dok run`
   has the folder and host name. Changing them is a deploy, and can wait for a
   review like other settings. Managed databases do not have them.
 - An agent that does not know them would start the container without, which for
@@ -53,7 +53,7 @@ ANON_KEY = 'jwt:db.JWT_SECRET {"role":"anon"}'
 ```
 
 It is signed with HMAC-SHA256 and is good for ten years, as it is a key of the
-app rather than a session. `slipd` sets when it was made and when it ends. It is
+app rather than a session. `dokd` sets when it was made and when it ends. It is
 stored as a secret like the others.
 
 ## Consequences

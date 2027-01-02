@@ -10,7 +10,7 @@ import (
 )
 
 // Brand is the name and look a team gives its dashboard; see
-// docs/adr/0096-name-and-logo.md. What is empty is Slipway's own.
+// docs/adr/0096-name-and-logo.md. What is empty is DokForge's own.
 type Brand struct {
 	Name string `json:"name,omitempty"`
 	// Look and Accent are for members who have not chosen theirs.

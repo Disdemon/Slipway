@@ -16,7 +16,7 @@ has until it runs out.
 seven days that metrics are kept. With replicas it is the replica that uses
 most, since each has the whole limit.
 
-**Slipway suggests a memory limit**, one and a half times the most used,
+**DokForge suggests a memory limit**, one and a half times the most used,
 rounded up to 64 MiB. It does so only after 20 hours of measurements, and only
 when the service has no limit, came within a tenth of it, or has more than
 twice what would fit. It is a button that fills in the field. Nothing is
@@ -43,11 +43,11 @@ start, above all when a server just failed. A running service is never moved
 for it.
 
 **A server that reserves more than it has gets a warning** on the Servers page
-and in `slip nodes`. Limits that add up to more than there is only get a
+and in `dok nodes`. Limits that add up to more than there is only get a
 note. That is common, and fine while they are not all reached at once.
 
 **Older agents** would run the container without what is reserved, under a
-different hash. slipd refuses such a deploy and says which server to upgrade.
+different hash. dokd refuses such a deploy and says which server to upgrade.
 Previews reserve nothing: what is kept for an app is not kept again for each
 pull request.
 

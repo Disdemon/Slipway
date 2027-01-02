@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestSharedVariables(t *testing.T) {
@@ -87,7 +87,7 @@ func TestSharedVariables(t *testing.T) {
 		"one that is used":       {Secrets: map[string]*string{"API_KEY": nil}},
 		"used, by a plain set":   {Env: map[string]string{"REGION": "eu"}},
 		"a bad name":             {Env: map[string]string{"DB": "x", "a-b": "x"}},
-		"Slipway's name":         {Env: map[string]string{"DB": "x", "SLIPWAY_X": "x"}},
+		"DokForge's name":        {Env: map[string]string{"DB": "x", "DOKFORGE_X": "x"}},
 		"plain and secret":       {Env: map[string]string{"DB": "x", "API_KEY": "x"}},
 		"refers to itself":       {Env: map[string]string{"DB": "${{shared.DB}}"}},
 		"refers to what is gone": {Env: map[string]string{"DB": "${{db.NOPE}}"}},
@@ -156,7 +156,7 @@ func TestDuplicateService(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "acme/web:1",
-		Env:     map[string]string{"DB": "${{db.DATABASE_URL}}", "ME": "http://${{web.SLIPWAY_PRIVATE_HOST}}:80", "HOST": "web.shop.internal"},
+		Env:     map[string]string{"DB": "${{db.DATABASE_URL}}", "ME": "http://${{web.DOKFORGE_PRIVATE_HOST}}:80", "HOST": "web.shop.internal"},
 		Volumes: []workload.Volume{{Name: "uploads", Path: "/data"}}, Ports: []workload.Port{{HostPort: 8080, ContainerPort: 80}},
 	}, ServiceOptions{Domains: []Domain{{Host: "shop.com", Port: 80}}}, t0); err != nil {
 		t.Fatal(err)

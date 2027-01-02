@@ -4,7 +4,7 @@ category = "AI"
 website = "https://github.com/eduardolat/kokoro-web"
 tags = ["text-to-speech", "ai", "voice", "web"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.kokoro-web]

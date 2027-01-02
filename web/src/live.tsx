@@ -12,14 +12,14 @@ export const queries = new QueryClient({
   },
 })
 
-// Live updates (ADR-008): slipd's event stream says what changed, and every
+// Live updates (ADR-008): dokd's event stream says what changed, and every
 // view fetches what it shows again. A missed event only means the next one,
 // or the reconnect, brings the page up to date.
 
 type Live = {
   version: number
   connected: boolean
-  // away is since when slipd does not answer, and retry asks it at once.
+  // away is since when dokd does not answer, and retry asks it at once.
   away?: number
   retry: () => void
 }
@@ -33,8 +33,8 @@ function refresh() {
   void queries.invalidateQueries()
 }
 
-// LiveProvider keeps the stream open. When it ends, because slipd restarts or
-// the network is gone, it opens another once check says that slipd answers and
+// LiveProvider keeps the stream open. When it ends, because dokd restarts or
+// the network is gone, it opens another once check says that dokd answers and
 // the member is still signed in. The browser's own retry gives up for good on
 // the first answer that is not a stream, such as the proxy's 502.
 export function LiveProvider({ check, children }: { check: () => Promise<boolean>; children: ReactNode }) {
@@ -111,7 +111,7 @@ type Options = {
 
 type Box<T> = { value: T }
 
-// useResource fetches with load, again whenever slipd reports a change. key
+// useResource fetches with load, again whenever dokd reports a change. key
 // is a name and what load is called with: the same key must always mean the
 // same shape of data.
 export function useResource<T>(key: QueryKey, load: () => Promise<T>, { keep, again, once }: Options = {}): Resource<T> {
@@ -137,7 +137,7 @@ export function useResource<T>(key: QueryKey, load: () => Promise<T>, { keep, ag
   if (q.error) failed.current = { key: hash, error: q.error.message }
   else if (q.isSuccess) failed.current = undefined
   const error = failed.current?.key === hash ? failed.current.error : undefined
-  // What slipd says is not there is not shown from before.
+  // What dokd says is not there is not shown from before.
   const gone = q.error instanceof APIError && q.error.status === 404
   return { data: gone ? undefined : q.data?.value, error, loading: q.isPending && !error, old: q.data !== undefined && !q.isFetchedAfterMount, reload }
 }

@@ -103,6 +103,7 @@ func TestOnlyTheseAreOpen(t *testing.T) {
 		"/.well-known/",
 		"/api/",
 		"/hooks/deploy/{id}/{secret}",
+		"GET /.well-known/dokforge/{word}",
 		"GET /.well-known/oauth-authorization-server",
 		"GET /.well-known/oauth-protected-resource/mcp",
 		"GET /api/v1/auth/session",

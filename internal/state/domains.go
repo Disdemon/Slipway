@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Domain routes HTTPS traffic for a host name to one of a service's container
@@ -21,7 +21,7 @@ type Domain struct {
 	// Port is the container port; 0 means DefaultDomainPort.
 	Port int `json:"port,omitempty"`
 	// Proxied sends the domain's DNS records through Cloudflare's proxy,
-	// when Slipway manages them. See
+	// when DokForge manages them. See
 	// docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 	Proxied bool `json:"proxied,omitempty"`
 	// NoCache asks Cloudflare to store none of the domain's answers. See
@@ -50,13 +50,12 @@ type ServiceOptions struct {
 	// BuildVars, if not nil, replaces which variables the builds get; nil
 	// keeps what the service has.
 	BuildVars map[string]BuildScope
-	// BuildFollows says the caller queues a build after this change, which
-	// takes the variables with it: the change queues none of its own.
-	BuildFollows bool
+	// Build, if set, is queued with the change: both are made, or neither.
+	Build *BuildRequest
 	// GitToken, if not nil, replaces the service's git token; "" removes it.
 	// Nil keeps it.
 	GitToken *string
-	// Database, if set, makes the service a database: Slipway picks its
+	// Database, if set, makes the service a database: DokForge picks its
 	// image, volume and health check, and generates its passwords when it
 	// is made. A database stays one when changed without it. See
 	// docs/adr/0012-databases.md.
@@ -155,7 +154,7 @@ func checkReservedPorts(spec workload.Spec) error {
 	for _, p := range spec.Normalized().Ports {
 		for _, r := range reservedHostPorts {
 			if p.HostPort == r.HostPort && p.Protocol == r.Protocol {
-				return fmt.Errorf("port %d on the server is reserved for Slipway, which serves websites on it; to put this service online, give it a domain", p.HostPort)
+				return fmt.Errorf("port %d on the server is reserved for DokForge, which serves websites on it; to put this service online, give it a domain", p.HostPort)
 			}
 		}
 	}
@@ -178,6 +177,13 @@ func setDomains(ctx context.Context, tx pgx.Tx, serviceID string, domains []Doma
 		hosts, serviceID).Scan(&host, &project, &service)
 	if err == nil {
 		return kindError(ErrConflict, fmt.Errorf("domain %s is already used by %s/%s", host, project, service))
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	err = tx.QueryRow(ctx, "SELECT domain FROM panel_addresses WHERE domain = ANY($1) LIMIT 1", hosts).Scan(&host)
+	if err == nil {
+		return kindError(ErrConflict, fmt.Errorf("domain %s is the dashboard's own", host))
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err

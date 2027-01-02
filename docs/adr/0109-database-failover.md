@@ -29,7 +29,7 @@ cut cable. The third has no data, only a vote.
 "saved" once both servers have it. If the second copy is gone, Patroni goes on with one,
 after up to about half a minute in which writes wait.
 
-**slipd does not decide who leads.** Patroni does, also while slipd is down. slipd follows:
+**dokd does not decide who leads.** Patroni does, also while dokd is down. dokd follows:
 it reads from the agents which copy leads, and makes that one the database's server, for
 the console, backups and metrics. It uses Patroni's count of leaders (the timeline), so
 that a late report of an old leader changes nothing.
@@ -39,7 +39,7 @@ database's name, and asks both copies which one leads. The copies have names of 
 
 **Turned on and off for a database that exists.** The keepers and images come first, while
 the database runs as before. Then it starts again once, as the first copy, on the files it
-has. If it does not come up, Slipway puts it back as it was and says why. Turning it off
+has. If it does not come up, DokForge puts it back as it was and says why. Turning it off
 first keeps the other copy from taking over, then starts the database alone.
 
 **Deploys go one copy at a time.** The second gets a change first, and the main one waits
@@ -60,13 +60,13 @@ nobody checks is worth little.
   broken into could disturb the voting. It cannot read data that way.
 - The database sees the proxy's address, not the app's.
 - It does not go together yet with point-in-time recovery, a public port, moving, tables in
-  tablespaces of their own, a start command of one's own, or previews. Slipway refuses those
-  with a reason. It is not part of `slipway.toml`.
+  tablespaces of their own, a start command of one's own, or previews. DokForge refuses those
+  with a reason. It is not part of `dokforge.toml`.
 - After turning it off, the other server keeps the files of its copy.
 - It is no backup. A table that is dropped is dropped on both.
 - Making the image needs the package archives to be reachable once on each server.
 - Other databases have their own ways to do this, and are for later.
 - CI tries it for real on each pull request: with the containers alone on Postgres 15 and
-  18, and with Slipway on four servers, where an app saves rows all the while. In the first
+  18, and with DokForge on four servers, where an app saves rows all the while. In the first
   run writes went on 36 seconds after the main copy's server was lost, and every confirmed
   row was there at the end.

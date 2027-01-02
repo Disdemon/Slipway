@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/netguard"
 )
 
 var guarded = DefaultClient

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const example = `
@@ -76,7 +76,7 @@ func TestLoadAndTranslate(t *testing.T) {
 		t.Errorf("builds = %v", got)
 	}
 
-	// Uploaded by slip up.
+	// Uploaded by dok up.
 	plans, warnings := Translate(f, compose.Source{}, map[string]string{"web": strings.Repeat("ab", 32)})
 	if len(warnings) > 0 {
 		t.Errorf("warnings: %v", warnings)
@@ -234,7 +234,7 @@ func TestExportRoundTrip(t *testing.T) {
 			s.SleepAfter = *p.SleepAfter
 		}
 		if p.Git != nil {
-			s.Spec.Image = "registry.slipway.internal/shop/" + p.Name + ":1"
+			s.Spec.Image = "registry.dokforge.internal/shop/" + p.Name + ":1"
 		}
 		if p.Database != nil {
 			env := p.Database.DefaultEnv(p.Name)
@@ -250,7 +250,7 @@ func TestExportRoundTrip(t *testing.T) {
 			t.Errorf("export lacks %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(string(out), "DATABASE_URL = \"postgresql") || strings.Contains(string(out), "registry.slipway.internal") {
+	if strings.Contains(string(out), "DATABASE_URL = \"postgresql") || strings.Contains(string(out), "registry.dokforge.internal") {
 		t.Errorf("export has defaults or built images:\n%s", out)
 	}
 	g, err := Load(out)

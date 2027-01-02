@@ -78,7 +78,7 @@ type Route struct {
 
 // acmeRelayHeader marks an ACME challenge passed on from another proxy, so
 // it is not passed on again.
-const acmeRelayHeader = "X-Slipway-Acme-Relay"
+const acmeRelayHeader = "X-Dokforge-Acme-Relay"
 
 // Options are the parts of the Caddy configuration that are not routes.
 type Options struct {
@@ -88,12 +88,12 @@ type Options struct {
 	// ACMEEmail is given to the certificate authorities. With it, ZeroSSL
 	// is used when Let's Encrypt fails.
 	ACMEEmail string
-	// Certificates are wildcard certificates slipd issued. A route they
+	// Certificates are wildcard certificates dokd issued. A route they
 	// cover uses one instead of getting its own. See
 	// docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 	Certificates []Certificate
 	// Resolver is the network address of the DNS server that answers the
-	// routes' lookups, such as unix//run/slipway/dns.sock.
+	// routes' lookups, such as unix//run/dokforge/dns.sock.
 	Resolver string
 	// AccessLog, if set, is the file, inside the proxy container, that
 	// requests to the routes' domains are logged to, without their query
@@ -116,7 +116,7 @@ type Options struct {
 }
 
 // accessLogger is the name of the request log's logger.
-const accessLogger = "slipway"
+const accessLogger = "dokforge"
 
 // The request log is rotated at this size, keeping one old file: the agent
 // reads it within seconds.
@@ -222,7 +222,7 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 	if len(logged) > 0 {
 		main["logs"] = map[string]any{"logger_names": logged, "skip_unmapped_hosts": true}
 	}
-	servers := map[string]any{"slipway": main}
+	servers := map[string]any{"dokforge": main}
 	if b := opts.Beside; b != nil {
 		servers, relayRoutes, public, relayed = map[string]any{}, nil, nil, nil
 		// Until the other proxy's network is known, it believes nobody.
@@ -246,7 +246,7 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		// runs; these pass on the rest. A challenge passed on to us that we
 		// cannot answer stops here. Automatic HTTPS adds its redirects to
 		// this server after these routes.
-		servers["slipway-http"] = map[string]any{
+		servers["dokforge-http"] = map[string]any{
 			"listen": []string{":80"},
 			"routes": append([]any{map[string]any{
 				"match": []any{map[string]any{
@@ -286,7 +286,7 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 	if len(given) > 0 {
 		var pems []any
 		for _, c := range opts.Certificates {
-			pems = append(pems, map[string]any{"certificate": c.CertPEM, "key": c.KeyPEM, "tags": []string{"slipway"}})
+			pems = append(pems, map[string]any{"certificate": c.CertPEM, "key": c.KeyPEM, "tags": []string{"dokforge"}})
 		}
 		tls["certificates"] = map[string]any{"load_pem": pems}
 	}
@@ -311,7 +311,7 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 
 // noSuchDomain answers the requests for a host that no route has.
 func noSuchDomain() map[string]any {
-	return map[string]any{"handle": []any{notFound("No Slipway service has this domain.\n")}}
+	return map[string]any{"handle": []any{notFound("No DokForge service has this domain.\n")}}
 }
 
 // accessLogging writes the request log to file and keeps it out of Caddy's

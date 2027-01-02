@@ -15,12 +15,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/Disdemon/Slipway/internal/traceview"
+	"github.com/Disdemon/DokForge/internal/traceview"
 )
 
 // Options configure a server.
 type Options struct {
-	// Version is Slipway's version, for the client.
+	// Version is DokForge's version, for the client.
 	Version string
 	// DashboardURL, when known, is where people approve plans.
 	DashboardURL string
@@ -28,16 +28,16 @@ type Options struct {
 	DiagnoseWait time.Duration
 }
 
-const instructions = `Slipway is a self-hosted platform that runs apps, databases and their deploys on the user's own servers. Projects hold environments (production unless named), and environments hold services.
+const instructions = `DokForge is a self-hosted platform that runs apps, databases and their deploys on the user's own servers. Projects hold environments (production unless named), and environments hold services.
 
-These tools act with the user's own Slipway token, so they can do what that token can do and no more.
+These tools act with the user's own DokForge token, so they can do what that token can do and no more.
 
 How changes work:
 - restart_service, rollback_service, scale_service, set_env_var, unset_env_var and deploy_image do not run directly. Each becomes a plan that the team's AI policies decide on.
-- Outside production a plan usually runs at once. In production a person usually has to approve it, in the Slipway dashboard or with "slip ai approve". When a tool says a plan waits for approval, tell the user, and check on it later with get_plan.
+- Outside production a plan usually runs at once. In production a person usually has to approve it, in the DokForge dashboard or with "dok ai approve". When a tool says a plan waits for approval, tell the user, and check on it later with get_plan.
 - Never try to approve a plan yourself, and never ask the user for passwords or tokens.
 
-Nothing here deletes services, databases or data. When something is broken, start with get_service and get_logs, or with diagnose, which asks Slipway's own AI and may propose a fix.`
+Nothing here deletes services, databases or data. When something is broken, start with get_service and get_logs, or with diagnose, which asks DokForge's own AI and may propose a fix.`
 
 // Session is who the token acts as.
 type Session struct {
@@ -52,12 +52,12 @@ type Session struct {
 // CanWrite reports whether the token may change things.
 func (s Session) CanWrite() bool { return s.User.Role != "viewer" && s.User.Role != "" }
 
-// WhoAmI asks Slipway who the token acts as.
+// WhoAmI asks DokForge who the token acts as.
 func (a *API) WhoAmI(ctx context.Context) (Session, error) {
 	var s Session
 	err := a.do(ctx, http.MethodGet, "/api/v1/auth/session", nil, &s)
 	if err == nil && s.User.Email == "" {
-		err = &APIError{Status: http.StatusUnauthorized, Message: "Slipway did not accept the token"}
+		err = &APIError{Status: http.StatusUnauthorized, Message: "DokForge did not accept the token"}
 	}
 	return s, err
 }
@@ -65,7 +65,7 @@ func (a *API) WhoAmI(ctx context.Context) (Session, error) {
 // New returns an MCP server whose tools call api. Write tools are left out
 // when the token is read-only.
 func New(api *API, who Session, opts Options) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "slipway", Title: "Slipway", Version: opts.Version},
+	s := mcp.NewServer(&mcp.Implementation{Name: "dokforge", Title: "DokForge", Version: opts.Version},
 		&mcp.ServerOptions{Instructions: instructions})
 	t := &tools{api: api, opts: opts}
 	t.addReadTools(s)
@@ -316,7 +316,7 @@ func (t *tools) addReadTools(s *mcp.Server) {
 			return jsonResult(out)
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "get_logs", Description: "The end of a service's output, read from its server, optionally only lines containing some text. With failed, the output of the last failed deploy's container, which Slipway removed.", Annotations: readOnly("Read logs")},
+	mcp.AddTool(s, &mcp.Tool{Name: "get_logs", Description: "The end of a service's output, read from its server, optionally only lines containing some text. With failed, the output of the last failed deploy's container, which DokForge removed.", Annotations: readOnly("Read logs")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in logsIn) (*mcp.CallToolResult, any, error) {
 			lines := in.Lines
 			if lines <= 0 {
@@ -503,7 +503,7 @@ func (t *tools) addReadTools(s *mcp.Server) {
 			return rawResult(res)
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "list_alerts", Description: "Alerts Slipway raised: a service down, a failed deploy or backup, a restart loop, a server offline, a full disk.", Annotations: readOnly("List alerts")},
+	mcp.AddTool(s, &mcp.Tool{Name: "list_alerts", Description: "Alerts DokForge raised: a service down, a failed deploy or backup, a restart loop, a server offline, a full disk.", Annotations: readOnly("List alerts")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in alertsIn) (*mcp.CallToolResult, any, error) {
 			path := "/api/v1/alerts"
 			if in.FiringOnly {
@@ -537,7 +537,7 @@ func (t *tools) addReadTools(s *mcp.Server) {
 			return rawResult(res)
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "list_templates", Description: "Apps Slipway can deploy from a template. Verified ones are tested by Slipway; community ones are not.", Annotations: readOnly("List templates")},
+	mcp.AddTool(s, &mcp.Tool{Name: "list_templates", Description: "Apps DokForge can deploy from a template. Verified ones are tested by DokForge; community ones are not.", Annotations: readOnly("List templates")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in templatesIn) (*mcp.CallToolResult, any, error) {
 			var res struct {
 				Templates []struct {
@@ -580,7 +580,7 @@ func (t *tools) addReadTools(s *mcp.Server) {
 			return rawResult(res)
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "list_plans", Description: "Plans: changes that agents or Slipway's AI proposed, what the policies decided, and how they went.", Annotations: readOnly("List plans")},
+	mcp.AddTool(s, &mcp.Tool{Name: "list_plans", Description: "Plans: changes that agents or DokForge's AI proposed, what the policies decided, and how they went.", Annotations: readOnly("List plans")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in plansIn) (*mcp.CallToolResult, any, error) {
 			path := "/api/v1/ai/plans?limit=30"
 			if in.Project != "" {
@@ -653,7 +653,7 @@ func (t *tools) addWriteTools(s *mcp.Server) {
 			return propose(ctx, in.serviceIn, step("deploy_image", in.serviceIn, in.Why, func(m map[string]any) { m["value"] = in.Image }))
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "diagnose", Description: "Ask Slipway's AI why a service is failing. It reads the service's deploys, changes, build log and output with secrets taken out, explains the cause, and may propose a fix as a plan.", Annotations: change("Diagnose a service")},
+	mcp.AddTool(s, &mcp.Tool{Name: "diagnose", Description: "Ask DokForge's AI why a service is failing. It reads the service's deploys, changes, build log and output with secrets taken out, explains the cause, and may propose a fix as a plan.", Annotations: change("Diagnose a service")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in serviceIn) (*mcp.CallToolResult, any, error) {
 			return t.diagnose(ctx, in)
 		})
@@ -661,7 +661,7 @@ func (t *tools) addWriteTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{Name: "deploy_template", Description: "Deploy an app from a template into an environment, as new services. Community templates are untested: deploy one only after the user agreed, with accept_untested.", Annotations: change("Deploy a template")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in deployTemplateIn) (*mcp.CallToolResult, any, error) {
 			if in.Catalogue != "" && !in.AcceptUntested {
-				return nil, nil, errors.New("community templates are not tested by Slipway: ask the user first, then call again with accept_untested")
+				return nil, nil, errors.New("community templates are not tested by DokForge: ask the user first, then call again with accept_untested")
 			}
 			path := projectPath(in.Project) + "/templates/" + url.PathEscape(in.Template)
 			if in.Catalogue != "" {
@@ -726,8 +726,8 @@ func (t *tools) planResult(p plan) (*mcp.CallToolResult, any, error) {
 		}
 		b.WriteString("\n")
 	}
-	approve := fmt.Sprintf("slip ai approve --project %s %d", p.Project, p.ID)
-	where := "in the Slipway dashboard's Approvals page"
+	approve := fmt.Sprintf("dok ai approve --project %s %d", p.Project, p.ID)
+	where := "in the DokForge dashboard's Approvals page"
 	if t.opts.DashboardURL != "" {
 		where = "at " + strings.TrimRight(t.opts.DashboardURL, "/") + "/approvals"
 	}
@@ -737,11 +737,11 @@ func (t *tools) planResult(p plan) (*mcp.CallToolResult, any, error) {
 	case "blocked":
 		b.WriteString("\nA policy does not let agents take a step of this plan, so it will not run. Tell the user; they can make the change themselves or ask an Admin to change the policy.")
 	case "running":
-		fmt.Fprintf(&b, "\nRunning now, approved by %s. Slipway waits for its deploys to pass their health checks; check with get_plan.", p.DecidedBy)
+		fmt.Fprintf(&b, "\nRunning now, approved by %s. DokForge waits for its deploys to pass their health checks; check with get_plan.", p.DecidedBy)
 	case "succeeded":
-		b.WriteString("\nDone. Every deploy it made passed its health check. It can be undone in the dashboard or with `slip ai undo`.")
+		b.WriteString("\nDone. Every deploy it made passed its health check. It can be undone in the dashboard or with `dok ai undo`.")
 	case "failed":
-		b.WriteString("\nIt failed. A person can undo it in the dashboard or with `slip ai undo`.")
+		b.WriteString("\nIt failed. A person can undo it in the dashboard or with `dok ai undo`.")
 	case "denied", "expired", "undone", "undoing":
 		fmt.Fprintf(&b, "\nIt is %s.", p.Status)
 	}
@@ -801,10 +801,10 @@ func (t *tools) diagnose(ctx context.Context, in serviceIn) (*mcp.CallToolResult
 		if err := t.api.do(ctx, http.MethodGet, projectPath(in.Project)+"/ai/plans?"+q.Encode(), nil, &res); err == nil && len(res.Plans) > 0 {
 			p := res.Plans[0]
 			if p.Status == "no_action" {
-				return textResult(text + "\n\nNo action Slipway can take would fix it: " + p.Summary)
+				return textResult(text + "\n\nNo action DokForge can take would fix it: " + p.Summary)
 			}
 			pr, _, _ := t.planResult(p)
-			return textResult(text + "\n\nSlipway's AI proposed a fix:\n" + pr.Content[0].(*mcp.TextContent).Text)
+			return textResult(text + "\n\nDokForge's AI proposed a fix:\n" + pr.Content[0].(*mcp.TextContent).Text)
 		}
 		select {
 		case <-ctx.Done():

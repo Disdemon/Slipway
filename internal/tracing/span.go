@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/DokForge/internal/logstore"
 )
 
 // Kinds of a span.

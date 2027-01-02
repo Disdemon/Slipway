@@ -5,7 +5,7 @@ website = "https://alarik.io/"
 tags = ["storage", "s3", "object-storage"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["alarik.ADMIN_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [[inputs]]
   key = "alarik_console_domain"

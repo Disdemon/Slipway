@@ -92,7 +92,7 @@ func (h *host) serve() *httptest.Server {
 	return srv
 }
 
-var change = NewPull{Base: "main", Commit: "1111", Head: "slipway/fix-3-ab", Title: "Smaller batches", Body: "Why",
+var change = NewPull{Base: "main", Commit: "1111", Head: "dokforge/fix-3-ab", Title: "Smaller batches", Body: "Why",
 	Files: []PullFile{{Path: "src/run.sh", Content: "echo 50\n", Executable: true}, {Path: "new.txt", Content: "hi\n", Created: true}}}
 
 func TestSnapshot(t *testing.T) {
@@ -154,10 +154,10 @@ func TestOpenPullGitHub(t *testing.T) {
 	if b := h.bodies["POST "+at+"/git/commits"]; !strings.Contains(b, `"parents":["1111"]`) {
 		t.Errorf("commit %s", b)
 	}
-	if b := h.bodies["POST "+at+"/git/refs"]; !strings.Contains(b, `"refs/heads/slipway/fix-3-ab"`) || !strings.Contains(b, `"2222"`) {
+	if b := h.bodies["POST "+at+"/git/refs"]; !strings.Contains(b, `"refs/heads/dokforge/fix-3-ab"`) || !strings.Contains(b, `"2222"`) {
 		t.Errorf("ref %s", b)
 	}
-	if err := c.ClosePull(ctx, "t", "acme", "shop", 12, change.Head); err != nil || !slices.Contains(h.calls, "DELETE "+at+"/git/refs/heads/slipway/fix-3-ab") {
+	if err := c.ClosePull(ctx, "t", "acme", "shop", 12, change.Head); err != nil || !slices.Contains(h.calls, "DELETE "+at+"/git/refs/heads/dokforge/fix-3-ab") {
 		t.Fatalf("close: %v %v", err, h.calls)
 	}
 	if err := c.ClosePull(ctx, "t", "acme", "shop", 13, change.Head); !errors.Is(err, ErrMerged) {
@@ -169,7 +169,7 @@ func TestOpenPullGitHub(t *testing.T) {
 		t.Fatalf("no access: %v", err)
 	}
 	h.refuse, h.calls = "POST "+at+"/pulls", nil
-	if _, err := c.OpenPull(ctx, "t", "acme", "shop", change); err == nil || h.calls[len(h.calls)-1] != "DELETE "+at+"/git/refs/heads/slipway/fix-3-ab" {
+	if _, err := c.OpenPull(ctx, "t", "acme", "shop", change); err == nil || h.calls[len(h.calls)-1] != "DELETE "+at+"/git/refs/heads/dokforge/fix-3-ab" {
 		t.Fatalf("the branch stayed: %v %v", err, h.calls)
 	}
 }
@@ -190,23 +190,23 @@ func TestOpenPullForges(t *testing.T) {
 			"POST /projects/acme%2Fshop/merge_requests":     `{"iid":12,"web_url":"https://git/12"}`,
 			"GET /projects/acme%2Fshop/merge_requests/12":   `{"state":"opened"}`,
 			"PUT /projects/acme%2Fshop/merge_requests/12":   `{}`,
-		}, "POST /projects/acme%2Fshop/repository/commits", []string{`"start_sha":"1111"`, `"action":"update"`, `"action":"create"`, `"branch":"slipway/fix-3-ab"`},
-			"PUT /projects/acme%2Fshop/merge_requests/12", "DELETE /projects/acme%2Fshop/repository/branches/slipway%2Ffix-3-ab", `{"state":"merged"}`},
+		}, "POST /projects/acme%2Fshop/repository/commits", []string{`"start_sha":"1111"`, `"action":"update"`, `"action":"create"`, `"branch":"dokforge/fix-3-ab"`},
+			"PUT /projects/acme%2Fshop/merge_requests/12", "DELETE /projects/acme%2Fshop/repository/branches/dokforge%2Ffix-3-ab", `{"state":"merged"}`},
 		{Gitea, map[string]string{
 			"GET /repos/acme/shop/contents/src/run.sh": `{"sha":"blob1"}`,
 			"POST /repos/acme/shop/contents":           `{}`,
 			"POST /repos/acme/shop/pulls":              `{"number":12,"html_url":"https://git/12"}`,
 			"GET /repos/acme/shop/pulls/12":            `{"state":"open","merged":false}`,
 			"PATCH /repos/acme/shop/pulls/12":          `{}`,
-		}, "POST /repos/acme/shop/contents", []string{`"new_branch":"slipway/fix-3-ab"`, `"sha":"blob1"`, b64, `"operation":"create"`},
-			"PATCH /repos/acme/shop/pulls/12", "DELETE /repos/acme/shop/branches/slipway/fix-3-ab", `{"state":"closed","merged":true}`},
+		}, "POST /repos/acme/shop/contents", []string{`"new_branch":"dokforge/fix-3-ab"`, `"sha":"blob1"`, b64, `"operation":"create"`},
+			"PATCH /repos/acme/shop/pulls/12", "DELETE /repos/acme/shop/branches/dokforge/fix-3-ab", `{"state":"closed","merged":true}`},
 		{Bitbucket, map[string]string{
 			"POST /repositories/acme/shop/src":                     ``,
 			"POST /repositories/acme/shop/pullrequests":            `{"id":12,"links":{"html":{"href":"https://git/12"}}}`,
 			"GET /repositories/acme/shop/pullrequests/12":          `{"state":"OPEN"}`,
 			"POST /repositories/acme/shop/pullrequests/12/decline": `{}`,
-		}, "POST /repositories/acme/shop/src", []string{"[slipway/fix-3-ab]", "[1111]", "/src/run.sh=echo 50", "/new.txt=hi"},
-			"POST /repositories/acme/shop/pullrequests/12/decline", "DELETE /repositories/acme/shop/refs/branches/slipway/fix-3-ab", `{"state":"MERGED"}`},
+		}, "POST /repositories/acme/shop/src", []string{"[dokforge/fix-3-ab]", "[1111]", "/src/run.sh=echo 50", "/new.txt=hi"},
+			"POST /repositories/acme/shop/pullrequests/12/decline", "DELETE /repositories/acme/shop/refs/branches/dokforge/fix-3-ab", `{"state":"MERGED"}`},
 	} {
 		t.Run(c.provider, func(t *testing.T) {
 			h := &host{t: t, answers: c.answers}

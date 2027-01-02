@@ -14,14 +14,14 @@ func TestControlPlaneBackupRoutes(t *testing.T) {
 	}
 	rec := serve(t, cp, http.MethodPost, "/api/v1/control-plane-backup/key", "")
 	var key RecoveryKeyResponse
-	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &key) != nil || key.RecoveryKey != "SWRK1-TEST" {
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &key) != nil || key.RecoveryKey != "DFRK1-TEST" {
 		t.Fatalf("key: %d %s", rec.Code, rec.Body)
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" {
 		t.Error("the key's answer may be cached")
 	}
 	e := cp.audits[len(cp.audits)-1]
-	if e.Action != "control_plane_backup.key" || strings.Contains(string(e.Details), "SWRK1") {
+	if e.Action != "control_plane_backup.key" || strings.Contains(string(e.Details), "DFRK1") {
 		t.Errorf("audit: %+v", e)
 	}
 	rec = serve(t, cp, http.MethodGet, "/api/v1/control-plane-backup", "")

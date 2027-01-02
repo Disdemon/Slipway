@@ -104,7 +104,7 @@ func TestLoadImage(t *testing.T) {
 			_, _ = io.WriteString(w, `{"error":"unexpected EOF"}`)
 			return
 		}
-		_, _ = io.WriteString(w, `{"stream":"Loaded image: slipway.local/a:b1\n"}`)
+		_, _ = io.WriteString(w, `{"stream":"Loaded image: dokforge.local/a:b1\n"}`)
 	})
 	if err := c.LoadImage(context.Background(), strings.NewReader("tar")); err != nil || string(got) != "tar" {
 		t.Fatalf("err %v, body %q", err, got)
@@ -124,27 +124,42 @@ func TestInfo(t *testing.T) {
 	}
 }
 
+func TestImagesDir(t *testing.T) {
+	for name, c := range map[string]struct{ body, want string }{
+		"Docker's own store": {`{"DockerRootDir":"/mnt/docker","DriverStatus":[["Backing Filesystem","extfs"]],"Containerd":{"Address":"/run/containerd/containerd.sock"}}`, "/mnt/docker"},
+		"containerd's store": {`{"DockerRootDir":"/mnt/docker","DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]],"Containerd":{"Address":"/run/containerd/containerd.sock"}}`, "/var/lib/containerd"},
+		"its own containerd": {`{"DockerRootDir":"/mnt/docker","DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]],"Containerd":{"Address":"/var/run/docker/containerd/containerd.sock"}}`, "/mnt/docker"},
+		"nothing said of it": {`{"DockerRootDir":"/mnt/docker","DriverStatus":null}`, "/mnt/docker"},
+	} {
+		d := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, c.body) })
+		info, err := d.Info(context.Background())
+		if got := info.ImagesDir(); err != nil || got != c.want {
+			t.Errorf("%s: images are in %q, want %q (%v)", name, got, c.want, err)
+		}
+	}
+}
+
 func TestListAndRemoveVolumes(t *testing.T) {
 	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1.44/volumes":
 			var filters map[string][]string
-			if err := json.Unmarshal([]byte(r.URL.Query().Get("filters")), &filters); err != nil || len(filters["label"]) != 1 || filters["label"][0] != "slipway.discard=true" {
+			if err := json.Unmarshal([]byte(r.URL.Query().Get("filters")), &filters); err != nil || len(filters["label"]) != 1 || filters["label"][0] != "dokforge.discard=true" {
 				t.Errorf("filters = %q (%v)", r.URL.Query().Get("filters"), err)
 			}
-			_, _ = io.WriteString(w, `{"Volumes":[{"Name":"slipway-shop-pr12-pg","Labels":{"slipway.discard":"true"}}],"Warnings":null}`)
-		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/volumes/slipway-gone":
+			_, _ = io.WriteString(w, `{"Volumes":[{"Name":"dokforge-shop-pr12-pg","Labels":{"dokforge.discard":"true"}}],"Warnings":null}`)
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/volumes/dokforge-gone":
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = io.WriteString(w, `{"message":"no such volume"}`)
 		default:
 			t.Errorf("request = %s %s", r.Method, r.URL)
 		}
 	})
-	got, err := c.ListVolumes(context.Background(), map[string]string{"slipway.discard": "true"})
-	if err != nil || len(got) != 1 || got[0].Name != "slipway-shop-pr12-pg" || got[0].Labels["slipway.discard"] != "true" {
+	got, err := c.ListVolumes(context.Background(), map[string]string{"dokforge.discard": "true"})
+	if err != nil || len(got) != 1 || got[0].Name != "dokforge-shop-pr12-pg" || got[0].Labels["dokforge.discard"] != "true" {
 		t.Fatalf("ListVolumes = %+v, %v", got, err)
 	}
-	if err := c.RemoveVolume(context.Background(), "slipway-gone"); err != nil {
+	if err := c.RemoveVolume(context.Background(), "dokforge-gone"); err != nil {
 		t.Fatalf("removing a missing volume: %v", err)
 	}
 }

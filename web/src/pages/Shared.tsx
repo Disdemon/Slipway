@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { Fragment, useState, type FormEvent } from 'react'
 import { api, type EnvChange, type Service, type SharedVariables } from '../api'
 import { plural } from '../cluster'
+import { pastedEnv, type EnvLine } from '../dotenv'
 import { useUnsaved } from '../drafts'
 import { stagedShared, waits } from '../held'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { projectPath } from '../router'
 import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, toast, toastNote, Switch } from '../ui'
+import { harmless, looksSecret } from '../variables'
 import { ValueInput } from './Connect'
 import { ConnectStore, StoreStrip } from './SecretStore'
 
@@ -131,18 +133,23 @@ function SharedForm({ at, review, row, services, taken, used, onSave, onClose }:
   // Names of credentials are secrets, until someone says otherwise.
   const [marked, setSecret] = useState<boolean | undefined>(row?.secret)
   const secret = marked ?? /(_|^)(KEY|TOKEN|SECRET|PASSWORD|PASS|PRIVATE)(_|$)/i.test(key)
+  // more are the others of a .env file that was pasted as the name.
+  const [more, setMore] = useState<EnvLine[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useUnsaved(row ? value !== row.value : !!(key || value), { at, what: 'a shared variable' })
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return setError('A name is letters, digits and underscores, and does not start with a digit.')
-    if (taken.includes(key)) return setError(`${key} exists already. Change that one instead.`)
+    const there = [key, ...more.map((m) => m.key)].filter((k) => taken.includes(k))
+    if (there.length) return setError(`${there.join(', ')} ${there.length === 1 ? 'exists' : 'exist'} already. Change ${there.length === 1 ? 'that one' : 'those'} instead.`)
     if (secret && !value) return setError('Give the secret a value.')
     setBusy(true)
     setError('')
     try {
-      await onSave(secret ? { secrets: { [key]: value } } : { change_env: { [key]: value } }, `Saved ${key}`)
+      const all = [{ key, value, secret }, ...more.map((m) => ({ ...m, secret: looksSecret(m.key) && !harmless(m.value) && !!m.value }))]
+      const of = (hidden: boolean) => all.some((v) => v.secret === hidden) ? Object.fromEntries(all.filter((v) => v.secret === hidden).map((v) => [v.key, v.value])) : undefined
+      await onSave({ change_env: of(false), secrets: of(true) }, more.length ? `Saved ${plural(all.length, 'variable')}` : `Saved ${key}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setBusy(false)
@@ -151,7 +158,15 @@ function SharedForm({ at, review, row, services, taken, used, onSave, onClose }:
   return (
     <form onSubmit={submit} aria-label={row ? `Change ${row.key}` : 'New shared variable'} className="space-y-3 rounded-xl border border-line-strong bg-canvas/50 p-4">
       <div className="grid gap-3 sm:grid-cols-[2fr_3fr]">
-        <Field label="Name"><Input mono value={key} readOnly={!!row} autoFocus={!row} placeholder="STRIPE_KEY" onChange={(e) => setKey(e.target.value.replace(/\s/g, ''))} /></Field>
+        <Field label="Name"><Input mono value={key} readOnly={!!row} autoFocus={!row} placeholder="STRIPE_KEY" onChange={(e) => setKey(e.target.value.replace(/\s/g, ''))}
+          onPaste={(e) => {
+            const [first, ...others] = pastedEnv(e.clipboardData.getData('text'))
+            if (!first || row) return
+            e.preventDefault()
+            setKey(first.key)
+            setValue(first.value)
+            setMore(others)
+          }} /></Field>
         <Field label={row?.secret ? 'New value' : 'Value'}>
           <span className="flex">
             <ValueInput aria-label="Value" value={value} onChange={setValue} others={services} type={secret ? 'password' : 'text'} placeholder={row?.secret ? 'replaces the stored one' : 'value'}
@@ -173,6 +188,11 @@ function SharedForm({ at, review, row, services, taken, used, onSave, onClose }:
           <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!key || (!!row && value === row.value)}>{used.length && !review ? 'Save and deploy' : 'Save'}</Button>
         </span>
       </div>
+      {more.length > 0 && (
+        <p className="text-xs text-zinc-400 [overflow-wrap:anywhere]">
+          Also saves {more.map((m, i) => <Fragment key={m.key}>{i > 0 && ', '}<Code>{m.key}</Code></Fragment>)} from what you pasted. <button type="button" onClick={() => setMore([])} className="text-accent-strong underline-offset-2 hover:underline">Only the first</button>
+        </p>
+      )}
       {error && <ErrorNote>{error}</ErrorNote>}
     </form>
   )
@@ -190,7 +210,7 @@ export function SharedList({ service, shared, values, taken, onAdd }: {
   return (
     <ul className="divide-y divide-line rounded-xl border border-line">
       {rowsOf(stagedShared(shared)).map((r) => {
-        // A secret's value is not known here, but slipd knows what it refers to.
+        // A secret's value is not known here, but dokd knows what it refers to.
         const has = (taken.includes(r.key) && !!shared.used_by?.[r.key]?.includes(service)) || values.some((v) => new RegExp(`\\$\\{\\{\\s*shared\\.${r.key}\\s*\\}\\}`).test(v))
         return (
           <li key={r.key} className="flex items-center gap-3 px-3.5 py-2">

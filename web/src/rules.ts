@@ -22,5 +22,5 @@ export const ruleNames: Record<string, string> = {
   cert_expiring: 'Certificate expiring',
   drill_failed: 'Restore drill failed',
   pitr_behind: 'Point-in-time recovery behind',
-  update_available: 'New version of Slipway',
+  update_available: 'New version of DokForge',
 }

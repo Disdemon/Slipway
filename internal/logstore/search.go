@@ -47,7 +47,7 @@ type Result struct {
 	Damaged int
 }
 
-// Limits on one search, so it answers well within the time slipd waits.
+// Limits on one search, so it answers well within the time dokd waits.
 const (
 	DefaultLimit = 200
 	MaxLimit     = 1000

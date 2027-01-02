@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) Prefs(_ context.Context, userID string) (state.Prefs, error) {

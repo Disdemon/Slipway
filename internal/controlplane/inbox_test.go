@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/version"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/version"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestInbox(t *testing.T) {
@@ -89,7 +89,7 @@ func TestInbox(t *testing.T) {
 		return p
 	}
 	// An agent's plan that a policy lets run is that person's own doing; one
-	// Slipway made about an alert is news.
+	// DokForge made about an alert is news.
 	for _, alert := range []int64{0, web.ID} {
 		if _, err := cp.store.MovePlan(ctx, plan(alert).ID, []state.PlanStatus{state.PlanProposed}, state.PlanRunning, "policy", true, now); err != nil {
 			t.Fatal(err)
@@ -155,6 +155,27 @@ func TestInbox(t *testing.T) {
 	if r, err := cp.store.InboxRead(ctx, admin.ID); err != nil || r.Items["alert:1"] || !r.Items["update:v0.2.0"] {
 		t.Errorf("after pruning: %+v, %v", r, err)
 	}
+
+	// However many plans other projects have since, theirs is there.
+	now = now.Add(time.Minute)
+	if _, err := cp.store.CreatePlan(ctx, state.Plan{Project: "blog", Service: "site", Steps: []state.PlanStep{}, Status: state.PlanProposed}, now); err != nil {
+		t.Fatal(err)
+	}
+	for range 101 {
+		plan(0)
+	}
+	ids, _ = box(blogger)
+	expect("someone in a quieter project", ids, "approval blog/site open", "alert disk_full server box-1 open")
+	none := state.User{Role: state.RoleDeveloper}
+	for _, c := range []struct {
+		u    state.User
+		want string
+	}{{admin, "shop"}, {blogger, "blog"}, {none, ""}} {
+		plans, err := cp.ListPlans(ctx, state.PlanFilter{Projects: c.u.OnlyProjects(), Limit: 1})
+		if err != nil || len(plans) != min(len(c.want), 1) || len(plans) == 1 && plans[0].Project != c.want {
+			t.Errorf("the newest plan for %s: %+v, %v; want one of %q", c.u.Email, plans, err, c.want)
+		}
+	}
 }
 
 // A failed build makes no deploy, and still has to reach someone.
@@ -188,7 +209,7 @@ func TestFailedBuildAlerts(t *testing.T) {
 		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
-		list, err := cp.ListAlerts(ctx, true)
+		list, err := cp.ListAlerts(ctx, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

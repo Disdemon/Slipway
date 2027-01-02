@@ -98,12 +98,12 @@ export function AppLogo({ t, size = 'md' }: { t: Pick<Template, 'name' | 'title'
 export function TierMark({ t }: { t: Template }) {
   if (isOwn(t)) return <span className="shrink-0 text-xs text-accent-strong" title={t.saved && `Saved from ${t.saved.project}`}>Yours</span>
   return isTested(t)
-    ? <span className="inline-flex shrink-0 items-center gap-1 text-xs text-emerald-300" title="Slipway deploys it every week to see that it works"><Icon name="check" className="size-3.5" />Tested</span>
+    ? <span className="inline-flex shrink-0 items-center gap-1 text-xs text-emerald-300" title="DokForge deploys it every week to see that it works"><Icon name="check" className="size-3.5" />Tested</span>
     : t.tried?.ok
       ? <span className="inline-flex shrink-0 items-center gap-1 text-xs text-zinc-300" title={`A community app. It started on a test server on ${triedOn(t)}, and its page answered.`}><Icon name="check" className="size-3.5" />Starts</span>
       : t.tried
         ? <span className="inline-flex shrink-0 items-center gap-1 text-xs text-amber-300" title={`A community app. It did not start on a test server on ${triedOn(t)}.`}><Icon name="alert" className="size-3.5" />Did not start</span>
-        : <span className="shrink-0 text-xs text-zinc-500" title="From a template catalogue. Slipway has not tested it.">Community</span>
+        : <span className="shrink-0 text-xs text-zinc-500" title="From a template catalogue. DokForge has not tested it.">Community</span>
 }
 
 // Apps most people have heard of come before the rest of their category.
@@ -200,7 +200,7 @@ export function Marketplace() {
     setCategory(c)
     scroller()?.scrollTo(0, 0)
   }
-  const choices: [id: string, label: string, n: number][] = [['', 'All apps', sorted.length], ...(yours.length ? [[YOURS, 'Your templates', yours.length] as [string, string, number]] : []), [TESTED, 'Tested by Slipway', tested.length],
+  const choices: [id: string, label: string, n: number][] = [['', 'All apps', sorted.length], ...(yours.length ? [[YOURS, 'Your templates', yours.length] as [string, string, number]] : []), [TESTED, 'Tested by DokForge', tested.length],
     ...(known.length > tested.length ? [[STARTS, 'Known to start', known.length] as [string, string, number]] : []), ...categories.map(([c, n]): [string, string, number] => [c, c, n])]
   // some shows two rows of them, whatever fits in one.
   const cards = (apps: Template[], some = false) => (
@@ -257,7 +257,7 @@ export function Marketplace() {
             {!words.length && !category ? (
               <div className="space-y-10">
                 {yours.length > 0 && section(YOURS, 'Your templates', 'Saved from your own projects.', yours)}
-                {section(TESTED, 'Tested by Slipway', 'Deployed every week to see that they work, and kept up to date.', tested)}
+                {section(TESTED, 'Tested by DokForge', 'Deployed every week to see that they work, and kept up to date.', tested)}
                 {categories.filter(([c]) => c !== 'Other').map(([c]) => section(c, c, '', sorted.filter((t) => t.category === c)))}
               </div>
             ) : (

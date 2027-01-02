@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 const found = `{"matches": [
@@ -172,8 +172,8 @@ func TestScanCannot(t *testing.T) {
 
 // TestScanDocker runs Grype itself on an old image, whose holes are known.
 func TestScanDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_ROOT_TESTS") == "" {
-		t.Skip("set SLIPWAY_ROOT_TESTS=1 to run against Docker, as root like the agent")
+	if os.Getenv("DOKFORGE_ROOT_TESTS") == "" {
+		t.Skip("set DOKFORGE_ROOT_TESTS=1 to run against Docker, as root like the agent")
 	}
 	c, err := docker.NewFromEnv()
 	if err != nil {

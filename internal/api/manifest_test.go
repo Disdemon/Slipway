@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/eject"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/eject"
 )
 
 func (f *fakeControlPlane) UploadSource(_ context.Context, r io.Reader) (controlplane.SourceInfo, error) {
@@ -65,10 +65,10 @@ func TestManifestRoutes(t *testing.T) {
 		t.Fatalf("eject with an unknown field: %d", rec.Code)
 	}
 
-	// slip up's stack: a pasted slipway.toml with its uploads.
-	rec = serve(t, cp, http.MethodPut, "/api/v1/projects/shop/stacks/slipway",
-		`{"kind":"slipway","content":"[services.web]\nbuild = \".\"","uploads":{"web":"`+strings.Repeat("ab", 32)+`"}}`)
-	if last := cp.stackCalls[len(cp.stackCalls)-1]; rec.Code != http.StatusOK || last.req.Kind != "slipway" || last.req.Uploads["web"] == "" {
-		t.Fatalf("put slipway: %d %+v", rec.Code, last)
+	// dok up's stack: a pasted dokforge.toml with its uploads.
+	rec = serve(t, cp, http.MethodPut, "/api/v1/projects/shop/stacks/dokforge",
+		`{"kind":"dokforge","content":"[services.web]\nbuild = \".\"","uploads":{"web":"`+strings.Repeat("ab", 32)+`"}}`)
+	if last := cp.stackCalls[len(cp.stackCalls)-1]; rec.Code != http.StatusOK || last.req.Kind != "dokforge" || last.req.Uploads["web"] == "" {
+		t.Fatalf("put dokforge: %d %+v", rec.Code, last)
 	}
 }

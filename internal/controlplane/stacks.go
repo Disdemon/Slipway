@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/manifest"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/manifest"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // EventStack is the event kind for a change to a Compose stack.
@@ -22,13 +22,13 @@ const EventStack = "stack"
 
 // StackRequest is the file a stack applies: in a repository, or pasted.
 type StackRequest struct {
-	// Kind is the file's format, state.StackCompose or state.StackSlipway;
+	// Kind is the file's format, state.StackCompose or state.StackDokForge;
 	// empty means a Compose file, unless the file in the repository is a
 	// .toml file.
 	Kind    string
 	Git     *state.StackGit
 	Content string
-	// Uploads, for a pasted slipway.toml, name the source uploaded for
+	// Uploads, for a pasted dokforge.toml, name the source uploaded for
 	// each service built from a folder.
 	Uploads map[string]string
 	// Variables, if not nil, replaces those a Compose file takes as ${NAME}.
@@ -63,10 +63,10 @@ type StackFailure struct {
 	Reason  string `json:"reason"`
 }
 
-// PutStack deploys a Compose file or a slipway.toml into an environment as
-// a stack: each of its services becomes a Slipway service, made or changed
+// PutStack deploys a Compose file or a dokforge.toml into an environment as
+// a stack: each of its services becomes a DokForge service, made or changed
 // to match the file. Services the file no longer has are left as they are.
-// See docs/adr/0019-compose.md and docs/adr/0020-slipway-toml.md.
+// See docs/adr/0019-compose.md and docs/adr/0020-dokforge-toml.md.
 func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string, req StackRequest) (StackView, error) {
 	if !state.ValidStackName(name) {
 		return StackView{}, invalidArg("stack name %q must be lowercase letters, digits and dashes, at most 32 characters", name)
@@ -79,14 +79,14 @@ func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string,
 		kind = state.StackKindOf(req.Git.Path)
 	}
 	switch kind = cmp.Or(kind, state.StackCompose); {
-	case kind != state.StackCompose && kind != state.StackSlipway:
-		return StackView{}, invalidArg("kind %q is not %s or %s", kind, state.StackCompose, state.StackSlipway)
-	case len(req.Uploads) > 0 && (kind != state.StackSlipway || req.Git != nil):
-		return StackView{}, invalidArg("uploaded source is only for a slipway.toml applied with slip up, not one in a repository")
+	case kind != state.StackCompose && kind != state.StackDokForge:
+		return StackView{}, invalidArg("kind %q is not %s or %s", kind, state.StackCompose, state.StackDokForge)
+	case len(req.Uploads) > 0 && (kind != state.StackDokForge || req.Git != nil):
+		return StackView{}, invalidArg("uploaded source is only for a dokforge.toml applied with dok up, not one in a repository")
 	}
 	for svc, digest := range req.Uploads {
 		if !cp.sources.Has(digest) {
-			return StackView{}, invalidArg("the source for %s was not uploaded, or is gone: run slip up again", svc)
+			return StackView{}, invalidArg("the source for %s was not uploaded, or is gone: run dok up again", svc)
 		}
 	}
 	var change []func([]compose.Plan)
@@ -136,7 +136,7 @@ func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string,
 func (cp *ControlPlane) stackVariables(ctx context.Context, st *state.Stack, vars map[string]string) error {
 	if st.Kind != state.StackCompose {
 		if len(vars) > 0 {
-			return invalidArg("variables are for a Compose file; a slipway.toml names its own")
+			return invalidArg("variables are for a Compose file; a dokforge.toml names its own")
 		}
 		return nil
 	}
@@ -165,7 +165,7 @@ func (cp *ControlPlane) stackVariables(ctx context.Context, st *state.Stack, var
 }
 
 func kindLabel(kind string) string {
-	if kind == state.StackSlipway {
+	if kind == state.StackDokForge {
 		return manifest.FileName
 	}
 	return "Compose"
@@ -185,12 +185,12 @@ func (cp *ControlPlane) ApplyStack(ctx context.Context, project, env, name strin
 }
 
 // stackFile reads a stack's file at a commit: the path it names, or the
-// first of the names Compose looks for, or slipway.toml.
+// first of the names Compose looks for, or dokforge.toml.
 func (cp *ControlPlane) stackFile(ctx context.Context, kind string, g state.StackGit, commit, token string) (content, file string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	names := state.ComposeFileNames
-	if kind == state.StackSlipway {
+	if kind == state.StackDokForge {
 		names = []string{manifest.FileName}
 	}
 	if g.Path != "" {
@@ -316,7 +316,7 @@ func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content,
 				return cp.readRepoFile(ctx, repo, commit, name, token)
 			}}
 	}
-	if st.Kind == state.StackSlipway {
+	if st.Kind == state.StackDokForge {
 		f, err := manifest.Load([]byte(content))
 		if err != nil {
 			return nil, nil, invalidArg("%s: %v", manifest.FileName, err)
@@ -326,7 +326,7 @@ func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content,
 		}
 		plans, warnings := manifest.Translate(f, src, st.Uploads)
 		if len(plans) == 0 {
-			return nil, nil, invalidArg("%s has no service Slipway can run:\n%s", manifest.FileName, strings.Join(warnings, "\n"))
+			return nil, nil, invalidArg("%s has no service DokForge can run:\n%s", manifest.FileName, strings.Join(warnings, "\n"))
 		}
 		return plans, warnings, nil
 	}
@@ -342,13 +342,33 @@ func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content,
 	// The stack's own come first, and are the .env file of one without.
 	maps.Copy(vars, st.Variables)
 	src.Env = vars
+	if st.Project != "" {
+		there, err := cp.store.ListServices(ctx, st.Project, st.Environment)
+		if err != nil && !errors.Is(err, state.ErrNotFound) {
+			return nil, nil, storeErr(err)
+		}
+		src.Volume = func(service, at string) (string, bool) {
+			for _, s := range there {
+				if s.Name != service || s.Stack != st.Name || !environmentMatches(s.Environment, st.Environment) {
+					continue
+				}
+				for _, v := range s.Spec.Volumes {
+					if v.Path == at {
+						return v.Name, true
+					}
+				}
+				return "", true
+			}
+			return "", false
+		}
+	}
 	f, err := compose.Load([]byte(content), vars)
 	if err != nil {
 		return nil, nil, invalidArg("the Compose file: %v", err)
 	}
 	plans, warnings := compose.Translate(f, src)
 	if len(plans) == 0 {
-		return nil, nil, invalidArg("the Compose file has no service Slipway can run:\n%s", strings.Join(warnings, "\n"))
+		return nil, nil, invalidArg("the Compose file has no service DokForge can run:\n%s", strings.Join(warnings, "\n"))
 	}
 	return plans, warnings, nil
 }
@@ -385,7 +405,7 @@ func (cp *ControlPlane) missingSecrets(ctx context.Context, st state.Stack, plan
 		}
 		for _, k := range p.NeedsSecrets {
 			if !slices.Contains(svc.SecretKeys, k) {
-				out = append(out, fmt.Sprintf("%s: secret %s is not set: slip env set --secret %s %s=...", p.Name, k, p.Name, k))
+				out = append(out, fmt.Sprintf("%s: secret %s is not set: dok env set --secret %s %s=...", p.Name, k, p.Name, k))
 			}
 		}
 	}

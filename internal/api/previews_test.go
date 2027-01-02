@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) SetPreviewSettings(_ context.Context, project string, s state.PreviewSettings) (state.Project, error) {
@@ -116,7 +116,7 @@ func TestPreviewRoutes(t *testing.T) {
 	}
 
 	if rec := serve(t, cp, http.MethodDelete, "/api/v1/projects/shop/previews/pr-12", ""); rec.Code != http.StatusNoContent ||
-		cp.removed != "shop/pr-12" || cp.removeReason != "it was removed in Slipway" {
+		cp.removed != "shop/pr-12" || cp.removeReason != "it was removed in DokForge" {
 		t.Fatalf("remove: %d %q", rec.Code, cp.removeReason)
 	}
 	if rec := serve(t, cp, http.MethodDelete, "/api/v1/projects/shop/previews/production", ""); rec.Code != http.StatusNotFound {

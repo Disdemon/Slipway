@@ -34,7 +34,7 @@ type GitConnection struct {
 	// Account is who the token acts as.
 	Account string `json:"account"`
 	Token   string `json:"-"`
-	// WebhookSecret signs the webhooks Slipway adds through the connection.
+	// WebhookSecret signs the webhooks DokForge adds through the connection.
 	WebhookSecret string    `json:"-"`
 	CreatedAt     time.Time `json:"created_at"`
 }
@@ -234,14 +234,14 @@ func (s *PostgresStore) GitRepositories(ctx context.Context) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// ConnectionHook is a webhook Slipway added to a repository.
+// ConnectionHook is a webhook DokForge added to a repository.
 type ConnectionHook struct {
 	ConnectionID string
 	Repository   string
 	HookID       string
 }
 
-// ConnectionHook implements Store; ErrNotFound if Slipway added none.
+// ConnectionHook implements Store; ErrNotFound if DokForge added none.
 func (s *PostgresStore) ConnectionHook(ctx context.Context, connectionID, repository string) (ConnectionHook, error) {
 	h := ConnectionHook{ConnectionID: connectionID, Repository: repository}
 	err := s.pool.QueryRow(ctx, "SELECT hook_id FROM git_connection_hooks WHERE connection_id = $1 AND repository = lower($2)",

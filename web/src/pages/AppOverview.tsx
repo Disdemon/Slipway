@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, type Build, type Deploy, type LogLine, type Node, type Plan, type Service } from '../api'
 import { TimeChart, bytes, percent } from '../charts'
 import { clock, exact } from '../clock'
-import { healthOf, plural, privateHost, references } from '../cluster'
+import { healthOf, plural, privateHost, publicAddress, references } from '../cluster'
 import type { Health } from '../diagnose'
+import { justLive, seeLive } from '../golive'
 import { useResource } from '../live'
 import { queryOf, saidOf, searchLogs, usualAsk } from '../logs'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { notNow, offered } from '../website'
 import { Link, serverPath, servicePath, type PanelTab } from '../router'
-import { Button, CopyButton, ErrorNote, Icon, Skeleton, StatusDot, duration, toast } from '../ui'
+import { Button, CopyButton, ErrorNote, Host, Icon, IconButton, Skeleton, StatusDot, duration, toast } from '../ui'
 import { Heading, Line, Tile } from './DatabaseOverview'
 import { Deployments, openBuild } from './Deployments'
 import { columns } from './Metrics'
@@ -60,6 +61,7 @@ export function AppOverview({ s, siblings, nodes, deploys, builds, health, plan,
   return (
     <div className="space-y-6 p-4 sm:p-6">
       {plan && <PlanCard plan={plan} />}
+      {health.tone === 'ok' && <Live s={s} deploys={deploys} go={go} />}
       {urgent && releases}
       {broken && <LastLines s={s} go={go} />}
       {!urgent && deploy && <SiteOffer s={s} />}
@@ -75,6 +77,29 @@ export function AppOverview({ s, siblings, nodes, deploys, builds, health, plan,
 
 const card = 'card overflow-hidden rounded-xl border border-line bg-panel'
 
+// Live says where an app is, the first time it is online.
+function Live({ s, deploys, go }: { s: Service; deploys: Deploy[]; go: (t: PanelTab) => void }) {
+  const [gone, setGone] = useState(false)
+  const deploy = useCan('developer')
+  const host = publicAddress(s)
+  if (gone || !host || s.preview || !justLive(s, deploys)) return null
+  const free = !s.path_of?.length && s.domains.every((d) => d.host.endsWith('.sslip.io'))
+  return (
+    <section aria-label={`${s.name} is live`} className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/[0.06] py-2.5 pl-4 pr-2.5 text-sm">
+      <p role="status" className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
+        <Icon name="check" className="size-4 shrink-0 text-emerald-300" />
+        <span className="min-w-0"><span className="font-medium text-zinc-100">It’s live</span> <span className="text-zinc-400">at <span className="text-zinc-200 [overflow-wrap:anywhere]"><Host name={host} /></span></span></span>
+      </p>
+      <span className="flex items-center gap-1.5">
+        {free && deploy && <Button size="sm" variant="ghost" onClick={() => go('domains')}>Add your domain</Button>}
+        <CopyButton text={`https://${host}`} label="Copy" />
+        <a href={`https://${host}`} target="_blank" rel="noreferrer" className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-accent px-2.5 text-xs font-medium text-accent-ink hover:bg-accent/85 max-md:h-9">Open<Icon name="external" className="size-3.5" /></a>
+        <IconButton icon="x" label="Close" onClick={() => { seeLive(s); setGone(true) }} />
+      </span>
+    </section>
+  )
+}
+
 // SiteOffer suggests to serve an app that is only files without a container
 // (ADR-121). It is made once: "Not now" is remembered.
 function SiteOffer({ s }: { s: Service }) {
@@ -88,7 +113,7 @@ function SiteOffer({ s }: { s: Service }) {
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-raised text-accent-strong ring-1 ring-line max-sm:hidden"><Icon name="file" /></span>
         <div className="min-w-0 flex-1 basis-72">
           <h3 className="font-medium text-zinc-100">{s.name} is only files, so it needs no container</h3>
-          <p className="mt-0.5 text-xs text-zinc-400">Slipway can serve them itself, so the container is removed and its memory is free for other apps. Its address and history stay. {s.review_changes ? 'You review the change before it is deployed.' : 'This deploys it now, and the current version stays online until it is ready.'} You can switch back under Settings → Website.</p>
+          <p className="mt-0.5 text-xs text-zinc-400">DokForge can serve them itself, so the container is removed and its memory is free for other apps. Its address and history stay. {s.review_changes ? 'You review the change before it is deployed.' : 'This deploys it now, and the current version stays online until it is ready.'} You can switch back under Settings → Website.</p>
         </div>
         <span className="flex shrink-0 flex-wrap gap-1.5">
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => { notNow(s); setGone(true) }}>Not now</Button>

@@ -9,7 +9,7 @@ import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Loading, P
 
 // AI actions (ADR-039): after a diagnosis the AI proposes a plan of
 // reversible steps. Policies decide which run without approval; people
-// approve the rest, here, on the diagnosis, or with slip ai approve.
+// approve the rest, here, on the diagnosis, or with dok ai approve.
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -129,7 +129,7 @@ export function PlanCard({ plan: p, showService, marked, first }: { plan: Plan; 
           <pre className="rounded-lg border border-line bg-canvas p-2.5 font-mono text-xs whitespace-pre-wrap text-zinc-400">{p.verification}</pre>
         )}
         {act && p.status === 'proposed' && (change
-          ? <p className="text-xs text-zinc-400">Slipway has not run or tested this code: your own tests run on the pull request, if you have any. Nothing is deployed until you merge it.</p>
+          ? <p className="text-xs text-zinc-400">DokForge has not run or tested this code: your own tests run on the pull request, if you have any. Nothing is deployed until you merge it.</p>
           : <p className="text-xs text-zinc-400">Once approved it runs at once. You see here how it went{p.steps.some((s) => s.tool !== 'restart_service') && ', and can undo it'}.</p>)}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500">
@@ -162,7 +162,7 @@ export function PlanCard({ plan: p, showService, marked, first }: { plan: Plan; 
       </div>
       {undo && (
         <Confirm title={change ? 'Close the pull request?' : `Undo plan #${p.id}?`} confirm={change ? 'Close it' : 'Undo'}
-          body={change ? <>Slipway closes it and deletes the branch it made for it. What you merged already stays.</> : <>Slipway puts back what the plan changed, newest step first: {p.steps.filter((s) => s.status === 'done' && s.undo).map((s) => s.description.toLowerCase()).join('; ')}.</>}
+          body={change ? <>DokForge closes it and deletes the branch it made for it. What you merged already stays.</> : <>DokForge puts back what the plan changed, newest step first: {p.steps.filter((s) => s.status === 'done' && s.undo).map((s) => s.description.toLowerCase()).join('; ')}.</>}
           onConfirm={async () => { await api.decidePlan(p.project, p.id, 'undo') }}
           onClose={() => setUndo(false)} />
       )}
@@ -337,7 +337,7 @@ export function AIPoliciesCard() {
       </p>
       {res.error && <div className="px-5 py-3"><ErrorNote>{res.error}</ErrorNote></div>}
       {adding && <PolicyForm onDone={() => { setAdding(false); res.reload() }} onCancel={() => setAdding(false)} />}
-      {!res.data ? !res.error && <Loading rows={2} /> : list.length === 0 && !adding ? <Empty>No policies: Slipway's defaults apply.</Empty> : (
+      {!res.data ? !res.error && <Loading rows={2} /> : list.length === 0 && !adding ? <Empty>No policies: DokForge's defaults apply.</Empty> : (
         <ul className="divide-y divide-line">
           {list.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
@@ -354,7 +354,7 @@ export function AIPoliciesCard() {
       )}
       {remove && (
         <Confirm title={`Remove policy #${remove.id}?`} danger confirm="Remove"
-          body="Plans proposed after this follow the remaining policies, or Slipway's defaults."
+          body="Plans proposed after this follow the remaining policies, or DokForge's defaults."
           onConfirm={async () => { await api.deleteAIPolicy(remove.id); res.reload() }}
           onClose={() => setRemove(null)} />
       )}

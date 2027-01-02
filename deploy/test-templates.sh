@@ -1,7 +1,7 @@
 #!/bin/sh
 # Deploys templates on a fresh server and checks each works, as CI does for
 # the templates a pull request changes and for all of them every week:
-# install Slipway from built binaries, deploy each template through the
+# install DokForge from built binaries, deploy each template through the
 # API with test inputs, wait for its services to run, then fetch its check
 # at its domain through the edge proxy. Needs root, Docker, jq, and free
 # ports 80, 443 and 7443. See docs/adr/0021-templates.md.
@@ -10,7 +10,7 @@ set -eu
 dist="$(realpath "${1:?usage: test-templates.sh DIST TEMPLATE...}")"
 shift
 [ "$#" -gt 0 ] || { echo "usage: test-templates.sh DIST TEMPLATE..." >&2; exit 2; }
-domain="slipway.localhost"
+domain="dokforge.localhost"
 project="t"
 jar="$(mktemp)"
 trap 'rm -f "$jar"' EXIT
@@ -18,7 +18,7 @@ trap 'rm -f "$jar"' EXIT
 # api METHOD PATH [BODY]: a request to the API through the edge proxy.
 api() {
 	if ! api_answer="$(curl --fail-with-body -sS -k --resolve "$domain:443:127.0.0.1" -b "$jar" -c "$jar" \
-			-H "X-Slipway-Request: 1" -H "Content-Type: application/json" \
+			-H "X-Dokforge-Request: 1" -H "Content-Type: application/json" \
 			-X "$1" "https://$domain$2" ${3:+--data "$3"})"; then
 		printf '%s\n' "$api_answer" >&2 # why
 		return 1
@@ -35,7 +35,7 @@ report() {
 		echo "--- logs of $s" >&2
 		api GET "/api/v1/projects/$project/services/$s/logs?lines=80" | jq -r '.logs, (.failed_logs // empty)' >&2 || true
 	done
-	journalctl -u slipd -u slip-agent --no-pager -n 60 >&2 || true
+	journalctl -u dokd -u dok-agent --no-pager -n 60 >&2 || true
 }
 fail() {
 	echo "FAIL: $*" >&2
@@ -47,7 +47,7 @@ echo "--- install"
 edge="$(sh deploy/test-address.sh)"
 # shellcheck disable=SC2086 # none, or two arguments
 sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" $edge
-code="$(cat /var/lib/slipd/setup-code)" || fail "no setup code file"
+code="$(cat /var/lib/dokd/setup-code)" || fail "no setup code file"
 api POST /api/v1/auth/setup "{\"code\":\"$code\",\"email\":\"ci@example.com\",\"password\":\"correct-horse-battery\"}" >/dev/null ||
 	fail "set up the owner account"
 api POST /api/v1/projects "{\"name\":\"$project\"}" >/dev/null || fail "create project $project"

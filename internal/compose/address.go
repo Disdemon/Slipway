@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 var (
@@ -29,7 +29,7 @@ type address struct {
 }
 
 // addressesOf reads where a service is served from its labels:
-// slipway.domains (comma-separated, with slipway.port), or Traefik's
+// dokforge.domains (comma-separated, with dokforge.port), or Traefik's
 // Host(...) and PathPrefix(...) rules and load balancer port, as Dokploy and
 // Coolify files have them. Guarded are the hosts that not everyone may open
 // there, and what keeps them out, which all of the file's middlewares say: they
@@ -48,8 +48,8 @@ func addressesOf(s Service, all middlewares, warn func(format string, args ...an
 			strips[m[1]] = strings.Split(s.Labels[k], ",")
 		}
 	}
-	asked := map[string]bool{} // somebody wrote these for Slipway
-	for _, h := range strings.Split(s.Labels["slipway.domains"], ",") {
+	asked := map[string]bool{} // somebody wrote these for DokForge
+	for _, h := range strings.Split(s.Labels["dokforge.domains"], ",") {
 		if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
 			out = append(out, address{host: h})
 			asked[h] = true
@@ -77,7 +77,7 @@ func addressesOf(s Service, all middlewares, warn func(format string, args ...an
 			warn("the rule %s leaves paths out, which are open here", s.Labels[k])
 		}
 		if strings.Contains(s.Labels[k], "PathRegexp(") {
-			warn("the rule %s has a pattern of paths, which was left out: Slipway routes a path such as /api and everything under it", s.Labels[k])
+			warn("the rule %s has a pattern of paths, which was left out: DokForge routes a path such as /api and everything under it", s.Labels[k])
 		}
 		// Each alternative has its own host and paths, unless they are
 		// grouped: then every host has every path.
@@ -119,11 +119,11 @@ func addressesOf(s Service, all middlewares, warn func(format string, args ...an
 			}
 		}
 	}
-	if v := s.Labels["slipway.port"]; v != "" {
+	if v := s.Labels["dokforge.port"]; v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			port = n
 		} else {
-			warn("label slipway.port %q is not a port", v)
+			warn("label dokforge.port %q is not a port", v)
 		}
 	}
 	if port == 0 && len(s.Ports) == 1 {
@@ -142,7 +142,7 @@ func addressesOf(s Service, all middlewares, warn func(format string, args ...an
 	})
 	out = slices.DeleteFunc(out, func(a address) bool { return guarded[a.host] != "" })
 	for _, h := range slices.Sorted(maps.Keys(guarded)) {
-		warn("%s was left out, as anyone could open it here: it is behind %s there, which does not come along. Once the app is protected another way, add the domain, or name it in the label slipway.domains", h, guarded[h])
+		warn("%s was left out, as anyone could open it here: it is behind %s there, which does not come along. Once the app is protected another way, add the domain, or name it in the label dokforge.domains", h, guarded[h])
 	}
 	if len(lost) > 0 && len(out) > 0 {
 		warn("what Traefik does for its domains besides leading there does not come along: %s", strings.Join(slices.Sorted(maps.Keys(lost)), ", "))

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Source is where a Compose file came from.
@@ -27,13 +27,24 @@ type Source struct {
 	// and bind mounts; nil when there are no files to read, as for a pasted
 	// file.
 	ReadFile func(name string) ([]byte, error)
+	// Volume, if set, is the volume a service that is there already has at a
+	// path, and whether it is there. One that has none has run without that
+	// folder of the server, maybe in several copies, which a volume would end.
+	Volume func(service, at string) (name string, there bool)
 	// Env are the variables the file was given: what its .env file has.
 	Env map[string]string
 }
 
-// Plan is one Slipway service a Compose file or a slipway.toml makes.
+func (s Source) volume(service, at string) (string, bool) {
+	if s.Volume == nil {
+		return "", false
+	}
+	return s.Volume(service, path.Clean(at))
+}
+
+// Plan is one DokForge service a Compose file or a dokforge.toml makes.
 type Plan struct {
-	// Name is the Slipway service name; From is the Compose service name.
+	// Name is the DokForge service name; From is the Compose service name.
 	Name, From string
 	Spec       workload.Spec
 	Git        *state.GitSource
@@ -83,7 +94,7 @@ type Plan struct {
 	StartFirst bool
 }
 
-// Translate turns a Compose file's services into Slipway services, with a
+// Translate turns a Compose file's services into DokForge services, with a
 // warning for everything left out.
 func Translate(f *File, src Source) ([]Plan, []string) {
 	warnings := slices.Clone(f.Warnings)
@@ -113,11 +124,11 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			continue
 		}
 		if !state.ValidServiceName(name) {
-			warn(s.Name, "left out: Slipway service names are lowercase letters, digits and dashes, at most 32 characters")
+			warn(s.Name, "left out: DokForge service names are lowercase letters, digits and dashes, at most 32 characters")
 			continue
 		}
 		if name != s.Name {
-			warn(s.Name, "runs as %s, the name Slipway allows; other services reach it as %s", name, name)
+			warn(s.Name, "runs as %s, the name DokForge allows; other services reach it as %s", name, name)
 		}
 		for _, u := range s.Unsupported {
 			warn(s.Name, "%s", u)
@@ -128,7 +139,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			StartFirst: s.UpdateOrder == StartFirst}
 		runsOnce(f, s, &p.Spec)
 		if r := s.Restart; p.Spec.Once == nil && (r == "no" || r == "false" || strings.HasPrefix(r, "on-failure")) {
-			warn(s.Name, "restart: %s: Slipway starts a service that stops again. If it is meant to do its work and stop, turn on Run once in its settings", r)
+			warn(s.Name, "restart: %s: DokForge starts a service that stops again. If it is meant to do its work and stop, turn on Run once in its settings", r)
 		}
 
 		env := map[string]string{}
@@ -189,7 +200,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 					delete(p.Spec.Env, k)
 				}
 				// The image's own defaults, which the file's other
-				// services count on, rather than Slipway's.
+				// services count on, rather than DokForge's.
 				if db.Engine == state.EnginePostgres {
 					if p.Spec.Env == nil {
 						p.Spec.Env = map[string]string{}
@@ -199,11 +210,11 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 					p.Spec.Env["POSTGRES_DB"] = cmp.Or(p.Spec.Env["POSTGRES_DB"], user)
 				}
 				if len(s.Volumes) > 0 {
-					warn(s.Name, "is a %s database Slipway runs and backs up: its data is in Slipway's own volume, not %s",
+					warn(s.Name, "is a %s database DokForge runs and backs up: its data is in DokForge's own volume, not %s",
 						db.Engine, mountNames(s.Volumes))
 				}
 				if len(s.Command) > 0 && db.Engine != state.EngineRedis {
-					warn(s.Name, "its command was left out: Slipway starts its databases itself. If the app needs %q, run the image under another name", strings.Join(s.Command, " "))
+					warn(s.Name, "its command was left out: DokForge starts its databases itself. If the app needs %q, run the image under another name", strings.Join(s.Command, " "))
 				}
 				if slices.ContainsFunc(s.Volumes, func(m Mount) bool { return strings.HasPrefix(m.Target, "/docker-entrypoint-initdb.d") }) {
 					warn(s.Name, "the scripts in /docker-entrypoint-initdb.d were left out: run them in its Data tab")
@@ -218,8 +229,26 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			}
 		}
 
+		// The names volumes have in the file come first.
+		var taken []string
 		for _, m := range s.Volumes {
+			if m.Kind == "volume" {
+				taken = append(taken, ServiceName(m.Source))
+			}
+		}
+		for _, m := range s.Volumes {
+			folder := ""
+			if m.Kind == "bind" {
+				folder = volumeFor(m, src, taken)
+				if has, there := src.volume(p.Name, m.Target); folder != "" && there {
+					folder = has
+				}
+			}
 			switch {
+			case folder != "":
+				taken = append(taken, folder)
+				p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: folder, Path: path.Clean(m.Target), ReadOnly: m.ReadOnly})
+				warn(s.Name, "%s is the folder %s of the server in the file. Here it is a volume, %s, which has none of that folder's files yet", m.Target, m.Source, folder)
 			case m.Kind == "bind" && src.ReadFile == nil:
 				warn(s.Name, "volume %s:%s is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files", m.Source, m.Target)
 			case m.Kind == "bind":
@@ -239,7 +268,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 				warn(s.Name, "anonymous volume %s is not supported: name it, as name:%s", m.Target, m.Target)
 			default:
 				if f.Volumes[m.Source] {
-					warn(s.Name, "volume %s is external: Slipway makes its own, empty", m.Source)
+					warn(s.Name, "volume %s is external: DokForge makes its own, empty", m.Source)
 				}
 				vol := ServiceName(m.Source)
 				// Compose takes /data/ for /data.
@@ -299,7 +328,7 @@ func hasAddress(s Service) bool {
 
 var nameCharRe = regexp.MustCompile(`[^a-z0-9-]+`)
 
-// ServiceName is the Slipway name for a Compose name: lowercase, with
+// ServiceName is the DokForge name for a Compose name: lowercase, with
 // anything else turned into dashes.
 func ServiceName(s string) string {
 	return strings.Trim(nameCharRe.ReplaceAllString(strings.ToLower(s), "-"), "-")
@@ -310,7 +339,7 @@ func readEnvFile(src Source, ef EnvFile) (map[string]string, error) {
 		return src.Env, nil
 	}
 	if src.ReadFile == nil {
-		return nil, fmt.Errorf("is not read: a pasted file has no files beside it, so set its variables in Slipway")
+		return nil, fmt.Errorf("is not read: a pasted file has no files beside it, so set its variables in DokForge")
 	}
 	content, err := readBeside(src, ef.Path)
 	if err != nil {
@@ -405,7 +434,7 @@ func mountNames(ms []Mount) string {
 	return strings.Join(out, ", ")
 }
 
-// managedDatabase decides whether a service becomes a database Slipway
+// managedDatabase decides whether a service becomes a database DokForge
 // runs: a Postgres, MySQL, MariaDB, MongoDB or Redis image whose
 // credentials carry over, so the services that use it connect as before. Otherwise it says why the
 // service runs as written, if it is a database.
@@ -430,12 +459,12 @@ func managedDatabase(s Service, env map[string]string) (*state.Database, map[str
 	switch engine {
 	case state.EnginePostgres:
 		if env["POSTGRES_PASSWORD"] == "" {
-			return nil, nil, "runs as written, without backups: it has no POSTGRES_PASSWORD for Slipway to keep"
+			return nil, nil, "runs as written, without backups: it has no POSTGRES_PASSWORD for DokForge to keep"
 		}
 		secrets["POSTGRES_PASSWORD"] = env["POSTGRES_PASSWORD"]
 	case state.EngineMySQL:
 		if env["MYSQL_ROOT_PASSWORD"] == "" {
-			return nil, nil, "runs as written, without backups: it has no MYSQL_ROOT_PASSWORD for Slipway to keep"
+			return nil, nil, "runs as written, without backups: it has no MYSQL_ROOT_PASSWORD for DokForge to keep"
 		}
 		secrets["MYSQL_ROOT_PASSWORD"] = env["MYSQL_ROOT_PASSWORD"]
 		if env["MYSQL_PASSWORD"] != "" {
@@ -446,7 +475,7 @@ func managedDatabase(s Service, env map[string]string) (*state.Database, map[str
 		// MYSQL_*.
 		root := cmp.Or(env["MARIADB_ROOT_PASSWORD"], env["MYSQL_ROOT_PASSWORD"])
 		if root == "" {
-			return nil, nil, "runs as written, without backups: it has no MARIADB_ROOT_PASSWORD for Slipway to keep"
+			return nil, nil, "runs as written, without backups: it has no MARIADB_ROOT_PASSWORD for DokForge to keep"
 		}
 		secrets["MARIADB_ROOT_PASSWORD"] = root
 		if pw := cmp.Or(env["MARIADB_PASSWORD"], env["MYSQL_PASSWORD"]); pw != "" {
@@ -454,13 +483,13 @@ func managedDatabase(s Service, env map[string]string) (*state.Database, map[str
 		}
 	case state.EngineMongoDB:
 		if env["MONGO_INITDB_ROOT_PASSWORD"] == "" {
-			return nil, nil, "runs as written, without backups: Slipway's MongoDB needs a root user (MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD), and the services using this one connect without"
+			return nil, nil, "runs as written, without backups: DokForge's MongoDB needs a root user (MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD), and the services using this one connect without"
 		}
 		secrets["MONGO_INITDB_ROOT_PASSWORD"] = env["MONGO_INITDB_ROOT_PASSWORD"]
 	case state.EngineRedis:
 		pw := requirePass(s.Command)
 		if pw == "" {
-			return nil, nil, "runs as written, without backups: Slipway's Redis needs a password (--requirepass), and the services using this one connect without"
+			return nil, nil, "runs as written, without backups: DokForge's Redis needs a password (--requirepass), and the services using this one connect without"
 		}
 		secrets["REDIS_PASSWORD"] = pw
 	}
@@ -478,7 +507,7 @@ func managedDatabase(s Service, env map[string]string) (*state.Database, map[str
 }
 
 // mariadbNames renames the MYSQL_* variables the MariaDB image also reads
-// to their MARIADB_* names, which Slipway's MariaDB uses; a MARIADB_* one
+// to their MARIADB_* names, which DokForge's MariaDB uses; a MARIADB_* one
 // already set wins, as in the image.
 func mariadbNames(env map[string]string) map[string]string {
 	out := map[string]string{}

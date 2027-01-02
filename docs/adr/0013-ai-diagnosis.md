@@ -12,28 +12,28 @@ them. It must not be able to break anything, and it must not leak secrets to a
 model provider. The user chose:
 
 - Fetch a service's recent container output from its node when asked, which
-  also gives the Control Center a Logs tab. Slipway does not store logs yet.
+  also gives the Control Center a Logs tab. DokForge does not store logs yet.
 - Claude first, behind a provider interface so others can follow. Each
   installation brings its own API key, set in Settings.
 - Diagnose only when asked: a **Diagnose** button on a failed deploy and on the
-  health strip of a failing service, and `slip diagnose`. Nothing runs on its own.
+  health strip of a failing service, and `dok diagnose`. Nothing runs on its own.
 
 ## Decision
 
 ### The AI only reads
 
-A diagnosis is one request to the model: Slipway gathers the evidence, sends
+A diagnosis is one request to the model: DokForge gathers the evidence, sends
 it, and stores the answer. The model gets no tools, so it cannot run commands,
-call Slipway's API or change a service. Its answer suggests `slip` commands for
+call DokForge's API or change a service. Its answer suggests `dok` commands for
 the user to run. Diagnoses are kept per service (`diagnoses` table) with who
 asked, the model, the token counts and the exact text that was sent, so anyone
 can check what left the server (**What was sent** in the dashboard,
-`slip diagnose --show N --prompt`).
+`dok diagnose --show N --prompt`).
 
 ### What it reads
 
 The subject is a deploy, a build or the service as it is. With none given,
-Slipway picks the newest failed deploy (skipping automatic rollbacks) unless a
+DokForge picks the newest failed deploy (skipping automatic rollbacks) unless a
 later one succeeded, else a failed latest build, else the service. The prompt
 has:
 
@@ -51,20 +51,20 @@ Each section is cut to 40,000 characters, keeping the end, where errors are.
 
 ### Logs come from the node, on demand
 
-Agents only pushed reports to slipd. Now each agent also opens a
-`WatchRequests` stream; slipd sends a request with a random id and the agent
-answers with `Reply`. slipd checks the reply comes from the node it asked, and
+Agents only pushed reports to dokd. Now each agent also opens a
+`WatchRequests` stream; dokd sends a request with a random id and the agent
+answers with `Reply`. dokd checks the reply comes from the node it asked, and
 gives up after 20 seconds. The first request is `logs`: the agent reads the
 serving container's output from Docker (at most 1,000 lines and 1 MiB) for a
 workload the node runs. A failed rollout removes its new container, which used
 to lose the very output that says why. The agent now keeps the last 300 lines
 of a failed container before removing it and returns them with the logs. Older
 agents answer `Unimplemented` and are left alone. The Control Center's **Logs**
-tab and `slip logs` use the same request.
+tab and `dok logs` use the same request.
 
 ### Secrets are taken out before anything is sent
 
-Before the prompt leaves slipd, every secret value in the service's
+Before the prompt leaves dokd, every secret value in the service's
 environment, and the API key itself, becomes `[secret]`. Patterns then mask
 what the user may not have marked secret: passwords in URLs, Anthropic, OpenAI,
 GitHub, AWS and Slack keys, JWTs, bearer and basic credentials, private keys,
@@ -80,7 +80,7 @@ official Go SDK with `claude-opus-5-6` by default, high effort and
 server-side fallbacks. Settings also offers Sonnet 5.5 and Haiku
 5.5 for lower cost. A refusal, a cut-off answer and API errors become plain
 messages ("Anthropic refused the API key", "does not know this model"). The
-SDK honors `ANTHROPIC_BASE_URL` in slipd's environment, which lets a proxy or
+SDK honors `ANTHROPIC_BASE_URL` in dokd's environment, which lets a proxy or
 gateway sit in front of the API.
 
 Diagnoses run in the background and report through the event stream, so the

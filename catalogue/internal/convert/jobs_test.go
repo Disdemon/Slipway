@@ -6,7 +6,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 func parse(t *testing.T, src string) *yaml.Node {
@@ -38,7 +38,7 @@ services:
 `
 
 // A migration that the app waits for becomes its pre-deploy command, and
-// nothing is left of it that Slipway would keep restarting.
+// nothing is left of it that DokForge would keep restarting.
 func TestJobs(t *testing.T) {
 	root := parse(t, withJob)
 	got, _ := Jobs(root)

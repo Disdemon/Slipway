@@ -18,9 +18,9 @@ global defaults that a project can override.
 
 ### Telegram channel
 
-A Telegram channel is a bot token and a chat ID. Slipway calls the Bot API's
+A Telegram channel is a bot token and a chat ID. DokForge calls the Bot API's
 `sendMessage` with `parse_mode: HTML`: a bold title, the alert's message, the
-time, and a link to the service or server in the Control Center when slipd
+time, and a link to the service or server in the Control Center when dokd
 knows its public URL. Link previews are off.
 
 - **The token is a secret.** It is sealed at rest like a webhook's signing
@@ -34,7 +34,7 @@ knows its public URL. Link previews are off.
 - A refusal keeps Telegram's `description`, such as `Bad Request: chat not
   found`, on the channel.
 - Rules per channel, **Send test** and the 20-channel limit work as for the
-  other kinds. `slip alerts channel add --telegram CHAT_ID` reads the token
+  other kinds. `dok alerts channel add --telegram CHAT_ID` reads the token
   from standard input, so it stays out of the shell's history.
 
 ### Thresholds and durations
@@ -78,9 +78,9 @@ A project can switch a rule off, never on: a rule switched off for everyone
 stays off, as ADR-023 has it. Rules about servers (`disk_full`,
 `node_offline`) cannot be overridden, because a server carries many projects.
 
-**Durations and restarts.** The wait is counted in slipd's memory, as ADR-014
+**Durations and restarts.** The wait is counted in dokd's memory, as ADR-014
 had it for the 2-minute grace. An alert that is already firing keeps firing for
-as long as its condition holds, so restarting slipd, or lengthening a duration,
+as long as its condition holds, so restarting dokd, or lengthening a duration,
 no longer resolves it and fires it again. After a restart, and whenever a
 server is offline, what runs there is unknown until it reports, so a firing
 `service_down` alert about it stays. Maintenance mode
@@ -99,7 +99,7 @@ figures and the incident on a status page are unchanged
 **Audit.** `alert.rule.set`, `alert.rule.reset`, `alert.rule.project.set` and
 `alert.rule.project.reset`, with the values sent.
 
-**Not in `slipway.toml`.** The file describes an environment's services and
+**Not in `dokforge.toml`.** The file describes an environment's services and
 databases; no project setting lives in it, so these do not either.
 
 ## Consequences
@@ -118,5 +118,5 @@ databases; no project setting lives in it, so these do not either.
   already differ.
 - **Custom rules over any metric.** A query language to learn and test, for
   what a number on a built-in rule covers.
-- **A shared Slipway bot.** No token to create, but every install's alerts
+- **A shared DokForge bot.** No token to create, but every install's alerts
   would pass through a service this project would have to run.

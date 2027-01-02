@@ -13,7 +13,7 @@ func handled(t *testing.T, r Route) []any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return path(t, decode(t, raw), "apps", "http", "servers", "slipway", "routes", 0, "handle").([]any)
+	return path(t, decode(t, raw), "apps", "http", "servers", "dokforge", "routes", 0, "handle").([]any)
 }
 
 func asJSON(t *testing.T, v any) string {
@@ -55,7 +55,7 @@ func TestRulesComeBeforeTheApp(t *testing.T) {
 		t.Fatalf("handlers = %s", got)
 	}
 	response := h[0].(map[string]any)["response"].(map[string]any)
-	// A value is taken as it is: no placeholder may read slipd's environment.
+	// A value is taken as it is: no placeholder may read dokd's environment.
 	if got := response["set"].(map[string]any)["X-Set"].([]any)[0]; got != `\{env.HOSTNAME\}` {
 		t.Errorf("set = %q", got)
 	}
@@ -143,7 +143,7 @@ func TestMaintenance(t *testing.T) {
 		t.Errorf("headers = %v", headers)
 	}
 	body := page["body"].(string)
-	for _, want := range []string{"Back &lt;soon&gt;", `\{env.HOME\}`, "prefers-color-scheme", "#0f766e", "#14b8a6"} {
+	for _, want := range []string{"Back &lt;soon&gt;", `\{env.HOME\}`, "prefers-color-scheme", "--accent:#18181b", "--accent:#ededef"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page has no %q", want)
 		}
@@ -169,7 +169,7 @@ func TestMaintenance(t *testing.T) {
 		t.Errorf("match = %s", got)
 	}
 
-	// Without a title, message or wait it has Slipway's.
+	// Without a title, message or wait it has DokForge's.
 	h = handled(t, Route{Domain: "a.localhost", Maintenance: &Maintenance{}})
 	page = h[0].(map[string]any)
 	if !strings.Contains(page["body"].(string), "Down for maintenance") || asJSON(t, page["headers"].(map[string]any)["Retry-After"]) != `["600"]` {

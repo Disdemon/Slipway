@@ -6,16 +6,16 @@ sidebar: { order: 13 }
 
 ## Cron jobs
 
-Run commands on a schedule from a service's **More → Cron jobs**, or with `slip cron`. A service can have up to 20 jobs. Databases do not have cron jobs: their backups have their own schedule.
+Run commands on a schedule from a service's **More → Cron jobs**, or with `dok cron`. A service can have up to 20 jobs. Databases do not have cron jobs: their backups have their own schedule.
 
 ```sh
-slip cron add --schedule '0 3 * * *' --timezone Europe/Berlin web report -- ./report
-slip cron web                          # list the service's jobs
-slip cron run --wait web report        # run it now; print its output and exit with its code
-slip cron runs web report              # recent runs
-slip cron logs web report              # the newest run's output; add a run number for another
-slip cron set --disable web report     # change a job; --enable turns it back on
-slip cron rm web report                # remove it; a run that is going is stopped
+dok cron add --schedule '0 3 * * *' --timezone Europe/Berlin web report -- ./report
+dok cron web                          # list the service's jobs
+dok cron run --wait web report        # run it now; print its output and exit with its code
+dok cron runs web report              # recent runs
+dok cron logs web report              # the newest run's output; add a run number for another
+dok cron set --disable web report     # change a job; --enable turns it back on
+dok cron rm web report                # remove it; a run that is going is stopped
 ```
 
 ### Each run is a fresh container
@@ -51,7 +51,7 @@ A schedule is five cron fields (minute hour day month weekday), such as `*/5 * *
 
 Runs keep their trigger, try number, server, times, exit code and the end of their output for 30 days.
 
-Slipway does not catch up on runs it missed while slipd was down. It records one missed run instead.
+DokForge does not catch up on runs it missed while dokd was down. It records one missed run instead.
 
 Two alert rules cover jobs: `cron_failed` (the newest run failed or timed out with no retries left) and `cron_skipped` (a run was skipped or missed). They go to your channels like other alerts. See [Logs, metrics and alerts](/guides/logs-metrics-alerts/).
 
@@ -61,16 +61,16 @@ Copied environments and previews do not copy cron jobs.
 
 ## Shell
 
-Open a shell in a service's running container from **More → Shell** on its page, with Ctrl+K, or with `slip shell`:
+Open a shell in a service's running container from **More → Shell** on its page, with Ctrl+K, or with `dok shell`:
 
 ```sh
-slip shell web                              # bash where the image has it, else sh
-slip shell web -- rails db:migrate          # run one command; exits with its exit code
-slip shell --console db                     # a database's own client, signed in
+dok shell web                              # bash where the image has it, else sh
+dok shell web -- rails db:migrate          # run one command; exits with its exit code
+dok shell --console db                     # a database's own client, signed in
 ```
 
-- After `--`, input piped to `slip` goes to the command.
-- `--console` opens psql, mysql, mariadb, mongosh or redis-cli, signed in as the user Slipway made. The Database tab has a button for it.
+- After `--`, input piped to `dok` goes to the command.
+- `--console` opens psql, mysql, mariadb, mongosh or redis-cli, signed in as the user DokForge made. The Database tab has a button for it.
 - Add `--project P` and `--environment E` as for other commands.
 
 ### Who may, and what is kept
@@ -94,12 +94,12 @@ See [Activity and audit](/guides/activity-and-audit/) for the log.
 **More → Files** on an app's page shows the files in its running container. It opens in the app's first [volume](/guides/deploying/), or in the folder the app starts in.
 
 - Click a folder to open it, and a text file to change it. `Ctrl+S` saves. Pictures are shown.
-- **Upload**, or drop files on the list. Slipway asks before it replaces one.
+- **Upload**, or drop files on the list. DokForge asks before it replaces one.
 - The menu at the end of a row downloads, renames, moves or deletes. A folder downloads as a `.tar.gz`.
 
 ### What stays
 
-A line above the list says whether files there outlive a deploy. Files in a volume do. Everything else comes from the image, so the next deploy undoes changes to it: use that to try something out, and put what must stay in a volume or in the image. A file Slipway writes from a variable is changed in the app's settings.
+A line above the list says whether files there outlive a deploy. Files in a volume do. Everything else comes from the image, so the next deploy undoes changes to it: use that to try something out, and put what must stay in a volume or in the image. A file DokForge writes from a variable is changed in the app's settings.
 
 If somebody, or the app, changes a file while you have it open, saving stops and asks what to do. Text you have not saved is still there when you come back from another tab.
 

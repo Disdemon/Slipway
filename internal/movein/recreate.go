@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // app is an app as the readers found it.
@@ -389,7 +389,7 @@ func repository(s string) (string, bool) {
 	return s, ssh
 }
 
-// folder is a path in a repository as Slipway writes it.
+// folder is a path in a repository as DokForge writes it.
 func folder(s string) string {
 	s = strings.TrimPrefix(path.Clean("/"+strings.TrimSpace(s)), "/")
 	return s
@@ -460,7 +460,7 @@ func (it *Item) railpack(with string, port int, settings map[string]string) {
 	}
 }
 
-// engineOf is the engine of an official image, and whether Slipway can run
+// engineOf is the engine of an official image, and whether DokForge can run
 // that version as one of its databases.
 func engineOf(engine, image string) (state.Database, bool) {
 	repo, tag, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(image, "docker.io/"), "library/"), ":")
@@ -483,7 +483,7 @@ func engineOf(engine, image string) (state.Database, bool) {
 
 var versionRe = regexp.MustCompile(`^(\d+(?:\.\d+)*)(-.*)?$`)
 
-// setDatabase makes the item a database of Slipway's, or where that cannot
+// setDatabase makes the item a database of DokForge's, or where that cannot
 // be, an app that runs the image as it is.
 func (it *Item) setDatabase(engine, image string, spec workload.Spec, vars []variable, plain, passwords map[string]string) {
 	env := varMap(vars)
@@ -506,7 +506,7 @@ func (it *Item) setDatabase(engine, image string, spec workload.Spec, vars []var
 	}
 	db = state.Database{Engine: engine, Version: "17"}
 	it.Kind = KindApp
-	it.note("It runs from its own image, without Slipway's backups and data browser: those are for the official images of the versions Slipway knows.")
+	it.note("It runs from its own image, without DokForge's backups and data browser: those are for the official images of the versions DokForge knows.")
 	a := &app{spec: spec}
 	a.spec.Image = image
 	for _, k := range slices.Sorted(maps.Keys(env)) {
@@ -520,6 +520,17 @@ func (it *Item) setDatabase(engine, image string, spec workload.Spec, vars []var
 	}
 	it.app = a
 	it.volume(it.Name+"-data", db.DataPath())
+}
+
+// serverFolder gives an app a volume in the place of a folder of the server, if
+// that is one of its own.
+func (it *Item) serverFolder(source, at string) {
+	if !compose.OwnFolder(source, at) {
+		it.note("%s is %s of the server there, which stays behind. DokForge gives apps nothing of the server itself: add a file to its config files here, or use a volume.", at, source)
+		return
+	}
+	it.note("%s is the folder %s of the server there. Here it is a volume.", at, source)
+	it.volume(path.Base(source), at)
 }
 
 // volume gives an app a volume, whose files stay behind.
@@ -547,7 +558,7 @@ func (it *Item) address(a Address) {
 	case oldHostRe.MatchString(a.Host):
 		it.note("%s leads to the old server only, so it stays there.", a.Host)
 	case state.ValidateDomain(a.Host) != nil:
-		it.note("The address %s stays behind: Slipway takes plain host names.", a.Host)
+		it.note("The address %s stays behind: DokForge takes plain host names.", a.Host)
 	default:
 		it.Addresses = append(it.Addresses, a)
 	}
@@ -560,7 +571,7 @@ var oldHostRe = regexp.MustCompile(`(^|\.)(traefik\.me|sslip\.io|nip\.io)$`)
 // schedule adds a scheduled command.
 func (it *Item) schedule(j Job) {
 	if strings.TrimSpace(j.Command) == "" {
-		it.note("The scheduled script %s has to be set up by hand: Slipway runs commands.", j.Name)
+		it.note("The scheduled script %s has to be set up by hand: DokForge runs commands.", j.Name)
 		return
 	}
 	if at, ok := map[string]string{"every_minute": "* * * * *", "hourly": "0 * * * *", "daily": "0 0 * * *", "weekly": "0 0 * * 0",

@@ -6,8 +6,8 @@
 ## Context
 
 Apps on a server share its memory, disk and process table with each other,
-Slipway, Docker and SSH. A service may have a memory and a CPU limit, but
-does not by default, so one app with a leak could have the kernel kill slipd
+DokForge, Docker and SSH. A service may have a memory and a CPU limit, but
+does not by default, so one app with a leak could have the kernel kill dokd
 or the edge proxy, or leave the server too short of memory to sign in to. And
 Docker keeps everything a container writes in a file with no limit, which
 fills the disk sooner or later.
@@ -15,7 +15,7 @@ fills the disk sooner or later.
 ## Decision
 
 **Apps together may not use all the memory.** Their containers go in a systemd
-slice, `slipway.slice`, whose limit is the server's memory less a tenth: at
+slice, `dokforge.slice`, whose limit is the server's memory less a tenth: at
 least 256 MiB and at most 2 GiB, but never more than a quarter. When apps reach
 it, the kernel kills one of them, not something outside the slice. The agent
 sets the limit each time it starts, so a resized server gets a new one. This
@@ -40,17 +40,17 @@ the limit, so metrics and alerts do not show it as the app's. Several apps can
 still fill the slice together.
 
 **The kernel kills apps first** when the whole server is out of memory. Their
-containers have an `oom_score_adj` of 500. slipd, the agent and slipd's own
+containers have an `oom_score_adj` of 500. dokd, the agent and dokd's own
 Postgres have -500. BuildKit has 900: a build can run again.
 
 **An app may have 4096 processes and threads.** That is far more than one
 needs, and keeps a fork bomb from using up the server's.
 
 **Docker keeps 30 MB of each container's output,** in three files. The Docker
-client sets this on every container Slipway makes, not in each one's settings:
+client sets this on every container DokForge makes, not in each one's settings:
 the edge proxy and BuildKit are made again when theirs change, and a new edge
 proxy interrupts every site. If someone chose another log driver for the
-server, it is left alone. Slipway's own stored logs (ADR-051) are separate and
+server, it is left alone. DokForge's own stored logs (ADR-051) are separate and
 have their own limits.
 
 **Containers that already run keep what they have** until their next deploy.

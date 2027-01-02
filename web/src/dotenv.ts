@@ -27,6 +27,14 @@ export function readEnv(text: string): (EnvLine & { line: string })[] {
   return out
 }
 
+// pastedEnv is the variables in a text that somebody pasted where a name goes,
+// and nothing if it is a name or anything else. The last one of a name counts.
+export function pastedEnv(text: string): EnvLine[] {
+  const out = new Map<string, string>()
+  for (const { key, value, line } of readEnv(text)) if (/^[A-Za-z_][\w.-]*$/.test(key) && line.includes('=')) out.set(key, value)
+  return [...out].map(([key, value]) => ({ key, value }))
+}
+
 // readQuoted reads a value up to the quote that ends it, if nothing but a
 // comment comes after that on its line. In double quotes \" is a quote; any
 // other backslash is only itself, as in C:\new.

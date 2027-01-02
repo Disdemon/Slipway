@@ -7,13 +7,13 @@ The goal: from a new server with nothing on it, to an app answering over HTTPS w
 
 ## What is timed
 
-[`test/five-minutes/measure.sh`](https://github.com/Disdemon/Slipway/blob/main/test/five-minutes/measure.sh) runs on a new server, as root, and times four stages:
+[`test/five-minutes/measure.sh`](https://github.com/Disdemon/DokForge/blob/main/test/five-minutes/measure.sh) runs on a new server, as root, and times four stages:
 
 | Stage | Ends when |
 |---|---|
 | Install | The installer has finished and the dashboard answers over HTTPS |
-| Owner account and sign-in | `slipd admin create` made the account and `slip login` signed in |
-| Deploy | `slip run` returns: the app's container passed its health check |
+| Owner account and sign-in | `dokd admin create` made the account and `dok login` signed in |
+| Deploy | `dok run` returns: the app's container passed its health check |
 | HTTPS answering | `https://hello.<dashboard domain>/` answers with a certificate `curl` trusts |
 
 It installs exactly as [the install page](/start/install/) says, with no `--domain`, so the dashboard is at `<ip>.sslip.io` and the app at `hello.<ip>.sslip.io`. The app is `nginx:1.27-alpine`. It prints each stage's seconds and a JSON line, and exits 1 if the total is over the budget (300 seconds).
@@ -23,7 +23,7 @@ It installs exactly as [the install page](/start/install/) says, with no `--doma
 On a new Ubuntu 22.04/24.04 or Debian 12 server with a public address:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/test/five-minutes/measure.sh | sudo sh
+curl -fsSL https://raw.githubusercontent.com/Disdemon/DokForge/main/test/five-minutes/measure.sh | sudo sh
 ```
 
 It makes an owner account with a random password nobody sees, so throw the server away afterwards.

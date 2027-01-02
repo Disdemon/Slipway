@@ -1,0 +1,20 @@
+# ElectricSQL: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.electricsql]
+    image = "electricsql/electric:1.8.1"
+    domains = ["{{domain}}:3000"]
+    secrets = ["ELECTRIC_SECRET"]
+    wait_for = ["electricsql-postgres"]
+    [services.electricsql.health]
+      timeout = "5m"
+    [services.electricsql.env]
+      DATABASE_URL = "postgresql://postgres:${{electricsql-postgres.POSTGRES_PASSWORD}}@${{electricsql-postgres.DOKFORGE_PRIVATE_HOST}}:5432/electric?sslmode=disable"
+  [services.electricsql-postgres]
+    image = "pgvector/pgvector:pg16"
+    command = ["postgres", "-c", "wal_level=logical"]
+    volumes = ["electricsql-postgres-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.electricsql-postgres.env]
+      POSTGRES_DB = "electric"
+      POSTGRES_USER = "postgres"

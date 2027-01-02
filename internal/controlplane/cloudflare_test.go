@@ -15,10 +15,10 @@ import (
 
 	"google.golang.org/grpc/peer"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/cloudflare"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/cloudflare"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // cloudflareExtras is the rest of the stand-in for Cloudflare: tunnels, the
@@ -111,6 +111,8 @@ func (f *fakeClouds) serveExtras(w http.ResponseWriter, r *http.Request, path st
 		ok(map[string]any{"id": tid, "name": req.Name, "status": "inactive"})
 	case f.down:
 		refuse(http.StatusBadGateway, "Bad gateway")
+	case strings.HasSuffix(path, "/cfd_tunnel") && r.Method == http.MethodGet:
+		ok([]any{})
 	case r.Method == http.MethodGet && strings.HasSuffix(id, "/token"):
 		ok("token-of-" + strings.TrimSuffix(id, "/token"))
 	case r.Method == http.MethodDelete && strings.HasSuffix(id, "/connections"):
@@ -502,6 +504,61 @@ func TestReplicasAndTunnels(t *testing.T) {
 	}
 }
 
+// Whether the token may make tunnels is known before somebody tries.
+func TestMayTunnel(t *testing.T) {
+	ctx := context.Background()
+	h := newCloudflare(t, "n1")
+	may := func() string {
+		t.Helper()
+		st, err := h.DNSStatus(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Tunnels == nil {
+			return "unknown"
+		}
+		return fmt.Sprint(*st.Tunnels)
+	}
+	if got := may(); got != "unknown" {
+		t.Errorf("without a token: %s", got)
+	}
+	h.f.set(func() { h.f.deny = "cfd_tunnel" })
+	h.token()
+	if got := may(); got != "false" {
+		t.Errorf("a token that may not: %s", got)
+	}
+	// Somebody gives the token the permission at Cloudflare. It is seen in a
+	// while, or at once if they say so.
+	h.f.set(func() { h.f.deny = "" })
+	h.reconcileDNS(ctx)
+	if got := may(); got != "false" {
+		t.Errorf("it asks on every pass: %s", got)
+	}
+	h.now = h.now.Add(zonesTTL)
+	h.reconcileDNS(ctx)
+	if got := may(); got != "true" {
+		t.Errorf("once it may: %s", got)
+	}
+	h.f.set(func() { h.f.deny, h.f.accounts = "cfd_tunnel", 2 })
+	if st, err := h.CheckDNS(ctx); err != nil || len(st.Zones) != 2 || st.Tunnels == nil || *st.Tunnels {
+		t.Errorf("looking again: %+v, %v", st, err)
+	}
+	h.f.set(func() { h.f.deny, h.f.down = "", true })
+	h.token()
+	if got := may(); got != "unknown" {
+		t.Errorf("while Cloudflare does not answer: %s", got)
+	}
+	if err := h.DeleteDNSToken(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := may(); got != "unknown" {
+		t.Errorf("without a token again: %s", got)
+	}
+	if _, err := h.CheckDNS(ctx); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("looking without a token: %v", err)
+	}
+}
+
 func TestATunnelThatCannotBeMade(t *testing.T) {
 	ctx := context.Background()
 	h := newCloudflare(t, "n1")
@@ -546,7 +603,7 @@ func TestATunnelThatCannotBeMade(t *testing.T) {
 	}
 }
 
-// The dashboard's own domain moves too, but only slipd's own server may say
+// The dashboard's own domain moves too, but only dokd's own server may say
 // that it serves it.
 func TestTheDashboardThroughATunnel(t *testing.T) {
 	ctx := context.Background()
@@ -562,28 +619,28 @@ func TestTheDashboardThroughATunnel(t *testing.T) {
 		t.Error("who is on this machine")
 	}
 	h.token()
-	if err := h.store.SetNodeDashboard(ctx, "n1", "slip.example.com"); err != nil {
+	if err := h.store.SetNodeDashboard(ctx, "n1", "dok.example.com"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.store.SaveStatusPage(ctx, state.StatusPage{Slug: "main", Title: "Status", Domain: "status.example.com"}, h.now); err != nil {
 		t.Fatal(err)
 	}
 	h.reconcileDNS(ctx)
-	if got := h.f.contents("slip.example.com") + h.f.contents("status.example.com"); got != "" {
-		t.Fatalf("without a tunnel their records are not Slipway's: %s", got)
+	if got := h.f.contents("dok.example.com") + h.f.contents("status.example.com"); got != "" {
+		t.Fatalf("without a tunnel their records are not DokForge's: %s", got)
 	}
 	if _, err := h.EnableTunnel(ctx, "n1", ""); err != nil {
 		t.Fatal(err)
 	}
 	h.f.set(func() { h.f.tunnels["tunnel-1"]["status"] = "healthy" })
 	h.reconcileDNS(ctx)
-	for host, kind := range map[string]string{"slip.example.com": "dashboard", "status.example.com": "status_page"} {
+	for host, kind := range map[string]string{"dok.example.com": "dashboard", "status.example.com": "status_page"} {
 		if st, _ := h.HostDNSStatus(host); st.Kind != kind || !st.Tunnel || !strings.HasPrefix(h.f.contents(host), "CNAME tunnel-1") {
 			t.Errorf("%s: %+v, %s", host, st, h.f.contents(host))
 		}
 	}
 	h.now = h.now.Add(certificateGrace)
-	if no := h.told("n1").GetProxy().GetNoCertificates(); fmt.Sprint(no) != "[slip.example.com status.example.com]" {
+	if no := h.told("n1").GetProxy().GetNoCertificates(); fmt.Sprint(no) != "[dok.example.com status.example.com]" {
 		t.Errorf("no certificate for %v", no)
 	}
 	// Turned off, they lead to the server again.
@@ -591,7 +648,7 @@ func TestTheDashboardThroughATunnel(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.reconcileDNS(ctx)
-	if got := h.f.contents("slip.example.com"); got != "A 203.0.113.1" {
+	if got := h.f.contents("dok.example.com"); got != "A 203.0.113.1" {
 		t.Errorf("back: %s", got)
 	}
 }

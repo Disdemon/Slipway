@@ -1,5 +1,5 @@
 -- The data keys that seal stored secrets, each wrapped by the master key in
--- slipd's key file; see ADR-027. One is for cluster-wide settings, and one
+-- dokd's key file; see ADR-027. One is for cluster-wide settings, and one
 -- for each project, deleted with it.
 CREATE TABLE data_keys (
     scope      text PRIMARY KEY,

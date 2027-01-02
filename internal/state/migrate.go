@@ -36,8 +36,8 @@ type MigrationStatus struct {
 }
 
 // ErrSchemaTooNew is returned when the database has migrations this binary
-// does not know, because a newer slipd migrated it.
-var ErrSchemaTooNew = errors.New("the database was migrated by a newer slipd")
+// does not know, because a newer dokd migrated it.
+var ErrSchemaTooNew = errors.New("the database was migrated by a newer dokd")
 
 var migrationName = regexp.MustCompile(`^(\d{4})_([a-z0-9_]+)\.(up|down)\.sql$`)
 
@@ -144,7 +144,7 @@ func (m *Migrator) checkNotTooNew(done map[int]bool) error {
 	}
 	for v := range done {
 		if !known[v] {
-			return fmt.Errorf("%w: it has migration %04d, which this version does not know; upgrade slipd", ErrSchemaTooNew, v)
+			return fmt.Errorf("%w: it has migration %04d, which this version does not know; upgrade dokd", ErrSchemaTooNew, v)
 		}
 	}
 	return nil

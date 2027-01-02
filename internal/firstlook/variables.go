@@ -109,7 +109,7 @@ func ReadVariables(content []byte) []Variable {
 			continue
 		}
 		m := lineRe.FindStringSubmatch(line)
-		if m == nil || at[m[1]] || strings.HasPrefix(m[1], "SLIPWAY_") {
+		if m == nil || at[m[1]] || strings.HasPrefix(m[1], "DOKFORGE_") {
 			comment = nil
 			continue
 		}
@@ -149,7 +149,7 @@ func cutValue(s string) (value, comment string) {
 func variable(key, value, hint string) Variable {
 	v := Variable{Key: key, Hint: hint, Build: builtInRe.MatchString(key)}
 	// One that names the driver too, as postgresql+asyncpg does, is not an
-	// address Slipway can give.
+	// address DokForge can give.
 	scheme, _, _ := strings.Cut(value, "://")
 	engine := engines[scheme]
 	named := databaseRe.FindStringSubmatch(key)

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 // Ask uses the tools named in the question, with the input after each.
@@ -57,7 +57,7 @@ func TestAsk(t *testing.T) {
 		raw, _ := json.Marshal(controlplane.AskRequest{Question: question, Project: "default", Environment: "production"})
 		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/ai/ask", strings.NewReader(string(raw)))
 		req.Header.Set("Cookie", SessionCookie+"="+cookie)
-		req.Header.Set("X-Slipway-Request", "1")
+		req.Header.Set("X-Dokforge-Request", "1")
 		req.Header.Set("Content-Type", "application/json")
 		res, err := srv.Client().Do(req)
 		if err != nil {
@@ -115,7 +115,7 @@ func TestAskOutlivesReadTimeout(t *testing.T) {
 	defer srv.Close()
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/ai/ask", strings.NewReader(`{"question":"take your time"}`))
 	req.Header.Set("Cookie", SessionCookie+"=c-dev")
-	req.Header.Set("X-Slipway-Request", "1")
+	req.Header.Set("X-Dokforge-Request", "1")
 	res, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)

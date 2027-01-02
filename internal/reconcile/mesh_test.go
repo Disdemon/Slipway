@@ -5,29 +5,29 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func meshDesired(gen uint64, specs ...workload.Spec) Desired {
 	return Desired{
 		Known: true, Generation: gen, Workloads: specs,
 		Mesh: &agentv1.Mesh{NodeAddress: "10.240.0.1", Networks: []*agentv1.MeshNetwork{
-			{Name: "slipway-shop", Subnet: "10.240.0.64/26", Bridge: "slw1", Domain: "shop.internal"},
+			{Name: "dokforge-shop", Subnet: "10.240.0.64/26", Bridge: "dkf1", Domain: "shop.internal"},
 		}},
-		Names: map[string]WorkloadNames{"shop-web": {Service: "web", Domain: "shop.internal", Network: "slipway-shop", Subdomains: []string{"photos"}}},
+		Names: map[string]WorkloadNames{"shop-web": {Service: "web", Domain: "shop.internal", Network: "dokforge-shop", Subdomains: []string{"photos"}}},
 	}
 }
 
 func TestWorkloadOnMeshNetwork(t *testing.T) {
 	h := newHarness()
-	h.w.Network = "slipway"
+	h.w.Network = "dokforge"
 	h.desired = meshDesired(1, workload.Spec{Name: "shop-web", Image: "nginx:1.27"})
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
 	calls := h.rt.takeCalls()
-	if !slices.Contains(calls, "create network slipway-shop 10.240.0.64/26 slw1") {
+	if !slices.Contains(calls, "create network dokforge-shop 10.240.0.64/26 dkf1") {
 		t.Fatalf("calls %q", calls)
 	}
 	var cfg *fakeContainer
@@ -35,14 +35,14 @@ func TestWorkloadOnMeshNetwork(t *testing.T) {
 		cfg = c
 	}
 	hc := cfg.cfg.HostConfig
-	if hc.NetworkMode != "slipway-shop" || !slices.Equal(hc.DNS, []string{"10.240.0.1"}) || !slices.Equal(hc.DNSSearch, []string{"shop.internal"}) {
+	if hc.NetworkMode != "dokforge-shop" || !slices.Equal(hc.DNS, []string{"10.240.0.1"}) || !slices.Equal(hc.DNSSearch, []string{"shop.internal"}) {
 		t.Fatalf("host config %+v", hc)
 	}
-	aliases := cfg.cfg.NetworkingConfig.EndpointsConfig["slipway-shop"].Aliases
+	aliases := cfg.cfg.NetworkingConfig.EndpointsConfig["dokforge-shop"].Aliases
 	if !slices.Equal(aliases, []string{"shop-web", "web", "web.shop.internal", "photos.web.shop.internal"}) {
 		t.Fatalf("aliases %q", aliases)
 	}
-	if _, legacy := cfg.cfg.NetworkingConfig.EndpointsConfig["slipway"]; legacy {
+	if _, legacy := cfg.cfg.NetworkingConfig.EndpointsConfig["dokforge"]; legacy {
 		t.Fatal("a mesh workload also joined the shared network")
 	}
 	if a := h.status.GetWorkloads()[0].GetAddress(); !strings.HasPrefix(a, "10.0.0.") {
@@ -52,7 +52,7 @@ func TestWorkloadOnMeshNetwork(t *testing.T) {
 
 func TestExistingContainerMovesToMesh(t *testing.T) {
 	h := newHarness()
-	h.w.Network = "slipway"
+	h.w.Network = "dokforge"
 	spec := workload.Spec{Name: "shop-web", Image: "nginx:1.27"}
 	h.set(1, spec)
 	if err := h.pass(t); err != nil {
@@ -67,7 +67,7 @@ func TestExistingContainerMovesToMesh(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := h.rt.takeCalls()
-	if len(calls) != 5 || !strings.HasPrefix(calls[1], "create c02 slipway-shop-web-") || calls[4] != "remove c01" {
+	if len(calls) != 5 || !strings.HasPrefix(calls[1], "create c02 dokforge-shop-web-") || calls[4] != "remove c01" {
 		t.Fatalf("calls %q", calls)
 	}
 	// Settled: nothing more to do.
@@ -81,17 +81,17 @@ func TestExistingContainerMovesToMesh(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	assertCalls(t, h.rt.takeCalls(), "connect c02 slipway as shop-web,web,web.shop.internal,photos.web.shop.internal")
+	assertCalls(t, h.rt.takeCalls(), "connect c02 dokforge as shop-web,web,web.shop.internal,photos.web.shop.internal")
 }
 
 func TestProxyJoinsMeshNetworks(t *testing.T) {
 	h := newProxyHarness(t)
 	h.route("www.example.com")
-	h.desired.Mesh = &agentv1.Mesh{Networks: []*agentv1.MeshNetwork{{Name: "slipway-shop"}}}
+	h.desired.Mesh = &agentv1.Mesh{Networks: []*agentv1.MeshNetwork{{Name: "dokforge-shop"}}}
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	if calls := h.rt.takeCalls(); !slices.Contains(calls, "connect c01 slipway-shop as ") {
+	if calls := h.rt.takeCalls(); !slices.Contains(calls, "connect c01 dokforge-shop as ") {
 		t.Fatalf("calls %q", calls)
 	}
 	// Unchanged: nothing to do.
@@ -104,7 +104,7 @@ func TestProxyJoinsMeshNetworks(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	assertCalls(t, h.rt.takeCalls(), "disconnect c01 slipway-shop")
+	assertCalls(t, h.rt.takeCalls(), "disconnect c01 dokforge-shop")
 }
 
 // A new environment may get the subnet of one that is going: its network
@@ -112,22 +112,22 @@ func TestProxyJoinsMeshNetworks(t *testing.T) {
 func TestProxyLeavesNetworksBeforeItJoins(t *testing.T) {
 	h := newProxyHarness(t)
 	h.route("shop.example.com")
-	h.desired.Mesh = &agentv1.Mesh{NodeAddress: "10.240.0.1", Networks: []*agentv1.MeshNetwork{{Name: "slipway-old", Subnet: "10.240.0.64/26"}}}
+	h.desired.Mesh = &agentv1.Mesh{NodeAddress: "10.240.0.1", Networks: []*agentv1.MeshNetwork{{Name: "dokforge-old", Subnet: "10.240.0.64/26"}}}
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
 	h.rt.takeCalls()
 
 	h.desired.Mesh = &agentv1.Mesh{NodeAddress: "10.240.0.1", Networks: []*agentv1.MeshNetwork{
-		{Name: "slipway-new", Subnet: "10.240.0.64/26"}, {Name: "slipway-other", Subnet: "10.240.0.128/26"}}}
+		{Name: "dokforge-new", Subnet: "10.240.0.64/26"}, {Name: "dokforge-other", Subnet: "10.240.0.128/26"}}}
 	h.desired.Routes = append(h.desired.Routes, &agentv1.Route{Domain: "other.example.com", Workload: "default-web", Port: 8080})
-	h.rt.gone = map[string]bool{"slipway-new": true}
+	h.rt.gone = map[string]bool{"dokforge-new": true}
 	loads := len(h.loader.configs)
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
 	calls := strings.Join(h.rt.takeCalls(), "\n")
-	if !strings.Contains(calls, "disconnect c01 slipway-old") || !strings.Contains(calls, "connect c01 slipway-other at ") {
+	if !strings.Contains(calls, "disconnect c01 dokforge-old") || !strings.Contains(calls, "connect c01 dokforge-other at ") {
 		t.Fatalf("calls %q", calls)
 	}
 	if len(h.loader.configs) == loads {
@@ -138,14 +138,14 @@ func TestProxyLeavesNetworksBeforeItJoins(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	if calls := strings.Join(h.rt.takeCalls(), "\n"); !strings.Contains(calls, "connect c01 slipway-new at ") {
+	if calls := strings.Join(h.rt.takeCalls(), "\n"); !strings.Contains(calls, "connect c01 dokforge-new at ") {
 		t.Fatalf("calls %q", calls)
 	}
 }
 
 func TestBuiltImageComesFromItsBuildersRegistry(t *testing.T) {
 	h := newHarness()
-	image := "slipway.local/shop-web:b3-0123456789ab"
+	image := "dokforge.local/shop-web:b3-0123456789ab"
 	h.desired = Desired{Known: true, Generation: 1, Workloads: []workload.Spec{{Name: "shop-web", Image: image}},
 		Sources: map[string]string{"shop-web": "10.240.16.1:5443"}}
 	if err := h.pass(t); err != nil {
@@ -167,7 +167,7 @@ func TestBuiltImageComesFromItsBuildersRegistry(t *testing.T) {
 
 func TestBuiltImageWithoutARegistryFails(t *testing.T) {
 	h := newHarness()
-	h.set(1, workload.Spec{Name: "shop-web", Image: "slipway.local/shop-web:b3-0123456789ab"})
+	h.set(1, workload.Spec{Name: "shop-web", Image: "dokforge.local/shop-web:b3-0123456789ab"})
 	err := h.pass(t)
 	if err == nil || !strings.Contains(err.Error(), "no registry has it") {
 		t.Fatalf("err = %v", err)

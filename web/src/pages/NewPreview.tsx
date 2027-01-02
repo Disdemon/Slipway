@@ -133,7 +133,7 @@ export function NewPreview({ project: p, services, app, onClose, onMade, onTurne
           {kind === 'branch' ? (
             <div className="space-y-2 pt-1">
               <Input value={filter} onChange={(e) => { setFilter(e.target.value); setError('') }} autoFocus aria-label="Branch" placeholder={failed ? 'feature/gift-cards' : 'Find a branch'} mono={!!failed} />
-              {failed ? <p className="text-xs text-zinc-500">Slipway could not list the branches, so type its name. {failed}</p>
+              {failed ? <p className="text-xs text-zinc-500">DokForge could not list the branches, so type its name. {failed}</p>
                 : !branches ? <Loading className="h-52 pt-2" rows={4} />
                   : (
                     <ul aria-label="Branches" className="h-52 overflow-y-auto rounded-lg border border-line bg-canvas p-1">

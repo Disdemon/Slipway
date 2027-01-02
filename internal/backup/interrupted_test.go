@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // cutOff is a server whose agent stops, as told, while a helper unpacks.
@@ -62,7 +62,7 @@ func TestVolumeRestoreInterrupted(t *testing.T) {
 	ctx := context.Background()
 
 	r, _ := begin(t)
-	// Until slipd can be reached nothing starts, and nothing fails.
+	// Until dokd can be reached nothing starts, and nothing fails.
 	up := false
 	r.Connected = func() bool { return up }
 	r.settleCopies(ctx)
@@ -88,7 +88,7 @@ func TestVolumeRestoreInterrupted(t *testing.T) {
 		t.Fatalf("%v", st)
 	}
 
-	// slipd gave it up: the services are let go.
+	// dokd gave it up: the services are let go.
 	r, _ = begin(t)
 	r.Current = func() *agentv1.DesiredState { return &agentv1.DesiredState{} }
 	r.settleCopies(ctx)
@@ -99,7 +99,7 @@ func TestVolumeRestoreInterrupted(t *testing.T) {
 
 func TestClean(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"slipway-backup-1", "slipway-wal-2.gz", "copies.json", "reached.json"} {
+	for _, name := range []string{"dokforge-backup-1", "dokforge-wal-2.gz", "copies.json", "reached.json"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("[]"), 0o600); err != nil {
 			t.Fatal(err)
 		}

@@ -9,15 +9,15 @@ lose them when the templates rot: pinned to images nobody updates, or
 broken by an app's new major version with no one noticing. The spec asks for
 "fewer things, maintained": 20 templates for the MVP, each with a CI deploy
 test, kept current by automated update pull requests.
-[ADR-020](0020-slipway-toml.md) gives us the format: a template is a
-slipway.toml.
+[ADR-020](0020-dokforge-toml.md) gives us the format: a template is a
+dokforge.toml.
 
 ## Decision
 
 **Built in, in this repository.** Each template is a folder under
-`templates/`: its `slipway.toml`, and a `template.toml` with its title,
+`templates/`: its `dokforge.toml`, and a `template.toml` with its title,
 description, category, inputs, the secrets it generates, notes for after
-the deploy, and a check for its test. They are embedded in `slipd`, so a
+the deploy, and a check for its test. They are embedded in `dokd`, so a
 release ships exactly the templates its CI tested, and deploying one needs
 no network but the image pulls. There are no third-party catalogues yet.
 
@@ -25,18 +25,18 @@ no network but the image pulls. There are no third-party catalogues yet.
 Gitea, Vaultwarden, RustFS, Metabase, Grafana, Nextcloud, Directus,
 listmonk, NocoDB, Meilisearch, PocketBase, Excalidraw, Mattermost and
 Paperless-ngx. RustFS stands in for MinIO, which no longer publishes
-Docker images. Databases are Slipway's own (Postgres, MySQL, Redis), so
+Docker images. Databases are DokForge's own (Postgres, MySQL, Redis), so
 they are backed up daily; the rest (ClickHouse for Plausible) are services.
 
 **Deploying one is a stack.** `POST /api/v1/projects/{project}/templates/{name}`
 renders the file with the inputs (every template has `domain`; others are
 domains, emails or text, checked by kind and kept out of TOML syntax), and
-applies it as a slipway.toml stack named after the template. Secrets it
+applies it as a dokforge.toml stack named after the template. Secrets it
 generates (`hex:N`, `base64:N`, `alnum:N`, and
 those of [ADR-080](0080-container-settings.md)) are set as each service is made,
 and are never in the stack's file; applying the stack again keeps them.
 Those a person needs, such as an admin password, are returned once in the
-response, since Slipway never shows a secret again. A template is deployed
+response, since DokForge never shows a secret again. A template is deployed
 once per environment, because its services have fixed names; a second copy
 goes in another environment or project.
 
@@ -63,9 +63,9 @@ Template volumes are named after their service too, which
 one.
 
 **Tested by deploying them.** `go test ./templates` renders every template
-and requires a slipway.toml with no warnings, pinned images (a version, or
+and requires a dokforge.toml with no warnings, pinned images (a version, or
 a digest for an image that publishes only `latest`), and a generated value
-for every secret it names. The Templates workflow installs Slipway on a
+for every secret it names. The Templates workflow installs DokForge on a
 fresh runner per template, deploys it, waits for its services to run, and
 fetches its `[check]` at its domain through the edge proxy: on a pull
 request, the templates it changes; every Monday, all of them, opening an
@@ -79,8 +79,8 @@ runs itself (ADR-088). The Renovate GitHub app has
 to be installed on the repository.
 
 **Where.** `GET /api/v1/templates`, `GET /api/v1/templates/{name}` and the
-deploy above; `slip templates`, `slip templates show <name>` and
-`slip templates deploy --domain D [--set KEY=VALUE] <name>`; **Create →
+deploy above; `dok templates`, `dok templates show <name>` and
+`dok templates deploy --domain D [--set KEY=VALUE] <name>`; **Create →
 Template** in the dashboard, a searchable gallery with a form for its
 inputs.
 

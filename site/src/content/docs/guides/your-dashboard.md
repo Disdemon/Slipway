@@ -20,7 +20,7 @@ Admins can set the arrangement everyone starts with, in the menu beside it.
 
 ## Map, cards or list
 
-The three buttons at the top right of a project show its apps as a map, as cards or as a list. The list sorts by any column, such as memory, and **Columns** takes out what you do not need. Slipway remembers the choice for each project.
+The three buttons at the top right of a project show its apps as a map, as cards or as a list. The list sorts by any column, such as memory, and **Columns** takes out what you do not need. DokForge remembers the choice for each project.
 
 ### Several apps at once
 
@@ -42,4 +42,4 @@ Saved filters are also in the search, <kbd>Ctrl K</kbd>.
 
 ## Your team's name and logo
 
-Admins find **For everyone here** in **Settings → Appearance**: a name and a logo in place of Slipway's, on the sign-in page and in the browser's tab too, and the theme people start with until they pick their own.
+Admins find **For everyone here** in **Settings → Appearance**: a name and a logo in place of DokForge's, on the sign-in page and in the browser's tab too, and the theme people start with until they pick their own.

@@ -55,9 +55,9 @@ func Jobs(root *yaml.Node) (commands map[string]string, after map[string][]strin
 				continue
 			}
 			if !jobRe.MatchString(job.name) {
-				DeleteKey(job.body, "restart") // long-running, with a policy Slipway does not need
+				DeleteKey(job.body, "restart") // long-running, with a policy DokForge does not need
 			} else {
-				job.body.Content = append(job.body.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "x-slipway-run-once"},
+				job.body.Content = append(job.body.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "x-dokforge-run-once"},
 					&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
 			}
 			continue

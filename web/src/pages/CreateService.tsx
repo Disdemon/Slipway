@@ -1,26 +1,28 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, PRODUCTION, type Engine, type FreeDomain, type ImageLook, type LookedVariable, type Node, type PutService, type RepositoryLook, type Service } from '../api'
 import { isStorage, plural } from '../cluster'
+import { pastedEnv, type EnvLine } from '../dotenv'
 import { useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { Link } from '../router'
+import { addLines, harmless, looksSecret } from '../variables'
 import { Button, ErrorNote, Field, Host, Icon, Input, Modal } from '../ui'
 import { cleanHost, domainHint } from './AddDomain'
-import { harmless, ValueInput } from './Connect'
-import { engineOf, ImageVersions, type Creating } from './Create'
-import { engines, urlVar, whatOf } from './Database'
+import { ValueInput } from './Connect'
+import { engineOf, ImageVersions, useUnfinished, type Creating, type Unfinished } from './Create'
+import { engines, urlVar, whatOf } from '../engines'
 import { RepoPicker } from './GitHub'
 import { PullsAs } from './Registries'
 import { cleanFolder, folderName } from './ServiceEditors'
 
-// Making a service from a repository or an image. Slipway looks at it first
+// Making a service from a repository or an image. DokForge looks at it first
 // and fills in the rest, so that the address of the repository is all there
 // is to give. See docs/adr/0089-first-ten-minutes.md.
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-// As slipd checks it.
+// As dokd checks it.
 const nameRe = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/
 
 // notWebsite are the ports of databases, queues and mail: an image that
@@ -57,11 +59,9 @@ function free(name: string, taken: string[]): string {
   }
 }
 
-const looksSecret = (key: string) => /(SECRET|TOKEN|PASSWORD|PASS|KEY|CREDENTIALS)(_|$)/i.test(key) && !/PUBLIC|PUBLISHABLE/i.test(key)
-
 const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
 
-// useLook asks slipd as someone stops typing, and keeps the answer to its
+// useLook asks dokd as someone stops typing, and keeps the answer to its
 // question only.
 function useLook<T>(key: string, ask: () => Promise<T>): { look?: T; error: string; busy: boolean } {
   const [got, setGot] = useState<{ key: string; look?: T; error: string }>({ key: '', error: '' })
@@ -85,7 +85,26 @@ function useLook<T>(key: string, ask: () => Promise<T>): { look?: T; error: stri
 // address of a database, one that is there or one to make.
 type Choice = { kind: 'text'; value: string } | { kind: 'own' } | { kind: 'database'; name: string } | { kind: 'make'; engine: Engine }
 
-export function CreateService({ kind, initial, project, env, nodes, services, onDatabase, onCompose, onClose, onCreated }: {
+// Typed is what is typed here. It wins over what DokForge finds.
+type Typed = Unfinished & {
+  name: string | null
+  branch: string
+  context: string | null
+  port: string
+  address: 'free' | 'own' | 'none' | null
+  domain: string
+  keepFolder: string
+  edits: Record<string, Choice>
+  // added are variables that no file names.
+  added: EnvLine[]
+}
+
+const nothing = { name: null, context: null, port: '', address: null, domain: '', keepFolder: '', edits: {}, added: [] }
+
+// worthKeeping is more than the address of a repository, which is one paste.
+const worthKeeping = (v: Typed) => !!(v.name || v.context || v.port || v.domain || v.keepFolder) || Object.keys(v.edits).length > 0 || v.added.some((a) => a.key || a.value)
+
+export function CreateService({ kind, initial, project, env, nodes, services, onDatabase, onCompose, onBack, onClose, onCreated }: {
   kind: 'image' | 'git'
   initial: Creating
   project: string
@@ -94,22 +113,14 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
   services: Service[]
   onDatabase: (engine: Engine) => void
   onCompose: (source: string, branch: string, path: string) => void
+  onBack?: () => void
   onClose: () => void
   onCreated: (name: string) => void
 }) {
-  const [source, setSource] = useState(initial.source ?? '')
-  // What is typed here wins over what Slipway finds.
-  const [typedName, setName] = useState<string | null>(null)
-  const [typedBranch, setBranch] = useState(initial.branch ?? '')
-  const [typedContext, setContext] = useState<string | null>(null)
-  const [typedPort, setPort] = useState('')
-  const [address, setAddress] = useState<'free' | 'own' | 'none' | null>(null)
-  const [domain, setDomain] = useState('')
-  const [keepFolder, setKeepFolder] = useState('')
-  const [edits, setEdits] = useState<Record<string, Choice>>({})
-  // Variables that no file names.
-  const [added, setAdded] = useState<{ key: string; value: string }[]>([])
-  const [more, setMore] = useState(false)
+  const form = useUnfinished<Typed>(project, env, () => ({ ...nothing, creating: initial, source: initial.source ?? '', branch: initial.branch ?? '' }), worthKeeping, onClose)
+  const { value: { source, name: typedName, branch: typedBranch, context: typedContext, port: typedPort, address, domain, keepFolder, edits, added }, put } = form
+  const [more, setMore] = useState(() => !!(typedName || typedContext || keepFolder))
+  const [pasting, setPasting] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // Databases made for it, in case the app itself is refused after them.
@@ -139,7 +150,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
   const taken = services.map((s) => s.name)
   const name = typedName ?? free(guess(kind, kind === 'git' ? repo.url : source, context), taken)
   const named = nameRe.test(name) && !taken.includes(name)
-  // Slipway hears of pushes only to repositories that are yours.
+  // DokForge hears of pushes only to repositories that are yours.
   const foreign = !!initial.foreign && (kind === 'git' ? source : source.split(':')[0]) === initial.source
   const heard = !foreign && !!pushes.data && (/^https:\/\/github\.com\//i.test(repo.url) ? pushes.data.github : pushes.data.hosts.some((h) => repo.url.startsWith(`https://${h}/`)))
   const engine = kind === 'image' ? engineOf(source) : undefined
@@ -165,13 +176,24 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
   const choices = variables.map((v) => ({ v, c: choiceOf(v) }))
   // The address, bucket and keys of file storage come from one place, so
   // choosing it for one of them chooses it for all.
-  const edit = (v: LookedVariable, c: Choice) => setEdits((o) => ({ ...o,
-    ...Object.fromEntries((v.from && c.kind !== 'text' ? variables.filter((x) => x.from) : [v]).map((x) => [x.key, c])) }))
+  const edit = (v: LookedVariable, c: Choice) => put((o) => ({ edits: { ...o.edits,
+    ...Object.fromEntries((v.from && c.kind !== 'text' ? variables.filter((x) => x.from) : [v]).map((x) => [x.key, c])) } }))
+  // Of a pasted .env file, what the repository asks for goes where it is asked
+  // for, and the rest below it. Its port is the one the app listens on.
+  const takeEnv = (lines: EnvLine[]) => put((o) => {
+    const known = lines.filter((l) => variables.some((v) => v.key === l.key))
+    const own = lines.find((l) => l.key === 'PORT' && /^\d+$/.test(l.value))
+    return {
+      edits: { ...o.edits, ...Object.fromEntries(known.map((l): [string, Choice] => [l.key, { kind: 'text', value: l.value }])) },
+      added: addLines(o.added, lines.filter((l) => !known.includes(l))),
+      port: own ? own.value : o.port,
+    }
+  })
   // What the file already gives a good value needs no look.
   const plain = (v: LookedVariable) => !v.database && !v.own_address && !v.secret && !!v.value
   const [allVars, setAllVars] = useState(false)
   const lacks = (git.look?.databases ?? []).filter((e) => !variables.some((v) => v.database === e))
-  // A long file shows what Slipway filled in and the first few it could not.
+  // A long file shows what DokForge filled in and the first few it could not.
   const filled = choices.filter(({ v, c }) => !plain(v) && (c.kind !== 'text' || !!v.generate))
   const open = choices.filter(({ v, c }) => !plain(v) && c.kind === 'text' && !v.generate)
   const asked = [...filled, ...open.slice(0, choices.length > 12 ? 5 : 12)]
@@ -211,7 +233,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
       for (const { v, c } of choices) {
         const db = c.kind === 'database' ? c.name : c.kind === 'make' ? made.current[c.engine]! : ''
         const value = db ? `\${{${db}.${v.from ?? urlVar(c.kind === 'make' ? c.engine : services.find((s) => s.name === db)?.database?.engine)}}}`
-          : c.kind === 'own' ? (host ? `\${{${name}.SLIPWAY_PUBLIC_URL}}` : '') : c.kind === 'text' ? c.value : ''
+          : c.kind === 'own' ? (host ? `\${{${name}.DOKFORGE_PUBLIC_URL}}` : '') : c.kind === 'text' ? c.value : ''
         if (!value.trim()) continue
         if (v.secret && !harmless(value)) secrets[v.key] = value
         else vars[v.key] = value
@@ -241,6 +263,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
         secrets: some(secrets),
         build_vars: some(build),
       })
+      form.done()
       onClose()
       onCreated(name)
     } catch (err) {
@@ -249,32 +272,33 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
     }
   }
 
+  const pasted = pastedEnv(pasting ?? '')
   const ready = !!source.trim() && !looking && !git.error && !(noBuilder && (!admin || !builder))
   const unknownPort = !!found && !found.port && (kind === 'image' ? !img.look?.unavailable : !!git.look?.dockerfile)
-  const portField = <Input mono aria-label="App port" value={typedPort} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} placeholder={String(found?.port || 80)} inputMode="numeric" />
+  const portField = <Input mono aria-label="App port" value={typedPort} onChange={(e) => put({ port: e.target.value.replace(/\D/g, '') })} placeholder={String(found?.port || 80)} inputMode="numeric" />
 
   return (
-    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={kind === 'git' ? 'git' : 'box'} className="size-5 text-zinc-400" />{kind === 'git' ? 'Deploy a git repository' : 'Deploy a Docker image'}</span>} onClose={onClose}>
+    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={kind === 'git' ? 'git' : 'box'} className="size-5 text-zinc-400" />{kind === 'git' ? 'Deploy a git repository' : 'Deploy a Docker image'}</span>} onBack={onBack} onClose={form.close}>
       <form onSubmit={submit} className="space-y-4">
         {kind === 'git' ? (
           <>
-            {!initial.source && <RepoPicker selected={source} onPick={(r) => { setSource(r.url); setBranch(r.default_branch || '') }} />}
+            {!initial.source && <RepoPicker selected={source} onPick={(r) => { put({ source: r.url, branch: r.default_branch || '' }) }} />}
             <Field label="Repository">
-              <Input mono value={source} onChange={(e) => setSource(e.target.value)} placeholder="https://github.com/you/app" aria-invalid={git.error ? true : undefined} />
+              <Input mono value={source} onChange={(e) => put({ source: e.target.value })} placeholder="https://github.com/you/app" aria-invalid={git.error ? true : undefined} />
             </Field>
             {foreign && <p className="-mt-2 text-xs text-zinc-500">This is someone else’s repository, so you run their code. It does not update by itself: press Deploy to get a newer version.</p>}
           </>
         ) : (
           <>
             <Field label="Image">
-              <Input mono value={source} onChange={(e) => setSource(e.target.value)} placeholder="ghcr.io/you/app:1.0 or nginx:1.29" autoFocus />
+              <Input mono value={source} onChange={(e) => put({ source: e.target.value })} placeholder="ghcr.io/you/app:1.0 or nginx:1.29" autoFocus />
             </Field>
-            <ImageVersions image={source} onPick={setSource} />
+            <ImageVersions image={source} onPick={(source) => put({ source })} />
             <PullsAs image={source} />
             {engine ? (
               <p role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-strong bg-raised px-3.5 py-2.5 text-sm text-zinc-300">
-                <span className="min-w-0 flex-1">Slipway can run {engine.label} for you, with a password, storage and backups. The plain image has none of those, and loses its data at each deploy.</span>
-                <Button size="sm" variant="accent" onClick={() => onDatabase(engine.id)}>Set up {engine.label}</Button>
+                <span className="min-w-0 flex-1">DokForge can run {engine.label} for you, with a password, storage and backups. The plain image has none of those, and loses its data at each deploy.</span>
+                <Button size="sm" variant="accent" onClick={() => { form.done(); onDatabase(engine.id) }}>Set up {engine.label}</Button>
               </p>
             ) : foreign && <p className="text-xs text-amber-300/90">Anyone can upload an image under any name. Check that {source.split('/')[0]} is who you expect.</p>}
           </>
@@ -283,19 +307,19 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
         {git.error && (
           <div className="-mt-1 space-y-1 text-xs text-rose-300" role="alert">
             <p className="break-words">{git.error}</p>
-            <p className="text-zinc-400">If it is private, <Link to="/settings#git" className="text-accent-strong underline underline-offset-2">connect your git account</Link> so that Slipway can read it.</p>
+            <p className="text-zinc-400">If it is private, <Link to="/settings#git" className="text-accent-strong underline underline-offset-2">connect your git account</Link> so that DokForge can read it.</p>
           </div>
         )}
 
         {(looking || found) && !engine && (
-          <section aria-label="What Slipway found" aria-busy={looking} className="divide-y divide-line rounded-xl border border-line bg-canvas/50 text-sm">
+          <section aria-label="What DokForge found" aria-busy={looking} className="divide-y divide-line rounded-xl border border-line bg-canvas/50 text-sm">
             {!found ? (
               <p role="status" className="flex items-center gap-2.5 px-3.5 py-3 text-zinc-400"><span className="size-2 animate-pulse rounded-full bg-accent" />Looking at {kind === 'git' ? 'the repository' : 'the image'}…</p>
             ) : (
               <>
                 {git.look && (
                   <Fact label="Build">
-                    {git.look.dockerfile ? <>With its <Mono>{git.look.dockerfile}</Mono></> : 'Slipway works out the language itself'}
+                    {git.look.dockerfile ? <>With its <Mono>{git.look.dockerfile}</Mono></> : 'DokForge works out the language itself'}
                     <span className="text-zinc-500">, {heard ? 'on every push to' : 'from'} <Mono>{branch}</Mono></span>
                   </Fact>
                 )}
@@ -314,17 +338,17 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
                 </Fact>
                 <Fact label="Address">
                   {mode === 'none' ? (
-                    <>Private: only your other services reach it <TextButton onClick={() => setAddress('free')}>Give it an address</TextButton></>
+                    <>Private: only your other services reach it <TextButton onClick={() => put({ address: 'free' })}>Give it an address</TextButton></>
                   ) : mode === 'own' ? (
                     <span className="block space-y-1.5">
-                      <Input mono autoFocus aria-label="Your domain" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="app.example.com" />
-                      <span className="block text-xs text-zinc-500">{domainHint(domain)} <TextButton onClick={() => setAddress('free')}>Use the free address</TextButton></span>
+                      <Input mono autoFocus aria-label="Your domain" value={domain} onChange={(e) => put({ domain: e.target.value })} placeholder="app.example.com" />
+                      <span className="block text-xs text-zinc-500">{domainHint(domain)} <TextButton onClick={() => put({ address: 'free' })}>Use the free address</TextButton></span>
                     </span>
                   ) : (
                     <>
                       {freeAddress.look?.host ? <span className="font-mono text-xs text-zinc-100"><Host name={freeAddress.look.host} /></span>
                         : <span className="text-zinc-400">{freeAddress.error || freeAddress.look?.message || (named ? 'Finding one…' : 'It needs a name first.')}</span>}
-                      <span className="mt-0.5 flex flex-wrap gap-x-3"><TextButton onClick={() => setAddress('own')}>Use my own domain</TextButton><TextButton onClick={() => setAddress('none')}>Keep it private</TextButton></span>
+                      <span className="mt-0.5 flex flex-wrap gap-x-3"><TextButton onClick={() => put({ address: 'own' })}>Use my own domain</TextButton><TextButton onClick={() => put({ address: 'none' })}>Keep it private</TextButton></span>
                     </>
                   )}
                 </Fact>
@@ -336,33 +360,51 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
         {git.look?.compose && (
           <p role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-strong bg-raised px-3.5 py-2.5 text-sm text-zinc-300">
             <span className="min-w-0 flex-1">{lacks.length ? <>Its <Mono>{git.look.compose}</Mono> also runs {lacks.map((e) => labelOf(e)).join(' and ')}, which the app may need.</> : <>You can also deploy everything in its <Mono>{git.look.compose}</Mono>.</>}</span>
-            <Button size="sm" onClick={() => onCompose(repo.url, branch, git.look!.compose!)}>Use that file</Button>
+            <Button size="sm" onClick={() => { form.done(); onCompose(repo.url, branch, git.look!.compose!) }}>Use that file</Button>
           </p>
         )}
 
-        {git.look && (
+        {found && !engine && (
           <section aria-label="Variables" className="space-y-2">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <h3 className="text-xs font-medium text-zinc-300">Variables {choices.length > 0 && <span className="font-normal text-zinc-500">from <Mono>{git.look.variables_from}</Mono></span>}</h3>
+              <h3 className="text-xs font-medium text-zinc-300">Variables {choices.length > 0 && <span className="font-normal text-zinc-500">from <Mono>{git.look?.variables_from}</Mono></span>}</h3>
               {empty > 0 && <span className="text-xs text-zinc-500">{empty} without a value {empty === 1 ? 'is' : 'are'} left out{rest.length > 0 && !allVars && <>. <TextButton onClick={() => setAllVars(true)}>Show all</TextButton></>}</span>}
             </div>
             <ul className="space-y-2">
               {asked.map(({ v, c }, i) => <VariableRow key={v.key} v={v} c={c} services={services} again={c.kind === 'make' && asked.slice(0, i).some((x) => x.c.kind === 'make' && x.c.engine === c.engine)} onChange={(n) => edit(v, n)} />)}
               {allVars && rest.map(({ v, c }) => <VariableRow key={v.key} v={v} c={c} services={services} onChange={(n) => edit(v, n)} />)}
               {added.map((a, i) => {
-                const set = (n: Partial<typeof a>) => setAdded((o) => o.map((x, j) => (j === i ? { ...x, ...n } : x)))
+                const set = (n: Partial<typeof a>) => put((o) => ({ added: o.added.map((x, j) => (j === i ? { ...x, ...n } : x)) }))
                 return (
                   <li key={i} className="grid gap-x-3 gap-y-1 sm:grid-cols-[13rem_1fr]">
-                    <Input mono autoFocus aria-label="Name of the variable" value={a.key} onChange={(e) => set({ key: e.target.value })} placeholder="NAME" />
+                    <Input mono autoFocus={!a.key} aria-label="Name of the variable" value={a.key} onChange={(e) => set({ key: e.target.value.trim() })} placeholder="NAME"
+                      onPaste={(e) => {
+                        const lines = pastedEnv(e.clipboardData.getData('text'))
+                        if (!lines.length) return
+                        e.preventDefault()
+                        takeEnv(lines)
+                      }} />
                     <ValueInput value={a.value} onChange={(value) => set({ value })} others={services} aria-label={`Value of ${a.key || 'the variable'}`}
                       type={looksSecret(a.key) && !harmless(a.value) ? 'password' : 'text'} placeholder="value" className={valueBox} />
                   </li>
                 )
               })}
             </ul>
+            {pasting !== null && (
+              <div className="scroll-mb-20 space-y-2" onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest' })}>
+                <textarea autoFocus aria-label="Your .env file" value={pasting} onChange={(e) => setPasting(e.target.value)} spellCheck={false} rows={5} placeholder={'NAME=value\nANOTHER=value'}
+                  className="block w-full resize-y rounded-lg border border-line-strong/70 bg-canvas px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 hover:border-line-strong focus:border-accent focus:outline-none" />
+                <span className="flex items-center justify-end gap-2">
+                  <span className="mr-auto text-xs text-zinc-500">{pasting.trim() && !pasted.length ? 'Each line is a name, = and a value.' : 'Passwords and keys become secrets.'}</span>
+                  <Button size="sm" variant="ghost" onClick={() => setPasting(null)}>Cancel</Button>
+                  <Button size="sm" disabled={!pasted.length} onClick={() => { takeEnv(pasted); setPasting(null); setAllVars(true) }}>Add {pasted.length ? plural(pasted.length, 'variable') : 'them'}</Button>
+                </span>
+              </div>
+            )}
             <div className="flex flex-wrap gap-x-4 gap-y-1">
             {rest.length > 0 && !allVars && <TextButton onClick={() => setAllVars(true)}>Show {asked.length ? `${rest.length} more` : plural(rest.length, 'variable')}{rest.every(({ v }) => plain(v)) && ', filled in already'}</TextButton>}
-              <TextButton onClick={() => setAdded((o) => [...o, { key: '', value: '' }])}>Add a variable</TextButton>
+              <TextButton onClick={() => put((o) => ({ added: [...o.added, { key: '', value: '' }] }))}>Add a variable</TextButton>
+              {pasting === null && <TextButton onClick={() => setPasting('')}>Paste a .env file</TextButton>}
             </div>
           </section>
         )}
@@ -370,15 +412,15 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
         {more ? (
           <section aria-label="More settings" className="space-y-4 border-t border-line pt-4">
             <Field label="Service name" hint={<>Your other services reach it at <span className="font-mono text-zinc-400">{name || 'name'}{env === PRODUCTION ? '' : '.' + env}.{project}.internal</span></>}>
-              <Input mono autoFocus value={name} onChange={(e) => setName(e.target.value.toLowerCase())} placeholder="web" />
+              <Input mono autoFocus value={name} onChange={(e) => put({ name: e.target.value.toLowerCase() })} placeholder="web" />
             </Field>
             <div className={`grid gap-3 ${kind === 'git' ? 'sm:grid-cols-[1fr_1fr_6rem]' : 'sm:grid-cols-[6rem_1fr]'}`}>
-              {kind === 'git' && <Field label="Branch"><Input mono value={typedBranch || repo.branch || ''} onChange={(e) => setBranch(e.target.value)} placeholder={git.look?.branch ?? 'main'} /></Field>}
-              {kind === 'git' && <Field label="Folder in the repository"><Input mono value={typedContext ?? repo.context ?? ''} onChange={(e) => setContext(e.target.value)} placeholder="the root" /></Field>}
+              {kind === 'git' && <Field label="Branch"><Input mono value={typedBranch || repo.branch || ''} onChange={(e) => put({ branch: e.target.value })} placeholder={git.look?.branch ?? 'main'} /></Field>}
+              {kind === 'git' && <Field label="Folder in the repository"><Input mono value={typedContext ?? repo.context ?? ''} onChange={(e) => put({ context: e.target.value })} placeholder="the root" /></Field>}
               <Field label="App port">{portField}</Field>
             </div>
             <Field label="Folder to keep" hint="If the app saves files, such as uploads or a SQLite database, give their folder. Everything else is replaced at each deploy.">
-              <Input mono value={keepFolder} onChange={(e) => setKeepFolder(e.target.value)} placeholder="/data" />
+              <Input mono value={keepFolder} onChange={(e) => put({ keepFolder: e.target.value })} placeholder="/data" />
             </Field>
           </section>
         ) : source.trim() && (
@@ -404,7 +446,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
         ))}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="sticky bottom-0 z-10 -mx-6 -mb-6 flex items-center justify-end gap-2 border-t border-line bg-panel px-6 py-4">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={() => { form.done(); onClose() }}>Cancel</Button>
           <Button variant={engine ? 'secondary' : 'accent'} type="submit" busy={busy} disabled={!ready}><Icon name="rocket" /> {engine ? 'Deploy the plain image' : 'Deploy'}</Button>
         </div>
       </form>
@@ -418,7 +460,7 @@ function TextButton({ onClick, children }: { onClick: () => void; children: Reac
   return <button type="button" onClick={onClick} className="text-left text-xs text-accent-strong underline-offset-2 hover:underline">{children}</button>
 }
 
-// Fact is one line of what Slipway found.
+// Fact is one line of what DokForge found.
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex gap-3 px-3.5 py-2.5">

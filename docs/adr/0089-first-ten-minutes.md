@@ -14,7 +14,7 @@ already: in its Dockerfile, and in the `.env.example` that most have.
 
 ## Decision
 
-- **slipd looks first.** `GET /api/v1/discover/repository` reads a few files of
+- **dokd looks first.** `GET /api/v1/discover/repository` reads a few files of
   a repository at its newest commit and says which branch it starts on, whether
   it has a Dockerfile, on which port the app answers, which variables it names,
   and whether it has a Compose file. `GET /api/v1/discover/image` says which
@@ -34,14 +34,14 @@ already: in its Dockerfile, and in the `.env.example` that most have.
   empty is left out.
   - The address of a database becomes a reference to one in the environment, or
     to a new one that is made first.
-  - The app's own address becomes `${{app.SLIPWAY_PUBLIC_URL}}`.
+  - The app's own address becomes `${{app.DOKFORGE_PUBLIC_URL}}`.
   - A secret that may be any random text gets one, made in the browser.
   - Names that end up in the built files, such as `VITE_…` and `NEXT_PUBLIC_…`,
     also reach the build (ADR-049).
 - **It gets an address at once**: the free one, unless somebody chooses their
   own domain or to keep it private. An image that answers on a database's or a
   queue's port stays private.
-- **Only the repository is asked.** The rest of what Slipway found is shown in
+- **Only the repository is asked.** The rest of what DokForge found is shown in
   three lines. The name, branch, folder and files to keep are under *More
   settings*.
 - **A new service takes its secrets with it.** `PUT …/services/{name}` accepts

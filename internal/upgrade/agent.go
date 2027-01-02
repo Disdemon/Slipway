@@ -14,21 +14,21 @@ import (
 )
 
 // GuardUnit is the systemd timer and service that put an agent's old
-// binary back if slipd does not confirm the new one in time. They are gone
+// binary back if dokd does not confirm the new one in time. They are gone
 // after a reboot, and BootUnit does the same then.
-const GuardUnit = "slip-agent-upgrade-guard"
+const GuardUnit = "dok-agent-upgrade-guard"
 
 // BootUnit runs the guard when the server comes up with an upgrade that nobody
 // confirmed. It is there only while one waits. It has a name of its own, as
 // older agents make GuardUnit anew for each upgrade, which systemd refuses for
 // a unit that has a file.
-const BootUnit = "slip-agent-upgrade-boot"
+const BootUnit = "dok-agent-upgrade-boot"
 
-// AgentUnit is slip-agent's own systemd unit.
-const AgentUnit = "slip-agent"
+// AgentUnit is dok-agent's own systemd unit.
+const AgentUnit = "dok-agent"
 
 // markerFile, in the agent's data directory, says an upgrade waits for
-// slipd to confirm it.
+// dokd to confirm it.
 const markerFile = "upgrade.json"
 
 // Marker is written before an agent replaces its binary.
@@ -90,7 +90,7 @@ func installAgent(ctx context.Context, exe, dataDir, from, to, newPath string, c
 	_, _ = command(ctx, "systemctl", "reset-failed", GuardUnit+".timer", GuardUnit+".service")
 	secs := strconv.Itoa(int(confirmWithin / time.Second))
 	out, err := command(ctx, "systemd-run", "--unit="+GuardUnit, "--collect",
-		"--description=Slipway agent upgrade guard", "--on-active="+secs+"s", "--timer-property=AccuracySec=1s",
+		"--description=DokForge agent upgrade guard", "--on-active="+secs+"s", "--timer-property=AccuracySec=1s",
 		previous, "upgrade-guard", "--data-dir", dataDir)
 	if err != nil {
 		Confirm(ctx, dataDir)
@@ -114,12 +114,12 @@ func Confirm(ctx context.Context, dataDir string) {
 }
 
 // installBootUnit has the old agent watch the new one after a reboot too. The
-// time to confirm starts again then, as slipd may have been away as well.
+// time to confirm starts again then, as dokd may have been away as well.
 func installBootUnit(ctx context.Context, m Marker, dataDir string, confirmWithin time.Duration) error {
 	marker := filepath.Join(dataDir, markerFile)
-	body := `# Written by Slipway for the upgrade to ` + m.To + `, and removed after it.
+	body := `# Written by DokForge for the upgrade to ` + m.To + `, and removed after it.
 [Unit]
-Description=Slipway agent upgrade guard, after a restart of the server
+Description=DokForge agent upgrade guard, after a restart of the server
 ConditionPathExists=` + strings.ReplaceAll(marker, "%", "%%") + `
 
 [Service]
@@ -159,7 +159,7 @@ func RollBackNow(ctx context.Context, dataDir string) error {
 	if m == nil {
 		return errors.New("there is no upgrade to go back from")
 	}
-	if out, err := command(ctx, "systemd-run", "--collect", "--description=Slipway agent upgrade guard",
+	if out, err := command(ctx, "systemd-run", "--collect", "--description=DokForge agent upgrade guard",
 		m.Previous, "upgrade-guard", "--data-dir", dataDir); err != nil {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -181,7 +181,7 @@ func Pending(dataDir string) (*Marker, error) {
 
 // Guard is what the guard unit runs, as the old binary: unless the upgrade
 // was confirmed, it puts itself back in place of the new agent and
-// restarts the agent. It waits first, for as long as slipd has to confirm.
+// restarts the agent. It waits first, for as long as dokd has to confirm.
 func Guard(ctx context.Context, dataDir string, wait time.Duration) (bool, error) {
 	if sleep(ctx, wait) != nil {
 		// Confirm stops the unit. So does a reboot, and then it starts again.

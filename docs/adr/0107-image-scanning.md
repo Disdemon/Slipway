@@ -6,13 +6,13 @@
 
 An app is mostly other people's software: a base image, its packages, and libraries. Holes
 in those are found and published every day, also in an image that has not changed for a
-year. Until now Slipway said nothing about them, and somebody had to run a scanner by hand.
+year. Until now DokForge said nothing about them, and somebody had to run a scanner by hand.
 
 ## Decision
 
 **Grype does the looking.** It is one program in one image, Apache-2.0, and reads both the
 system's packages and an app's libraries. Its version is pinned and Renovate offers new
-ones. Slipway does not keep a list of holes of its own.
+ones. DokForge does not keep a list of holes of its own.
 
 **Each server scans its own images.** The image is there already, and nothing about it
 leaves the server. One container fetches the list of holes and sees no image. A second
@@ -43,7 +43,7 @@ keep apps safe. An outage of the list must not keep somebody from putting out a 
 only. It is in the audit log. Developers already decide what code runs, so an approval by
 an admin would guard a door beside an open one.
 
-**Databases are scanned and never stopped.** Slipway chose their images, and not starting
+**Databases are scanned and never stopped.** DokForge chose their images, and not starting
 a database is worse than nearly any hole in it.
 
 **A critical hole with a fix raises an alert** in what runs, which is how somebody hears of

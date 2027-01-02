@@ -11,9 +11,9 @@ import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Time, toast } fro
 const HUB = 'docker.io'
 
 const known: { address: string; label: string; user: string; hint: string; token: string }[] = [
-  { address: 'ghcr.io', label: 'GitHub', user: 'your GitHub user name', hint: 'Your GitHub user name, and a personal access token (classic) with the read:packages scope.', token: 'https://github.com/settings/tokens/new?scopes=read:packages&description=Slipway' },
+  { address: 'ghcr.io', label: 'GitHub', user: 'your GitHub user name', hint: 'Your GitHub user name, and a personal access token (classic) with the read:packages scope.', token: 'https://github.com/settings/tokens/new?scopes=read:packages&description=DokForge' },
   { address: HUB, label: 'Docker Hub', user: 'your Docker ID', hint: 'Your Docker ID, and an access token that may read.', token: 'https://app.docker.com/settings/personal-access-tokens' },
-  { address: 'registry.gitlab.com', label: 'GitLab', user: 'your user name', hint: 'Your user name, and an access token or deploy token with the read_registry scope.', token: 'https://gitlab.com/-/user_settings/personal_access_tokens?name=Slipway&scopes=read_registry' },
+  { address: 'registry.gitlab.com', label: 'GitLab', user: 'your user name', hint: 'Your user name, and an access token or deploy token with the read_registry scope.', token: 'https://gitlab.com/-/user_settings/personal_access_tokens?name=DokForge&scopes=read_registry' },
 ]
 const anyHint = 'The user name and password, or access token, you would give docker login. One that may only read is enough.'
 
@@ -91,7 +91,7 @@ export function RegistriesCard() {
           title={`Remove the sign-in for ${remove.address}?`}
           body={remove.services > 0
             ? `${remove.services} service${remove.services === 1 ? ' pulls its' : 's pull their'} image with it. What runs keeps running, but the next deploy of a private image fails.`
-            : 'Slipway forgets the password. No service uses it now.'}
+            : 'DokForge forgets the password. No service uses it now.'}
           confirm="Remove"
           danger
           onConfirm={async () => {

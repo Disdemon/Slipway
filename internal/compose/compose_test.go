@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const app = `
@@ -153,8 +153,8 @@ func TestLoadAndTranslate(t *testing.T) {
 
 	for _, want := range []string{
 		"db: healthcheck is not supported",
-		"db: is a postgres database Slipway runs and backs up",
-		"cache: runs as written, without backups: Slipway's Redis needs a password",
+		"db: is a postgres database DokForge runs and backs up",
+		"cache: runs as written, without backups: DokForge's Redis needs a password",
 		"worker_jobs: runs as worker-jobs",
 		"worker_jobs: volume ./config:/etc/worker is a bind mount",
 		"debug: left out: it has profiles (debug)",
@@ -269,7 +269,7 @@ func TestManagedDatabases(t *testing.T) {
 		{"mariadb", "", nil, "", ""},
 		{"mongo:7", "MONGO_INITDB_ROOT_PASSWORD=pw", nil, state.EngineMongoDB, "7"},
 		{"mongo", "", nil, "", ""},
-		{"mongo:4.4", "MONGO_INITDB_ROOT_PASSWORD=pw", nil, "", ""}, // older than Slipway runs: as written
+		{"mongo:4.4", "MONGO_INITDB_ROOT_PASSWORD=pw", nil, "", ""}, // older than DokForge runs: as written
 		{"bitnami/postgresql:16", "POSTGRESQL_PASSWORD=pw", nil, "", ""},
 	} {
 		env := map[string]string{}
@@ -341,7 +341,7 @@ func TestInstallTestStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plans, warnings := Translate(f, Source{Repository: "https://github.com/Disdemon/Slipway.git", Branch: "main", Dir: "internal/compose/testdata"})
+	plans, warnings := Translate(f, Source{Repository: "https://github.com/Disdemon/DokForge.git", Branch: "main", Dir: "internal/compose/testdata"})
 	if len(plans) != 3 {
 		t.Fatalf("plans %+v warnings %q", plans, warnings)
 	}

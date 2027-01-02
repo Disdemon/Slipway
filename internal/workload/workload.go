@@ -1,5 +1,5 @@
 // Package workload defines a workload spec, the container a node should run,
-// as slipd stores it and slip-agent applies it. See
+// as dokd stores it and dok-agent applies it. See
 // docs/adr/0003-running-workloads-with-docker.md.
 package workload
 
@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Spec is one workload.
@@ -51,7 +51,7 @@ type Spec struct {
 	// Files are written into the container before it starts. See
 	// docs/adr/0056-config-files.md.
 	Files []File `json:"files,omitempty"`
-	// Digest is the version of Image that was the newest when Slipway last
+	// Digest is the version of Image that was the newest when DokForge last
 	// looked it up, as sha256:<hex>. Empty means whichever version of it the
 	// server has. See docs/adr/0067-deploy-links.md.
 	Digest string `json:"digest,omitempty"`
@@ -70,6 +70,10 @@ type Spec struct {
 	Site *Site `json:"site,omitempty"`
 	// Trace has what the workload does for each request recorded.
 	Trace *Trace `json:"trace,omitempty"`
+	// Restarted is the number of the deploy that last restarted it. Nothing
+	// else of the spec changes in a restart, and only another spec gets new
+	// containers. DokForge sets it. See docs/adr/0134-a-restart-restarts.md.
+	Restarted int `json:"restarted,omitempty"`
 }
 
 // StopsFirst reports whether a new version starts only once the old one has
@@ -101,7 +105,7 @@ func (s Spec) OnceTimeout() time.Duration {
 	return time.Duration(s.Once.TimeoutSeconds) * time.Second
 }
 
-// PinnedImage is the image with its exact version, if Slipway knows it.
+// PinnedImage is the image with its exact version, if DokForge knows it.
 func (s Spec) PinnedImage() string {
 	if s.Digest == "" || s.Image == "" || strings.Contains(s.Image, "@") {
 		return s.Image
@@ -178,7 +182,7 @@ type HealthCheck struct {
 	// DefaultHealthTimeout.
 	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 	// NoRestart leaves a container that stops answering or keeps crashing
-	// alone, where Slipway would restart or pause it.
+	// alone, where DokForge would restart or pause it.
 	NoRestart bool `json:"no_restart,omitempty"`
 }
 
@@ -527,7 +531,7 @@ func (s Spec) Hash() string {
 	if err != nil {
 		panic("workload: marshal spec: " + err.Error()) // only plain types
 	}
-	sum := sha256.Sum256(append([]byte("slipway.workload.v1\n"), raw...))
+	sum := sha256.Sum256(append([]byte("dokforge.workload.v1\n"), raw...))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -586,19 +590,19 @@ func ImageRepository(ref string) string {
 }
 
 // DockerVolumeName is the Docker volume backing a workload volume. The prefix
-// keeps workloads away from volumes Slipway did not create.
+// keeps workloads away from volumes DokForge did not create.
 func DockerVolumeName(name string) string {
-	if "slipway-"+name == ProxyVolume {
+	if "dokforge-"+name == ProxyVolume {
 		// The volume "data" of a project called "proxy". A dot is in no
 		// name people can give.
-		return "slipway-app." + name
+		return "dokforge-app." + name
 	}
-	return "slipway-" + name
+	return "dokforge-" + name
 }
 
 // ProxyVolume is the Docker volume with the edge proxy's certificates and
 // their keys. No service gets it.
-const ProxyVolume = "slipway-proxy-data"
+const ProxyVolume = "dokforge-proxy-data"
 
 // Proto converts a spec for the desired-state document.
 func (s Spec) Proto() *agentv1.Workload {
@@ -616,6 +620,7 @@ func (s Spec) Proto() *agentv1.Workload {
 		CpuReservedMillis:   s.CPUReserved,
 
 		StopFirst: s.StopFirst,
+		Restarted: uint32(s.Restarted),
 		Site:      s.Site.toProto(),
 		Trace:     s.Trace.toProto(),
 	}
@@ -671,6 +676,7 @@ func FromProto(w *agentv1.Workload) Spec {
 		CPUReserved:    w.GetCpuReservedMillis(),
 
 		StopFirst: w.GetStopFirst(),
+		Restarted: int(w.GetRestarted()),
 		Site:      siteFromProto(w.GetSite()),
 		Trace:     traceFromProto(w.GetTrace()),
 	}
@@ -710,11 +716,11 @@ func FromProto(w *agentv1.Workload) Spec {
 	return s
 }
 
-// BuiltImageRegistry is the registry name of images Slipway builds. Nothing
+// BuiltImageRegistry is the registry name of images DokForge builds. Nothing
 // is served under this name: a node that lacks the image pulls it from the
 // registry of the builder that made it and gives it this name. See
 // docs/adr/0007-builds-from-git.md and docs/adr/0017-registry.md.
-const BuiltImageRegistry = "slipway.local"
+const BuiltImageRegistry = "dokforge.local"
 
 // BuiltImage is the tag of a workload's build: unique to the build, so it pins
 // the image as a digest would.
@@ -725,5 +731,5 @@ func BuiltImage(workloadName string, build int, commit string) string {
 	return fmt.Sprintf("%s/%s:b%d-%s", BuiltImageRegistry, workloadName, build, commit)
 }
 
-// IsBuiltImage reports whether ref names an image Slipway built.
+// IsBuiltImage reports whether ref names an image DokForge built.
 func IsBuiltImage(ref string) bool { return strings.HasPrefix(ref, BuiltImageRegistry+"/") }

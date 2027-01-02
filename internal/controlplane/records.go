@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // All of a member's projects in one list. See docs/adr/0099-everything.md.

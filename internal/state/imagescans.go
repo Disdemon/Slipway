@@ -184,7 +184,7 @@ func (s *PostgresStore) SetScanSettings(ctx context.Context, in ScanSettings, no
 }
 
 // scanGateColumn is a new deploy's scan: it waits for a look when one may
-// stop it, unless its image is the one that last ran, or Slipway made it to
+// stop it, unless its image is the one that last ran, or DokForge made it to
 // go back. Of a website without a container nothing runs, so none has to be
 // looked at, nor does one say anything about the image. $1 is the service, $2 the spec, and automatic a parameter.
 func scanGateColumn(automatic string) string {

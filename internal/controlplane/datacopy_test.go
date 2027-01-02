@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestCopyFrom(t *testing.T) {
@@ -115,12 +115,12 @@ func TestCopyFrom(t *testing.T) {
 	if d.Status != CopyFailed || !strings.Contains(d.Message, "nothing here changed") || !strings.Contains(d.Message, "pg_dump: error") || strings.Contains(d.Message, src.Password) {
 		t.Errorf("not read: %+v", d)
 	}
-	if d := copied("NOTICE: x\nslipway-copy: copied stats\nslipway-copy: users anna\n", 0); d.Status != CopySucceeded || !strings.Contains(d.Message, "came along too: stats.") ||
+	if d := copied("NOTICE: x\ndokforge-copy: copied stats\ndokforge-copy: users anna\n", 0); d.Status != CopySucceeded || !strings.Contains(d.Message, "came along too: stats.") ||
 		!strings.Contains(d.Message, "anna") || strings.Contains(d.Message, "NOTICE") {
 		t.Errorf("with others: %+v", d)
 	}
 	for code, want := range map[int32]string{backup.CopyIncomplete: "still only on the old server: stats.", backup.CopyNoRoom: "Nothing here changed.", backup.CopyBusy: "still runs"} {
-		if d := copied("slipway-copy: failed stats\n", code); d.Status != CopyFailed || !strings.Contains(d.Message, want) {
+		if d := copied("dokforge-copy: failed stats\n", code); d.Status != CopyFailed || !strings.Contains(d.Message, want) {
 			t.Errorf("%d: %+v", code, d)
 		}
 	}

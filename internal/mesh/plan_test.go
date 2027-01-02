@@ -14,9 +14,9 @@ func TestPlan(t *testing.T) {
 		{p.NodeAddress(1), "10.240.16.1"},
 		{p.Subnet(1, 1), "10.240.16.64/26"},
 		{p.Subnet(1, 63), "10.240.31.192/26"},
-		{Bridge(7), "slw7"},
-		{NetworkName("shop", "production"), "slipway-shop"},
-		{NetworkName("shop", "staging"), "slipway-shop.staging"},
+		{Bridge(7), "dkf7"},
+		{NetworkName("shop", "production"), "dokforge-shop"},
+		{NetworkName("shop", "staging"), "dokforge-shop.staging"},
 	} {
 		if c.got != c.want {
 			t.Errorf("got %s, want %s", c.got, c.want)

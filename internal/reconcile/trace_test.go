@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // tracingRuntime also looks into images, and copies packages out of them.
@@ -56,16 +56,16 @@ func TestAddTraceFindsTheLanguage(t *testing.T) {
 		want       []string
 	}{
 		"node's own image": {env: []string{"PATH=/bin", "NODE_VERSION=24.1.0"}, language: "node",
-			want: []string{"NODE_OPTIONS=--require /slipway-trace-node/autoinstrumentation.js"}},
+			want: []string{"NODE_OPTIONS=--require /dokforge-trace-node/autoinstrumentation.js"}},
 		"node of a build":                    {files: []string{"/mise/installs/node", "/usr/bin/python3"}, language: "node"},
 		"debian with python for its own use": {files: []string{"/usr/local/bin/node", "/usr/bin/python3"}, language: "node"},
 		"only the system's python":           {files: []string{"/usr/bin/python3"}, language: "python"},
 		"python on alpine": {env: []string{"PYTHON_VERSION=3.13", "PYTHONPATH=/lib"}, files: []string{"/lib/ld-musl-x86_64.so.1"}, language: "python",
-			want: []string{"PYTHONPATH=/slipway-trace-python/opentelemetry/instrumentation/auto_instrumentation:/lib:/slipway-trace-python"}},
+			want: []string{"PYTHONPATH=/dokforge-trace-python/opentelemetry/instrumentation/auto_instrumentation:/lib:/dokforge-trace-python"}},
 		"java": {env: []string{"JAVA_HOME=/opt/java/openjdk", "JAVA_TOOL_OPTIONS=-Xmx1g"}, language: "java",
-			want: []string{"JAVA_TOOL_OPTIONS=-Xmx1g -javaagent:/slipway-trace-java/javaagent.jar"}},
+			want: []string{"JAVA_TOOL_OPTIONS=-Xmx1g -javaagent:/dokforge-trace-java/javaagent.jar"}},
 		".NET on alpine": {env: []string{"DOTNET_VERSION=10"}, files: []string{"/lib/ld-musl-aarch64.so.1"}, language: "dotnet",
-			want: []string{"CORECLR_PROFILER_PATH=/slipway-trace-dotnet/linux-musl/OpenTelemetry.AutoInstrumentation.Native.so"}},
+			want: []string{"CORECLR_PROFILER_PATH=/dokforge-trace-dotnet/linux-musl/OpenTelemetry.AutoInstrumentation.Native.so"}},
 		"two of them":    {env: []string{"NODE_VERSION=24", "PYTHON_VERSION=3.13"}, language: "node,python"},
 		"nothing known":  {language: "own"},
 		"told which":     {env: []string{"NODE_VERSION=24"}, trace: workload.Trace{Language: "python"}, language: "python"},
@@ -76,7 +76,7 @@ func TestAddTraceFindsTheLanguage(t *testing.T) {
 		if got := cfg.Labels[LabelTrace]; got != c.language || cfg.Labels[LabelTraceProblem] != "" {
 			t.Errorf("%s: %q, want %q (%s)", name, got, c.language, cfg.Labels[LabelTraceProblem])
 		}
-		for _, kv := range append(c.want, "OTEL_EXPORTER_OTLP_ENDPOINT=http://slipway-proxy:4318", "OTEL_TRACES_SAMPLER_ARG=1") {
+		for _, kv := range append(c.want, "OTEL_EXPORTER_OTLP_ENDPOINT=http://dokforge-proxy:4318", "OTEL_TRACES_SAMPLER_ARG=1") {
 			if !slices.Contains(cfg.Env, kv) {
 				t.Errorf("%s: no %s in %q", name, kv, cfg.Env)
 			}
@@ -107,7 +107,7 @@ func TestAddTraceLeavesTheAppAlone(t *testing.T) {
 	node := []string{"NODE_VERSION=24"}
 	w, _ := tracingOn(t, node, nil)
 	cfg := traced(w, workload.Trace{Every: 16}, "NODE_OPTIONS=--max-old-space-size=512", "OTEL_SERVICE_NAME=mine")
-	if !slices.Contains(cfg.Env, "NODE_OPTIONS=--max-old-space-size=512 --require /slipway-trace-node/autoinstrumentation.js") ||
+	if !slices.Contains(cfg.Env, "NODE_OPTIONS=--max-old-space-size=512 --require /dokforge-trace-node/autoinstrumentation.js") ||
 		!slices.Contains(cfg.Env, "OTEL_SERVICE_NAME=mine") || !slices.Contains(cfg.Env, "OTEL_TRACES_SAMPLER_ARG=0.0625") {
 		t.Errorf("the app's own variables: %q", cfg.Env)
 	}

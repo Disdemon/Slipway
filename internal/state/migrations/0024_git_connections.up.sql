@@ -17,7 +17,7 @@ CREATE TABLE git_connections (
     UNIQUE (base_url, workspace)
 );
 
--- The webhooks Slipway added to repositories through a connection, so it adds
+-- The webhooks DokForge added to repositories through a connection, so it adds
 -- each once and removes them when the connection goes.
 CREATE TABLE git_connection_hooks (
     connection_id text NOT NULL REFERENCES git_connections (id) ON DELETE CASCADE,

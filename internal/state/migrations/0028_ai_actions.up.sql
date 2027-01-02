@@ -24,7 +24,7 @@ CREATE TABLE ai_plans (
     decided_at       timestamptz,
     auto             boolean NOT NULL DEFAULT false,
     undone_by        text NOT NULL DEFAULT '',
-    -- What Slipway found after it ran: the deploys it made, and how they
+    -- What DokForge found after it ran: the deploys it made, and how they
     -- ended.
     verification     text NOT NULL DEFAULT '',
     message          text NOT NULL DEFAULT '',

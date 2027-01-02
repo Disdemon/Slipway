@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, type CopyStatus, type Node, type Service } from '../api'
 import { bytes } from '../charts'
+import { copied } from '../cluster'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link, navigate } from '../router'
@@ -11,8 +12,6 @@ import { Button, Confirm, ErrorNote, Field, Icon, Modal, Pill, Section, StatusDo
 
 const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
 
-// copied reports whether a database has a second copy, or one on its way.
-export const copied = (s: Service) => !!s.failover && s.failover.stage !== 'off'
 
 export const sentence = (t?: string) => (!t ? '' : /[.!?]$/.test(t) ? t : `${t}.`)
 
@@ -121,7 +120,7 @@ export function SecondCopySection({ s, onChanged }: { s: Service; onChanged: () 
   const others = up.filter((n) => n.id !== s.node_id)
 
   if (!active) {
-    // The rest of the reasons are for Slipway to give when it is asked.
+    // The rest of the reasons are for DokForge to give when it is asked.
     const [why, fix]: [string, ReactNode?] = s.database?.version?.endsWith('-alpine') ? ['This database runs on an Alpine version of Postgres, for which there is no second copy.']
       : s.pitr ? ['It does not go together with point-in-time recovery yet. Turn that off first.']
         : s.public ? ['It does not go together with a public port yet. Close the port first.']
@@ -207,7 +206,7 @@ export function SecondCopySection({ s, onChanged }: { s: Service; onChanged: () 
           body={<>
             <p>{f!.stage === 'preparing' ? `${s.name} keeps running on ${name(s.node_id ?? '')} only, as it does now.`
               : `${s.name} restarts once, so apps lose their connection for a moment. After that it runs on ${name(s.node_id ?? '')} only.`} If that server is lost, only backups are left.</p>
-            {f!.stage !== 'preparing' && second?.id && <p className="mt-2">{name(second.id)} keeps the files of its copy. Slipway does not use them again.</p>}
+            {f!.stage !== 'preparing' && second?.id && <p className="mt-2">{name(second.id)} keeps the files of its copy. DokForge does not use them again.</p>}
           </>}
           onConfirm={async () => {
             await api.removeFailover(s.project, s.environment, s.name)

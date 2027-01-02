@@ -51,8 +51,8 @@ func WriteWakingPage(w http.ResponseWriter) {
 		`<meta http-equiv="refresh" content="1">`+"\n"))
 }
 
-// maintenanceHTML has Slipway's look (docs/adr/0047-look.md): harbour teal on
-// teal-tinted neutrals, light or dark as the reader's system is. It loads
+// maintenanceHTML has DokForge's look (docs/adr/0047-look.md): black, gray
+// and white, light or dark as the reader's system is. It loads
 // nothing.
 const maintenanceHTML = `<!doctype html>
 <html lang="en">
@@ -63,8 +63,8 @@ const maintenanceHTML = `<!doctype html>
 <meta name="color-scheme" content="light dark">
 <title>{{title}}</title>
 {{head}}<style>
-:root{--bg:#fafafa;--card:#fff;--line:#e4e4e7;--text:#18181b;--muted:#5d5d66;--accent:#0f766e}
-@media (prefers-color-scheme:dark){:root{--bg:#0a0a0b;--card:#131315;--line:#27272b;--text:#ededef;--muted:#a1a1aa;--accent:#14b8a6}}
+:root{--bg:#fafafa;--card:#fff;--line:#e4e4e7;--text:#18181b;--muted:#5d5d66;--accent:#18181b}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0a0b;--card:#131315;--line:#27272b;--text:#ededef;--muted:#a1a1aa;--accent:#ededef}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{width:100%;max-width:30rem;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:14px;padding:36px 32px;text-align:center}

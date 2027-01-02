@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,15 +17,18 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 var (
 	// ErrPasskeysUnavailable is returned when the dashboard is not at a
 	// name a passkey can belong to.
-	ErrPasskeysUnavailable = errors.New("passkeys need the dashboard at a domain name over HTTPS; set slipd's --public-url")
+	ErrPasskeysUnavailable = errors.New("passkeys need the dashboard at a domain name over HTTPS; set dokd's --public-url")
 	// ErrBadPasskey is returned when a passkey did not prove who it is.
 	ErrBadPasskey = errors.New("that passkey did not work; try again")
+	// ErrPasskeyElsewhere is returned to a member whose passkeys were all made
+	// at another address of the dashboard.
+	ErrPasskeyElsewhere = errors.New("your passkey was made at another address of this dashboard, and works only there")
 	// ErrReauthRequired is returned for a change to passkeys in a session
 	// that did not sign in recently.
 	ErrReauthRequired = errors.New("sign in again to change passkeys: it must be within 15 minutes of signing in")
@@ -99,6 +103,23 @@ func PasskeysAvailable(base string) bool {
 	return err == nil
 }
 
+// madeAt reports whether a passkey was made at the host of base, the only one
+// where it works; known is false for one that does not say where.
+func madeAt(c webauthn.Credential, base string) (here, known bool) {
+	var made struct {
+		Origin string `json:"origin"`
+	}
+	if json.Unmarshal(c.Attestation.ClientDataJSON, &made) != nil {
+		return false, false
+	}
+	at, err := url.Parse(made.Origin)
+	u, berr := url.Parse(base)
+	if err != nil || berr != nil || at.Hostname() == "" {
+		return false, false
+	}
+	return strings.EqualFold(at.Hostname(), u.Hostname()), true
+}
+
 func relyingParty(base string) (*webauthn.WebAuthn, error) {
 	u, err := url.Parse(base)
 	if err != nil || u.Host == "" {
@@ -109,7 +130,7 @@ func relyingParty(base string) (*webauthn.WebAuthn, error) {
 	if net.ParseIP(host) != nil || !strings.Contains(host, ".") && !local || u.Scheme != "https" && !local {
 		return nil, ErrPasskeysUnavailable
 	}
-	return webauthn.New(&webauthn.Config{RPID: host, RPDisplayName: "Slipway", RPOrigins: []string{u.Scheme + "://" + u.Host}})
+	return webauthn.New(&webauthn.Config{RPID: host, RPDisplayName: "DokForge", RPOrigins: []string{u.Scheme + "://" + u.Host}})
 }
 
 // passkeyUser is a member as the WebAuthn library sees them.
@@ -221,11 +242,39 @@ func (s *Service) BeginSecondFactorPasskey(ctx context.Context, e *SecondFactorE
 	if err != nil {
 		return PasskeyChallenge{}, err
 	}
+	if len(pu.creds) > 0 {
+		pu.creds = slices.DeleteFunc(pu.creds, func(c webauthn.Credential) bool {
+			here, known := madeAt(c, base)
+			return known && !here
+		})
+		if len(pu.creds) == 0 {
+			return PasskeyChallenge{}, ErrPasskeyElsewhere
+		}
+	}
 	opts, data, err := rp.BeginLogin(pu, webauthn.WithUserVerification(protocol.VerificationPreferred))
 	if err != nil {
 		return PasskeyChallenge{}, err
 	}
 	return s.remember(passkeyFlow{kind: flowSecond, userID: u.ID, base: base, data: *data}, opts)
+}
+
+// PasskeyHome is the first of the dashboard's addresses at which the account
+// of a sign-in that stopped at e has a passkey, or "".
+func (s *Service) PasskeyHome(ctx context.Context, e *SecondFactorError, urls []string) string {
+	u, err := s.store.UserByID(ctx, e.userID)
+	if err != nil {
+		return ""
+	}
+	pu, err := s.passkeyUser(ctx, u)
+	if err != nil {
+		return ""
+	}
+	for _, at := range urls {
+		if slices.ContainsFunc(pu.creds, func(c webauthn.Credential) bool { here, _ := madeAt(c, at); return here }) {
+			return at
+		}
+	}
+	return ""
 }
 
 // LoginWithPasskey checks an email and password, then one of the

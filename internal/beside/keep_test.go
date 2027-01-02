@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 type keeperDocker struct {
@@ -28,6 +28,10 @@ func (k *keeperDocker) RemoveContainer(_ context.Context, id string) error {
 	return nil
 }
 
+func (k *keeperDocker) RemoveContainerVolumes(ctx context.Context, id string) error {
+	return k.RemoveContainer(ctx, id)
+}
+
 func container(id, state, volume string, labels map[string]string) docker.Container {
 	c := docker.Container{ID: id, State: state, Labels: labels, Mounts: make([]docker.Mounted, 1)}
 	c.Mounts[0].Type, c.Mounts[0].Name = "volume", volume
@@ -45,10 +49,10 @@ func (k *keeperDocker) held() []string {
 	return out
 }
 
-func TestVolumesOfStoppedServicesAreKept(t *testing.T) {
+func TestVolumesAreKept(t *testing.T) {
 	needed := true
-	d := &keeperDocker{volumes: []docker.Volume{{Name: "slipway-shop-db"}, {Name: "slipway-shop-web"}, {Name: "old-app-files"}, {Name: "slipway-shop-once"}}}
-	d.list = []docker.Container{container("web", "running", "slipway-shop-web", nil), container("once", "exited", "slipway-shop-once", nil)}
+	d := &keeperDocker{volumes: []docker.Volume{{Name: "dokforge-shop-db"}, {Name: "dokforge-shop-web"}, {Name: "old-app-files"}, {Name: "dokforge-shop-once"}}}
+	d.list = []docker.Container{container("web", "running", "dokforge-shop-web", nil), container("once", "exited", "dokforge-shop-once", nil)}
 	k := &Keeper{Docker: d, Needed: func() bool { return needed }, Log: slog.New(slog.DiscardHandler)}
 	pass := func(want ...string) {
 		t.Helper()
@@ -59,13 +63,35 @@ func TestVolumesOfStoppedServicesAreKept(t *testing.T) {
 			t.Errorf("held = %v, want %v", got, want)
 		}
 	}
-	pass("slipway-shop-db", "slipway-shop-once")
-	pass("slipway-shop-db", "slipway-shop-once")
-	// The database starts again, and the app stops.
-	d.list = append(d.list, container("db", "running", "slipway-shop-db", nil))
-	d.set("web", "exited")
-	pass("slipway-shop-once", "slipway-shop-web")
+	// Also of what runs: a deploy may stop it first, and has no time to wait.
+	all := []string{"dokforge-shop-db", "dokforge-shop-once", "dokforge-shop-web"}
+	pass(all...)
+	was := len(d.list)
+	pass(all...)
+	if len(d.list) != was {
+		t.Errorf("%d containers after the second pass, %d after the first", len(d.list), was)
+	}
+	// One that was stopped is made again, and one of a deleted volume goes.
+	for _, c := range d.list {
+		if c.Labels[docker.LabelKeeps] == "dokforge-shop-db" {
+			d.set(c.ID, "exited")
+		}
+	}
+	d.volumes = d.volumes[:3]
+	pass(all[0], all[2])
 	// The other platform is gone.
 	needed = false
 	pass()
+}
+
+// What was deleted would come back empty, and seem to be all there is.
+func TestSecureDoesNotMakeWhatIsGone(t *testing.T) {
+	d := &keeperDocker{volumes: []docker.Volume{{Name: "wiki_data"}}}
+	k := &Keeper{Docker: d, Theirs: func() ([]string, []string) { return nil, []string{"wiki_data", "shop_data"} }, Log: slog.New(slog.DiscardHandler)}
+	if err := k.Secure(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.held(); !slices.Equal(got, []string{"wiki_data"}) {
+		t.Errorf("held %v", got)
+	}
 }

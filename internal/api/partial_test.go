@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // A form that was open while somebody else changed the same thing sends only

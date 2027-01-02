@@ -12,18 +12,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/s3"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/s3"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestFileStorageInDocker runs file storage the way an agent does, with no
 // more than 256 MiB of memory, and keeps a file in it: with the bucket in the
 // path and in the host name, through a signed link, and after a restart. It
-// needs Docker, so it runs only with SLIPWAY_DOCKER_TESTS=1, as in CI.
+// needs Docker, so it runs only with DOKFORGE_DOCKER_TESTS=1, as in CI.
 func TestFileStorageInDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run file storage in Docker")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run file storage in Docker")
 	}
 	dc, err := docker.NewFromEnv()
 	if err != nil {
@@ -45,7 +45,7 @@ func TestFileStorageInDocker(t *testing.T) {
 	const host = "files.shop.internal"
 	svc.Resolved = map[string]string{}
 	for k, v := range spec.Env {
-		v = strings.ReplaceAll(v, "${{files.SLIPWAY_PRIVATE_HOST}}", host)
+		v = strings.ReplaceAll(v, "${{files.DOKFORGE_PRIVATE_HOST}}", host)
 		if !strings.Contains(v, "${{") {
 			svc.Resolved[k] = v
 		}
@@ -55,7 +55,7 @@ func TestFileStorageInDocker(t *testing.T) {
 	}
 	w := svc.Workload()
 
-	const name = "slipway-files-test"
+	const name = "dokforge-files-test"
 	if err := dc.PullImage(ctx, w.Image); err != nil {
 		t.Fatal(err)
 	}

@@ -28,14 +28,14 @@ have gone back to a version from before, and turned it off without a word.
 
 **Changing servers goes through a move.** Pinning a service elsewhere tells two servers at
 once, and neither waits for the other. That is refused with this setting, as it already is
-for a service with files. `slip move` waits until the old server has stopped it.
+for a service with files. `dok move` waits until the old server has stopped it.
 
 **An older agent refuses it.** It would leave the setting out and run two. So the agent
-says that it knows the setting, and slipd gives an agent that does not say so no version
+says that it knows the setting, and dokd gives an agent that does not say so no version
 that has it. The deploy fails and says which server to upgrade.
 
-It can be set in the dashboard, with `slip run --stop-first`, over the API, with
-`stop_first` in `slipway.toml`, and with `deploy.update_config.order` in a Compose file.
+It can be set in the dashboard, with `dok run --stop-first`, over the API, with
+`stop_first` in `dokforge.toml`, and with `deploy.update_config.order` in a Compose file.
 Moving in from Dokploy reads its update order.
 
 ## Consequences

@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Telegram alert channels send through a bot's sendMessage. See
@@ -59,7 +59,7 @@ func (cp *ControlPlane) telegramText(a state.Alert) string {
 	}
 	out += "\n<i>" + alertTime(a).Format(alertTimeFormat) + "</i>"
 	if link := cp.alertLink(a); link != "" {
-		out += "\n<a href=\"" + html.EscapeString(link) + "\">Open in Slipway</a>"
+		out += "\n<a href=\"" + html.EscapeString(link) + "\">Open in DokForge</a>"
 	}
 	return out
 }
@@ -82,7 +82,7 @@ func (cp *ControlPlane) sendTelegram(ctx context.Context, c state.AlertChannel, 
 		return errors.New("could not make the request to Telegram")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Slipway-Alerts/1")
+	req.Header.Set("User-Agent", "DokForge-Alerts/1")
 	resp, err := cp.alertClient().Do(req)
 	if err != nil {
 		// The URL holds the bot's token: say what went wrong without it.

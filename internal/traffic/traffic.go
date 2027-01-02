@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Bounds are the upper ends of the response time buckets, in milliseconds.
-// Servers and slipd of different versions add up each other's counts, so
+// Servers and dokd of different versions add up each other's counts, so
 // these never change.
 var Bounds = [...]float64{1, 2, 5, 10, 20, 35, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 10_000, 30_000}
 
@@ -113,7 +113,7 @@ func (c Counts) Proto() *agentv1.RequestCounts {
 		ServerErrors: c.ServerErrors, Bytes: c.Bytes, Latency: append([]uint64(nil), c.Latency[:last]...)}
 }
 
-// The most slipd takes a server's word for, so that sums stay within what
+// The most dokd takes a server's word for, so that sums stay within what
 // Postgres stores.
 const (
 	maxCount = 1e9
@@ -131,7 +131,7 @@ func FromProto(p *agentv1.RequestCounts) Counts {
 	return c
 }
 
-// maxAge is how old a request may be to be counted: slipd takes no older
+// maxAge is how old a request may be to be counted: dokd takes no older
 // minutes.
 const maxAge = 2 * time.Hour
 

@@ -1,4 +1,4 @@
-// Package desiredstate signs and verifies the desired-state documents slipd
+// Package desiredstate signs and verifies the desired-state documents dokd
 // sends to nodes. See docs/adr/0002-agent-enrollment-and-desired-state.md.
 package desiredstate
 
@@ -13,14 +13,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/pki"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/pki"
 )
 
 // signingContext is prepended to the payload before signing, so a desired
 // state signature can never be valid for any other kind of message.
-const signingContext = "slipway.desired-state.v1\x00"
+const signingContext = "dokforge.desired-state.v1\x00"
 
 // ErrBadSignature is returned when a document's signature does not verify.
 var ErrBadSignature = errors.New("desired state signature does not verify")

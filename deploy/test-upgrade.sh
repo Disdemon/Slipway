@@ -5,23 +5,35 @@
 # the app is probed ten times a second; then check that nothing was lost, that
 # no app was restarted, that a server still on the old version goes on
 # working, and that it can follow. At last this code upgrades itself, and is cut
-# off as by a reboot. NEXT holds slipd and slip-agent of this code, with a
+# off as by a reboot. NEXT holds dokd and dok-agent of this code, with a
 # version newer than any release, and SHA256SUMS; NEXT-later holds the same with
-# a still newer version, and without it that last part is left out. Needs root,
-# Docker, jq, WireGuard in the kernel, and free ports 80, 443 and 7443.
+# a still newer version, and without it that last part is left out. Until there
+# is a release of DokForge, NEXT-first stands in for it: this code, as the
+# release it will be, so that nobody is left with one that cannot upgrade
+# itself. Needs root, Docker, jq, WireGuard in the kernel, and free ports 80, 443
+# and 7443.
 # Usage: sudo deploy/test-upgrade.sh NEXT [vX.Y.Z]
 set -eu
 next="$(realpath "${1:?usage: test-upgrade.sh NEXT [vX.Y.Z]}")"
-releases="https://github.com/Disdemon/Slipway/releases"
+releases="https://github.com/${GITHUB_REPOSITORY:-Disdemon/DokForge}/releases"
 from="${2:-}"
 if [ -z "$from" ]; then
 	from="$(curl -fsSL -o /dev/null -w '%{url_effective}' "$releases/latest")"
 	from="${from##*/}"
 fi
+case "$from" in
+# Called Slipway then. Nobody had it installed, so nothing upgrades from it.
+v0.[0-5].*)
+	first="$next-first"
+	[ -d "$first" ] || { echo "there is no release of DokForge yet to upgrade, and no $first to stand in for it" >&2; exit 1; }
+	from="$("$first/dokd-linux-amd64" -version | awk '{ print $2 }')"
+	;;
+*) first="" ;;
+esac
 # How long the app may be away, in milliseconds. A release with another
 # version of Caddy replaces the edge proxy, which holds ports 80 and 443.
 most_away=5000
-domain="slipway.localhost"
+domain="dokforge.localhost"
 jar="$(mktemp)"
 old="$(mktemp -d)"
 shm="$(mktemp -d /dev/shm/upgrade.XXXXXX)"
@@ -37,16 +49,16 @@ log() { printf '%s %s\n' "$(date +%T)" "$*"; }
 fail() {
 	echo "FAIL: $*" >&2
 	report >&2 || true
-	/usr/local/bin/slipd upgrade status >&2 || true
-	journalctl -u slipd-upgrade -u slipd -u slip-agent --no-pager -n 160 >&2 || true
+	/usr/local/bin/dokd upgrade status >&2 || true
+	journalctl -u dokd-upgrade -u dokd -u dok-agent --no-pager -n 160 >&2 || true
 	docker ps -a >&2 || true
-	docker exec node2 tail -n 60 /var/log/slip-agent.log >&2 || true
+	docker exec node2 tail -n 60 /var/log/dok-agent.log >&2 || true
 	exit 1
 }
 # api METHOD PATH [BODY]: a request to the dashboard through the edge proxy.
 api() {
 	if ! api_answer="$(curl --fail-with-body -sS -k -m 30 --resolve "$domain:443:127.0.0.1" -b "$jar" -c "$jar" \
-			-H "X-Slipway-Request: 1" -H "Content-Type: application/json" \
+			-H "X-Dokforge-Request: 1" -H "Content-Type: application/json" \
 			-X "$1" "https://$domain$2" ${3:+--data "$3"})"; then
 		printf '%s\n' "$api_answer" >&2 # why
 		return 1
@@ -69,9 +81,9 @@ running_version() { curl -fsS -m 5 http://127.0.0.1:7070/api/v1/version | jq -r 
 # deployed SERVICE: it runs in its newest version, and its deploy is over.
 deployed() { api GET "/api/v1/projects/shop/services/$1" | jq -e '.status.state == "running" and .status.current and .deploy.status == "succeeded"'; }
 # container WORKLOAD: its containers on this server; on_node2 COMMAND: there.
-container() { docker ps -q --no-trunc --filter "label=slipway.workload=$1"; }
+container() { docker ps -q --no-trunc --filter "label=dokforge.workload=$1"; }
 on_node2() { docker exec node2 "$@"; }
-far_container() { on_node2 docker ps -q --no-trunc --filter label=slipway.workload=shop-far; }
+far_container() { on_node2 docker ps -q --no-trunc --filter label=dokforge.workload=shop-far; }
 inside() { # WORKLOAD COMMAND...
 	c="$(container "$1" | head -n 1)"
 	shift
@@ -105,27 +117,33 @@ report() {
 	grep -v ' ok$' "$shm/probe" | head -n 10
 }
 
-log "--- install $from from GitHub"
-curl -fsSL -o "$old/install.sh" "$releases/download/$from/install.sh" || fail "download $from's installer"
 edge="$(sh deploy/test-address.sh)"
-# shellcheck disable=SC2086 # none, or two arguments
-sh "$old/install.sh" --version "$from" --domain "$domain" $edge || fail "install $from"
-[ "$(running_version)" = "$from" ] || fail "slipd runs $(running_version), not $from"
-cp /usr/local/bin/slip-agent "$old/slip-agent"
-code="$(cat /var/lib/slipd/setup-code)" || fail "no setup code file"
+if [ -n "$first" ]; then
+	log "--- install $from, which is this code"
+	# shellcheck disable=SC2086 # none, or two arguments
+	sh deploy/install.sh --binaries "$first" --unsigned --domain "$domain" $edge || fail "install $from"
+else
+	log "--- install $from from GitHub"
+	curl -fsSL -o "$old/install.sh" "$releases/download/$from/install.sh" || fail "download $from's installer"
+	# shellcheck disable=SC2086 # none, or two arguments
+	sh "$old/install.sh" --version "$from" --domain "$domain" $edge || fail "install $from"
+fi
+[ "$(running_version)" = "$from" ] || fail "dokd runs $(running_version), not $from"
+cp /usr/local/bin/dok-agent "$old/dok-agent"
+code="$(cat /var/lib/dokd/setup-code)" || fail "no setup code file"
 api POST /api/v1/auth/setup "{\"code\":\"$code\",\"email\":\"ci@example.com\",\"password\":\"correct-horse-battery\"}" >/dev/null || fail "setup"
 
 log "--- a second server"
 modprobe wireguard || fail "no WireGuard in this kernel"
-echo "SLIP_AGENT_MESH_ENDPOINT=172.17.0.1:51820" >>/etc/slipway/slip-agent.env
-systemctl restart slip-agent
+echo "DOK_AGENT_MESH_ENDPOINT=172.17.0.1:51820" >>/etc/dokforge/dok-agent.env
+systemctl restart dok-agent
 docker run -d --privileged --name node2 --hostname node2 -v "$old:/old:ro" -v "$next:/next:ro" docker:dind >/dev/null
 retry 60 "node2's Docker never started" on_node2 docker info
 on_node2 apk add --no-cache iproute2 util-linux-misc >/dev/null || fail "install iproute2 and nsenter on node2"
 token="$(api POST /api/v1/join-tokens '{}' | jq -r .token)"
-on_node2 /old/slip-agent join --server 172.17.0.1:7443 --token "$token" --data-dir /var/lib/slip-agent >/dev/null || fail "node2 did not join"
-start_agent2() { docker exec -d node2 sh -c "$1 run --data-dir /var/lib/slip-agent >>/var/log/slip-agent.log 2>&1"; }
-start_agent2 /old/slip-agent
+on_node2 /old/dok-agent join --server 172.17.0.1:7443 --token "$token" --data-dir /var/lib/dok-agent >/dev/null || fail "node2 did not join"
+start_agent2() { docker exec -d node2 sh -c "$1 run --data-dir /var/lib/dok-agent >>/var/log/dok-agent.log 2>&1"; }
+start_agent2 /old/dok-agent
 connected() { [ "$(api GET /api/v1/nodes | jq '[.nodes[] | select(.connected)] | length')" = 2 ]; }
 retry 30 "the two servers never connected" connected
 node1="$(api GET /api/v1/nodes | jq -r '.nodes[] | select(.hostname != "node2") | .id')"
@@ -135,7 +153,7 @@ log "--- an app with a folder and a secret, databases, and an app on the other s
 api POST /api/v1/projects '{"name":"shop"}' >/dev/null || fail "create project shop"
 api PUT /api/v1/projects/shop/services/ledger "{\"database\":{\"engine\":\"postgres\"},\"pinned_node\":\"$node1\"}" >/dev/null || fail "create shop/ledger"
 # One of them open to the internet: how a public database is run is made anew
-# each time slipd starts, so a change there would restart it.
+# each time dokd starts, so a change there would restart it.
 api PUT /api/v1/projects/shop/services/docs "{\"database\":{\"engine\":\"mongodb\"},\"pinned_node\":\"$node1\"}" >/dev/null || fail "create shop/docs"
 api PUT /api/v1/projects/shop/services/notes "{\"database\":{\"engine\":\"mongodb\"},\"pinned_node\":\"$node1\"}" >/dev/null || fail "create shop/notes"
 api PUT /api/v1/projects/shop/services/notes/public '{"enabled":true,"allow":["127.0.0.1/32"]}' >/dev/null || fail "open shop/notes to the internet"
@@ -164,13 +182,13 @@ log "--- upgrade $from"
 probe &
 sleep 5
 [ "$(away)" = 0 ] || fail "the app failed requests before the upgrade"
-/usr/local/bin/slipd upgrade --binaries "$next" --unsigned || fail "$from could not upgrade itself"
-to="$("$next/slipd-linux-amd64" -version | awk '{ print $2 }')"
-[ "$(running_version)" = "$to" ] || fail "slipd runs $(running_version), not $to"
-/usr/local/bin/slip-agent version | grep -q "$to" || fail "this server's agent was not upgraded"
+/usr/local/bin/dokd upgrade --binaries "$next" --unsigned || fail "$from could not upgrade itself"
+to="$("$next/dokd-linux-amd64" -version | awk '{ print $2 }')"
+[ "$(running_version)" = "$to" ] || fail "dokd runs $(running_version), not $to"
+/usr/local/bin/dok-agent version | grep -q "$to" || fail "this server's agent was not upgraded"
 # The new agent replaces the edge proxy only once it has the new image.
 caddy="$(sed -n 's/.*DefaultProxyImage *= "\(.*\)"/\1/p' internal/reconcile/proxy.go)"
-new_proxy() { [ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' slipway-proxy)" = "$caddy true" ]; }
+new_proxy() { [ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' dokforge-proxy)" = "$caddy true" ]; }
 retry 90 "the edge proxy is not $caddy" new_proxy
 retry 30 "web.localhost is not served by the new proxy" serves "kept through"
 retry 30 "the two servers did not come back" connected
@@ -207,9 +225,9 @@ retry 60 "shop/far never finished its deploy" deployed far
 
 log "--- the other server follows"
 far="$(far_container)"
-on_node2 pkill -f 'slip-agent run' || fail "stop node2's agent"
+on_node2 pkill -f 'dok-agent run' || fail "stop node2's agent"
 sleep 2
-start_agent2 /next/slip-agent-linux-amd64
+start_agent2 /next/dok-agent-linux-amd64
 followed() { api GET /api/v1/nodes | jq -e --arg v "$to" '.nodes[] | select(.hostname == "node2") | .connected and .agent_version == $v'; }
 retry 60 "node2 never connected with the new agent" followed
 sleep 15
@@ -223,9 +241,9 @@ if [ ! -d "$later" ]; then
 	exit 0
 fi
 log "--- upgrades that are cut off"
-last="$("$later/slipd-linux-amd64" -version | awk '{ print $2 }')"
-work=/var/lib/slipd/upgrade
-saving() { [ "$(jq -r .step "$work/status.json")" = "Saving slipd's database" ]; }
+last="$("$later/dokd-linux-amd64" -version | awk '{ print $2 }')"
+work=/var/lib/dokd/upgrade
+saving() { [ "$(jq -r .step "$work/status.json")" = "Saving dokd's database" ]; }
 at_step() { [ "$(jq -r .step "$work/plan.json")" = "$1" ]; }
 # reboot_when FOLDER COMMAND...: upgrades to what the folder holds, and when the
 # command says so, kills everything at once, as a power cut does. Then it starts
@@ -233,7 +251,7 @@ at_step() { [ "$(jq -r .step "$work/plan.json")" = "$1" ]; }
 reboot_when() {
 	folder="$1"
 	shift
-	/usr/local/bin/slipd upgrade --binaries "$folder" --unsigned --skip-backup >/dev/null 2>&1 &
+	/usr/local/bin/dokd upgrade --binaries "$folder" --unsigned --skip-backup >/dev/null 2>&1 &
 	following=$!
 	i=0
 	until "$@" 2>/dev/null; do
@@ -241,23 +259,23 @@ reboot_when() {
 		[ "$i" -lt 6000 ] || fail "the upgrade never came to: $*"
 		sleep 0.05
 	done
-	systemctl kill -s KILL slipd-upgrade slipd 2>/dev/null || true
-	systemctl stop slipd-upgrade slipd
-	docker rm -f slipway-upgrade >/dev/null 2>&1 || true
+	systemctl kill -s KILL dokd-upgrade dokd 2>/dev/null || true
+	systemctl stop dokd-upgrade dokd
+	docker rm -f dokforge-upgrade >/dev/null 2>&1 || true
 	kill "$following" 2>/dev/null || true
 	wait "$following" || true
 	log "cut off at: $(jq -c '[.step, .reason]' "$work/plan.json") $(jq -r .step "$work/status.json")"
-	systemctl is-enabled --quiet slipd-upgrade || fail "the upgrade would not go on after a reboot"
-	systemctl start --no-block slipd slipd-upgrade
+	systemctl is-enabled --quiet dokd-upgrade || fail "the upgrade would not go on after a reboot"
+	systemctl start --no-block dokd dokd-upgrade
 }
 settled() { jq -e '.state | IN("done", "servers_stopped", "rolled_back", "failed")' "$work/status.json" && [ ! -e "$work/plan.json" ]; }
-# ends VERSION STATE: the upgrade ends with that slipd, and all is there.
+# ends VERSION STATE: the upgrade ends with that dokd, and all is there.
 ends() {
 	retry 200 "the upgrade that was cut off never ended" settled
-	[ "$(running_version)" = "$1" ] || fail "slipd runs $(running_version), not $1"
+	[ "$(running_version)" = "$1" ] || fail "dokd runs $(running_version), not $1"
 	jq -e --arg s "$2" '.state == $s' "$work/status.json" >/dev/null || fail "the upgrade ended as $(jq -c . "$work/status.json"), not $2"
 	# It goes a moment after the plan, and nobody waited for the command here.
-	retry 15 "the unit of the upgrade was left" test ! -e /etc/systemd/system/slipd-upgrade.service
+	retry 15 "the unit of the upgrade was left" test ! -e /etc/systemd/system/dokd-upgrade.service
 	retry 30 "the dashboard is not served" api GET /healthz
 	api GET /api/v1/projects/shop/services/web >/dev/null || fail "shop/web is gone, or signed out"
 	api GET /api/v1/audit/verify | jq -e .ok >/dev/null || fail "the audit log does not check out"
@@ -267,27 +285,27 @@ log "--- while the database is saved"
 reboot_when "$later" saving
 ends "$last" "done"
 log "--- and undone by hand"
-/usr/local/bin/slipd upgrade undo && fail "slipd upgrade undo did not ask"
-/usr/local/bin/slipd upgrade undo --yes || fail "slipd upgrade undo"
+/usr/local/bin/dokd upgrade undo && fail "dokd upgrade undo did not ask"
+/usr/local/bin/dokd upgrade undo --yes || fail "dokd upgrade undo"
 ends "$to" rolled_back
-log "--- while the new slipd is checked"
+log "--- while the new dokd is checked"
 reboot_when "$later" at_step check
 ends "$last" "done"
 log "--- while a broken one is taken back"
 broken="$(mktemp -d)"
-cat >"$broken/slipd-linux-amd64" <<'SCRIPT'
+cat >"$broken/dokd-linux-amd64" <<'SCRIPT'
 #!/bin/sh
-if [ "${1:-}" = "-version" ]; then echo "slipd v99.0.9-broken (commit test, built now)"; exit 0; fi
+if [ "${1:-}" = "-version" ]; then echo "dokd v99.0.9-broken (commit test, built now)"; exit 0; fi
 [ $# -eq 0 ] || exit 1
-docker exec slipway-postgres psql -q -U slipway -d slipway -c "CREATE TABLE IF NOT EXISTS upgrade_canary (x int)" >/dev/null 2>&1
+docker exec dokforge-postgres psql -q -U dokforge -d dokforge -c "CREATE TABLE IF NOT EXISTS upgrade_canary (x int)" >/dev/null 2>&1
 exit 1
 SCRIPT
-chmod +x "$broken/slipd-linux-amd64"
+chmod +x "$broken/dokd-linux-amd64"
 (cd "$broken" && sha256sum -- * >SHA256SUMS)
 reboot_when "$broken" at_step undo
 ends "$last" rolled_back
 rm -rf "$broken"
-docker exec slipway-postgres psql -q -U slipway -d slipway -c "SELECT 1 FROM upgrade_canary" >/dev/null 2>&1 && fail "what the broken release did to the database was kept"
+docker exec dokforge-postgres psql -q -U dokforge -d dokforge -c "SELECT 1 FROM upgrade_canary" >/dev/null 2>&1 && fail "what the broken release did to the database was kept"
 changed() { api PUT /api/v1/projects/shop/services/web/env '{"env":{"ADDED":"last"}}' && inside shop-web printenv ADDED | grep -qx last; }
 retry 90 "after the rollback a change no longer reaches the server" changed
 log "PASS"

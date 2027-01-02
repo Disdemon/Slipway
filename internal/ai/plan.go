@@ -9,7 +9,7 @@ import (
 )
 
 // Plans: after a diagnosis, the model proposes the actions that would fix
-// what it found, as calls to typed tools. Slipway checks each call against
+// what it found, as calls to typed tools. DokForge checks each call against
 // the tools and the environment, then runs it when a policy allows it or
 // a person approves. See docs/adr/0039-ai-actions.md.
 
@@ -157,8 +157,8 @@ func (s Step) Check() error {
 		if !envKeyRe.MatchString(s.Key) {
 			return fmt.Errorf("%q is not a variable name", s.Key)
 		}
-		if strings.HasPrefix(s.Key, "SLIPWAY_") {
-			return errors.New("variables starting SLIPWAY_ are set by Slipway")
+		if strings.HasPrefix(s.Key, "DOKFORGE_") {
+			return errors.New("variables starting DOKFORGE_ are set by DokForge")
 		}
 		if len(s.Value) > 4096 || strings.ContainsRune(s.Value, 0) {
 			return errors.New("the value is too long")
@@ -220,7 +220,7 @@ func PlanSchema() json.RawMessage {
 // PlanSystemPrompt tells the model how to turn a diagnosis into a plan.
 func PlanSystemPrompt() string {
 	var b strings.Builder
-	b.WriteString(`You turn a diagnosis of a service that Slipway runs into a plan of actions Slipway can take to fix it. Slipway checks every step, and a person or a policy the team wrote approves it before it runs.
+	b.WriteString(`You turn a diagnosis of a service that DokForge runs into a plan of actions DokForge can take to fix it. DokForge checks every step, and a person or a policy the team wrote approves it before it runs.
 
 The only actions are these tools; each can be undone:
 `)

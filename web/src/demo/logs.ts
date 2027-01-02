@@ -108,7 +108,7 @@ export function visit(s: Service, n: number) {
   return { at, method, path, status, ms: broke ? 10_010 + Math.round(took * 60) : Math.round(ms * slow * (0.6 + 1.6 * took) * (took > 0.97 ? 3 + 220 * (took - 0.97) : 1)) }
 }
 
-// visits are the lines Slipway's proxy writes about a service's visitors.
+// visits are the lines DokForge's proxy writes about a service's visitors.
 function* visits(s: Service, from: number, to: number, skip = 1): Generator<LogLine> {
   const l = loads.get(key(s))
   if (!l?.requests || !s.domains.length) return

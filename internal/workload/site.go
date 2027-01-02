@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Site says that the workload is a website made of files only: its image is
@@ -21,7 +21,7 @@ type Site struct {
 	// Assets is the folder, below the site's, whose files never change under
 	// the same name. Empty means the one the build found, if any.
 	Assets string `json:"assets,omitempty"`
-	// Found is what the build of the image said about it. Slipway fills it
+	// Found is what the build of the image said about it. DokForge fills it
 	// in.
 	Found *FoundSite `json:"found,omitempty"`
 }

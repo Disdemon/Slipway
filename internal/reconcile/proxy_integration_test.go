@@ -23,18 +23,18 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/proxy"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestProxyAgainstRealDocker runs a real Caddy in front of a real web server
 // and fetches a page through it over HTTPS. It runs when
-// SLIPWAY_DOCKER_TESTS=1, as CI sets; it pulls busybox and caddy.
+// DOKFORGE_DOCKER_TESTS=1, as CI sets; it pulls busybox and caddy.
 func TestProxyAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -50,7 +50,7 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
 	nodeID := "test-" + suffix
-	network := "slipway-test-" + suffix
+	network := "dokforge-test-" + suffix
 	dir := t.TempDir() // before the cleanup below, so it is removed after it
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -75,7 +75,7 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 	desired := Desired{Known: true, Generation: 1, Workloads: []workload.Spec{{
 		Name:    app,
 		Image:   "busybox:1.37",
-		Command: []string{"sh", "-c", "mkdir -p /www && echo hello-slipway > /www/index.html && exec httpd -f -p 8080 -h /www"},
+		Command: []string{"sh", "-c", "mkdir -p /www && echo hello-dokforge > /www/index.html && exec httpd -f -p 8080 -h /www"},
 	}}}
 	route := func(domains ...string) {
 		desired.Routes = nil
@@ -90,7 +90,7 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 	var status *agentv1.ProxyStatus
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
-		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: dir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: httpPort, HTTPSPort: httpsPort,
 		OnStatus: func(st *agentv1.ProxyStatus) { status = st },
 		Log:      log, PullTimeout: 2 * time.Minute,
@@ -165,7 +165,7 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 // serves the test page; the certificate may take a moment.
 func expectPage(ctx context.Context, t *testing.T, port int, domain string) {
 	t.Helper()
-	expectBody(ctx, t, port, domain, "hello-slipway")
+	expectBody(ctx, t, port, domain, "hello-dokforge")
 }
 
 // edgeClient talks HTTPS to the proxy on port, whatever the URL's host.
@@ -251,10 +251,10 @@ func ids(cs []docker.Container) []string {
 // established). maxReset allows for that; without the setting CI counts more.
 // A switch still may not lose one.
 //
-// It runs when SLIPWAY_DOCKER_TESTS=1, as CI sets.
+// It runs when DOKFORGE_DOCKER_TESTS=1, as CI sets.
 func TestProxyReloadKeepsConnections(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -270,7 +270,7 @@ func TestProxyReloadKeepsConnections(t *testing.T) {
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
 	nodeID := "test-" + suffix
-	network := "slipway-test-" + suffix
+	network := "dokforge-test-" + suffix
 	dir := t.TempDir()
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -320,7 +320,7 @@ chmod +x /www/cgi-bin/slow && exec httpd -f -p 8080 -h /www`}}
 	httpsPort := freePort(t)
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
-		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: dir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: httpsPort,
 		Serving: func(name string) string {
 			if name == blue && greenServes.Load() {
@@ -526,8 +526,19 @@ func hammerReloads(t *testing.T, targets map[string]string, sni string, changes 
 // edgeAttempt opens a connection to addr, makes a TLS handshake for sni
 // offering proto, and one request for path on it, and says which step
 // failed. Over HTTP/2 it uses Go's client, which retries a request the
-// server refused unanswered, as browsers and curl do.
+// server refused unanswered, as browsers and curl do. They also connect again
+// when a new connection closes before they sent a request on it, which an old
+// server does to one that arrives as it stops; Go's client gives up then, so
+// this connects again for it, once.
 func edgeAttempt(addr, sni, proto, path string) (string, error) {
+	phase, err := edgeTry(addr, sni, proto, path)
+	if err != nil && strings.Contains(err.Error(), "http2: client conn could not be established") {
+		return edgeTry(addr, sni, proto, path)
+	}
+	return phase, err
+}
+
+func edgeTry(addr, sni, proto, path string) (string, error) {
 	dial := func(ctx context.Context, network, _ string) (net.Conn, error) {
 		d := net.Dialer{Timeout: 5 * time.Second}
 		return d.DialContext(ctx, network, addr)
@@ -577,4 +588,80 @@ func edgeAttempt(addr, sni, proto, path string) (string, error) {
 		return "status", fmt.Errorf("%s", resp.Status)
 	}
 	return "", nil
+}
+
+// cleaned is a Docker that somebody cleans up just before a container starts:
+// the network that nothing is on yet goes.
+type cleaned struct {
+	*docker.Client
+	network string
+	times   int
+}
+
+func (c *cleaned) StartContainer(ctx context.Context, id string) error {
+	if c.times > 0 {
+		c.times--
+		if err := c.RemoveNetwork(ctx, c.network); err != nil {
+			return fmt.Errorf("the clean-up: %w", err)
+		}
+	}
+	return c.Client.StartContainer(ctx, id)
+}
+
+// A clean-up that deletes the proxy's network while nothing is on it does not
+// keep the proxy from starting: neither a new one, nor one that was stopped.
+func TestProxyStartsDuringARealCleanUp(t *testing.T) {
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
+	}
+	client, err := docker.NewFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	suffix := hex.EncodeToString(b)
+	rt := &cleaned{Client: client, network: "dokforge-test-" + suffix, times: 1}
+	p := &Proxy{
+		Runtime: rt, NodeID: "test-" + suffix, Desired: func() Desired { return Desired{Known: true, Generation: 1} },
+		Dir: t.TempDir(), Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: rt.network,
+		HTTPPort: freePort(t), HTTPSPort: freePort(t), PullTimeout: 2 * time.Minute,
+		OnStatus: func(*agentv1.ProxyStatus) {}, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+	}
+	proxies := func() []docker.Container {
+		t.Helper()
+		cs, err := client.ListContainers(context.Background(), map[string]string{LabelProxy: p.NodeID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cs
+	}
+	t.Cleanup(func() {
+		for _, c := range proxies() {
+			_ = client.RemoveContainer(context.Background(), c.ID)
+		}
+		_ = client.RemoveNetwork(context.Background(), rt.network)
+		_ = client.RemoveVolume(context.Background(), p.Volume)
+	})
+	runs := func(when string) docker.Container {
+		t.Helper()
+		if err := p.Reconcile(ctx); err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		cs := proxies()
+		if len(cs) != 1 || !cs[0].Running() || rt.times != 0 {
+			t.Fatalf("%s: %v, and %d clean-ups to come", when, cs, rt.times)
+		}
+		return cs[0]
+	}
+	first := runs("as it is made")
+	if err := client.StopContainer(ctx, first.ID, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	rt.times = 1
+	if again := runs("as it is started again"); again.ID == first.ID {
+		t.Error("it runs without its network")
+	}
 }

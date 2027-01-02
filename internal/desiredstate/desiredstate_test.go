@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 func newKey(t *testing.T) ed25519.PrivateKey {

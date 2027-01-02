@@ -5,14 +5,14 @@
 
 ## Context
 
-Slices 1 to 5 gave Slipway servers, services, domains, safe deploys and
-builds from git, all driven by the `slip` CLI. The spec's first core system is
+Slices 1 to 5 gave DokForge servers, services, domains, safe deploys and
+builds from git, all driven by the `dok` CLI. The spec's first core system is
 the Control Center: an overview of every server, project, service and domain
 with live status, a page per service with its history, and a ⌘K palette. Its
 acceptance test: from login, find any resource in under three keystrokes and
 see why a service is unhealthy without leaving its page.
 
-Until now the HTTP API had no authentication, so slipd kept it on loopback. A
+Until now the HTTP API had no authentication, so dokd kept it on loopback. A
 dashboard is only useful if people can reach it, so this slice adds sign-in.
 The choices made with the user:
 
@@ -20,9 +20,9 @@ The choices made with the user:
   later, but the tables are shaped for them.
 - **See and operate.** The dashboard shows everything and can redeploy, roll
   back, build and edit environment variables. Creating services stays in
-  `slip run` for now.
+  `dok run` for now.
 - **Server-sent events** carry live status, to the dashboard and to
-  `slip ps --watch`.
+  `dok ps --watch`.
 
 ## Decision
 
@@ -33,14 +33,14 @@ role for now is `owner`, which can do everything.
 
 There are two ways to make the first account, both only while there is none:
 
-- `slipd admin create --email you@example.com` on the control plane's host,
+- `dokd admin create --email you@example.com` on the control plane's host,
   which reads the password from the terminal or standard input.
-- The dashboard's setup page, which asks for a **setup code**. slipd makes a new
+- The dashboard's setup page, which asks for a **setup code**. dokd makes a new
   random code each time it starts without an account and prints it to its log
-  only. Whoever can read slipd's log can claim the server; whoever can merely
+  only. Whoever can read dokd's log can claim the server; whoever can merely
   reach the page cannot.
 
-`slipd admin password --email ...` resets a password from the host, for a
+`dokd admin password --email ...` resets a password from the host, for a
 locked-out owner, and ends that user's sessions and tokens.
 
 Passwords are hashed with argon2id (64 MiB, 3 passes, 4 lanes, 16-byte salt)
@@ -50,7 +50,7 @@ at least 12 characters. Failed sign-ins are limited per address and per email
 
 ### Sessions (the dashboard)
 
-Signing in sets `slipway_session`: 32 random bytes, `HttpOnly`,
+Signing in sets `dokforge_session`: 32 random bytes, `HttpOnly`,
 `SameSite=Strict`, `Path=/`, and `Secure` when the request came over HTTPS
 (directly, or through a proxy that says so in `X-Forwarded-Proto`). Postgres
 stores only the SHA-256 of the cookie value. A session lasts 30 days, and ends
@@ -59,29 +59,29 @@ after 7 days unused.
 Requests that change something (any method but GET, HEAD and OPTIONS) with a
 session cookie must also:
 
-- carry `X-Slipway-Request: 1`. A browser sends a custom header cross-site
-  only after a CORS preflight, which slipd never approves, and
-- if they carry `Origin`, name slipd's own host.
+- carry `X-Dokforge-Request: 1`. A browser sends a custom header cross-site
+  only after a CORS preflight, which dokd never approves, and
+- if they carry `Origin`, name dokd's own host.
 
 Together with `SameSite=Strict` this stops cross-site request forgery without
 a token to keep in step.
 
 ### API tokens (the CLI and automation)
 
-`slip login` asks for the email and password and exchanges them for an API
+`dok login` asks for the email and password and exchanges them for an API
 token (`POST /api/v1/auth/tokens`), saved with the server's URL in
-`slip`'s config file (mode 0600). Requests carry it as
-`Authorization: Bearer slp_...`. Tokens are 32 random bytes, stored as their
-SHA-256, shown once, and listed and revoked with `slip tokens` or in the
-dashboard. A token acts as the user who made it. `SLIP_TOKEN` overrides the
+`dok`'s config file (mode 0600). Requests carry it as
+`Authorization: Bearer dok_...`. Tokens are 32 random bytes, stored as their
+SHA-256, shown once, and listed and revoked with `dok tokens` or in the
+dashboard. A token acts as the user who made it. `DOK_TOKEN` overrides the
 saved token, for CI.
 
 Every `/api/v1` route needs a session or a token, except `version`, the
 sign-in, setup and session routes. The GitHub webhook route keeps its HMAC
 check instead.
 
-With sign-in in place slipd may listen on any address. Passwords and tokens
-must not cross a network in the clear, so slipd takes `--tls-cert` and
+With sign-in in place dokd may listen on any address. Passwords and tokens
+must not cross a network in the clear, so dokd takes `--tls-cert` and
 `--tls-key`, or runs behind a proxy that terminates HTTPS. It logs a warning
 when it listens beyond loopback without either.
 
@@ -98,7 +98,7 @@ data: {"kind":"service","project":"shop","service":"web"}
 Kinds are `node`, `project`, `service`, `deploy` and `build`. The client
 fetches what it shows again. This keeps one source of truth, the REST
 API, and makes a missed event harmless: on reconnect the client fetches
-everything. slipd sends a comment every 25 seconds so proxies keep the
+everything. dokd sends a comment every 25 seconds so proxies keep the
 stream open, and merges a burst of changes to one service into one event
 within 200 ms.
 
@@ -121,22 +121,22 @@ whole spec back:
   restart. A service built from git redeploys its current image; building again
   is `POST .../builds`.
 
-The CLI gets `slip env`, `slip env set` and `slip env unset`, and
-`slip redeploy`.
+The CLI gets `dok env`, `dok env set` and `dok env unset`, and
+`dok redeploy`.
 
 ### The dashboard
 
-The React app in `web/` builds into `internal/webui/dist`, which slipd embeds
+The React app in `web/` builds into `internal/webui/dist`, which dokd embeds
 and serves at `/`, with any path that is not a file falling back to
 `index.html`. Hashed assets are cached for a year, `index.html` never. Every
 page carries a strict Content Security Policy (`default-src 'self'`, no inline
-script, `frame-ancestors 'none'`). A slipd built without the dashboard serves
+script, `frame-ancestors 'none'`). A dokd built without the dashboard serves
 a page that says how to build it.
 
 ## Consequences
 
 - The README's quick start gains one step: make the owner account, then
-  `slip login`.
+  `dok login`.
 - Any request without a session or token now gets 401. Scripts must use a
   token.
 - There is still one kind of user. An audit log of who did what, roles and SSO

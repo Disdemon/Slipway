@@ -39,8 +39,8 @@ runs twice can do harm. A database gets its own passwords and an empty volume.
 
 ## Consequences
 
-- `slip export` writes references to shared variables, not the variables. An
-  environment needs them before its `slipway.toml` is applied.
+- `dok export` writes references to shared variables, not the variables. An
+  environment needs them before its `dokforge.toml` is applied.
 - An export to plain Compose has their values, and their secrets as
   `SHARED_NAME` in `.env`.
 - A preview is made again from the environment it is of, so its services cannot

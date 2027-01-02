@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // old serves the answers of a platform, written after its source, to whoever
@@ -109,7 +109,7 @@ func TestRead(t *testing.T) {
 				g.Context != "" || !slices.Equal(g.Watch, []string{"src/**"}) {
 				t.Errorf("api: %+v", g)
 			}
-			if got := api.Spec.Env["DATABASE_URL"]; got != "postgres://shop:${{main-db.POSTGRES_PASSWORD}}@${{main-db.SLIPWAY_PRIVATE_HOST}}:5432/shop" {
+			if got := api.Spec.Env["DATABASE_URL"]; got != "postgres://shop:${{main-db.POSTGRES_PASSWORD}}@${{main-db.DOKFORGE_PRIVATE_HOST}}:5432/shop" {
 				t.Errorf("DATABASE_URL: %q", got)
 			}
 			if api.Spec.Env["REGION"] != "${{shared.SHARED_REGION}}" {
@@ -140,7 +140,7 @@ func TestRead(t *testing.T) {
 			}
 
 			up := items["uptime"].Recreate(at)
-			if up.Spec.Image != "louislam/uptime-kuma:1" || len(up.Spec.Volumes) != 1 || up.Spec.Volumes[0].Path != "/app/data" ||
+			if up.Spec.Image != "louislam/uptime-kuma:1" || len(up.Spec.Volumes) != 2 || up.Spec.Volumes[0].Path != "/app/data" || up.Spec.Volumes[1].Path != "/host-logs" ||
 				len(up.Spec.Files) != 1 || up.Spec.Env[up.Spec.Files[0].Variable] != "debug: false\n" {
 				t.Errorf("uptime: %+v", up.Spec)
 			}
@@ -173,7 +173,7 @@ func TestRead(t *testing.T) {
 					t.Errorf("stops first: api %v, web %v", api.Spec.StopFirst, web.Spec.StopFirst)
 				}
 				if api.Replicas != 2 || api.Spec.Env["DB_PASSWORD"] != "${{main-db.POSTGRES_PASSWORD}}" ||
-					api.Spec.Env["CACHE_HOST"] != "${{cache.SLIPWAY_PRIVATE_HOST}}" || api.Options.InitialSecrets["KEY"] != "line one\nline two" {
+					api.Spec.Env["CACHE_HOST"] != "${{cache.DOKFORGE_PRIVATE_HOST}}" || api.Options.InitialSecrets["KEY"] != "line one\nline two" {
 					t.Errorf("api: %d %v %v", api.Replicas, api.Spec.Env, api.Options.InitialSecrets)
 				}
 				if u := items["api"].Addresses[0].Users; len(u) != 1 || u[0].Username != "team" {
@@ -261,9 +261,9 @@ func TestRewrite(t *testing.T) {
 		"E": "postgres://postgres:p%40ss%20word@postgres:5432/postgres", "F": "postgres", "G": "root-password", "H": "http://db-1a2b3c.",
 	}, at)
 	for k, want := range map[string]string{
-		"A": "mysql://u:${{db.MYSQL_PASSWORD}}@${{db.SLIPWAY_PRIVATE_HOST}}:3306/x", "B": "${{other.SLIPWAY_PRIVATE_HOST}}", "C": "my-db-1a2b3c",
-		"D": "${{db.MYSQL_PASSWORD}}", "E": "postgres://postgres:p%40ss%20word@${{main.SLIPWAY_PRIVATE_HOST}}:5432/postgres", "F": "postgres",
-		"G": "${{db.MYSQL_ROOT_PASSWORD}}", "H": "http://${{db.SLIPWAY_PRIVATE_HOST}}.",
+		"A": "mysql://u:${{db.MYSQL_PASSWORD}}@${{db.DOKFORGE_PRIVATE_HOST}}:3306/x", "B": "${{other.DOKFORGE_PRIVATE_HOST}}", "C": "my-db-1a2b3c",
+		"D": "${{db.MYSQL_PASSWORD}}", "E": "postgres://postgres:p%40ss%20word@${{main.DOKFORGE_PRIVATE_HOST}}:5432/postgres", "F": "postgres",
+		"G": "${{db.MYSQL_ROOT_PASSWORD}}", "H": "http://${{db.DOKFORGE_PRIVATE_HOST}}.",
 	} {
 		if got[k] != want {
 			t.Errorf("%s: %q, not %q", k, got[k], want)
@@ -313,7 +313,7 @@ func TestSources(t *testing.T) {
 	if g := it.Git(); g.Context != "" || g.Dockerfile != "services/deploy/api.Dockerfile" {
 		t.Errorf("%+v", g)
 	}
-	// Images Slipway does not run as a database run as they are.
+	// Images DokForge does not run as a database run as they are.
 	for image, managed := range map[string]bool{"postgres:16.4-alpine3.20": true, "postgres": true, "pgvector/pgvector:pg17": false, "docker.io/library/postgres:17": true} {
 		if _, ok := engineOf(state.EnginePostgres, image); ok != managed {
 			t.Errorf("%s: %v", image, ok)
@@ -323,5 +323,129 @@ func TestSources(t *testing.T) {
 	it.setDatabase(state.EnginePostgres, "pgvector/pgvector:pg17", workload.Spec{}, nil, map[string]string{"POSTGRES_USER": "a"}, map[string]string{"POSTGRES_PASSWORD": "b"})
 	if s := it.Recreate(nil); it.Kind != KindApp || s.Spec.Image != "pgvector/pgvector:pg17" || s.Options.InitialSecrets["POSTGRES_PASSWORD"] != "b" || len(s.Spec.Volumes) != 1 {
 		t.Errorf("%+v", s)
+	}
+}
+
+// What is stopped there, runs on another server, or belongs to Dokploy itself
+// is told before anything is made.
+func TestWhatDokployDoesBesides(t *testing.T) {
+	survey := func(version string) (*Survey, map[string]*Item) {
+		t.Helper()
+		s, err := Read(context.Background(), Dokploy, old(t, Dokploy, func(m map[string]json.RawMessage) {
+			put := func(at, field, value string) {
+				if !strings.Contains(string(m[at]), field) {
+					t.Fatalf("%s has no %s", at, field)
+				}
+				m[at] = json.RawMessage(strings.Replace(string(m[at]), field, value, 1))
+			}
+			m["/api/settings.getDokployVersion"] = json.RawMessage(`"` + version + `"`)
+			put("/api/application.one?applicationId=app_image001", `"applicationStatus": "done"`, `"applicationStatus": "idle"`)
+			put("/api/compose.one?composeId=cmp_demo0001", `"composeStatus": "done"`, `"composeStatus": "idle"`)
+			put("/api/redis.one?redisId=rd_demo0001", `"applicationStatus": "done"`, `"applicationStatus": "done", "serverId": "srv1", "server": {"name": "worker-2", "ipAddress": "203.0.113.9"}`)
+			m["/api/schedule.list?id=dokforge&scheduleType=dokploy-server"] = json.RawMessage(`[{"name": "prune", "cronExpression": "0 3 * * *", "command": "docker system prune -f"}, {"name": "unused", "enabled": false}]`)
+			m["/api/schedule.list?id=pg_demo0001&scheduleType=postgres"] = json.RawMessage(`[{"name": "vacuum", "cronExpression": "0 4 * * 0", "command": "vacuumdb --all"}]`)
+		}).URL, "the-key", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]*Item{}
+		for _, it := range s.Projects[0].Environments[0].Items {
+			out[it.Service] = it
+		}
+		return s, out
+	}
+
+	s, items := survey("v0.32.2")
+	for name, it := range items {
+		if want := name == "uptime" || name == "analytics"; it.Stopped != want {
+			t.Errorf("%s stopped: %v", name, it.Stopped)
+		}
+	}
+	if n := strings.Join(s.Notes, " "); !strings.Contains(n, "prune") || strings.Contains(n, "unused") {
+		t.Errorf("its own schedules: %q", n)
+	}
+	if n := strings.Join(items["main-db"].Notes, " "); !strings.Contains(n, "vacuumdb --all") || !strings.Contains(n, "0 4 * * 0") {
+		t.Errorf("a database's schedule: %q", n)
+	}
+	s.Seen("198.51.100.1", false)
+	for name, it := range items {
+		if want := map[bool]string{true: "worker-2"}[name == "cache"]; it.Elsewhere != want {
+			t.Errorf("%s is elsewhere: %q", name, it.Elsewhere)
+		}
+	}
+	if items["cache"].OpenAt != "203.0.113.9" {
+		t.Errorf("the cache is at %q", items["cache"].OpenAt)
+	}
+
+	// DokForge beside one of its other servers.
+	s, items = survey("v0.32.2")
+	s.Seen("203.0.113.9", false)
+	if items["cache"].Elsewhere != "" || items["api"].Elsewhere != "Dokploy's own server" {
+		t.Errorf("seen from the other server: %q %q", items["cache"].Elsewhere, items["api"].Elsewhere)
+	}
+
+	// The platform's own server, which it lists as another one too.
+	s, items = survey("v0.32.2")
+	s.Seen("203.0.113.9", true)
+	if items["cache"].Elsewhere != "" || items["api"].Elsewhere != "" {
+		t.Errorf("one server under two names: %q %q", items["cache"].Elsewhere, items["api"].Elsewhere)
+	}
+
+	if _, items = survey("v0.31.13"); strings.Contains(strings.Join(items["main-db"].Notes, " "), "vacuumdb") {
+		t.Error("an older one was asked what it does not know")
+	}
+}
+
+// Coolify says "exited" of what was stopped or never deployed, with its health
+// or without. What is unhealthy or unknown may well run.
+func TestWhatIsStoppedAtCoolify(t *testing.T) {
+	s, err := Read(context.Background(), Coolify, old(t, Coolify, func(m map[string]json.RawMessage) {
+		put := func(at, id, status string) {
+			var list []map[string]any
+			one := json.Unmarshal(m[at], &list) != nil
+			if one {
+				list = []map[string]any{{}}
+				if err := json.Unmarshal(m[at], &list[0]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, it := range list {
+				if it["uuid"] == id {
+					it["status"] = status
+				}
+			}
+			var out any = list
+			if one {
+				out = list[0]
+			}
+			m[at], _ = json.Marshal(out)
+		}
+		put("/api/v1/applications", "appimage00uuid", "exited:unhealthy")
+		put("/api/v1/applications", "appnixpk00uuid", "running:unhealthy")
+		put("/api/v1/applications", "appdocker0uuid", "degraded:unhealthy")
+		put("/api/v1/services", "svcdemo00uuid", "exited")
+		put("/api/v1/services/svcdemo00uuid", "svcdemo00uuid", "exited")
+		put("/api/v1/databases", "rddemo000uuid", "unknown:unknown:excluded")
+	}).URL, "the-key", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := s.Projects[0].Environments[0].Items
+	if len(items) != 6 {
+		t.Fatalf("%d items", len(items))
+	}
+	for _, it := range items {
+		want := it.Service == "uptime" || it.Service == "plausible"
+		if it.Stopped != want || want != strings.Contains(strings.Join(it.Notes, " "), "does not run there") {
+			t.Errorf("%s stopped: %v, %q", it.Service, it.Stopped, it.Notes)
+		}
+	}
+}
+
+func TestNewer(t *testing.T) {
+	for v, want := range map[string]bool{"v0.32.0": true, "0.32.2": true, "v1.0.0": true, "v0.31.13": false, "canary": false, "": false, "v0": false} {
+		if got := newer(v, 0, 32); got != want {
+			t.Errorf("%q: %v", v, got)
+		}
 	}
 }

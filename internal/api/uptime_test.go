@@ -2,23 +2,26 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/uptime"
 )
 
 // The fake control plane's uptime: one check (#1, in default), one page
 // (acme, at status.acme.test) and one probe token.
 
-const fakeProbeToken = "slpp_good"
+const fakeProbeToken = "dokp_good"
 
 func (f *fakeControlPlane) ListUptimeChecks(context.Context) ([]controlplane.UptimeCheckView, error) {
 	return []controlplane.UptimeCheckView{
@@ -60,10 +63,14 @@ func (f *fakeControlPlane) CreateProbe(_ context.Context, name string) (controlp
 
 func (f *fakeControlPlane) DeleteProbe(context.Context, string) error { return nil }
 
-func (f *fakeControlPlane) ProbeExchange(_ context.Context, token, address string, results []uptime.Result) ([]uptime.Check, error) {
+func (f *fakeControlPlane) ProbeByToken(_ context.Context, token string) (state.Probe, error) {
 	if token != fakeProbeToken {
-		return nil, controlplane.ErrUnauthenticated
+		return state.Probe{}, controlplane.ErrUnauthenticated
 	}
+	return state.Probe{ID: "probe_1"}, nil
+}
+
+func (f *fakeControlPlane) ProbeExchange(_ context.Context, _ state.Probe, address string, results []uptime.Result) ([]uptime.Check, error) {
 	f.probeResults, f.probeAddress = results, address
 	return []uptime.Check{{ID: 1, Kind: "http", Target: "https://api.example.com/", Interval: 60, Timeout: 10}}, nil
 }
@@ -87,7 +94,10 @@ func (f *fakeControlPlane) SaveStatusPage(_ context.Context, p state.StatusPage)
 
 func (f *fakeControlPlane) DeleteStatusPage(context.Context, int64) error { return nil }
 
-func (f *fakeControlPlane) StatusDomains(context.Context) ([]string, error) {
+func (f *fakeControlPlane) StatusDomains(ctx context.Context) ([]string, error) {
+	if f.statusDomains != nil {
+		return f.statusDomains(ctx)
+	}
 	return []string{"status.acme.test"}, nil
 }
 
@@ -148,7 +158,7 @@ func TestUptimeRoutes(t *testing.T) {
 		t.Fatalf("delete missing: %d", rec.Code)
 	}
 	rec = serve(t, f, http.MethodPost, "/api/v1/uptime/probes", `{"name":"fra-1"}`)
-	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"token":"slpp_good"`) {
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"token":"dokp_good"`) {
 		t.Fatalf("create probe: %d %s", rec.Code, rec.Body)
 	}
 	rec = serve(t, f, http.MethodPut, "/api/v1/status-pages/1", `{"slug":"acme","title":"Acme","groups":[{"name":"Core","components":[{"check_id":1}]}]}`)
@@ -185,7 +195,7 @@ func TestProbeExchange(t *testing.T) {
 	if rec := exchange("", `{"results":[]}`); rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") == "" {
 		t.Fatalf("no token: %d", rec.Code)
 	}
-	if rec := exchange("slpp_bad", `{"results":[]}`); rec.Code != http.StatusUnauthorized {
+	if rec := exchange("dokp_bad", `{"results":[]}`); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("bad token: %d", rec.Code)
 	}
 	// A dashboard token is not a probe token.
@@ -198,6 +208,73 @@ func TestProbeExchange(t *testing.T) {
 	}
 	if len(f.probeResults) != 1 || f.probeResults[0].Error != "timed out" || f.probeAddress != "203.0.113.7" {
 		t.Fatalf("results: %+v from %s", f.probeResults, f.probeAddress)
+	}
+
+	// No more at once than a probe keeps, and no fields dokd does not know.
+	many := func(n int) string {
+		return `{"results":[` + strings.TrimSuffix(strings.Repeat("{},", n), ",") + `]}`
+	}
+	if rec := exchange(fakeProbeToken, many(uptime.MaxPending)); rec.Code != http.StatusOK || len(f.probeResults) != uptime.MaxPending {
+		t.Errorf("as many as it keeps: %d, %d results", rec.Code, len(f.probeResults))
+	}
+	for _, body := range []string{many(uptime.MaxPending + 1), `{"results":[{"bogus":1}]}`, `{"results":{}}`, `{"results":[{}`} {
+		if rec := exchange(fakeProbeToken, body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%.40s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	if rec := exchange(fakeProbeToken, `{"results":null}`); rec.Code != http.StatusOK || len(f.probeResults) != 0 {
+		t.Errorf("none: %d %s", rec.Code, rec.Body)
+	}
+
+	// What comes without a probe's token is not read.
+	body := strings.NewReader(many(500_000))
+	size := body.Len()
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/uptime/probe", body))
+	if rec.Code != http.StatusUnauthorized || body.Len() != size {
+		t.Errorf("a stranger: %d, and %d bytes were read", rec.Code, size-body.Len())
+	}
+}
+
+// A database that does not answer holds the dashboard up for a moment, not
+// each of its requests in turn.
+func TestStatusDomainsWithoutTheDatabase(t *testing.T) {
+	defer func(d time.Duration) { statusAsk = d }(statusAsk)
+	statusAsk = 100 * time.Millisecond
+	var asked atomic.Int32
+	hangs := func(ctx context.Context) ([]string, error) {
+		asked.Add(1)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(5 * time.Second):
+			return nil, errors.New("the database is away")
+		}
+	}
+	cp := &fakeControlPlane{statusDomains: hangs}
+	var d statusDomains
+	is := func(want bool) {
+		t.Helper()
+		if got := d.has(t.Context(), cp, "status.acme.test"); got != want {
+			t.Errorf("a status page's domain: %v, want %v", got, want)
+		}
+	}
+	is(false)
+	cp.statusDomains = nil
+	is(true) // not remembered as none
+
+	cp.statusDomains = hangs
+	asked.Store(0)
+	d.at = d.at.Add(-time.Minute)
+	start := time.Now()
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() { is(true) })
+	}
+	wg.Wait()
+	is(true)
+	if took := time.Since(start); took > time.Second || asked.Load() != 1 {
+		t.Errorf("21 requests took %s and asked %d times", took, asked.Load())
 	}
 }
 
@@ -213,7 +290,7 @@ func TestStatusPagePublic(t *testing.T) {
 		return rec
 	}
 	// No sign-in is needed, on the dashboard's address or the page's own.
-	for _, c := range []struct{ host, path string }{{"slipway.example.com", "/status/acme"}, {"status.acme.test", "/"}, {"STATUS.ACME.TEST:443", "/"}} {
+	for _, c := range []struct{ host, path string }{{"dok.example.com", "/status/acme"}, {"status.acme.test", "/"}, {"STATUS.ACME.TEST:443", "/"}} {
 		rec := get(c.host, c.path)
 		body := rec.Body.String()
 		if rec.Code != http.StatusOK || !strings.Contains(body, "Acme &lt;Corp&gt;") || !strings.Contains(body, "Some systems are having problems") ||
@@ -233,10 +310,10 @@ func TestStatusPagePublic(t *testing.T) {
 			t.Fatalf("%s on the page's domain: %d", p, rec.Code)
 		}
 	}
-	if rec := get("slipway.example.com", "/status/nope"); rec.Code != http.StatusNotFound {
+	if rec := get("dok.example.com", "/status/nope"); rec.Code != http.StatusNotFound {
 		t.Fatalf("missing page: %d", rec.Code)
 	}
-	if rec := get("slipway.example.com", "/settings"); rec.Body.String() != "dashboard" {
+	if rec := get("dok.example.com", "/settings"); rec.Body.String() != "dashboard" {
 		t.Fatalf("dashboard: %s", rec.Body)
 	}
 }

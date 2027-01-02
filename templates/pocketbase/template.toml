@@ -3,7 +3,7 @@ description = "Backend in one file: a database, auth, file storage and an admin 
 category = "Development"
 website = "https://pocketbase.io"
 notes = """
-Its logs show a link to make the first superuser: slip logs pocketbase
+Its logs show a link to make the first superuser: dok logs pocketbase
 Then the admin UI is https://{{domain}}/_/ and the API https://{{domain}}/api/
 """
 

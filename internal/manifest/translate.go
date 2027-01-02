@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
-// Translate turns a file into the Slipway services it describes, sorted by
+// Translate turns a file into the DokForge services it describes, sorted by
 // name, with a warning for each one it cannot make. A service built from a
 // folder is built from src's repository when the file is in one, or from
 // the source uploaded for it, named by its digest in uploads.
@@ -101,7 +101,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 			p.Upload = uploads[name]
 		case s.Build != "":
 			warnings = append(warnings, name+": left out: it is built from the folder "+s.Build+
-				", which slip up uploads; run it where slipway.toml is, or keep the file in a git repository")
+				", which dok up uploads; run it where dokforge.toml is, or keep the file in a git repository")
 			continue
 		}
 		plans = append(plans, p)

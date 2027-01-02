@@ -21,32 +21,32 @@ import (
 	"sync/atomic"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/beside"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/mesh"
-	"github.com/Disdemon/Slipway/internal/proxy"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/beside"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/mesh"
+	"github.com/Disdemon/DokForge/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // LabelProxy marks the edge proxy container with its node ID. It is not a
 // workload, so the workload reconciler never sees it.
-const LabelProxy = "slipway.proxy"
+const LabelProxy = "dokforge.proxy"
 
 // Defaults for the edge proxy. See docs/adr/0005-edge-proxy-and-tls.md.
 const (
 	DefaultProxyImage   = "caddy:2.11.9"
-	DefaultProxyName    = "slipway-proxy"
+	DefaultProxyName    = "dokforge-proxy"
 	DefaultProxyVolume  = workload.ProxyVolume
-	DefaultProxyNetwork = "slipway"
+	DefaultProxyNetwork = "dokforge"
 )
 
 // AccessLogFile is the edge proxy's request log, in the proxy's directory.
 const AccessLogFile = "access.log"
 
 // proxyMount is where the agent's proxy directory appears in the container.
-const proxyMount = "/run/slipway"
+const proxyMount = "/run/dokforge"
 
 // migrateSysctl makes the kernel hand the connections waiting on a
 // listening socket that closes to another socket on the same port, instead
@@ -74,12 +74,12 @@ const lookupSocket = "dns.sock"
 // Caddy to look a route's containers up again.
 const switchMargin = 500 * time.Millisecond
 
-// dashboardMount is where the directory of slipd's socket appears in the
+// dashboardMount is where the directory of dokd's socket appears in the
 // container, on the control plane's own node.
-const dashboardMount = "/run/slipd"
+const dashboardMount = "/run/dokd"
 
-// DashboardRoute serves slipd's dashboard and API at a domain, through the
-// Unix socket slipd listens on (docs/adr/0015-install.md). Containers cannot
+// DashboardRoute serves dokd's dashboard and API at a domain, through the
+// Unix socket dokd listens on (docs/adr/0015-install.md). Containers cannot
 // reach the socket: only the proxy has its directory mounted.
 type DashboardRoute struct {
 	Domain string
@@ -139,7 +139,7 @@ type Proxy struct {
 	Sleep *Sleeper
 	// Admin loads configurations; by default the admin socket in Dir.
 	Admin ConfigLoader
-	// Dashboard, if set, routes a domain to slipd on this node.
+	// Dashboard, if set, routes a domain to dokd on this node.
 	Dashboard *DashboardRoute
 	// Beside, if set, is the other platform on this server, whose proxy may
 	// have the ports. See docs/adr/0120-beside-another-platform.md.
@@ -292,7 +292,7 @@ func (p *Proxy) changePorts(ctx context.Context, desired Desired) (*agentv1.Prox
 		p.Beside.Settled(take, nil)
 		return st, nil
 	}
-	// The next pass, without a step, makes Slipway's own as it was. It must
+	// The next pass, without a step, makes DokForge's own as it was. It must
 	// let go of the ports first. That happens also when the agent is being
 	// stopped, which may be why it failed.
 	var undone error
@@ -361,7 +361,7 @@ func (p *Proxy) converge(ctx context.Context, desired Desired) (*agentv1.ProxySt
 		if err := os.MkdirAll(filepath.Dir(d.Socket), 0o700); err != nil {
 			return nil, err
 		}
-		// Status pages are slipd's too (ADR-041).
+		// Status pages are dokd's too (ADR-041).
 		for _, domain := range desired.StatusDomains {
 			if domain != "" && !strings.EqualFold(domain, d.Domain) {
 				routes = append(routes, proxy.Route{Domain: strings.ToLower(domain), Upstream: "unix/" + dashboardMount + "/" + filepath.Base(d.Socket), NoAccessLog: true})
@@ -882,29 +882,64 @@ func (p *Proxy) ensureContainer(ctx context.Context) (string, bool, error) {
 			return keep.ID, false, nil
 		}
 		p.removeStaleSocket()
-		if err := p.Runtime.StartContainer(ctx, keep.ID); err != nil {
+		err := p.Runtime.StartContainer(ctx, keep.ID)
+		if err == nil {
+			p.Log.Info("edge proxy restarted", "container", short(keep.ID))
+			return keep.ID, true, nil
+		}
+		if !isGone(err) {
 			return "", false, fmt.Errorf("start proxy: %w", err)
 		}
-		p.Log.Info("edge proxy restarted", "container", short(keep.ID))
-		return keep.ID, true, nil
+		// Its network was deleted while it was stopped. Docker looks for that
+		// by an ID the new one does not have, so this one never starts again.
+		p.Log.Warn("the edge proxy lost its network, so it is made again", "container", short(keep.ID), "err", err)
+		if err := p.Runtime.RemoveContainer(ctx, keep.ID); err != nil {
+			return "", false, fmt.Errorf("remove old proxy: %w", err)
+		}
 	}
 
-	if err := p.ensureImage(ctx); err != nil {
+	id, err := p.startNew(ctx, cfg)
+	// Dokploy and Coolify clean Docker up, and that deletes what nothing uses at
+	// the moment. While the proxy is replaced, this can be its network, its
+	// image and the new proxy itself. Every website on the node waits for it, so
+	// this is not left to the next pass.
+	for try := 0; err != nil && isGone(err) && try < 3; try++ {
+		p.Log.Warn("what the edge proxy needs was deleted, so it is made again", "err", err)
+		if err := p.Runtime.EnsureNetwork(ctx, p.Network, map[string]string{LabelManaged: "true"}); err != nil {
+			return "", false, err
+		}
+		id, err = p.startNew(ctx, cfg)
+	}
+	if err != nil {
 		return "", false, err
+	}
+	p.Log.Info("edge proxy started", "container", short(id), "image", p.Image)
+	return id, true, nil
+}
+
+// startNew makes the proxy's container and starts it.
+func (p *Proxy) startNew(ctx context.Context, cfg docker.ContainerConfig) (string, error) {
+	if err := p.ensureImage(ctx); err != nil {
+		return "", err
 	}
 	p.removeStaleSocket()
 	id, err := p.Runtime.CreateContainer(ctx, p.Name, cfg)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	if err := p.Runtime.StartContainer(ctx, id); err != nil {
 		if rmErr := p.Runtime.RemoveContainer(ctx, id); rmErr != nil {
 			p.Log.Warn("remove proxy that failed to start", "container", short(id), "err", rmErr)
 		}
-		return "", false, fmt.Errorf("start proxy: %w", err)
+		return "", fmt.Errorf("start proxy: %w", err)
 	}
-	p.Log.Info("edge proxy started", "container", short(id), "image", p.Image)
-	return id, true, nil
+	return id, nil
+}
+
+// isGone reports whether Docker refused because something a container needs, or
+// the container itself, does not exist. For a network it says so in words only.
+func isGone(err error) bool {
+	return errors.Is(err, docker.ErrNotFound) || strings.Contains(err.Error(), "not found")
 }
 
 // removeStaleSocket deletes a socket left by a proxy that did not shut down
@@ -982,7 +1017,7 @@ func (p *Proxy) pull(ctx context.Context, image string) error {
 }
 
 // ParseAddresses reads a comma-separated list of the server's IP addresses,
-// as slip-agent --edge-address takes it. An empty list is every address.
+// as dok-agent --edge-address takes it. An empty list is every address.
 func ParseAddresses(list string) ([]string, error) {
 	var out []string
 	for _, s := range strings.Split(list, ",") {
@@ -1047,7 +1082,7 @@ func (p *Proxy) containerConfig() docker.ContainerConfig {
 		cfg.HostConfig.Sysctls = map[string]string{migrateSysctl: "1"}
 	}
 	raw, _ := json.Marshal(cfg)
-	sum := sha256.Sum256(append([]byte("slipway.proxy.v1\n"), raw...))
+	sum := sha256.Sum256(append([]byte("dokforge.proxy.v1\n"), raw...))
 	cfg.Labels[LabelSpecHash] = hex.EncodeToString(sum[:])
 	return cfg
 }
@@ -1160,4 +1195,4 @@ func (p *Proxy) routeMesh(ctx context.Context, id string, m *agentv1.Mesh) error
 }
 
 // meshNetworkPrefix starts the name of every environment's mesh network.
-const meshNetworkPrefix = "slipway-"
+const meshNetworkPrefix = "dokforge-"

@@ -15,7 +15,7 @@ func TestNodeCertificateExpiry(t *testing.T) {
 			t.Errorf("expiry = %s, %v, want %s", got, err, want)
 		}
 	}
-	expiry(time.Time{}) // enrolled before Slipway kept it
+	expiry(time.Time{}) // enrolled before DokForge kept it
 	for _, c := range []struct{ used, want int }{{10, 10}, {30, 30}, {20, 30}} {
 		if err := s.UseNodeCertificate(ctx, "n1", t0.AddDate(0, 0, c.used)); err != nil {
 			t.Fatal(err)

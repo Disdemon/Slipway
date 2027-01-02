@@ -19,7 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Alert channels: see docs/adr/0014-observability.md.
@@ -117,7 +117,7 @@ func checkRules(rules []string) ([]string, error) {
 	out := []string{}
 	for _, r := range rules {
 		if !knownRule(r) {
-			return nil, fmt.Errorf("there is no rule %q; see slip alerts rules", r)
+			return nil, fmt.Errorf("there is no rule %q; see dok alerts rules", r)
 		}
 		if !slices.Contains(out, r) {
 			out = append(out, r)
@@ -175,7 +175,7 @@ func (cp *ControlPlane) AddAlertChannel(ctx context.Context, req ChannelRequest)
 			return ChannelView{}, &invalidArgError{err}
 		}
 		if _, err := cp.store.SMTPSettings(ctx); errors.Is(err, state.ErrNotFound) {
-			return ChannelView{}, &invalidArgError{errors.New("set up an SMTP server first: Settings → Alerts and email, or slip alerts smtp set")}
+			return ChannelView{}, &invalidArgError{errors.New("set up an SMTP server first: Settings → Alerts and email, or dok alerts smtp set")}
 		} else if err != nil {
 			return ChannelView{}, err
 		}
@@ -284,7 +284,7 @@ func (cp *ControlPlane) TestAlertChannel(ctx context.Context, id string) error {
 			continue
 		}
 		now := cp.now()
-		test := state.Alert{Rule: "test", Subject: "a test from Slipway", Firing: true, StartedAt: now,
+		test := state.Alert{Rule: "test", Subject: "a test from DokForge", Firing: true, StartedAt: now,
 			Message: "If you can read this, alerts reach this channel."}
 		if err := cp.tellChannel(ctx, c, test); err != nil {
 			return unavailableError{"the test did not arrive: " + err.Error()}
@@ -375,12 +375,12 @@ func (cp *ControlPlane) deliver(ctx context.Context, c state.AlertChannel, a sta
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Slipway-Alerts/1")
+	req.Header.Set("User-Agent", "DokForge-Alerts/1")
 	if c.Kind == state.ChannelWebhook {
 		ts := strconv.FormatInt(cp.now().Unix(), 10)
-		req.Header.Set("X-Slipway-Event", eventName(a))
-		req.Header.Set("X-Slipway-Timestamp", ts)
-		req.Header.Set("X-Slipway-Signature", "v1="+SignWebhook(c.Secret, ts, body))
+		req.Header.Set("X-Dokforge-Event", eventName(a))
+		req.Header.Set("X-Dokforge-Timestamp", ts)
+		req.Header.Set("X-Dokforge-Signature", "v1="+SignWebhook(c.Secret, ts, body))
 	}
 	resp, err := cp.alertClient().Do(req)
 	if err != nil {
@@ -437,13 +437,13 @@ func eventName(a state.Alert) string {
 	}
 }
 
-// alertLink is the Control Center page the alert is about, if slipd knows
+// alertLink is the Control Center page the alert is about, if dokd knows
 // its public URL.
 func (cp *ControlPlane) alertLink(a state.Alert) string {
-	if cp.publicURL == "" {
+	if cp.PublicURL() == "" {
 		return ""
 	}
-	return strings.TrimSuffix(cp.publicURL+cp.alertPath(a), "/")
+	return strings.TrimSuffix(cp.PublicURL()+cp.alertPath(a), "/")
 }
 
 // alertPath is that page without the address.
@@ -497,14 +497,14 @@ func (cp *ControlPlane) discordMessage(a state.Alert) map[string]any {
 		embed["url"] = link
 	}
 	// No mentions: an alert's text comes partly from containers.
-	return map[string]any{"username": "Slipway", "embeds": []any{embed}, "allowed_mentions": map[string]any{"parse": []string{}}}
+	return map[string]any{"username": "DokForge", "embeds": []any{embed}, "allowed_mentions": map[string]any{"parse": []string{}}}
 }
 
 // slackMessage is a Slack incoming-webhook body: a coloured attachment,
 // red while firing and green once resolved, with the title linking to the
 // Control Center.
 func (cp *ControlPlane) slackMessage(a state.Alert) map[string]any {
-	title, color := alertTitle(a), pick(a, "#14B8A6", "#E5484D", "#30A46C")
+	title, color := alertTitle(a), pick(a, "#71717A", "#E5484D", "#30A46C")
 	heading := "*" + slackEscape(clipRunes(title, 250)) + "*"
 	if link := cp.alertLink(a); link != "" {
 		heading = "*<" + link + "|" + slackEscape(clipRunes(title, 250)) + ">*"
@@ -514,7 +514,7 @@ func (cp *ControlPlane) slackMessage(a state.Alert) map[string]any {
 		text += "\n" + slackEscape(clipRunes(a.Message, 2500))
 	}
 	at := alertTime(a)
-	when := fmt.Sprintf("Slipway · <!date^%d^{date_short_pretty} at {time}|%s>", at.Unix(), at.Format(alertTimeFormat))
+	when := fmt.Sprintf("DokForge · <!date^%d^{date_short_pretty} at {time}|%s>", at.Unix(), at.Format(alertTimeFormat))
 	return map[string]any{
 		"text":         title, // for notifications
 		"unfurl_links": false,

@@ -21,11 +21,11 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/proxy"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/proxy"
 )
 
-// priority puts Slipway's routes before the platform's own, whose priority is
+// priority puts DokForge's routes before the platform's own, whose priority is
 // the length of their rule.
 const priority = 1_000_000
 
@@ -38,19 +38,19 @@ func render(p Platform, alias string, domains []string, plain func(string) bool)
 	}
 	var b bytes.Buffer
 	w := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
-	w("# Written by Slipway, which runs beside %s on this server.", p.Title)
-	w("# It hands these domains on to Slipway. Changes here do not last.")
+	w("# Written by DokForge, which runs beside %s on this server.", p.Title)
+	w("# It hands these domains on to DokForge. Changes here do not last.")
 	w("http:")
 	w("  routers:")
 	for _, d := range domains {
 		// Two domains must not get one name: Traefik reads no file of the
 		// folder when it cannot read one.
 		sum := sha256.Sum256([]byte(d))
-		name := "slipway-" + strings.NewReplacer(".", "-", "_", "-").Replace(d) + "-" + hex.EncodeToString(sum[:4])
+		name := "dokforge-" + strings.NewReplacer(".", "-", "_", "-").Replace(d) + "-" + hex.EncodeToString(sum[:4])
 		w("    %s:", name)
 		w("      rule: %q", "Host(`"+d+"`)")
 		w("      entryPoints: [%q]", p.HTTPS)
-		w("      service: slipway-edge")
+		w("      service: dokforge-edge")
 		w("      priority: %d", priority)
 		if proxy.Internal(d) {
 			w("      tls: {}") // nobody gives those a certificate
@@ -61,21 +61,21 @@ func render(p Platform, alias string, domains []string, plain func(string) bool)
 		w("    %s-http:", name)
 		w("      rule: %q", "Host(`"+d+"`)")
 		w("      entryPoints: [%q]", p.HTTP)
-		w("      service: slipway-edge")
+		w("      service: dokforge-edge")
 		w("      priority: %d", priority)
 		// A domain that has no HTTPS there gets none here: something before
 		// this server may see to it, and would go round in circles.
 		if !plain(d) {
-			w("      middlewares: [slipway-https]")
+			w("      middlewares: [dokforge-https]")
 		}
 	}
 	w("  middlewares:")
-	w("    slipway-https:")
+	w("    dokforge-https:")
 	w("      redirectScheme:")
 	w("        scheme: https")
 	w("        permanent: false") // browsers would remember it, also after switching back
 	w("  services:")
-	w("    slipway-edge:")
+	w("    dokforge-edge:")
 	w("      loadBalancer:")
 	w("        servers:")
 	w("          - url: %q", fmt.Sprintf("http://%s:%d", alias, proxy.BesidePort))
@@ -84,10 +84,11 @@ func render(p Platform, alias string, domains []string, plain func(string) bool)
 
 // Answer is what came back for a domain.
 type Answer struct {
-	// Body is what answered, and Default that it did so with Traefik's own
-	// certificate, which no browser accepts.
+	// Body is what answered, with Status, and Default that it did so with
+	// Traefik's own certificate, which no browser accepts.
 	Body    string
 	Default bool
+	Status  int
 }
 
 // ask is the default Probe.
@@ -116,7 +117,7 @@ func (m *Manager) ask(ctx context.Context, domain, path string) (Answer, error) 
 	if err != nil {
 		return Answer{}, err
 	}
-	out := Answer{Body: string(body)}
+	out := Answer{Body: string(body), Status: resp.StatusCode}
 	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
 		out.Default = strings.Contains(resp.TLS.PeerCertificates[0].Subject.CommonName, "TRAEFIK DEFAULT CERT")
 	}
@@ -162,7 +163,7 @@ func (m *Manager) check(ctx context.Context, domains []string, st *agentv1.Besid
 	switch {
 	case len(lost) == 0:
 	case len(lost) == len(domains):
-		st.Message = fmt.Sprintf("%s's proxy does not hand requests on to Slipway. It should read the file %s/%s: look at the log of the container %s", m.Title(), m.Platform.Dir, fileName, m.Platform.Proxy)
+		st.Message = fmt.Sprintf("%s's proxy does not hand requests on to DokForge. It should read the file %s/%s: look at the log of the container %s", m.Title(), m.Platform.Dir, fileName, m.Platform.Proxy)
 	default:
 		st.Message = fmt.Sprintf("%s's proxy does not hand on the requests for %s", m.Title(), strings.Join(lost[:min(len(lost), 3)], ", "))
 	}
@@ -174,7 +175,7 @@ const letsEncrypt = "caddy/certificates/acme-v02.api.letsencrypt.org-directory"
 
 // Certificates is a tar archive for Caddy's data folder with those of the
 // other proxy's certificates that the domains have, so that visitors meet no
-// gap when Slipway takes over. Caddy renews them when they are due. It returns
+// gap when DokForge takes over. Caddy renews them when they are due. It returns
 // how many there are.
 func (m *Manager) Certificates(domains []string) ([]byte, int, error) {
 	certs, err := m.certificates()
@@ -267,7 +268,7 @@ func (m *Manager) certificates() ([]certificate, error) {
 	return out, nil
 }
 
-// withoutCertificate are the domains that need a new certificate once Slipway
+// withoutCertificate are the domains that need a new certificate once DokForge
 // has the ports: the other proxy has none that can come along.
 func (m *Manager) withoutCertificate(domains []string) []string {
 	certs, err := m.certificates()

@@ -3,7 +3,7 @@
 // certificate names the workflow and the tag it ran on. See
 // docs/adr/0055-signed-releases.md.
 //
-// Only slipd imports it. slip-agent takes its binary from slipd, so it needs
+// Only dokd imports it. dok-agent takes its binary from dokd, so it needs
 // none of this.
 package signing
 
@@ -56,7 +56,7 @@ type Verifier struct {
 	// nothing.
 	CacheDir string
 	// Ref, when set, is the git ref the workflow must have run on, in place
-	// of the version's tag. `slipd verify-release --ref` sets it to check a
+	// of the version's tag. `dokd verify-release --ref` sets it to check a
 	// rehearsal of the release workflow, which runs on a branch.
 	Ref string
 	// Workflow is the workflow that must have signed, when it is not the

@@ -4,7 +4,7 @@ category = "Productivity"
 website = "https://support.getgrist.com/"
 tags = ["lowcode", "nocode", "spreadsheet", "database", "relational"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: ALLOWED_WEBHOOK_DOMAINS, FREE_COACHING_CALL_URL, GRIST_CONTACT_SUPPORT_URL."
+notes = "A community template converted from Coolify's catalogue; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: ALLOWED_WEBHOOK_DOMAINS, FREE_COACHING_CALL_URL, GRIST_CONTACT_SUPPORT_URL."
 
 [[inputs]]
   key = "oidc_idp_issuer"

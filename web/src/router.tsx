@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { dropDrafts, lostAt } from './drafts'
 
-// A small router over the History API: slipd serves index.html for any path.
+// A small router over the History API: dokd serves index.html for any path.
 //
 //   /                                         projects
 //   /projects/<project>[/<environment>]       the environment's canvas
@@ -41,7 +41,7 @@ export type Route =
 
 const PRODUCTION = 'production'
 
-// base is the path the dashboard is served under: none, as slipd serves it at
+// base is the path the dashboard is served under: none, as dokd serves it at
 // the root of its own domain. The demo on the website has one (ADR-093).
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 
@@ -120,7 +120,7 @@ export const label = (s: { project: string; environment?: string; name: string }
 export function leave(path: string, go: () => void) {
   const lost = lostAt(path)
   if (!lost.length) return go()
-  window.dispatchEvent(new CustomEvent('slipway:leaving', { detail: { lost, go: () => { dropDrafts(path); go() } } }))
+  window.dispatchEvent(new CustomEvent('dokforge:leaving', { detail: { lost, go: () => { dropDrafts(path); go() } } }))
 }
 
 export function navigate(to: string, { replace = false, keepScroll = false } = {}) {
@@ -136,7 +136,9 @@ export function navigate(to: string, { replace = false, keepScroll = false } = {
 // The browser's Back has left the page already when it says so. It is put
 // back before anything else hears of it, and then asked.
 let shown = window.location.href
+let been = false
 window.addEventListener('popstate', (e) => {
+  been = true
   const path = here()
   if (e.isTrusted && lostAt(path).length) {
     e.stopImmediatePropagation()
@@ -146,6 +148,10 @@ window.addEventListener('popstate', (e) => {
   }
   shown = window.location.href
 })
+
+// gone says whether somebody went somewhere since the page was loaded. What
+// opens then takes the focus.
+export const gone = () => been
 
 export function useRoute(): Route {
   const [path, setPath] = useState(here)
@@ -168,7 +174,7 @@ export function useSearch(): string {
   return search
 }
 
-export function Link({ to, className, children, title, keepScroll, onNavigate, describedBy, current }: { describedBy?: string; current?: boolean; to: string; className?: string; children: ReactNode; title?: string; keepScroll?: boolean; onNavigate?: () => void }) {
+export function Link({ to, className, children, title, keepScroll, onNavigate, describedBy, current, service }: { describedBy?: string; current?: boolean; service?: string; to: string; className?: string; children: ReactNode; title?: string; keepScroll?: boolean; onNavigate?: () => void }) {
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
@@ -176,7 +182,7 @@ export function Link({ to, className, children, title, keepScroll, onNavigate, d
     navigate(to, { keepScroll })
   }
   return (
-    <a href={address(to)} onClick={onClick} className={className} title={title} aria-describedby={describedBy} aria-current={current ? 'page' : undefined}>
+    <a href={address(to)} onClick={onClick} className={className} title={title} aria-describedby={describedBy} aria-current={current ? 'page' : undefined} data-service={service}>
       {children}
     </a>
   )

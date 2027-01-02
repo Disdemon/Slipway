@@ -48,16 +48,16 @@ func TestConfigRoutesAndFallback(t *testing.T) {
 	raw, err := Config([]Route{
 		{Domain: "www.example.com", Upstream: "default-web:80"},
 		{Domain: "api.example.com", Upstream: "default-api:8080"},
-	}, Options{AdminSocket: "/run/slipway/admin.sock"})
+	}, Options{AdminSocket: "/run/dokforge/admin.sock"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := decode(t, raw)
 
-	if got := path(t, cfg, "admin", "listen"); got != "unix//run/slipway/admin.sock|0666" {
+	if got := path(t, cfg, "admin", "listen"); got != "unix//run/dokforge/admin.sock|0666" {
 		t.Fatalf("admin listen = %v", got)
 	}
-	server := path(t, cfg, "apps", "http", "servers", "slipway")
+	server := path(t, cfg, "apps", "http", "servers", "dokforge")
 	routes := path(t, server, "routes").([]any)
 	if len(routes) != 3 {
 		t.Fatalf("routes = %v", routes)
@@ -79,7 +79,7 @@ func TestConfigRoutesAndFallback(t *testing.T) {
 	again, _ := Config([]Route{
 		{Domain: "api.example.com", Upstream: "default-api:8080"},
 		{Domain: "www.example.com", Upstream: "default-web:80"},
-	}, Options{AdminSocket: "/run/slipway/admin.sock"})
+	}, Options{AdminSocket: "/run/dokforge/admin.sock"})
 	if !bytes.Equal(raw, again) {
 		t.Fatal("the same routes in another order render differently")
 	}
@@ -156,7 +156,7 @@ func TestConfigReplicatedRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := decode(t, raw)
-	routes := path(t, cfg, "apps", "http", "servers", "slipway", "routes").([]any)
+	routes := path(t, cfg, "apps", "http", "servers", "dokforge", "routes").([]any)
 	web := path(t, routes[1], "handle", 0)
 	if got := path(t, web, "upstreams", 1, "dial"); got != "10.240.16.7:80" {
 		t.Fatalf("second upstream = %v", got)
@@ -168,7 +168,7 @@ func TestConfigReplicatedRoute(t *testing.T) {
 		t.Fatal("a single upstream is balanced")
 	}
 
-	http := path(t, cfg, "apps", "http", "servers", "slipway-http", "routes").([]any)
+	http := path(t, cfg, "apps", "http", "servers", "dokforge-http", "routes").([]any)
 	if len(http) != 2 {
 		t.Fatalf(":80 routes = %v", http)
 	}
@@ -207,7 +207,7 @@ func TestConfigWildcardCertificates(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := decode(t, raw)
-	skip := path(t, cfg, "apps", "http", "servers", "slipway", "automatic_https", "skip_certificates").([]any)
+	skip := path(t, cfg, "apps", "http", "servers", "dokforge", "automatic_https", "skip_certificates").([]any)
 	if len(skip) != 1 || skip[0] != "web.apps.example.com" {
 		t.Fatalf("skip_certificates %v", skip)
 	}
@@ -233,22 +233,22 @@ func TestConfigLookedUpRoute(t *testing.T) {
 	raw, err := Config([]Route{
 		{Domain: "a.example.com", Upstream: "web:8080", Lookup: LookupName("web"), Port: 8080},
 		{Domain: "b.example.com", Upstream: "shop:80", More: []string{"shop-r2:80"}, Lookup: LookupName("shop"), Port: 80, Balance: true},
-	}, Options{AdminSocket: "/s", Resolver: "unix//run/slipway/dns.sock"})
+	}, Options{AdminSocket: "/s", Resolver: "unix//run/dokforge/dns.sock"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	routes := path(t, decode(t, raw), "apps", "http", "servers", "slipway", "routes").([]any)
+	routes := path(t, decode(t, raw), "apps", "http", "servers", "dokforge", "routes").([]any)
 	a := path(t, routes[0], "handle", 0)
 	for _, c := range []struct {
 		keys []any
 		want any
 	}{
 		{[]any{"dynamic_upstreams", "source"}, "a"},
-		{[]any{"dynamic_upstreams", "name"}, "web.upstreams.slipway."},
+		{[]any{"dynamic_upstreams", "name"}, "web.upstreams.dokforge."},
 		{[]any{"dynamic_upstreams", "port"}, "8080"},
 		{[]any{"dynamic_upstreams", "refresh"}, "1s"},
 		{[]any{"dynamic_upstreams", "versions", "ipv6"}, false},
-		{[]any{"dynamic_upstreams", "resolver", "addresses", 0}, "unix//run/slipway/dns.sock"},
+		{[]any{"dynamic_upstreams", "resolver", "addresses", 0}, "unix//run/dokforge/dns.sock"},
 		{[]any{"upstreams", 0, "dial"}, "web:8080"},
 	} {
 		if got := path(t, a, c.keys...); got != c.want {

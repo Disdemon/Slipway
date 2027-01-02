@@ -15,13 +15,13 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/manifest"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/manifest"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
-// Every template loads: its files parse, it renders into a slipway.toml
-// Slipway runs without warnings, its images are pinned, and it makes every
+// Every template loads: its files parse, it renders into a dokforge.toml
+// DokForge runs without warnings, its images are pinned, and it makes every
 // secret it names.
 func TestEveryTemplateLoads(t *testing.T) {
 	all, err := All()
@@ -62,7 +62,7 @@ func TestRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d := f.Services["directus"]; d.Domains[0] != "cms.example.com:8055" || d.Env["ADMIN_EMAIL"] != "me@example.com" ||
-		d.Env["DB_HOST"] != "${{directus-db.SLIPWAY_PRIVATE_HOST}}" {
+		d.Env["DB_HOST"] != "${{directus-db.DOKFORGE_PRIVATE_HOST}}" {
 		t.Errorf("rendered %+v", d)
 	}
 	sec := r.Secrets["directus"]
@@ -164,13 +164,13 @@ func TestBadTemplates(t *testing.T) {
 		{"bad claims", meta + "[generate.app]\nA = \"hex:8\"\nKEY = \"jwt:app.A {x}\"\n", file + "secrets = [\"A\", \"KEY\"]\n", "are not JSON"},
 		{"own end", meta + "[generate.app]\nA = \"hex:8\"\nKEY = 'jwt:app.A {\"exp\":1}'\n", file + "secrets = [\"A\", \"KEY\"]\n", "is set when it is made"},
 		{"no check", strings.Replace(meta, "[check]\npath = \"/\"\n", "", 1), file, "needs [check]"},
-		{"warning", meta, file + "ports = [\"bad\"]\n", "slipway.toml"},
+		{"warning", meta, file + "ports = [\"bad\"]\n", "dokforge.toml"},
 		{"project", meta, "project = \"x\"\n" + file, "names project"},
 		{"show", "show = [\"app.KEY\"]\n" + meta, file, "show \"app.KEY\" is not"},
 		{"volume", meta, file + "volumes = [\"data:/data\"]\n", "volume data must be named app-..."},
 		{"own volume", meta, file + "volumes = [\"app-data:/data\"]\n", ""},
 	} {
-		fsys := fstest.MapFS{"app/template.toml": {Data: []byte(c.meta)}, "app/slipway.toml": {Data: []byte(c.file)}}
+		fsys := fstest.MapFS{"app/template.toml": {Data: []byte(c.meta)}, "app/dokforge.toml": {Data: []byte(c.file)}}
 		_, err := Load(fsys)
 		switch {
 		case c.want == "" && err != nil:

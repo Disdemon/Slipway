@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Alerts: see docs/adr/0014-observability.md.
@@ -59,9 +59,10 @@ const troubleOver = 30 * time.Minute
 // now.
 const sampleAge = 5 * time.Minute
 
-// ListAlerts returns firing alerts, then resolved ones, newest first.
-func (cp *ControlPlane) ListAlerts(ctx context.Context, firingOnly bool) ([]state.Alert, error) {
-	return cp.store.ListAlerts(ctx, firingOnly, 200)
+// ListAlerts returns firing alerts, then resolved ones, newest first: of these
+// projects and of servers, or all if projects is nil.
+func (cp *ControlPlane) ListAlerts(ctx context.Context, firingOnly bool, projects []string) ([]state.Alert, error) {
+	return cp.store.ListAlerts(ctx, firingOnly, projects, 200)
 }
 
 // alertState is what the checks remember between rounds.
@@ -88,11 +89,13 @@ func (s *alertState) held(now time.Time, current map[string]bool, key string, d 
 	return now.Sub(first) >= d
 }
 
-func (s *alertState) forgetOthers(current map[string]bool) {
+// forgetOthers forgets the conditions not seen this round, except those of the
+// rules that could not be looked at.
+func (s *alertState) forgetOthers(current, unknown map[string]bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for k := range s.seen {
-		if !current[k] {
+		if rule, _, _ := strings.Cut(k, "|"); !current[k] && !unknown[rule] {
 			delete(s.seen, k)
 		}
 	}
@@ -109,7 +112,7 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 	}
 	// A rule may be off for everyone, or for the alert's project.
 	on := func(a state.Alert) bool { return book.rule(a.Rule, a.Project).Enabled }
-	firing, err := cp.store.ListAlerts(ctx, true, 500)
+	firing, err := cp.store.ListAlerts(ctx, true, nil, 500)
 	if err != nil {
 		return err
 	}
@@ -118,14 +121,12 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 		isFiring[a.Rule+"|"+a.Key] = a
 	}
 	found, err := cp.conditions(ctx, now, book, isFiring)
-	if err != nil {
+	if found == nil {
 		return err
 	}
+	errs := []error{err}
 	planned, err := cp.plannedDowntime(ctx)
-	if err != nil {
-		return err
-	}
-	var errs []error
+	errs = append(errs, err)
 	changed := false
 	for _, a := range firing {
 		if _, still := found[a.Rule+"|"+a.Key]; still && on(a) {
@@ -191,27 +192,38 @@ func (cp *ControlPlane) plannedDowntime(ctx context.Context) (map[string]bool, e
 		}
 	}
 	checks, err := cp.store.ListUptimeChecks(ctx)
-	if err != nil {
-		return nil, err
-	}
 	maintained := maintainedHosts(services)
 	for _, c := range checks {
 		if maintenanceOf(maintained, c).Enabled {
 			out[RuleUptimeDown+"|check|"+strconv.FormatInt(c.ID, 10)] = true
 		}
 	}
-	return out, nil
+	return out, err
 }
 
 // conditions finds every rule's conditions that hold now, by rule|key.
 // What is already firing keeps firing for as long as its condition holds,
 // however long the rule asks it to hold before firing, so that neither a
-// restart of slipd nor a longer duration resolves it.
+// restart of dokd nor a longer duration resolves it.
+//
+// A rule that cannot be looked at does not keep the others from it: its alerts
+// stay as they are, and the error is returned beside what was found. Without
+// the servers or the services there is nothing to go by, and nothing is found.
 func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book ruleBook, firing map[string]state.Alert) (map[string]state.Alert, error) {
 	out := map[string]state.Alert{}
 	add := func(a state.Alert) { out[a.Rule+"|"+a.Key] = a }
-	current := map[string]bool{}
-	defer cp.alerts.forgetOthers(current)
+	current, unknown := map[string]bool{}, map[string]bool{}
+	defer cp.alerts.forgetOthers(current, unknown)
+	var errs []error
+	missed := func(err error, rules ...string) {
+		if err == nil {
+			return
+		}
+		errs = append(errs, err)
+		for _, r := range rules {
+			unknown[r] = true
+		}
+	}
 	lasted := func(rule, key string, d time.Duration) bool {
 		id := rule + "|" + key
 		long := cp.alerts.held(now, current, id, d)
@@ -220,9 +232,7 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 	}
 
 	holes, err := cp.criticalHoles(ctx)
-	if err != nil {
-		return nil, err
-	}
+	missed(err, RuleImageHoles)
 	nodes, err := cp.ListNodes(ctx)
 	if err != nil {
 		return nil, err
@@ -256,9 +266,7 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 	}
 
 	samples, err := cp.store.RecentNodeSamples(ctx, now.Add(-5*time.Minute))
-	if err != nil {
-		return nil, err
-	}
+	missed(err, RuleDiskFull, RuleCPUHigh)
 	disk := book.rule(RuleDiskFull, "")
 	for id, s := range samples {
 		if s.DiskTotal > 0 && 100*float64(s.DiskUsed)/float64(s.DiskTotal) > float64(disk.number()) &&
@@ -269,27 +277,17 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		}
 	}
 
-	if err := cp.uptimeConditions(ctx, now, book, lasted, add); err != nil {
-		return nil, err
-	}
-
-	if err := cp.secretStoreConditions(ctx, now, book, add); err != nil {
-		return nil, err
-	}
-	if err := cp.failoverConditions(ctx, book, lasted, add); err != nil {
-		return nil, err
-	}
-
-	if err := cp.cpBackupConditions(ctx, now, lasted, add); err != nil {
-		return nil, err
-	}
+	missed(cp.uptimeConditions(ctx, now, book, lasted, add), RuleUptimeDown, RuleCertExpiring)
+	missed(cp.secretStoreConditions(ctx, now, book, add), RuleSecretsStale)
+	missed(cp.failoverConditions(ctx, book, lasted, add), RuleNoSecondCopy)
+	missed(cp.cpBackupConditions(ctx, now, lasted, add), RuleCPBackup)
 
 	services, err := cp.store.ListServices(ctx, "", "")
 	if err != nil {
 		return nil, err
 	}
 	byWorkload := map[string]state.Service{}
-	// heard is a server that is connected and has reported since slipd
+	// heard is a server that is connected and has reported since dokd
 	// started; what runs on any other is not known.
 	heard := func(node string) bool { return connected[node] && !cp.reports.at(node).IsZero() }
 	for _, svc := range services {
@@ -361,14 +359,14 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		// Deploy failed: the newest deploy that was not an automatic
 		// rollback.
 		if d, ok, err := cp.newestOwnDeploy(ctx, svc); err != nil {
-			return nil, err
+			missed(err, RuleDeployFailed)
 		} else if ok && d.Status == state.DeployFailed {
 			msg := fmt.Sprintf("Deploy #%d of %s failed", d.Number, svc.Label())
 			if d.Message != "" {
 				msg += ": " + d.Message
 			}
 			if svc.Deploy.Automatic && svc.Deploy.Number > d.Number {
-				msg += fmt.Sprintf(". Slipway rolled back to deploy #%d", svc.Deploy.RollbackOf)
+				msg += fmt.Sprintf(". DokForge rolled back to deploy #%d", svc.Deploy.RollbackOf)
 			}
 			add(about(RuleDeployFailed, msg+"."))
 		}
@@ -396,7 +394,8 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		if svc.Database != nil || svc.VolumeBackup != nil {
 			backups, err := cp.store.ListBackups(ctx, svc.Project, svc.Environment, svc.Name)
 			if err != nil {
-				return nil, err
+				missed(err, RuleBackupFailed, RuleDrillFailed, RulePITRBehind)
+				continue
 			}
 			for _, b := range backups {
 				if b.Kind != state.KindBackup || b.Status == state.BackupQueued || b.Status == state.BackupRunning {
@@ -415,17 +414,13 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 				continue
 			}
 			behind := book.rule(RulePITRBehind, svc.Project).wait()
-			if err := cp.drillConditions(ctx, svc, backups, behind, func(rule, msg string) { add(about(rule, msg)) }); err != nil {
-				return nil, err
-			}
+			missed(cp.drillConditions(ctx, svc, backups, behind, func(rule, msg string) { add(about(rule, msg)) }), RuleDrillFailed, RulePITRBehind)
 		}
 	}
 
 	// Restart loops, memory and CPU, from the last minutes of samples.
 	recent, err := cp.store.RecentWorkloadSamples(ctx, now.Add(-max(book.longest(RuleRestartLoop), sampleAge)))
-	if err != nil {
-		return nil, err
-	}
+	missed(err, RuleRestartLoop, RuleMemoryHigh, RuleCPUHigh)
 	type span struct {
 		// counted is the newest sample counted for restarts; last is the
 		// newest of all.
@@ -492,15 +487,11 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		}
 	}
 
-	if err := cp.errorRates(ctx, now, book, firing, byWorkload, add); err != nil {
-		return nil, err
-	}
+	missed(cp.errorRates(ctx, now, book, firing, byWorkload, add), RuleErrorRate)
 
 	// Cron jobs whose newest finished run went wrong.
 	crons, err := cp.store.CronAlerts(ctx)
-	if err != nil {
-		return nil, err
-	}
+	missed(err, RuleCronFailed, RuleCronSkipped)
 	for _, c := range crons {
 		a := state.Alert{Rule: RuleCronFailed, Key: c.Job.ID, Subject: c.Service.Label() + " cron " + c.Job.Name,
 			Project: c.Service.Project, Environment: c.Service.Environment, Service: c.Service.Name, NodeID: c.Run.NodeID}
@@ -528,7 +519,13 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		}
 		add(a)
 	}
-	return out, nil
+
+	for id, a := range firing {
+		if _, ok := out[id]; !ok && unknown[a.Rule] {
+			out[id] = a
+		}
+	}
+	return out, errors.Join(errs...)
 }
 
 // newestOwnDeploy returns a service's newest deploy that is not an

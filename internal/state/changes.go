@@ -12,14 +12,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // What changed in a service, and who changed it, for the project timeline.
 // See docs/adr/0043-project-timeline.md.
 
 // Actor is who made a change: a person (by email, with the API token's name
-// if one was used), an AI plan, or Slipway itself, and the address the
+// if one was used), an AI plan, or DokForge itself, and the address the
 // request came from.
 type Actor struct {
 	Name    string
@@ -33,7 +33,7 @@ func WithActor(ctx context.Context, a Actor) context.Context {
 	return context.WithValue(ctx, actorKey{}, a)
 }
 
-// ActorFrom returns who a context's changes are made by; empty is Slipway.
+// ActorFrom returns who a context's changes are made by; empty is DokForge.
 func ActorFrom(ctx context.Context) Actor {
 	a, _ := ctx.Value(actorKey{}).(Actor)
 	return a

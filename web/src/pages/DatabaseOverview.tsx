@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, type DatabaseHealth, type Engine, type QueryStat, type Service } from '../api'
 import { bytes, percent } from '../charts'
-import { plural, privateHost, references } from '../cluster'
+import { copied, plural, privateHost, references } from '../cluster'
 import { useResource } from '../live'
 import { useCan } from '../me'
-import type { PanelTab } from '../router'
+import { ServiceTile } from '../logos'
+import { Link, servicePath, type PanelTab } from '../router'
 import { Button, Confirm, CopyButton, ErrorNote, Icon, Loading, Pill, Skeleton, Status, Time, duration, toast, type Tone } from '../ui'
-import { copied } from './SecondCopy'
-import { AppLink, drillNouns, engines, schedules, urlVar } from './Database'
+import { drillNouns, engines, schedules, urlVar } from '../engines'
 
 // The first page of a database: how it is doing, whether its data is safe,
 // and where its time goes (ADR-100). The database says all of it itself.
@@ -152,7 +152,7 @@ function Safety({ s, go }: { s: Service; go: (t: PanelTab) => void }) {
           {drill.status === 'failed' ? <>{drill.message ?? `Backup #${drill.backup} could not be restored`}.{drill.verified && <> It last worked <Time iso={drill.verified} />.</>}</>
             : <>Backup #{drill.backup} came back whole{counts && `: ${plural(counts.objects, objects.slice(0, -1))}, ${plural(counts.rows, things.slice(0, -1))}`}</>}
         </Row>
-      ) : <Row tone="idle" title="No restore tested yet">{good ? 'Slipway restores the newest backup into a throwaway copy and checks it.' : 'The first test comes after the first backup.'}</Row>}
+      ) : <Row tone="idle" title="No restore tested yet">{good ? 'DokForge restores the newest backup into a throwaway copy and checks it.' : 'The first test comes after the first backup.'}</Row>}
       {copied(s) && (s.failover!.stage === 'on'
         ? <Row tone={s.failover_status?.protected ? 'ok' : 'warn'} title={s.failover_status?.protected ? 'Keeps working if a server is lost' : 'Would stop if its server is lost now'} action={open('Open')}>
             {s.failover_status?.protected ? 'A second copy on another server takes over.' : 'Its second copy is not in step.'}
@@ -162,7 +162,7 @@ function Safety({ s, go }: { s: Service; go: (t: PanelTab) => void }) {
         ? <Row tone={pitr.data?.error ? 'warn' : pitr.data?.from ? 'ok' : 'busy'} title={pitr.data?.from ? 'Can go back to any minute' : 'Any minute: waiting for the first copy'}>
             {pitr.data?.error ? `Sending its log failed: ${pitr.data.error}` : `of the last ${plural(s.pitr.keep, 'day')}`}
           </Row>
-        : !copied(s) && <Row tone="idle" title="Can only go back to a backup" action={open('Set up')}>Slipway can also keep every minute of the last days.</Row>)}
+        : !copied(s) && <Row tone="idle" title="Can only go back to a backup" action={open('Set up')}>DokForge can also keep every minute of the last days.</Row>)}
     </>
   }
   return <section><Heading title="Is the data safe?" /><ul className={box}>{rows}</ul></section>
@@ -332,5 +332,17 @@ function Largest({ h, engine, go }: { h: DatabaseHealth; engine: Engine; go: (t:
         ))}
       </ul>
     </section>
+  )
+}
+
+// AppLink opens an app's variables, where it is connected to a database.
+export function AppLink({ a, add, onConnect }: { a: Service; add?: boolean; onConnect?: () => void }) {
+  const cls = 'flex items-center gap-2 rounded-lg border border-line-strong bg-raised py-1 pl-1.5 pr-2.5 text-xs font-medium text-zinc-100 hover:bg-hover'
+  if (onConnect) return <button type="button" onClick={onConnect} className={cls}><Icon name="plus" className="mx-0.5 size-3.5 text-zinc-500" />{a.name}</button>
+  return (
+    <Link to={servicePath(a.project, a.environment, a.name, 'variables')} title={`Open the variables of ${a.name}`} className={cls}>
+      {!add && <ServiceTile service={a} size="sm" className="scale-75" />}<span className={add ? 'pl-1' : ''}>{a.name}</span>
+      {add && <Icon name="chevron" className="size-3 -rotate-90 text-zinc-500" />}
+    </Link>
   )
 }

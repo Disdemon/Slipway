@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/gitsource"
 )
 
 // The stand-ins for GitHub and Docker Hub in these tests are on this machine.

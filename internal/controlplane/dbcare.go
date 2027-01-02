@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/dbcare"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/dbcare"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // A database's passwords, its look-only logins and its connection pool. See
@@ -120,7 +120,7 @@ func (cp *ControlPlane) ChangePassword(ctx context.Context, project, env, name s
 		if _, err := cp.tellDatabase(ctx, svc, command); err != nil {
 			if undo := cp.passwordBack(ctx, svc); undo != nil {
 				cp.log.Warn("it is not known which password a database has", "service", svc.Label(), "err", undo)
-				return ServiceView{}, fmt.Errorf("the password was not changed: %w. The database may have the new one for now; Slipway puts the old one back as soon as it answers", err)
+				return ServiceView{}, fmt.Errorf("the password was not changed: %w. The database may have the new one for now; DokForge puts the old one back as soon as it answers", err)
 			}
 			return ServiceView{}, fmt.Errorf("the password was not changed: %w", err)
 		}
@@ -130,7 +130,7 @@ func (cp *ControlPlane) ChangePassword(ctx context.Context, project, env, name s
 		if inside {
 			if undo := cp.passwordBack(ctx, svc); undo != nil {
 				cp.log.Error("a database has another password than its variables", "service", svc.Label(), "err", undo)
-				err = fmt.Errorf("%w. The database has the new password for now; Slipway puts the old one back as soon as it answers", err)
+				err = fmt.Errorf("%w. The database has the new password for now; DokForge puts the old one back as soon as it answers", err)
 			}
 		}
 		return ServiceView{}, storeErr(err)
@@ -161,7 +161,7 @@ func (cp *ControlPlane) passwordBack(ctx context.Context, svc state.Service) err
 }
 
 // sweepPending settles the passwords of databases whose change was cut off,
-// such as by a restart of slipd.
+// such as by a restart of dokd.
 func (cp *ControlPlane) sweepPending(ctx context.Context) error {
 	pending, err := cp.store.PasswordsPending(ctx)
 	if err != nil {
@@ -291,7 +291,7 @@ func (cp *ControlPlane) RemoveLogin(ctx context.Context, project, env, name, log
 		return err
 	}
 	if !dbcare.IsLookOnly(login) || !dbcare.HasLogins(svc.Database.Engine) {
-		return invalidArg("Slipway removes only the look-only logins it made")
+		return invalidArg("DokForge removes only the look-only logins it made")
 	}
 	_, err = cp.tellDatabase(ctx, svc, dbcare.RemoveLogin(svc.Database.Engine, login))
 	return err

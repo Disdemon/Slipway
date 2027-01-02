@@ -103,7 +103,7 @@ func (s *PostgresStore) SetNodeMesh(ctx context.Context, id, key, endpoint strin
 				return err
 			}
 			if free == nil {
-				return kindError(ErrInvalid, fmt.Errorf("the mesh has room for %d servers, and all are taken; give slipd a larger --mesh-cidr", maxNodes))
+				return kindError(ErrInvalid, fmt.Errorf("the mesh has room for %d servers, and all are taken; give dokd a larger --mesh-cidr", maxNodes))
 			}
 			index = free
 		}
@@ -316,7 +316,7 @@ func mapHasValue(m map[string]int, v int) bool {
 }
 
 // RefreshResolved resolves every environment's variables again and deploys
-// the services whose values changed, such as when Slipway's own variables
+// the services whose values changed, such as when DokForge's own variables
 // change with an upgrade. It returns the nodes to tell.
 func (s *PostgresStore) RefreshResolved(ctx context.Context, reason string, now time.Time) (Change, error) {
 	var change Change

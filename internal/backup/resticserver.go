@@ -16,12 +16,12 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // The server restic talks to: its REST protocol, version 2, on a socket the
 // restic container shares with the agent. It holds no keys of the storage:
-// for each object it asks slipd, which answers with a URL for that one, so
+// for each object it asks dokd, which answers with a URL for that one, so
 // the data goes between this server and the bucket.
 
 // repoPath is where the repository is on the server.
@@ -37,7 +37,7 @@ var (
 
 // repository serves one job's repository.
 type repository struct {
-	// ask asks slipd about one object, for this job.
+	// ask asks dokd about one object, for this job.
 	ask  func(ctx context.Context, op agentv1.ObjectOp, typ, name string, size int64) (*agentv1.BackupObjectResponse, error)
 	http *http.Client
 
@@ -63,7 +63,7 @@ func (s *repository) fail(w http.ResponseWriter, code int, err error) {
 	http.Error(w, err.Error(), code)
 }
 
-// refused answers an error of slipd's: what it forbids is not tried again.
+// refused answers an error of dokd's: what it forbids is not tried again.
 func (s *repository) refused(w http.ResponseWriter, err error) {
 	code := http.StatusInternalServerError
 	switch status.Code(err) {

@@ -5,7 +5,7 @@ website = "https://classroomio.com/docs/self-hosted/coolify"
 tags = ["lms", "education", "courses", "teaching", "e-learning"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
 show = ["classroomio-storage.PASSWORD_STORAGE"]
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: OPENAI_API_KEY, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_SENDER, SMTP_USER."
+notes = "A community template converted from Coolify's catalogue; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: OPENAI_API_KEY, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_SENDER, SMTP_USER."
 
 [[inputs]]
   key = "classroomio_storage_domain"

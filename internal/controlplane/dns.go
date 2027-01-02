@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/cloudflare"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/cloudflare"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
-// DNS records for every domain, through Cloudflare. Slipway creates the
+// DNS records for every domain, through Cloudflare. DokForge creates the
 // A and AAAA records of a domain in a zone the token can edit, pointing at
 // the servers that serve it, and changes or deletes only the records it
 // created. A server with a tunnel is pointed at through that. See
@@ -31,8 +31,8 @@ const (
 
 // The states of a domain's DNS.
 const (
-	DNSManaged   = "managed"    // Slipway's records point at its servers
-	DNSConflict  = "conflict"   // a record Slipway did not create is there
+	DNSManaged   = "managed"    // DokForge's records point at its servers
+	DNSConflict  = "conflict"   // a record DokForge did not create is there
 	DNSNoZone    = "no_zone"    // no zone the token can edit has the domain
 	DNSNoAddress = "no_address" // its servers have no known public address
 	DNSWaiting   = "waiting"    // its service waits for a server
@@ -47,19 +47,23 @@ type dnsState struct {
 	hosts   map[string]HostDNS
 	checked time.Time
 	err     string
+	// mayTunnel is whether the token may make tunnels, nil if unknown, as of
+	// mayTunnelAt.
+	mayTunnel   *bool
+	mayTunnelAt time.Time
 	// tunnels is what Cloudflare last said about each, by tunnel ID, shipped
 	// what the servers were last told of them, and next when to look again.
 	tunnels map[string]seenTunnel
 	shipped string
 	next    time.Duration
 	// looked is when the records at Cloudflare were last read, and drift what
-	// was there in place of Slipway's that differ, by the ID of Slipway's.
+	// was there in place of DokForge's that differ, by the ID of DokForge's.
 	// Both are guarded by dnsBusy.
 	looked time.Time
 	drift  map[string]cloudflare.Record
 }
 
-// HostDNS is what Slipway did about a domain's records.
+// HostDNS is what DokForge did about a domain's records.
 type HostDNS struct {
 	Host        string   `json:"host"`
 	Project     string   `json:"project"`
@@ -70,7 +74,7 @@ type HostDNS struct {
 	State       string   `json:"state"`
 	Message     string   `json:"message,omitempty"`
 	Records     []string `json:"records,omitempty"` // such as "A 203.0.113.10"
-	// Kind is dashboard or status_page for a domain of Slipway's own, and
+	// Kind is dashboard or status_page for a domain of DokForge's own, and
 	// empty for a service's.
 	Kind string `json:"kind,omitempty"`
 	// Tunnel is set when visitors come through a server's tunnel.
@@ -91,6 +95,9 @@ type DNSStatus struct {
 	Hosts      []HostDNS         `json:"hosts"`
 	CheckedAt  *time.Time        `json:"checked_at,omitempty"`
 	Error      string            `json:"error,omitempty"`
+	// Tunnels is whether the token may make tunnels, and left out while that
+	// is not known.
+	Tunnels *bool `json:"tunnels,omitempty"`
 }
 
 func (cp *ControlPlane) cloudflare(token string) *cloudflare.Client {
@@ -152,6 +159,7 @@ func (cp *ControlPlane) SaveDNSToken(ctx context.Context, token string) (DNSStat
 	}
 	cp.dns.mu.Lock()
 	cp.dns.zones, cp.dns.zonesAt = zones, cp.now()
+	cp.dns.mayTunnel, cp.dns.mayTunnelAt = nil, time.Time{}
 	cp.dns.mu.Unlock()
 	cp.dnsBusy.Lock()
 	cp.dns.looked = time.Time{}
@@ -161,7 +169,28 @@ func (cp *ControlPlane) SaveDNSToken(ctx context.Context, token string) (DNSStat
 	return cp.DNSStatus(ctx)
 }
 
-// DeleteDNSToken forgets the Cloudflare token. The records Slipway made
+// CheckDNS looks at Cloudflare again at once: which zones the token sees now,
+// what it may do, and whether the records are right. It is for somebody who
+// just changed something there.
+func (cp *ControlPlane) CheckDNS(ctx context.Context) (DNSStatus, error) {
+	c, err := cp.dnsClient(ctx)
+	if err != nil {
+		return DNSStatus{}, err
+	}
+	if c == nil {
+		return DNSStatus{}, &invalidArgError{errors.New("there is no Cloudflare token yet")}
+	}
+	cp.dns.mu.Lock()
+	cp.dns.zonesAt, cp.dns.mayTunnelAt = time.Time{}, time.Time{}
+	cp.dns.mu.Unlock()
+	cp.dnsBusy.Lock()
+	cp.dns.looked = time.Time{}
+	cp.dnsBusy.Unlock()
+	cp.reconcileDNS(ctx)
+	return cp.DNSStatus(ctx)
+}
+
+// DeleteDNSToken forgets the Cloudflare token. The records DokForge made
 // stay at Cloudflare; it no longer changes them.
 func (cp *ControlPlane) DeleteDNSToken(ctx context.Context) error {
 	// Nothing could turn them off any more.
@@ -175,6 +204,7 @@ func (cp *ControlPlane) DeleteDNSToken(ctx context.Context) error {
 	}
 	cp.dns.mu.Lock()
 	cp.dns.zones, cp.dns.hosts, cp.dns.err = nil, nil, ""
+	cp.dns.mayTunnel, cp.dns.mayTunnelAt = nil, time.Time{}
 	cp.dns.mu.Unlock()
 	return nil
 }
@@ -211,7 +241,7 @@ func (cp *ControlPlane) DNSStatus(ctx context.Context) (DNSStatus, error) {
 		t := cp.dns.checked
 		st.CheckedAt = &t
 	}
-	st.Error = cp.dns.err
+	st.Error, st.Tunnels = cp.dns.err, cp.dns.mayTunnel
 	return st, nil
 }
 
@@ -272,7 +302,7 @@ func (cp *ControlPlane) dnsLoop(ctx context.Context) {
 	}
 }
 
-// reconcileDNS makes the records Slipway manages match the domains.
+// reconcileDNS makes the records DokForge manages match the domains.
 func (cp *ControlPlane) reconcileDNS(ctx context.Context) {
 	c, err := cp.dnsClient(ctx)
 	if err != nil || c == nil {
@@ -280,6 +310,7 @@ func (cp *ControlPlane) reconcileDNS(ctx context.Context) {
 	}
 	cp.dnsBusy.Lock()
 	defer cp.dnsBusy.Unlock()
+	cp.askMayTunnel(ctx, c)
 	tunnels, err := cp.dnsTunnels(ctx)
 	var hosts map[string]HostDNS
 	next := dnsInterval
@@ -299,6 +330,37 @@ func (cp *ControlPlane) reconcileDNS(ctx context.Context) {
 	}
 	cp.dns.err = ""
 	cp.dns.hosts = hosts
+}
+
+// askMayTunnel finds out now and then whether the token may make tunnels, so
+// that the dashboard can say so before somebody tries. One account of those
+// whose zones it sees is enough.
+func (cp *ControlPlane) askMayTunnel(ctx context.Context, c *cloudflare.Client) {
+	cp.dns.mu.Lock()
+	known := !cp.dns.mayTunnelAt.IsZero() && cp.now().Sub(cp.dns.mayTunnelAt) < zonesTTL
+	cp.dns.mu.Unlock()
+	if known {
+		return
+	}
+	zones, err := cp.zones(ctx, c)
+	if err != nil {
+		return // the pass that follows says why
+	}
+	var may *bool
+	for _, a := range accountsOf(zones) {
+		ok, err := c.MayTunnel(ctx, a.ID)
+		if err != nil {
+			cp.log.Info("dns: ask whether the token may make tunnels", "err", err)
+			may = nil
+			break
+		}
+		if may = &ok; ok {
+			break
+		}
+	}
+	cp.dns.mu.Lock()
+	defer cp.dns.mu.Unlock()
+	cp.dns.mayTunnel, cp.dns.mayTunnelAt = may, cp.now()
 }
 
 // dnsTunnels returns the tunnels, with those of servers that were removed
@@ -341,14 +403,15 @@ func (cp *ControlPlane) afterTunnels(ctx context.Context, c *cloudflare.Client, 
 	return next
 }
 
-// managedHost is a domain whose records Slipway may keep.
+// managedHost is a domain whose records DokForge may keep.
 type managedHost struct {
 	state.PublicHost
 	kind string
 }
 
-// managedHosts are the services' domains, and Slipway's own on a server with
-// a tunnel: whoever installed Slipway set the records of those.
+// managedHosts are the services' domains, and DokForge's own: those an Admin
+// added in the dashboard, and the one it was installed with and the status
+// pages' on a server with a tunnel, as somebody set the records of those before.
 func (cp *ControlPlane) managedHosts(ctx context.Context, byNode map[string]state.Tunnel, owned map[string][]state.DNSRecord) ([]managedHost, error) {
 	public, err := cp.store.PublicHosts(ctx)
 	if err != nil {
@@ -368,10 +431,10 @@ func (cp *ControlPlane) managedHosts(ctx context.Context, byNode map[string]stat
 		return nil, err
 	}
 	own := map[string]*managedHost{}
-	add := func(host, kind, node string) {
+	add := func(host, kind, node string, always bool) {
 		host = strings.ToLower(host)
-		// Once Slipway has them, it keeps them, with a tunnel or without.
-		if _, tunnel := byNode[node]; !tunnel && len(owned[host]) == 0 {
+		// Once DokForge has them, it keeps them, with a tunnel or without.
+		if _, tunnel := byNode[node]; !always && !tunnel && len(owned[host]) == 0 {
 			return
 		}
 		if own[host] == nil {
@@ -380,9 +443,12 @@ func (cp *ControlPlane) managedHosts(ctx context.Context, byNode map[string]stat
 		own[host].NodeIDs = append(own[host].NodeIDs, node)
 	}
 	for _, node := range slices.Sorted(maps.Keys(dashboards)) {
-		add(dashboards[node], "dashboard", node)
+		add(dashboards[node], "dashboard", node, false)
+		for _, a := range cp.addressList() {
+			add(a.Domain, "dashboard", node, true)
+		}
 		for _, p := range pages {
-			add(p, "status_page", node)
+			add(p, "status_page", node, false)
 		}
 	}
 	for _, host := range slices.Sorted(maps.Keys(own)) {
@@ -457,7 +523,7 @@ func (cp *ControlPlane) dnsPass(ctx context.Context, c *cloudflare.Client, tunne
 		}
 		status[h.Host] = st
 	}
-	// Slipway's records that no domain wants any more.
+	// DokForge's records that no domain wants any more.
 	for host, rs := range owned {
 		if _, ok := status[host]; !ok {
 			if err := cp.dropRecords(ctx, c, rs); err != nil {
@@ -468,9 +534,9 @@ func (cp *ControlPlane) dnsPass(ctx context.Context, c *cloudflare.Client, tunne
 	return status, nil
 }
 
-// lookAtRecords compares Slipway's records with what Cloudflare has, where
+// lookAtRecords compares DokForge's records with what Cloudflare has, where
 // people change things too. It returns those that are still there or that
-// somebody put another in the place of, and the ones that Slipway made and
+// somebody put another in the place of, and the ones that DokForge made and
 // does not know of: it stopped before it wrote them down.
 func (cp *ControlPlane) lookAtRecords(ctx context.Context, c *cloudflare.Client, records []state.DNSRecord) ([]state.DNSRecord, []cloudflare.Record, error) {
 	live := map[string][]cloudflare.Record{}
@@ -546,7 +612,7 @@ func sameRecord(l cloudflare.Record, r state.DNSRecord) bool {
 }
 
 // hostRecords works out the records a domain should have, or why it gets
-// none. have are those Slipway made for it.
+// none. have are those DokForge made for it.
 func (cp *ControlPlane) hostRecords(h managedHost, zones []cloudflare.Zone, addrs map[string]state.NodeAddress, byNode map[string]state.Tunnel, have []state.DNSRecord) (HostDNS, []state.DNSRecord) {
 	st := HostDNS{Host: h.Host, Project: h.Project, Environment: h.Environment, Service: h.Service, Proxied: h.Proxied, Kind: h.kind}
 	zone, ok := cloudflare.ZoneFor(zones, h.Host)
@@ -614,7 +680,7 @@ func (cp *ControlPlane) hostRecords(h managedHost, zones []cloudflare.Zone, addr
 }
 
 // setRecords makes a domain's records those in want. What Cloudflare refuses
-// ends up in st. spare are records that Slipway made and does not know of.
+// ends up in st. spare are records that DokForge made and does not know of.
 func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st *HostDNS, have, want []state.DNSRecord, spare []cloudflare.Record) error {
 	var changed []string
 	have = slices.Clone(have)
@@ -639,6 +705,7 @@ func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st
 		case l.ID != r.RecordID || !sameRecord(l, r):
 			changed = append(changed, l.Type+" "+l.Content)
 		case w >= 0 && want[w].Proxied != r.Proxied: // somebody used the switch here since
+		case st.Kind != "": // DokForge's own has no switch for it, and works either way
 		case l.Proxied:
 			st.Note = cmp.Or(st.Note, "Somebody turned on Cloudflare's proxy for it at Cloudflare. Turn on Cloudflare for this domain here too, so that both say the same.")
 		default:
@@ -647,7 +714,7 @@ func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st
 	}
 	if len(changed) > 0 {
 		st.State = DNSConflict
-		st.Message = fmt.Sprintf("Somebody changed it at Cloudflare to %s, and Slipway leaves that alone. Delete it there and Slipway sets its own again, or keep it.",
+		st.Message = fmt.Sprintf("Somebody changed it at Cloudflare to %s, and DokForge leaves that alone. Delete it there and DokForge sets its own again, or keep it.",
 			strings.Join(slices.Compact(changed), ", "))
 		return nil
 	}
@@ -680,7 +747,7 @@ func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st
 		}
 		if len(others) > 0 {
 			st.State = DNSConflict
-			st.Message = fmt.Sprintf("Cloudflare already has %s for it, which Slipway did not create. Delete it there and Slipway takes over, or keep it.",
+			st.Message = fmt.Sprintf("Cloudflare already has %s for it, which DokForge did not create. Delete it there and DokForge takes over, or keep it.",
 				strings.Join(others, ", "))
 			return nil
 		}
@@ -760,7 +827,7 @@ func record(r state.DNSRecord) cloudflare.Record {
 	return cloudflare.Record{Type: r.Type, Name: r.Host, Content: r.Content, Proxied: r.Proxied, Comment: cloudflare.Comment}
 }
 
-// dropRecords deletes records Slipway made. One that somebody changed since is
+// dropRecords deletes records DokForge made. One that somebody changed since is
 // theirs: it stays.
 func (cp *ControlPlane) dropRecords(ctx context.Context, c *cloudflare.Client, records []state.DNSRecord) error {
 	for _, r := range records {

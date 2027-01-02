@@ -10,7 +10,7 @@ func TestNextBackoff(t *testing.T) {
 		backoff, sinceLost, want time.Duration
 	}{
 		{time.Second, 0, 2 * time.Second},
-		// Just after losing slipd, as when it restarts on an upgrade, the
+		// Just after losing dokd, as when it restarts on an upgrade, the
 		// agent keeps trying every few seconds.
 		{4 * time.Second, 10 * time.Second, fastBackoff},
 		{fastBackoff, time.Minute, fastBackoff},

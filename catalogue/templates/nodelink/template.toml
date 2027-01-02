@@ -5,7 +5,7 @@ website = "https://nodelink.js.org/"
 tags = ["audio", "discord", "lavalink", "music"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["nodelink.NODELINK_SERVER_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.nodelink]

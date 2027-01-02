@@ -4,7 +4,7 @@ import { useResource } from '../live'
 import { Link, navigate } from '../router'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Icon, Input, Pill, Time } from '../ui'
 
-// The GitHub App: one per Slipway, made from a manifest on GitHub's own
+// The GitHub App: one per DokForge, made from a manifest on GitHub's own
 // page, then installed on the accounts whose repositories it builds. See
 // docs/adr/0011-github-app.md.
 
@@ -27,7 +27,7 @@ function useGitHubReturn(onDone: (note: string) => void, onError: (err: string) 
     handled.add(key)
     const work = code
       ? api.githubConnect(code, state ?? '').then((info) => {
-          onDone(`${info.app?.name ?? 'The app'} is ready. Install it on the accounts whose repositories Slipway builds.`)
+          onDone(`${info.app?.name ?? 'The app'} is ready. Install it on the accounts whose repositories DokForge builds.`)
           // Straight on to installing it, as GitHub's own flow would.
           if (info.install_url && (info.installations ?? []).length === 0) window.location.assign(info.install_url)
         })
@@ -69,7 +69,7 @@ export function GitHubCard() {
           title={`Disconnect ${info.app.name}?`}
           body={
             <>
-              Slipway forgets the app: pushes and pull requests stop arriving through it, and private repositories it
+              DokForge forgets the app: pushes and pull requests stop arriving through it, and private repositories it
               reached can no longer be built. The app stays on GitHub; delete it there at{' '}
               <a href={info.app.html_url} target="_blank" rel="noreferrer" className="text-accent-strong underline underline-offset-2">{info.app.html_url}</a>.
             </>
@@ -124,7 +124,7 @@ function Connect({ info, onError }: { info: GitHubInfo; onError: (e: string) => 
     <div className="space-y-4">
       <p className="text-sm leading-relaxed text-zinc-400">
         Connect GitHub once and pick repositories when you create a service. Pushes and pull requests arrive on their own,
-        private repositories build, and each commit and pull request shows its build and deployment. Slipway creates a
+        private repositories build, and each commit and pull request shows its build and deployment. DokForge creates a
         GitHub App that belongs to you; nothing goes through a third party.
       </p>
       <ul className="grid gap-1.5 text-xs text-zinc-500 sm:grid-cols-2">
@@ -145,7 +145,7 @@ function Connect({ info, onError }: { info: GitHubInfo; onError: (e: string) => 
           </div>
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={writes} onChange={(e) => setWrites(e.target.checked)} className="mt-0.5 accent-accent" />
-            <span>Let Slipway open pull requests
+            <span>Let DokForge open pull requests
               <span className="block text-xs text-zinc-500">For fixes of your code that the AI writes and someone approves. This lets the app push branches to your repositories. You can allow it later on GitHub instead.</span>
             </span>
           </label>
@@ -171,20 +171,20 @@ function Connected({ info, onDisconnect }: { info: GitHubInfo; onDisconnect: () 
   const app = info.app!
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
         <div className="min-w-0">
           <a href={app.html_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-zinc-100 hover:underline">
             {app.name}<Icon name="external" className="size-3.5 text-zinc-500" />
           </a>
           <div className="text-xs text-zinc-500">Owned by {app.owner} · made <Time iso={app.created_at} /></div>
         </div>
-        <a href={info.install_url} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-3 text-sm text-zinc-200 hover:bg-hover">
+        <a href={info.install_url} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-raised px-3 text-sm text-zinc-200 hover:bg-hover">
           <Icon name="plus" /> Install on an account
         </a>
       </div>
       {info.installations.length === 0 ? (
         <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-200">
-          Not installed anywhere yet: install it on the accounts whose repositories Slipway should build.
+          Not installed anywhere yet: install it on the accounts whose repositories DokForge should build.
         </div>
       ) : (
         <ul className="divide-y divide-line rounded-lg border border-line">

@@ -1,5 +1,5 @@
 -- Templates people saved from their projects. files holds template.toml and
--- slipway.toml, which have no secrets; choices is what they chose for each
+-- dokforge.toml, which have no secrets; choices is what they chose for each
 -- variable, for the next time they save it.
 -- See docs/adr/0084-own-templates.md.
 CREATE TABLE own_templates (

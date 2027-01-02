@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestHashedNames(t *testing.T) {
@@ -32,12 +32,12 @@ func TestHashedNames(t *testing.T) {
 	}
 }
 
-// TestSiteWithCaddy asks a real Caddy, whose program SLIPWAY_CADDY names. In
-// CI the Docker tests do the same with the image Slipway runs.
+// TestSiteWithCaddy asks a real Caddy, whose program DOKFORGE_CADDY names. In
+// CI the Docker tests do the same with the image DokForge runs.
 func TestSiteWithCaddy(t *testing.T) {
-	bin := os.Getenv("SLIPWAY_CADDY")
+	bin := os.Getenv("DOKFORGE_CADDY")
 	if bin == "" {
-		t.Skip("set SLIPWAY_CADDY to a caddy program")
+		t.Skip("set DOKFORGE_CADDY to a caddy program")
 	}
 	dir := filepath.ToSlash(t.TempDir())
 	put := func(name, body string) {

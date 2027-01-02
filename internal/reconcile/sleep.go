@@ -19,12 +19,12 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/proxy"
-	"github.com/Disdemon/Slipway/internal/uptime"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Sleeping apps: a workload whose domains had no visitor for a while is
@@ -698,11 +698,11 @@ func (s *Sleeper) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a := s.apps[to.workload]
 	if !ok || a == nil {
 		s.mu.Unlock()
-		http.Error(w, "No Slipway service has this domain.", http.StatusNotFound)
+		http.Error(w, "No DokForge service has this domain.", http.StatusNotFound)
 		return
 	}
 	if strings.HasPrefix(r.UserAgent(), uptime.AgentPrefix) {
-		// Slipway's own checks neither wake it nor keep it awake.
+		// DokForge's own checks neither wake it nor keep it awake.
 		asleep := !a.asleep.IsZero()
 		s.mu.Unlock()
 		if asleep {

@@ -1,7 +1,7 @@
 # Starts the community apps on fresh servers and writes down which work: on a
 # pull request, some of those it changes; on main, all that changed; every week,
 # and by hand, all of them. The results of a run on main go to the branch catalogue-checks, which
-# Slipway servers read. See docs/adr/0081-catalogue-checks.md.
+# DokForge servers read. See docs/adr/0081-catalogue-checks.md.
 name: Catalogue
 
 on:

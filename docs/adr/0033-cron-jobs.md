@@ -6,7 +6,7 @@
 
 Apps need work done on a schedule: Laravel's `schedule:run`, a nightly
 report, clearing old sessions, a sync from another system. Without
-scheduled jobs, users run them from the host's crontab, outside Slipway's
+scheduled jobs, users run them from the host's crontab, outside DokForge's
 roles (ADR-031), audit log (ADR-028), logs and alerts (ADR-014). Our
 competitors take two approaches:
 
@@ -45,10 +45,10 @@ rest.
 **Schedules.** A schedule is five standard cron fields, with month and
 weekday names, or `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`.
 It is read in the job's own IANA time zone (UTC by default), with tzdata
-built into slipd. At a daylight-saving change, a job that names hours runs
+built into dokd. At a daylight-saving change, a job that names hours runs
 once at a time the change repeats, and at the change itself for a time it
 skips (Vixie cron's rule). A job that runs every hour keeps running every
-real hour. The dashboard and `slip` show the next 5 runs, and the dashboard
+real hour. The dashboard and `dok` show the next 5 runs, and the dashboard
 checks a schedule as you type it.
 
 **Overlap is a policy per job.** A run that is due while the last one is
@@ -78,8 +78,8 @@ seconds later) and recorded as timed out. A failed or timed-out run is
 tried again up to `retries` times (0–5): 30 seconds later, then 1 minute,
 2 minutes, and so on, up to 10 minutes.
 
-**Missed runs are recorded.** slipd's scheduler looks every 15 seconds. A
-scheduled time it handles more than 2 minutes late (because slipd was not
+**Missed runs are recorded.** dokd's scheduler looks every 15 seconds. A
+scheduled time it handles more than 2 minutes late (because dokd was not
 running) is not run. It is recorded as one missed run with how many times
 were missed, and the newest time still runs if it is within the 2
 minutes. A run its server has not started 10 minutes after it could is
@@ -105,13 +105,13 @@ the audit log. Scheduled runs are not, since they are not anyone's action;
 their history is the record of them.
 
 **Where.** A Cron tab in the service panel. On the command line:
-`slip cron add --schedule '0 3 * * *' web report -- ./report`, plus `set`,
+`dok cron add --schedule '0 3 * * *' web report -- ./report`, plus `set`,
 `rm`, `run [--wait]`, `runs` and `logs`. `--wait` prints the output and
 exits with the command's exit code, so a deploy script can use it. The API
 is under `/api/v1/projects/{p}/services/{s}/crons`, with
 `/api/v1/cron/preview` to check a schedule.
 
-**How it runs.** It works like backups (ADR-012). slipd keeps jobs and
+**How it runs.** It works like backups (ADR-012). dokd keeps jobs and
 runs in Postgres, and puts each server's runs in its signed desired state:
 a running run stays with the server that started it, and a job's first
 queued run goes to the server its service is on. The agent runs them and
@@ -130,9 +130,9 @@ they carry none of its labels.
 - A job is part of its environment. Preview and copied environments do
   not copy jobs, so a preview never sends the production newsletter.
 - A run that finished while the agent could not report it is not run
-  again: the agent keeps its result until slipd has it
+  again: the agent keeps its result until dokd has it
   ([ADR-126](0126-servers-that-restart-run-long-or-run-busy.md)).
-- slipway.toml does not declare jobs yet; that is a later step.
+- dokforge.toml does not declare jobs yet; that is a later step.
 
 ## Alternatives considered
 
@@ -144,5 +144,5 @@ they carry none of its labels.
   above. It could become a per-job option.
 - **Running cron in the agent with the schedule in the desired state.**
   Every agent would need the job list and clock agreement, and a run would
-  not move with its service. A single scheduler in slipd keeps one record
+  not move with its service. A single scheduler in dokd keeps one record
   of every run.

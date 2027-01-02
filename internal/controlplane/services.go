@@ -11,9 +11,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // reports keeps the latest status report from each node, in memory: a fresh
@@ -22,7 +22,7 @@ type reports struct {
 	mu   sync.Mutex
 	byID map[string]report
 	// at which address each node's workloads were reached last, also before
-	// slipd started.
+	// dokd started.
 	addresses map[string]map[string]string
 }
 
@@ -407,7 +407,7 @@ func (cp *ControlPlane) buildCopies(ctx context.Context, services []state.Servic
 func (cp *ControlPlane) copyCommit(ctx context.Context, svc state.Service, upload string) (string, error) {
 	if upload != "" {
 		if !cp.sources.Has(upload) {
-			return "", errors.New("its uploaded source is gone: run slip up")
+			return "", errors.New("its uploaded source is gone: run dok up")
 		}
 		return upload, nil
 	}
@@ -447,7 +447,7 @@ type ServiceView struct {
 	// ReplicaStatus lists every replica of a service with more than one.
 	ReplicaStatus []ReplicaStatus `json:"replica_status,omitempty"`
 	// AutoscaleStatus is what automatic scaling makes of it now; nil until
-	// Slipway has looked.
+	// DokForge has looked.
 	AutoscaleStatus *AutoscaleStatus `json:"autoscale_status,omitempty"`
 	// FailoverStatus is how the second copy of a database does; nil without.
 	FailoverStatus *FailoverStatus `json:"failover_status,omitempty"`
@@ -490,13 +490,16 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 			return ServiceView{}, err
 		}
 	}
+	if opts.Git != nil {
+		turn, done := cp.inTurn(ctx, opts.Git.Repository, turnWait)
+		defer done()
+		ctx = turn
+	}
 	commit, err := cp.prepareGit(ctx, project, env, spec.Name, &opts)
 	if err != nil {
 		return ServiceView{}, err
 	}
-	// The build queued below is of the newer source, so the store is not to
-	// queue one for the variables alone.
-	opts.BuildFollows = commit != ""
+	opts.Build = cp.sourceBuild(ctx, opts.Git, commit)
 	gated := false
 	if old, err := cp.store.GetService(ctx, project, env, spec.Name); err == nil && old.Git != nil && old.Git.Waits() {
 		gated = true
@@ -506,14 +509,7 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 		return ServiceView{}, storeErr(err)
 	}
 	cp.changed(svc, change)
-	if svc.Git != nil {
-		// Only when the gate is new does a webhook it has need more events.
-		if svc.Git.Waits() && !gated {
-			cp.refreshHook(svc.Git.Repository)
-		} else {
-			cp.hookRepository(svc.Git.Repository)
-		}
-	}
+	cp.hookSource(svc, gated)
 	if len(change.Nodes) > 0 || svc.NodeID == "" {
 		source := spec.Image
 		if svc.Git != nil {
@@ -522,22 +518,75 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 		cp.log.Info("service set", "service", svc.Label(), "source", source,
 			"node_id", svc.NodeID, "pinned", opts.PinnedNode != "", "domains", len(svc.Domains))
 	}
-	if commit != "" {
-		trigger := state.TriggerChange
-		// Built because a push applied its file: it waits for CI as any
-		// pushed commit does.
-		if svc.Git.Waits() && isFromPush(ctx) {
-			trigger = state.TriggerPush
-		}
-		b, err := cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: trigger})
-		if err != nil {
-			return ServiceView{}, err
-		}
-		svc.Build = b.BuildSummary
-	}
 	view := cp.view(svc, cp.reports.workloads(svc.NodeID))
 	view.Notes = notRebuiltNotes(change)
 	return view, nil
+}
+
+// sourceBuild is the build a change to a service's source queues, or nil if
+// there is no commit to build.
+func (cp *ControlPlane) sourceBuild(ctx context.Context, git *state.GitSource, commit string) *state.BuildRequest {
+	if commit == "" {
+		return nil
+	}
+	b := &state.BuildRequest{Commit: commit, Trigger: state.TriggerChange, Offline: cp.offlineFor(ctx, ReplicaFailover)}
+	// Built because a push applied its file: it waits for CI as any pushed
+	// commit does.
+	if git.Waits() && isFromPush(ctx) {
+		b.Trigger = state.TriggerPush
+	}
+	return b
+}
+
+// hookSource has the repository of a service tell of its pushes. gated says
+// whether the service waited for CI before.
+func (cp *ControlPlane) hookSource(svc state.Service, gated bool) {
+	if svc.Git == nil {
+		return
+	}
+	// Only when the gate is new does a webhook it has need more events.
+	if svc.Git.Waits() && !gated {
+		cp.refreshHook(svc.Git.Repository)
+	} else {
+		cp.hookRepository(svc.Git.Repository)
+	}
+}
+
+// SetSource changes what a service is built from: another repository, branch,
+// folder, Dockerfile or builder. What the change does not name besides, such
+// as the paths it watches, stays. It builds when the source is another one,
+// and runs what it ran until the build is done.
+func (cp *ControlPlane) SetSource(ctx context.Context, project, env, name string, git state.GitSource, token *string) (ServiceView, error) {
+	ctx, done := cp.inTurn(ctx, git.Repository, turnWait)
+	defer done()
+	old, err := cp.store.GetService(ctx, project, env, name)
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	if (state.GitSource{Repository: git.Repository}).Uploaded() {
+		return ServiceView{}, invalidArg("say which repository %s is built from", old.Label())
+	}
+	gated := false
+	if old.Git != nil {
+		gated = old.Git.Waits()
+		if git.Watch == nil {
+			git.Watch = old.Git.Watch
+		}
+	}
+	opts := state.ServiceOptions{Git: &git, GitToken: token}
+	commit, err := cp.prepareGit(ctx, project, env, name, &opts)
+	if err != nil {
+		return ServiceView{}, err
+	}
+	svc, change, err := cp.store.SetSource(ctx, project, env, name,
+		state.SourceChange{Git: *opts.Git, Token: token, Build: cp.sourceBuild(ctx, opts.Git, commit)}, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.changed(svc, change)
+	cp.hookSource(svc, gated)
+	cp.log.Info("source set", "service", svc.Label(), "repository", svc.Git.Repository, "branch", svc.Git.Branch, "builds", commit != "")
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }
 
 // notRebuiltNotes tells whoever made a change which services still run an
@@ -553,11 +602,11 @@ func notRebuiltNotes(change state.Change) []string {
 		if svc.Environment != state.DefaultEnvironment {
 			where += " --environment " + svc.Environment
 		}
-		how := "slip up, with the code you want"
+		how := "dok up, with the code you want"
 		if svc.Git != nil && !svc.Git.Uploaded() {
-			how = "slip deploy" + where + " " + svc.Name
+			how = "dok deploy" + where + " " + svc.Name
 			if n.Commit != "" {
-				how = "slip deploy" + where + " --commit " + n.Commit + " " + svc.Name + ", for the commit it runs"
+				how = "dok deploy" + where + " --commit " + n.Commit + " " + svc.Name + ", for the commit it runs"
 			}
 		}
 		notes = append(notes, fmt.Sprintf("%s was not built with the new values, because %s. To build it with them: %s",
@@ -730,13 +779,9 @@ func (cp *ControlPlane) DuplicateService(ctx context.Context, project, env, from
 	return view, nil
 }
 
-// dashboardHost is the host of slipd's public URL, which the installer also
-// serves the dashboard at (docs/adr/0015-install.md), or "".
+// dashboardHost is the host of the dashboard's main address, or "".
 func (cp *ControlPlane) dashboardHost() string {
-	if cp.publicURL == "" {
-		return ""
-	}
-	u, err := url.Parse(cp.publicURL)
+	u, err := url.Parse(cp.PublicURL())
 	if err != nil {
 		return ""
 	}

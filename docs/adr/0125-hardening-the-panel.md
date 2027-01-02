@@ -5,10 +5,10 @@
 
 ## Context
 
-Slipway's panel can run anything on every server as root. Before people trust it with
+DokForge's panel can run anything on every server as root. Before people trust it with
 servers that matter, we went through the published security advisories of the platforms that
 do the same job, and through our own code with each kind of hole in mind: who may ask for
-what, where a request goes that Slipway makes for somebody, what an image or a repository
+what, where a request goes that DokForge makes for somebody, what an image or a repository
 can claim about itself, and what a stranger can do without signing in.
 
 Most of it held. Commands never pass through a shell with names in them, secrets are
@@ -19,7 +19,7 @@ not hold, and what we decided about it.
 
 ### A secret goes only where it was given for
 
-Each of these could be pointed at another server while Slipway kept the saved secret and
+Each of these could be pointed at another server while DokForge kept the saved secret and
 sent it there: a service's git repository, the mail server, a template catalogue, a sign-in
 provider. A Developer may change a repository, and could so read a git token that nobody
 can look at otherwise.
@@ -30,11 +30,11 @@ gets the token only if the repository is still the same.
 
 ### Addresses that people type
 
-slipd and the agents make requests to addresses from people: a repository, a webhook, a
+dokd and the agents make requests to addresses from people: a repository, a webhook, a
 bucket, a sign-in provider. They run next to programs that answer only the server itself,
 and to the address where a cloud hands out a server's credentials.
 
-**The address is checked when Slipway connects**, after its name was looked up, so neither a
+**The address is checked when DokForge connects**, after its name was looked up, so neither a
 name that points inside nor a redirect gets by. How strict depends on who sets it:
 
 | Set by | May not lead to |
@@ -48,8 +48,8 @@ server.
 
 ### What an image or a name claims
 
-Slipway knows its containers by their labels, and a container takes over its image's labels.
-An image could so pass for another project's database. **Slipway now empties every label of
+DokForge knows its containers by their labels, and a container takes over its image's labels.
+An image could so pass for another project's database. **DokForge now empties every label of
 its own that an image brings.**
 
 Names of containers and volumes are made of the project's, the environment's and the
@@ -57,7 +57,7 @@ service's name. Three things followed from that:
 
 - A project called `proxy` with a volume `data` got the edge proxy's volume, which holds the
   certificates' keys. It now gets another name.
-- An image Slipway built runs only in the project it was built for.
+- An image DokForge built runs only in the project it was built for.
 - A volume outlives its project, so that deleting by mistake loses nothing. The name stays
   reserved for that project, or another one could come by its files.
 
@@ -85,8 +85,9 @@ An API token can no longer turn on two-factor sign-in, which would lock its memb
 
 What does not need a sign-in cannot use up the disk or the memory: refused requests are
 written to the audit log up to a number per hour, with the rest counted; a webhook's body is
-read only after its address is known, and only a few large ones at a time; unfinished
-sign-ins make room for new ones of the same network.
+read only after its address is known, and only a few large ones at a time; what anyone not
+signed in sends has half a minute to arrive, and a connection without a request is closed
+after five; unfinished sign-ins make room for new ones of the same network.
 
 ### Viewers and Compose files
 

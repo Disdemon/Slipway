@@ -13,10 +13,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/pki"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/pki"
 )
 
 // formerFile has the IDs of the nodes this server was before.
@@ -36,7 +36,7 @@ func Rejoin(ctx context.Context, server, token, dataDir string, info *agentv1.No
 		_ = json.Unmarshal(raw, &rec) // a damaged one is replaced
 		if old, err := LoadIdentity(dataDir); err == nil {
 			if tok, err := jointoken.Parse(token); err == nil && tok.CAFingerprint != pki.Fingerprint(old.CA) {
-				return nil, false, fmt.Errorf("this server belongs to another Slipway, at %s. To give it to this one, take that off first with install.sh --remove, and delete %s",
+				return nil, false, fmt.Errorf("this server belongs to another DokForge, at %s. To give it to this one, take that off first with install.sh --remove, and delete %s",
 					old.Server, filepath.Join(dataDir, nodeFile))
 			}
 			if !refused(ctx, old) {

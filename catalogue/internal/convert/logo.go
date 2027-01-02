@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // logoSide is how wide and high a logo is stored: twice what the

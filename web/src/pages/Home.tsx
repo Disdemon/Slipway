@@ -12,6 +12,7 @@ import { prefs } from '../prefs'
 import { inOrder, useProjectPrefs } from '../projects'
 import { Link, label, navigate, serverPath, servicePath } from '../router'
 import { Button, ErrorNote, Icon, Menu, MenuItem, Modal, Page, Skeleton, StatusDot, Time, localTimes, toast, toastError, type IconName, type Tone } from '../ui'
+import { useWanted } from '../wanted'
 import { AddPanel, AppPanel, ChartPanel, findService, Gone, nameOf, RangeChoice, SearchPanel } from './HomePanels'
 import { GetStarted, NewProject, ProjectCard } from './Projects'
 import { PlanCard } from './Plans'
@@ -62,6 +63,7 @@ const useWide = () => useSyncExternalStore((f) => { room.addEventListener('chang
 export function Home() {
   const { data, error } = useCluster()
   const [creating, setCreating] = useState(false)
+  useWanted('/', { project: () => setCreating(true) })
   const home = useHome()
   const kept = useProjectPrefs()
   const [editing, setEditing] = useState(false)
@@ -158,7 +160,7 @@ export function Home() {
 
   return (
     <Page
-      title={services.length === 0 && needs.length === 0 ? 'Welcome to Slipway'
+      title={services.length === 0 && needs.length === 0 ? 'Welcome to DokForge'
         : (
           <span className="flex items-center gap-3">
             <span className={`grid size-7 shrink-0 place-items-center rounded-full ${bad ? 'bg-red-500/15 text-red-400' : needs.length || !inbox.data ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-400'}`}>
@@ -366,7 +368,7 @@ function ServerList({ nodes, services }: { nodes: Node[]; services: Service[] })
   )
 }
 
-const HIDDEN = 'slipway.todo.hidden'
+const HIDDEN = 'dokforge.todo.hidden'
 
 function hiddenNow(): string[] {
   try {
@@ -395,7 +397,7 @@ function ToDo({ admin, nodes, update }: { admin: boolean; nodes: Node[]; update?
       list.push({ id: `restart:${n.id}:${y.booted_at}`, icon: 'refresh', what: `Restart ${n.hostname}`, why: 'Updates installed on it work only after that.', to: serverPath(n.id) })
     }
   }
-  if (backup && !backup.enabled) list.push({ id: 'backup', icon: 'disk', what: 'Back up Slipway itself', why: 'So you can rebuild everything if this server is lost.', to: '/settings#backups' })
+  if (backup && !backup.enabled) list.push({ id: 'backup', icon: 'disk', what: 'Back up DokForge itself', why: 'So you can rebuild everything if this server is lost.', to: '/settings#backups' })
   if (channels && channels.length === 0) list.push({ id: 'channel', icon: 'bell', what: 'Tell the team when something breaks', why: 'By email, Slack, Discord or Telegram.', to: '/settings#notifications' })
   if (!told && ['yes', 'home-screen'].includes(support())) list.push({ id: 'device', icon: 'phone', what: 'Get notified on this device', why: 'When something breaks, or a fix waits for your approval.', to: '/settings#devices' })
   const shown = list.filter((x) => !hidden.includes(x.id))

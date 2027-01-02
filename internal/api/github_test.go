@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) GitHub(context.Context) (controlplane.GitHubInfo, error) {
@@ -53,8 +53,8 @@ func (f *fakeControlPlane) GitHubAppHook(_ context.Context, event, signature str
 
 func TestGitHubRoutes(t *testing.T) {
 	f := &fakeControlPlane{}
-	rec := serve(t, f, http.MethodPost, "/api/v1/github/manifest", `{"origin":"https://slipway.example.com","organization":"acme"}`)
-	if rec.Code != http.StatusOK || f.ghOrigin != "https://slipway.example.com" || f.ghOrg != "acme" {
+	rec := serve(t, f, http.MethodPost, "/api/v1/github/manifest", `{"origin":"https://dok.example.com","organization":"acme"}`)
+	if rec.Code != http.StatusOK || f.ghOrigin != "https://dok.example.com" || f.ghOrg != "acme" {
 		t.Fatalf("manifest: %d %s", rec.Code, rec.Body)
 	}
 	if rec = serve(t, f, http.MethodPost, "/api/v1/github/connect", `{"code":"c","state":"wrong"}`); rec.Code != http.StatusBadRequest {

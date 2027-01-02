@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/pgtest"
+	"github.com/Disdemon/DokForge/internal/pgtest"
 )
 
 func TestPostgresHealth(t *testing.T) {
@@ -70,7 +70,7 @@ func TestPostgresHealth(t *testing.T) {
 	if !idle {
 		t.Errorf("an open transaction is not named: %+v", h.Running)
 	}
-	if os.Getenv("SLIPWAY_TEST_DATABASE_URL") != "" {
+	if os.Getenv("DOKFORGE_TEST_DATABASE_URL") != "" {
 		return // That server may not count statements.
 	}
 	if !h.Queries.On || h.Queries.Since == nil {

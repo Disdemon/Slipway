@@ -1,4 +1,4 @@
-// Passkeys in the browser (ADR-045). slipd sends WebAuthn options and
+// Passkeys in the browser (ADR-045). dokd sends WebAuthn options and
 // takes credentials as JSON, with binary fields in URL-safe base64; the
 // browser's API wants and gives ArrayBuffers.
 import type { PasskeyAnswer, PasskeyChallenge } from './api'

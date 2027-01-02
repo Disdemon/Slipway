@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // ssoFake is the single sign-on and passkey half of fakeAuth.
@@ -25,6 +25,8 @@ type ssoFake struct {
 	finish   func(id, flow, cookie, code string) (auth.NewSession, string, auth.SSOResult, error)
 	passkeys []state.Passkey
 	bases    []string
+	// passkeyAt is the only address the account's passkey works at.
+	passkeyAt string
 }
 
 func (f *ssoFake) RequireSSO() bool { return f.requireSSO }
@@ -88,7 +90,14 @@ func (f *ssoFake) FinishPasskeyLogin(_ context.Context, a auth.PasskeyAnswer, _ 
 	return auth.NewSession{User: owner, Cookie: "cookie-pk", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
-func (f *ssoFake) BeginSecondFactorPasskey(context.Context, *auth.SecondFactorError, string) (auth.PasskeyChallenge, error) {
+func (f *ssoFake) PasskeyHome(context.Context, *auth.SecondFactorError, []string) string {
+	return f.passkeyAt
+}
+
+func (f *ssoFake) BeginSecondFactorPasskey(_ context.Context, _ *auth.SecondFactorError, base string) (auth.PasskeyChallenge, error) {
+	if f.passkeyAt != "" && f.passkeyAt != base {
+		return auth.PasskeyChallenge{}, auth.ErrPasskeyElsewhere
+	}
 	return auth.PasskeyChallenge{Challenge: "ch-2", Options: map[string]any{}}, nil
 }
 
@@ -127,7 +136,7 @@ func TestSSORoutes(t *testing.T) {
 	f := newFakeAuth()
 	f.buttons = []auth.SSOButton{{ID: "github", Name: "GitHub"}}
 	cp := &fakeControlPlane{}
-	h := NewHandler(cp, Options{Auth: f, PublicURL: "https://slip.example.com/"})
+	h := NewHandler(cp, Options{Auth: f, PublicURL: "https://dok.example.com/"})
 	serve := func(req *http.Request) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -142,38 +151,38 @@ func TestSSORoutes(t *testing.T) {
 	// The sign-in page learns the other ways in, and that they work only at
 	// the dashboard's own address.
 	var sess SessionResponse
-	rec := serve(at(http.MethodGet, "slip.example.com", "/api/v1/auth/session", ""))
+	rec := serve(at(http.MethodGet, "dok.example.com", "/api/v1/auth/session", ""))
 	if err := json.Unmarshal(rec.Body.Bytes(), &sess); err != nil || sess.SignIn == nil || len(sess.SignIn.SSO) != 1 ||
 		!sess.SignIn.Passkeys || sess.SignIn.DashboardURL != "" {
 		t.Fatalf("session at the dashboard: %s", rec.Body)
 	}
 	sess = SessionResponse{}
 	rec = serve(at(http.MethodGet, "203.0.113.5:7070", "/api/v1/auth/session", ""))
-	if json.Unmarshal(rec.Body.Bytes(), &sess); sess.SignIn.Passkeys || sess.SignIn.DashboardURL != "https://slip.example.com" {
+	if json.Unmarshal(rec.Body.Bytes(), &sess); sess.SignIn.Passkeys || sess.SignIn.DashboardURL != "https://dok.example.com" {
 		t.Fatalf("session elsewhere: %s", rec.Body)
 	}
 
 	// Starting elsewhere moves to the dashboard first, so the way back
 	// finds the cookie.
 	rec = serve(at(http.MethodGet, "203.0.113.5:7070", "/api/v1/auth/sso/github/start?next=/x", ""))
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://slip.example.com/api/v1/auth/sso/github/start?next=/x" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "https://dok.example.com/api/v1/auth/sso/github/start?next=/x" {
 		t.Fatalf("start elsewhere: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
-	rec = serve(at(http.MethodGet, "slip.example.com", "/api/v1/auth/sso/github/start?next=/projects/shop", ""))
+	rec = serve(at(http.MethodGet, "dok.example.com", "/api/v1/auth/sso/github/start?next=/projects/shop", ""))
 	cookies := rec.Result().Cookies()
 	if rec.Code != http.StatusFound || !strings.HasPrefix(rec.Header().Get("Location"), "https://github.example/") ||
 		len(cookies) != 1 || cookies[0].Name != ssoCookie || cookies[0].Value != "flow-1" || cookies[0].SameSite != http.SameSiteLaxMode ||
-		!cookies[0].HttpOnly || f.bases[0] != "https://slip.example.com" {
+		!cookies[0].HttpOnly || f.bases[0] != "https://dok.example.com" {
 		t.Fatalf("start: %d %s %+v", rec.Code, rec.Header().Get("Location"), cookies)
 	}
-	if rec := serve(at(http.MethodGet, "slip.example.com", "/api/v1/auth/sso/okta/start", "")); rec.Code != http.StatusBadRequest ||
+	if rec := serve(at(http.MethodGet, "dok.example.com", "/api/v1/auth/sso/okta/start", "")); rec.Code != http.StatusBadRequest ||
 		!strings.Contains(rec.Body.String(), "/login?sso_error=") {
 		t.Fatalf("start at an unknown provider: %d %s", rec.Code, rec.Body)
 	}
 
 	// The way back signs in, then moves on from this site so the Strict
 	// session cookie goes with the next request.
-	req := at(http.MethodGet, "slip.example.com", "/api/v1/auth/sso/github/callback?code=c0de&state=flow-1", "")
+	req := at(http.MethodGet, "dok.example.com", "/api/v1/auth/sso/github/callback?code=c0de&state=flow-1", "")
 	req.AddCookie(&http.Cookie{Name: ssoCookie, Value: "flow-1"})
 	rec = serve(req)
 	var session *http.Cookie
@@ -187,7 +196,7 @@ func TestSSORoutes(t *testing.T) {
 		t.Fatalf("callback: %d %+v %s", rec.Code, session, rec.Body)
 	}
 	// Without the cookie, as when another site sends a code: refused.
-	rec = serve(at(http.MethodGet, "slip.example.com", "/api/v1/auth/sso/github/callback?code=c0de&state=flow-1", ""))
+	rec = serve(at(http.MethodGet, "dok.example.com", "/api/v1/auth/sso/github/callback?code=c0de&state=flow-1", ""))
 	if rec.Code != http.StatusUnauthorized || strings.Contains(rec.Header().Get("Set-Cookie"), SessionCookie+"=c") ||
 		!strings.Contains(rec.Body.String(), "sso_error=") {
 		t.Fatalf("callback without the cookie: %d %s", rec.Code, rec.Body)
@@ -195,11 +204,11 @@ func TestSSORoutes(t *testing.T) {
 	f.finish = func(id, flow, cookie, code string) (auth.NewSession, string, auth.SSOResult, error) {
 		return auth.NewSession{}, "/", auth.SSOResult{Provider: id, Email: "stranger@example.org"}, &auth.NotMemberError{Email: "stranger@example.org"}
 	}
-	if rec := serve(at(http.MethodGet, "slip.example.com", "/api/v1/auth/sso/github/callback?code=c&state=s", "")); rec.Code != http.StatusForbidden ||
+	if rec := serve(at(http.MethodGet, "dok.example.com", "/api/v1/auth/sso/github/callback?code=c&state=s", "")); rec.Code != http.StatusForbidden ||
 		!strings.Contains(rec.Body.String(), "sso_error=no&#43;member&#43;has") {
 		t.Fatalf("not a member: %d %s", rec.Code, rec.Body)
 	}
-	if rec := serve(at(http.MethodGet, "slip.example.com", "/api/v1/auth/sso/github/callback?error=access_denied&state=s", "")); rec.Code != http.StatusUnauthorized ||
+	if rec := serve(at(http.MethodGet, "dok.example.com", "/api/v1/auth/sso/github/callback?error=access_denied&state=s", "")); rec.Code != http.StatusUnauthorized ||
 		!strings.Contains(rec.Body.String(), "cancelled") {
 		t.Fatalf("cancelled: %d %s", rec.Code, rec.Body)
 	}
@@ -220,11 +229,11 @@ func TestSSORoutes(t *testing.T) {
 
 	// A passkey alone signs in, and the audit names who.
 	signIn := func(path, body string) *httptest.ResponseRecorder {
-		req := at(http.MethodPost, "slip.example.com", path, body)
+		req := at(http.MethodPost, "dok.example.com", path, body)
 		req.Header.Set(RequestHeader, "1")
 		return serve(req)
 	}
-	if rec := serve(at(http.MethodPost, "slip.example.com", "/api/v1/auth/passkey/begin", "")); rec.Code != http.StatusForbidden {
+	if rec := serve(at(http.MethodPost, "dok.example.com", "/api/v1/auth/passkey/begin", "")); rec.Code != http.StatusForbidden {
 		t.Fatalf("passkey begin without the header: %d", rec.Code)
 	}
 	if rec := signIn("/api/v1/auth/passkey/begin", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"challenge":"ch-1"`) {

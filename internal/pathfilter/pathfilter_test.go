@@ -83,7 +83,7 @@ func TestSkipMarker(t *testing.T) {
 	cases := []struct{ message, want string }{
 		{"Fix the cart [skip deploy]", "[skip deploy]"},
 		{"Fix the cart [Deploy Skip]", "[deploy skip]"},
-		{"docs\n\nlong body [skip slipway]\n", "[skip slipway]"},
+		{"docs\n\nlong body [skip dokforge]\n", "[skip dokforge]"},
 		{"chore(release): 1.2.0 [skip ci]", "[skip ci]"},
 		{"[CI SKIP] bump", "[ci skip]"},
 		{"typo [no ci]", "[no ci]"},

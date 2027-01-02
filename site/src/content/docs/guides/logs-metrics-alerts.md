@@ -8,7 +8,7 @@ sidebar: { order: 14 }
 
 The first page of the dashboard says whether all is well. If not, it lists what needs attention, and each line opens the page where you deal with it: a failed deploy, an app that keeps crashing, a server that is not connected, a fix that waits for your approval.
 
-Below that are your projects with their requests over the last 24 hours, the latest activity in all of them, and your servers. Admins also see what is still worth setting up, such as backups of Slipway itself. Press `G` then `H` to get there from anywhere.
+Below that are your projects with their requests over the last 24 hours, the latest activity in all of them, and your servers. Admins also see what is still worth setting up, such as backups of DokForge itself. Press `G` then `H` to get there from anywhere.
 
 ## The project map
 
@@ -22,7 +22,7 @@ A project opens on a map of its services, with lines from each to the databases 
 
 What is wrong is named at the top of the map: an app that crashes or did not deploy, and one that runs but fails 5% or more of its requests.
 
-On a phone the map is a list that starts with what is wrong, with buttons to read the logs or restart. You can [install Slipway there](/guides/on-your-phone/) and get notifications.
+On a phone the map is a list that starts with what is wrong, with buttons to read the logs or restart. You can [install DokForge there](/guides/on-your-phone/) and get notifications.
 
 ## An app's Overview
 
@@ -40,10 +40,10 @@ When the app is broken, the way out comes first: a proposed fix that waits for y
 A service has a **Logs** tab. From the command line:
 
 ```sh
-slip logs --project shop web                  # the end of the service's output (200 lines)
-slip logs -f --grep error --project shop web  # follow it, matching lines only
-slip logs --lines 500 web                     # up to 1000 lines
-slip logs --failed web                        # the output of the last failed deploy's container
+dok logs --project shop web                  # the end of the service's output (200 lines)
+dok logs -f --grep error --project shop web  # follow it, matching lines only
+dok logs --lines 500 web                     # up to 1000 lines
+dok logs --failed web                        # the output of the last failed deploy's container
 ```
 
 - `-f` keeps printing new lines as they come. With `-f`, `--grep` filters what it follows.
@@ -72,12 +72,12 @@ A project's **Metrics** page adds up the requests, CPU, memory and network of th
 Each server keeps the output of its services' containers, so it is still there after a deploy replaces them. The output of a pre-deploy command, a cron run or a build is not among it: it is kept with its deploy, run or build. Any of `--since`, `--until`, `--grep`, `--field`, `--level`, `--http` or `--all` searches it:
 
 ```sh
-slip logs --grep "connection refused" web         # every stored line with this text
-slip logs --since 2h --until 1h web               # a stretch of time: ago, or 2026-12-13T10:00:00Z
-slip logs --level error --since 3d web            # errors, or --level warn for warnings too
-slip logs --field 'ms>1000' web                   # lines whose field matches
-slip logs --field 'status>=500' --http web        # failed requests
-slip logs --all --since 15m web                   # output and requests together
+dok logs --grep "connection refused" web         # every stored line with this text
+dok logs --since 2h --until 1h web               # a stretch of time: ago, or 2026-12-13T10:00:00Z
+dok logs --level error --since 3d web            # errors, or --level warn for warnings too
+dok logs --field 'ms>1000' web                   # lines whose field matches
+dok logs --field 'status>=500' --http web        # failed requests
+dok logs --all --since 15m web                   # output and requests together
 ```
 
 - `--grep` ignores case.
@@ -98,9 +98,9 @@ The edge proxy records each request to a service's domains: time, method, host, 
 By default, 7 days and at most 1 GB on each server, whichever is reached first. When space runs out, the service that writes the most loses its oldest lines first. When the disk they are on is 95% full, stored logs are cut to 100 MB.
 
 ```sh
-slip log-settings                                   # the limits, and what each server holds
-slip log-settings --retention-days 30 --max-mb 5120
-slip log-settings --http-logs off
+dok log-settings                                   # the limits, and what each server holds
+dok log-settings --retention-days 30 --max-mb 5120
+dok log-settings --http-logs off
 ```
 
 In the dashboard, this is **Settings → Logs and audit**.
@@ -110,11 +110,11 @@ In the dashboard, this is **Settings → Logs and audit**.
 A drain posts new log lines to a URL, for another tool to keep.
 
 ```sh
-slip drains add https://logs.example.com/ingest --header "Authorization: Bearer $TOKEN"
-slip drains add --http --project shop https://logs.example.com/requests
-slip drains                  # each drain, and what is wrong with it
-slip drains test <id>        # every server posts one test line
-slip drains rm <id>
+dok drains add https://logs.example.com/ingest --header "Authorization: Bearer $TOKEN"
+dok drains add --http --project shop https://logs.example.com/requests
+dok drains                  # each drain, and what is wrong with it
+dok drains test <id>        # every server posts one test line
+dok drains rm <id>
 ```
 
 Each request is a `POST` of up to 500 lines, as NDJSON (one object a line) or, with `--format json`, a JSON array:
@@ -130,7 +130,7 @@ Each request is a `POST` of up to 500 lines, as NDJSON (one object a line) or, w
 - Up to 8 MB of lines wait in memory for an endpoint that is down; after that the oldest are dropped. They are still in the stored logs.
 - A drain gets lines written after it was added.
 - Use `https`. Plain `http` is only accepted for loopback and private addresses, and cloud metadata names are refused.
-- `slip drains test` shows each server's status code or connection error, not what the endpoint answered.
+- `dok drains test` shows each server's status code or connection error, not what the endpoint answered.
 - You can have up to 10 drains. Admins manage them, under **Settings** in the dashboard.
 
 ## Traffic
@@ -141,11 +141,11 @@ A service's **Metrics** tab starts with what its visitors get, over the last hou
 - the typical response time, which half of the requests stayed within, and the slow one, which 95% did
 - its pages, the busiest, slowest or failing first. Numbers and IDs in a path become `:id`, so `/orders/17` and `/orders/18` are one page
 
-Click a page to see its requests in the logs. To see why one is slow, [follow its requests](/guides/following-requests/). `slip metrics` prints the totals as well.
+Click a page to see its requests in the logs. To see why one is slow, [follow its requests](/guides/following-requests/). `dok metrics` prints the totals as well.
 
 - The pages go back as far as the request logs are kept, 7 days unless you change it.
 - Requests are counted from the [request logs](#http-request-logs), with nothing to add to your app. Switching those off stops the counting.
-- Only requests to the service's domains count, not those between services. Slipway's own uptime checks count too.
+- Only requests to the service's domains count, not those between services. DokForge's own uptime checks count too.
 - **Refused** is an answer with status 400 to 499, or a visitor who left before the answer. Scanners cause many on any public address.
 - Requests answered by the maintenance page do not count.
 - Response times are estimates, and WebSockets have none.
@@ -162,18 +162,18 @@ Each server also counts what your apps send each other over their private networ
 
 ## Metrics
 
-Every server sends its CPU, memory, disk and network once a minute, and so does each service. Slipway keeps every minute for 7 days, and the average of each hour for 30 days.
+Every server sends its CPU, memory, disk and network once a minute, and so does each service. DokForge keeps every minute for 7 days, and the average of each hour for 30 days.
 
 ```sh
-slip metrics --project shop --range 24h web   # CPU, memory, network and requests
-slip metrics --node <node-id>                 # a server instead of a service
+dok metrics --project shop --range 24h web   # CPU, memory, network and requests
+dok metrics --node <node-id>                 # a server instead of a service
 ```
 
 The dashboard has a **Metrics** tab on each service and charts on each server's page. Charts mark each deploy and change with a dashed line and each alert with a red band. See [Activity and audit](/guides/activity-and-audit/).
 
 ## Inbox
 
-The button next to the logo opens your inbox: what went wrong while you were away, and what still needs someone. It lists alerts of the projects you can reach, fixes waiting for your approval and, for admins, a new version of Slipway.
+The button next to the logo opens your inbox: what went wrong while you were away, and what still needs someone. It lists alerts of the projects you can reach, fixes waiting for your approval and, for admins, a new version of DokForge.
 
 - The number is how many items are new to you. Everyone has their own.
 - Click an item to go to the page where the trouble is. That marks it read. The dot marks it read without opening it.
@@ -199,16 +199,16 @@ These rules are built in and on by default:
 | `not_answering` | a running service does not answer its health check, or was restarted for that in the last 30 minutes | |
 | `error_rate` | more than 10% of a service's requests ended in a server error over 5 minutes, and at least 20 came in | percentage, window |
 | `backup_failed` | the newest backup of a database, or of a service's volumes, failed | |
-| `control_plane_backup` | the newest [backup of Slipway itself](/operations/control-plane-backup/) failed, or none was made for 48 hours | |
+| `control_plane_backup` | the newest [backup of DokForge itself](/operations/control-plane-backup/) failed, or none was made for 48 hours | |
 
-Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)), **Critical hole in an image** ([Image scanning](/guides/image-scanning/)), **Secrets out of date** ([Secrets from Infisical](/guides/secret-stores/)), **Database without its second copy** ([A database that survives a lost server](/guides/database-failover/)), and **New version of Slipway** ([Upgrades](/operations/upgrades/#hear-about-new-versions)). Run `slip alerts rules` for the full list.
+Other parts of DokForge add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)), **Critical hole in an image** ([Image scanning](/guides/image-scanning/)), **Secrets out of date** ([Secrets from Infisical](/guides/secret-stores/)), **Database without its second copy** ([A database that survives a lost server](/guides/database-failover/)), and **New version of DokForge** ([Upgrades](/operations/upgrades/#hear-about-new-versions)). Run `dok alerts rules` for the full list.
 
-Slipway checks every 30 seconds. An alert is sent when it fires and again when it recovers. Switching a rule off resolves its alerts without sending anything.
+DokForge checks every 30 seconds. An alert is sent when it fires and again when it recovers. Switching a rule off resolves its alerts without sending anything.
 
 ```sh
-slip alerts                      # what is firing, then recent resolved alerts
-slip alerts rules                # the rules, their thresholds and durations
-slip alerts rule restart_loop off
+dok alerts                      # what is firing, then recent resolved alerts
+dok alerts rules                # the rules, their thresholds and durations
+dok alerts rule restart_loop off
 ```
 
 ### Thresholds and durations
@@ -216,54 +216,54 @@ slip alerts rule restart_loop off
 Admins change a rule for every project in **Settings → Alerts and email**, or:
 
 ```sh
-slip alerts rule disk_full --threshold 80
-slip alerts rule memory_high --threshold 85 --for 5m
-slip alerts rule restart_loop --threshold 5 --for 30m   # 5 restarts within 30 minutes
-slip alerts rule cpu_high --for default                  # one value back to the built-in
-slip alerts rule cpu_high reset                          # everything back, and on
+dok alerts rule disk_full --threshold 80
+dok alerts rule memory_high --threshold 85 --for 5m
+dok alerts rule restart_loop --threshold 5 --for 30m   # 5 restarts within 30 minutes
+dok alerts rule cpu_high --for default                  # one value back to the built-in
+dok alerts rule cpu_high reset                          # everything back, and on
 ```
 
 A project can have its own values, or switch a rule off, in its **Settings** tab under **Alerts**. Developers and Admins can change them:
 
 ```sh
-slip alerts rules --project shop                        # what applies to shop, and why
-slip alerts rule memory_high --threshold 75 --project shop
-slip alerts rule deploy_failed off --project shop
-slip alerts rule memory_high reset --project shop       # inherit again
+dok alerts rules --project shop                        # what applies to shop, and why
+dok alerts rule memory_high --threshold 75 --project shop
+dok alerts rule deploy_failed off --project shop
+dok alerts rule memory_high reset --project shop       # inherit again
 ```
 
-- Each value is the project's if it has one, else the one for everyone, else the built-in one. Both pages and `slip alerts rules` say which.
+- Each value is the project's if it has one, else the one for everyone, else the built-in one. Both pages and `dok alerts rules` say which.
 - A project can switch a rule off, not on: a rule that is off for everyone stays off.
 - `disk_full`, `clock_off`, `node_offline` and `update_available` are not about one project, so only Admins change them.
 - A duration is how long the condition must hold before the alert is sent. An alert already firing stays until the condition ends.
 - A restart loop's window is from 2 minutes to 1 hour.
 - An error rate's window is from 1 minute to 1 hour. Its alert resolves at half the percentage. Services in maintenance do not alert.
 - A CPU alert resolves once the service is 5 points under the threshold, so one that hovers there does not alert again and again.
-- A service-down alert stays firing while its server is offline, or has not reported since `slipd` started.
+- A service-down alert stays firing while its server is offline, or has not reported since `dokd` started.
 - On `uptime_down`, a duration delays the alert, not the incident on a status page. `cert_expiring` takes a number of days.
-- These settings are not part of `slipway.toml`. Changes are in the [audit log](/guides/activity-and-audit/).
+- These settings are not part of `dokforge.toml`. Changes are in the [audit log](/guides/activity-and-audit/).
 
 ## Channels
 
 A channel is where alerts go. Add up to 20.
 
 ```sh
-slip alerts channel add --discord https://discord.com/api/webhooks/...
-slip alerts channel add --slack https://hooks.slack.com/services/...
-slip alerts channel add --email ops@example.com --rules service_down,backup_failed
-echo "$TELEGRAM_BOT_TOKEN" | slip alerts channel add --telegram -1001234567890
-slip alerts channel add --teams https://...logic.azure.com/workflows/...
-slip alerts channel add --google-chat https://chat.googleapis.com/v1/spaces/...
-slip alerts channel add --mattermost https://chat.example.com/hooks/...
-slip alerts channel add --ntfy https://ntfy.sh/my-topic
-echo "$GOTIFY_TOKEN" | slip alerts channel add --gotify https://gotify.example.com
-echo "$PUSHOVER_TOKEN" | slip alerts channel add --pushover USER_KEY
-echo "$PAGERDUTY_KEY" | slip alerts channel add --pagerduty us
-slip alerts channel add --webhook https://example.com/hook --name pager
-slip alerts channels             # each channel and the rules it gets
-slip alerts channel test 2       # send a test message
-slip alerts channel rules 2 all  # or a list: service_down,deploy_failed
-slip alerts channel rm 2
+dok alerts channel add --discord https://discord.com/api/webhooks/...
+dok alerts channel add --slack https://hooks.slack.com/services/...
+dok alerts channel add --email ops@example.com --rules service_down,backup_failed
+echo "$TELEGRAM_BOT_TOKEN" | dok alerts channel add --telegram -1001234567890
+dok alerts channel add --teams https://...logic.azure.com/workflows/...
+dok alerts channel add --google-chat https://chat.googleapis.com/v1/spaces/...
+dok alerts channel add --mattermost https://chat.example.com/hooks/...
+dok alerts channel add --ntfy https://ntfy.sh/my-topic
+echo "$GOTIFY_TOKEN" | dok alerts channel add --gotify https://gotify.example.com
+echo "$PUSHOVER_TOKEN" | dok alerts channel add --pushover USER_KEY
+echo "$PAGERDUTY_KEY" | dok alerts channel add --pagerduty us
+dok alerts channel add --webhook https://example.com/hook --name pager
+dok alerts channels             # each channel and the rules it gets
+dok alerts channel test 2       # send a test message
+dok alerts channel rules 2 all  # or a list: service_down,deploy_failed
+dok alerts channel rm 2
 ```
 
 - **Discord** and **Slack** use an incoming webhook URL. Messages link to the service or server in the Control Center.
@@ -275,12 +275,12 @@ slip alerts channel rm 2
 - **Pushover** sends to your phone with an application's token and your user key.
 - **PagerDuty** opens an incident when an alert starts and closes it when it is over. Add the **Events API V2** integration to a service and use its key; `--pagerduty eu` is for accounts in Europe.
 - **Email** goes through one SMTP server that you set once (below). A channel is a list of addresses. A resolved alert replies to the one that fired, so mail apps show them as a thread.
-- **Webhook** gets a JSON body with `type` (`alert.firing`, `alert.resolved`, `alert.test` or `update.available`), `alert`, `rule_name` and `url`. Each request is signed with `X-Slipway-Signature` (an HMAC-SHA256 of the timestamp and body, with a secret Slipway shows once) and carries `X-Slipway-Timestamp`, so a receiver can refuse old requests.
+- **Webhook** gets a JSON body with `type` (`alert.firing`, `alert.resolved`, `alert.test` or `update.available`), `alert`, `rule_name` and `url`. Each request is signed with `X-Dokforge-Signature` (an HMAC-SHA256 of the timestamp and body, with a secret DokForge shows once) and carries `X-Dokforge-Timestamp`, so a receiver can refuse old requests.
 - Each channel gets every rule unless you pick some with `--rules`. A channel with no list also gets rules added later.
 
-Channels get alerts, and a message when a [new version of Slipway](/operations/upgrades/#hear-about-new-versions) is out. There is no digest email.
+Channels get alerts, and a message when a [new version of DokForge](/operations/upgrades/#hear-about-new-versions) is out. There is no digest email.
 
-When a channel cannot be reached, Slipway tries again for about an hour, also after `slipd` restarts. Another channel that got the message does not get it twice. If the trouble is over before the message got through, you get one that says when it started and that it is resolved. The channel list shows the last error.
+When a channel cannot be reached, DokForge tries again for about an hour, also after `dokd` restarts. Another channel that got the message does not get it twice. If the trouble is over before the message got through, you get one that says when it started and that it is resolved. The channel list shows the last error.
 
 ### Telegram
 
@@ -289,16 +289,16 @@ When a channel cannot be reached, Slipway tries again for about an hour, also af
 3. Send a message there, then open `https://api.telegram.org/bot<token>/getUpdates`. The `chat.id` in the answer is the chat ID; for groups and channels it is negative. A public channel's `@name` works too.
 4. Add the channel in **Alerts → Channels**, or with the command above, and use **Send test**.
 
-Slipway keeps the token encrypted and never shows it again. If it leaks, `/revoke` it with BotFather and add the channel again. slipd needs to reach `api.telegram.org`.
+DokForge keeps the token encrypted and never shows it again. If it leaks, `/revoke` it with BotFather and add the channel again. dokd needs to reach `api.telegram.org`.
 
 ### SMTP
 
 ```sh
-echo "$SMTP_PASSWORD" | slip alerts smtp set --host smtp.example.com --from alerts@example.com \
+echo "$SMTP_PASSWORD" | dok alerts smtp set --host smtp.example.com --from alerts@example.com \
   --port 587 --security starttls --user alerts
-slip alerts smtp test you@example.com
-slip alerts smtp                 # show it
-slip alerts smtp rm              # forget it; email channels fail until one is set again
+dok alerts smtp test you@example.com
+dok alerts smtp                 # show it
+dok alerts smtp rm              # forget it; email channels fail until one is set again
 ```
 
 `--security` is `starttls` (the default), `tls` or `none`. With `--user`, the password is read from standard input. In the Control Center, SMTP is under Settings.

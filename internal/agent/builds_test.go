@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/agent"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/agent"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const (
@@ -38,7 +38,7 @@ func (f *fakeGitHub) serve(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var st gitsource.Status
 		_ = json.NewDecoder(r.Body).Decode(&st)
-		if r.Header.Get("Authorization") != "Bearer ghp_x" || st.Context != "slipway/default/web" {
+		if r.Header.Get("Authorization") != "Bearer ghp_x" || st.Context != "dokforge/default/web" {
 			t.Errorf("status request %s %q %+v", r.URL.Path, r.Header.Get("Authorization"), st)
 		}
 		sha := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
@@ -79,7 +79,7 @@ func TestBuildFromGitDeploys(t *testing.T) {
 	at.Store(&head)
 	c := startClusterWith(t, func(cfg *controlplane.Config) {
 		cfg.GitHubAPI = api.URL
-		cfg.PublicURL = "https://slip.example.com/"
+		cfg.PublicURL = "https://dok.example.com/"
 		cfg.ResolveBranch = func(_ context.Context, repo, branch, token string) (string, error) {
 			if repo != "https://github.com/acme/web.git" || branch != "main" || token != "ghp_x" {
 				return "", fmt.Errorf("resolve %s %s %q", repo, branch, token)
@@ -118,7 +118,7 @@ func TestBuildFromGitDeploys(t *testing.T) {
 		t.Fatalf("desired state %v", ds)
 	}
 	job := ds.GetBuilds()[0]
-	if job.GetWorkload() != "default-web" || job.GetImage() != "slipway.local/default-web:b1-111111111111" ||
+	if job.GetWorkload() != "default-web" || job.GetImage() != "dokforge.local/default-web:b1-111111111111" ||
 		job.GetRepository() != "https://github.com/acme/web.git" || job.GetDockerfile() != "Dockerfile" || !job.GetPrivate() {
 		t.Fatalf("build %v", job)
 	}
@@ -154,7 +154,7 @@ func TestBuildFromGitDeploys(t *testing.T) {
 		}
 	}
 	report([]*agentv1.BuildStatus{{Workload: "default-web", Number: 1, State: agentv1.BuildState_BUILD_STATE_RUNNING, LogTail: "#1 load\x1b[0m\n", LogSize: 9}})
-	if b := waitBuild(1, state.BuildRunning); b.Log != "#1 load[0m\n" || b.LogSize != 9 {
+	if b := waitBuild(1, state.BuildRunning); b.Log != "#1 load\n" || b.LogSize != 9 {
 		t.Fatalf("running build %+v", b)
 	}
 	report([]*agentv1.BuildStatus{{Workload: "default-web", Number: 1, State: agentv1.BuildState_BUILD_STATE_SUCCEEDED, LogTail: "done\n", LogSize: 20}})
@@ -176,7 +176,7 @@ func TestBuildFromGitDeploys(t *testing.T) {
 	// A push to the branch builds the pushed commit.
 	at.Store(&pushed)
 	wh, err := c.cp.Webhook(bg, "default", "", "web")
-	if err != nil || !strings.HasPrefix(wh.URL, "https://slip.example.com/hooks/git/") || wh.Path != wh.URL[len("https://slip.example.com"):] {
+	if err != nil || !strings.HasPrefix(wh.URL, "https://dok.example.com/hooks/git/") || wh.Path != wh.URL[len("https://dok.example.com"):] {
 		t.Fatalf("webhook %+v %v", wh, err)
 	}
 	hookID := strings.TrimPrefix(wh.Path, controlplane.GitHooksPath)

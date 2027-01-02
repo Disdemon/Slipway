@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/tracing"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/tracing"
 )
 
 // step is a span with its place in the request.

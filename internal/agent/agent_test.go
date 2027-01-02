@@ -16,15 +16,15 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/agent"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/pgtest"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/agent"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/pgtest"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestMain(m *testing.M) {
@@ -524,7 +524,7 @@ func TestRepoint(t *testing.T) {
 }
 
 // One byte that is not text, or much output at once, must not keep the rest of
-// a report from slipd.
+// a report from dokd.
 func TestReportWithBadBytesAndMuchOutputArrives(t *testing.T) {
 	c := startCluster(t)
 	dataDir := t.TempDir()
@@ -539,7 +539,7 @@ func TestReportWithBadBytesAndMuchOutputArrives(t *testing.T) {
 	st := &agentv1.ReportStatusRequest{Workloads: []*agentv1.WorkloadStatus{{
 		Name: "default-web", State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, Message: "it said \xff\xfe",
 	}}}
-	for i := range 150 { // over the 4 MiB slipd takes, and over 100 of a kind
+	for i := range 150 { // over the 4 MiB dokd takes, and over 100 of a kind
 		st.CronRuns = append(st.CronRuns, &agentv1.CronRunStatus{JobId: fmt.Sprintf("job-%d", i), Number: 1,
 			State: agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED, Output: strings.Repeat("line\n", 10_000)})
 	}
@@ -580,8 +580,8 @@ func TestLargeDesiredStateArrives(t *testing.T) {
 	if n := len(a.Current().GetWorkloads()); n != 12 {
 		t.Fatalf("%d workloads arrived", n)
 	}
-	// What slipd plans goes by its clock.
+	// What dokd plans goes by its clock.
 	if d := time.Since(a.Now()).Abs(); d > 5*time.Second {
-		t.Fatalf("the agent's idea of slipd's time is %s off", d)
+		t.Fatalf("the agent's idea of dokd's time is %s off", d)
 	}
 }

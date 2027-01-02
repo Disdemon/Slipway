@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Alert emails, through the one SMTP server in Settings. See
@@ -42,7 +42,7 @@ func (cp *ControlPlane) SMTP(ctx context.Context) (SMTPView, error) {
 	return SMTPView{Configured: true, SMTPSettings: &m, PasswordSet: m.Password != ""}, nil
 }
 
-// SetSMTP checks that slipd can connect and sign in to the server, then
+// SetSMTP checks that dokd can connect and sign in to the server, then
 // saves it. An empty password keeps the stored one for the same user of the
 // same server: it goes to no other.
 func (cp *ControlPlane) SetSMTP(ctx context.Context, m state.SMTPSettings) (SMTPView, error) {
@@ -89,8 +89,8 @@ func (cp *ControlPlane) TestSMTP(ctx context.Context, to string) error {
 	if err != nil {
 		return storeErr(err)
 	}
-	test := state.Alert{Rule: "test", Subject: "a test from Slipway", Firing: true, StartedAt: cp.now(),
-		Message: "If you can read this, Slipway can send you alert emails."}
+	test := state.Alert{Rule: "test", Subject: "a test from DokForge", Firing: true, StartedAt: cp.now(),
+		Message: "If you can read this, DokForge can send you alert emails."}
 	if err := cp.sendAlertEmail(ctx, m, []string{addr}, test); err != nil {
 		return unavailableError{"the test email was not sent: " + err.Error()}
 	}
@@ -160,7 +160,7 @@ func (cp *ControlPlane) smtpSession(ctx context.Context, m state.SMTPSettings, s
 		case containsWord(fields, "LOGIN"):
 			auth = &loginAuth{user: m.Username, pass: m.Password, host: m.Host}
 		default:
-			return fmt.Errorf("%s offers sign-in only by %s; Slipway supports PLAIN and LOGIN", addr, mechs)
+			return fmt.Errorf("%s offers sign-in only by %s; DokForge supports PLAIN and LOGIN", addr, mechs)
 		}
 		if err := c.Auth(auth); err != nil {
 			return fmt.Errorf("signing in to %s failed: %w", addr, err)
@@ -255,17 +255,17 @@ func (cp *ControlPlane) sendAlertEmail(ctx context.Context, m state.SMTPSettings
 // apps keep them in one thread.
 func (cp *ControlPlane) alertEmail(from *mail.Address, to []string, a state.Alert) []byte {
 	title := ruleName(a.Rule) + ": " + a.Subject
-	subject := "[Slipway] " + title
+	subject := "[DokForge] " + title
 	switch {
 	case a.Rule == "test":
-		subject = "[Slipway] Alerts work"
+		subject = "[DokForge] Alerts work"
 	case a.Rule == RuleUpdate:
 		title = alertTitle(a)
-		subject = "[Slipway] " + a.Subject
+		subject = "[DokForge] " + a.Subject
 	case !a.Firing:
-		subject = "[Slipway] Resolved: " + title
+		subject = "[DokForge] Resolved: " + title
 	}
-	domain := "slipway.local"
+	domain := "dokforge.local"
 	if _, d, ok := strings.Cut(from.Address, "@"); ok && d != "" {
 		domain = d
 	}
@@ -293,7 +293,7 @@ func (cp *ControlPlane) alertEmail(from *mail.Address, to []string, a state.Aler
 		header("References", thread)
 	}
 	header("Auto-Submitted", "auto-generated")
-	header("X-Slipway-Event", eventName(a))
+	header("X-Dokforge-Event", eventName(a))
 	header("MIME-Version", "1.0")
 	header("Content-Type", "text/plain; charset=utf-8")
 	header("Content-Transfer-Encoding", "quoted-printable")
@@ -302,7 +302,7 @@ func (cp *ControlPlane) alertEmail(from *mail.Address, to []string, a state.Aler
 	var body strings.Builder
 	switch {
 	case a.Rule == "test":
-		body.WriteString("Slipway alerts work.\n\n")
+		body.WriteString("DokForge alerts work.\n\n")
 	case a.Rule == RuleUpdate:
 		body.WriteString(title + ".\n\n")
 	case a.Firing:
@@ -314,7 +314,7 @@ func (cp *ControlPlane) alertEmail(from *mail.Address, to []string, a state.Aler
 		body.WriteString(clipRunes(a.Message, 4000) + "\n\n")
 	}
 	if link := cp.alertLink(a); link != "" {
-		body.WriteString("Open in Slipway: " + link + "\n")
+		body.WriteString("Open in DokForge: " + link + "\n")
 	}
 	if a.Rule != RuleUpdate {
 		body.WriteString("Started: " + a.StartedAt.UTC().Format("2006-01-02 15:04 MST") + "\n")
@@ -322,7 +322,7 @@ func (cp *ControlPlane) alertEmail(from *mail.Address, to []string, a state.Aler
 	if a.ResolvedAt != nil {
 		body.WriteString("Resolved: " + a.ResolvedAt.UTC().Format("2006-01-02 15:04 MST") + "\n")
 	}
-	body.WriteString("\n-- \nSent by Slipway. Choose which alerts this list gets under Alerts → Channels.\n")
+	body.WriteString("\n-- \nSent by DokForge. Choose which alerts this list gets under Alerts → Channels.\n")
 
 	qp := quotedprintable.NewWriter(&h)
 	_, _ = qp.Write([]byte(strings.ReplaceAll(body.String(), "\n", "\r\n")))

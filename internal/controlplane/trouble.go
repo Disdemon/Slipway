@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // What an agent saw go wrong with a running container, in words: see
@@ -29,7 +29,7 @@ type Trouble struct {
 	// Text says it in one or two sentences.
 	Text string    `json:"text"`
 	At   time.Time `json:"at"`
-	// Ongoing is false for what Slipway or Docker already recovered from.
+	// Ongoing is false for what DokForge or Docker already recovered from.
 	Ongoing bool `json:"ongoing"`
 }
 
@@ -45,7 +45,7 @@ func troubleOf(t *agentv1.ContainerTrouble, memory int64, who string, now time.T
 			why = who + " keeps running out of memory. " + limitText(memory)
 		}
 		return &Trouble{Kind: TroubleCrashLoop, At: time.Unix(t.GetExitedAt(), 0), Ongoing: true,
-			Text: why + " Slipway stops it and tries again every 5 minutes."}
+			Text: why + " DokForge stops it and tries again every 5 minutes."}
 	}
 	silent := silentTrouble(t, who)
 	if silent != nil && silent.Ongoing {
@@ -76,12 +76,12 @@ func silentTrouble(t *agentv1.ContainerTrouble, who string) *Trouble {
 		out := &Trouble{Kind: TroubleNoAnswer, At: time.Unix(t.GetUnansweredSince(), 0), Ongoing: true,
 			Text: who + " runs but does not answer (" + t.GetUnansweredError() + ")."}
 		if t.GetGaveUp() {
-			out.Text += fmt.Sprintf(" Restarting it %d times did not help, so Slipway leaves it running.", t.GetRestarts())
+			out.Text += fmt.Sprintf(" Restarting it %d times did not help, so DokForge leaves it running.", t.GetRestarts())
 		}
 		return out
 	case t.GetRestartedAt() != 0:
 		return &Trouble{Kind: TroubleRestarted, At: time.Unix(t.GetRestartedAt(), 0),
-			Text: who + " stopped answering, so Slipway restarted it."}
+			Text: who + " stopped answering, so DokForge restarted it."}
 	}
 	return nil
 }

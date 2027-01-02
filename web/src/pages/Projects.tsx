@@ -4,6 +4,7 @@ import { healthOf, inTrouble, plural, rank } from '../cluster'
 import { ServiceTile } from '../logos'
 import { Link, navigate, projectPath } from '../router'
 import { ago, Button, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot } from '../ui'
+import { useResource } from '../live'
 import { useMe } from '../me'
 import { useProjectPrefs } from '../projects'
 import { number, share } from './Traffic'
@@ -12,9 +13,13 @@ import { number, share } from './Traffic'
 export function GetStarted({ projects, nodes, onNewProject }: { projects: Project[]; nodes: Node[]; onNewProject: () => void }) {
   const me = useMe()
   const admin = !!me && can(me, 'admin')
+  const owner = !!me && can(me, 'owner')
   const connected = nodes.filter((n) => n.connected)
   const ready = connected.length > 0
   const first = projects[0]
+  // The installer's free address works, but nobody remembers it.
+  const addresses = useResource(owner ? ['addresses'] : ['addresses', 'none'], () => (owner ? api.addresses() : Promise.resolve(undefined))).data
+  const free = !!addresses && !addresses.blocked && addresses.addresses.every((a) => a.domain.endsWith('.sslip.io'))
   const step = (n: number, done: boolean, title: string, text: ReactNode, action?: ReactNode) => (
     <li key={n} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
       <span className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${done ? 'bg-emerald-500/15 text-emerald-300' : 'bg-raised text-zinc-300 ring-1 ring-line-strong'}`}>
@@ -36,8 +41,10 @@ export function GetStarted({ projects, nodes, onNewProject }: { projects: Projec
           !ready && admin && <Button variant="accent" onClick={() => navigate('/servers')}>{nodes.length ? 'See servers' : 'Add a server'}</Button>)}
         {step(2, false, 'Deploy your first app', 'From a git repository, a Docker image, or one of the ready-made apps.',
           <Button variant={ready ? 'accent' : 'secondary'} onClick={() => (first ? navigate(projectPath(first.name)) : onNewProject())}><Icon name="rocket" /> Deploy an app</Button>)}
-        {admin && step(3, false, 'Back up Slipway itself', 'So you can rebuild everything on a new server if this one is lost.',
+        {admin && step(3, false, 'Back up DokForge itself', 'So you can rebuild everything on a new server if this one is lost.',
           <Button onClick={() => navigate('/settings#backups')}>Set up backups</Button>)}
+        {free && step(4, false, 'Give this dashboard a domain', 'Such as dok.example.com. The address you use now keeps working.',
+          <Button onClick={() => navigate('/settings#address')}>Add a domain</Button>)}
       </ol>
       {admin && ready && (
         <p className="border-t border-line px-5 py-3 text-sm text-zinc-400">

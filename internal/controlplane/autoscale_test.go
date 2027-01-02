@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestDecide(t *testing.T) {
@@ -241,7 +241,7 @@ func TestAutoscaleFlow(t *testing.T) {
 	}
 }
 
-// TestAutoscaleFromFiles: a slipway.toml turns automatic scaling on and off,
+// TestAutoscaleFromFiles: a dokforge.toml turns automatic scaling on and off,
 // and what a file does not say stays as it was.
 func TestAutoscaleFromFiles(t *testing.T) {
 	cp := newControlPlane(t, nil)
@@ -262,7 +262,7 @@ func TestAutoscaleFromFiles(t *testing.T) {
 	}
 	toml := func(line string) state.Service {
 		t.Helper()
-		return put("web", state.StackSlipway, "project = \"shop\"\n[services.web]\nimage = \"nginx\"\n"+line+"\n")
+		return put("web", state.StackDokForge, "project = \"shop\"\n[services.web]\nimage = \"nginx\"\n"+line+"\n")
 	}
 	if svc := toml("autoscale = { min = 2, max = 5 }"); svc.Autoscale == nil || svc.Autoscale.CPUPercent != 70 || svc.Replicas != 2 {
 		t.Errorf("on: %+v, %d replicas", svc.Autoscale, svc.Replicas)

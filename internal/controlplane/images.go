@@ -5,14 +5,14 @@ import (
 	"errors"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Image cleanup on nodes: see docs/adr/0025-image-cleanup.md.
 
-// PruneTimeout is how long slipd waits for a cleanup a user asked for.
+// PruneTimeout is how long dokd waits for a cleanup a user asked for.
 const PruneTimeout = 10 * time.Minute
 
 // Cleanup is how a node's last image cleanup went.
@@ -54,7 +54,7 @@ func cleanPrune(r *agentv1.PruneReport) {
 }
 
 // imageState tells a node which images it may delete: the images of the
-// last deploys of its services stay, and of the rest only the ones Slipway
+// last deploys of its services stay, and of the rest only the ones DokForge
 // built or some deploy named may go.
 func (cp *ControlPlane) imageState(ctx context.Context, doc *agentv1.DesiredState, services []state.Service) error {
 	ids := make([]string, 0, len(services))

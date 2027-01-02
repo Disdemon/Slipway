@@ -15,7 +15,7 @@ import (
 
 	"rsc.io/qr"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Two-factor sign-in with an authenticator app (TOTP, RFC 6238) and
@@ -37,7 +37,7 @@ const (
 	recoveryN    = 10
 	recoveryLen  = 12 // characters, in groups of four
 	recoveryABC  = "abcdefghjkmnpqrstuvwxyz23456789"
-	totpIssuer   = "Slipway"
+	totpIssuer   = "DokForge"
 	maxCodeInput = 64
 )
 
@@ -62,7 +62,7 @@ type TOTPStatus struct {
 }
 
 // NewTOTP makes a secret for u to add to an authenticator app. host names
-// the server in the app, to tell several Slipway servers apart.
+// the server in the app, to tell several DokForge servers apart.
 func (s *Service) NewTOTP(u state.User, host string) (TOTPSetup, error) {
 	raw := make([]byte, secretBytes)
 	if _, err := rand.Read(raw); err != nil {
@@ -89,7 +89,7 @@ func (s *Service) NewTOTP(u state.User, host string) (TOTPSetup, error) {
 func (s *Service) EnableTOTP(ctx context.Context, u state.User, secret, code string) ([]string, error) {
 	raw, err := b32.DecodeString(strings.ToUpper(strings.TrimSpace(secret)))
 	if err != nil || len(raw) != secretBytes {
-		return nil, fmt.Errorf("%w: that is not a secret Slipway made; start the setup again", state.ErrInvalid)
+		return nil, fmt.Errorf("%w: that is not a secret DokForge made; start the setup again", state.ErrInvalid)
 	}
 	if u.SignInMethod == state.SignInToken {
 		// Whoever has a token could otherwise lock its member out.

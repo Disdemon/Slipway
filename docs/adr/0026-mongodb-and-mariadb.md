@@ -4,7 +4,7 @@
 
 ## Context
 
-Slipway's databases ([ADR-012](0012-databases.md)) were PostgreSQL, MySQL
+DokForge's databases ([ADR-012](0012-databases.md)) were PostgreSQL, MySQL
 and Redis, built the same way so others could follow. The spec lists
 MongoDB, and Dokploy, Coolify and Railway all run it and MariaDB. Compose
 files with `mongo` or `mariadb` images ran as plain containers, without
@@ -14,8 +14,8 @@ backups.
 
 **MongoDB is the official `mongo` image** (8.0 by default), not a
 MongoDB-compatible server such as FerretDB: apps and drivers get the real
-thing. Slipway only pulls the image, so MongoDB's license (SSPL) does not
-touch Slipway.
+thing. DokForge only pulls the image, so MongoDB's license (SSPL) does not
+touch DokForge.
 
 **Each MongoDB is a one-member replica set, `rs0`.** Transactions and change
 streams need a replica set, and Prisma refuses MongoDB without one. The
@@ -50,9 +50,9 @@ password does.
 
 ## Consequences
 
-- `slip db create --engine mongodb|mariadb`, the dashboard's Create →
-  Database, slipway.toml and Compose files all make them.
-- A Docker test in CI runs both images with Slipway's command and
+- `dok db create --engine mongodb|mariadb`, the dashboard's Create →
+  Database, dokforge.toml and Compose files all make them.
+- A Docker test in CI runs both images with DokForge's command and
   variables, writes in a transaction, backs up, wipes, restores and
   restarts them.
 - On a new MongoDB's first start, the health check (a TCP connect) can pass
@@ -65,7 +65,7 @@ password does.
 - **Standalone MongoDB.** Simpler, but no transactions or change streams,
   which Prisma and many apps need.
 - **`localhost` as the member's address, with `directConnection=true` in
-  the URL.** Works with Slipway's URL, but apps that connect with their own
+  the URL.** Works with DokForge's URL, but apps that connect with their own
   URL discover the member `localhost:27017` and fail.
 - **FerretDB.** Apache-licensed and stored in Postgres, but some MongoDB
   features and drivers behave differently.

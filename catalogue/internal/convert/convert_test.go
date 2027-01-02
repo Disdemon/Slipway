@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // The other tool may give a database's root and user one password: the app
@@ -93,7 +93,7 @@ func TestSharedPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := c.Files["slipway.toml"]; !strings.Contains(f, `DB_PASSWORD = "${{app-db.POSTGRES_PASSWORD}}"`) || !strings.Contains(f, `DB_HOST = "${{app-db.SLIPWAY_PRIVATE_HOST}}"`) {
+	if f := c.Files["dokforge.toml"]; !strings.Contains(f, `DB_PASSWORD = "${{app-db.POSTGRES_PASSWORD}}"`) || !strings.Contains(f, `DB_HOST = "${{app-db.DOKFORGE_PRIVATE_HOST}}"`) {
 		t.Errorf("%s", f)
 	}
 	if strings.Contains(c.Files["template.toml"], "show") {
@@ -121,7 +121,7 @@ func TestWhatStartsNot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := c.Files["slipway.toml"]
+	f := c.Files["dokforge.toml"]
 	for _, want := range []string{
 		"${{reelsaw-main-db.POSTGRES_PASSWORD}}@${{reelsaw-main-db.", "${{reelsaw-logs-db.POSTGRES_PASSWORD}}@${{reelsaw-logs-db.",
 		`version = "8.0.40"`, `nofile = "100000"`, "port = 8000", `timeout = "5m"`, `secrets = ["OPENAI_API_KEY"]`,
@@ -149,8 +149,8 @@ func TestAfterIsNotAnAddress(t *testing.T) {
 	}
 	app.Plans[0].Spec.Env = map[string]string{"DB_HOST": "db"}
 	c, err := Build(app)
-	if err != nil || !strings.Contains(c.Files["slipway.toml"], `wait_for = ["app-db"]`) {
-		t.Errorf("%v\n%s", err, c.Files["slipway.toml"])
+	if err != nil || !strings.Contains(c.Files["dokforge.toml"], `wait_for = ["app-db"]`) {
+		t.Errorf("%v\n%s", err, c.Files["dokforge.toml"])
 	}
 }
 
@@ -167,7 +167,7 @@ func TestOwnSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, m := c.Files["slipway.toml"], c.Files["template.toml"]
+	f, m := c.Files["dokforge.toml"], c.Files["template.toml"]
 	if strings.Contains(f, "public") || !strings.Contains(f, `secrets = ["NEXTAUTH_SECRET"]`) || !strings.Contains(m, `NEXTAUTH_SECRET = "alnum:48"`) ||
 		!strings.Contains(f, `command = ["pnpm", "exec", "prisma", "migrate", "deploy"]`) {
 		t.Errorf("%s\n%s", f, m)
@@ -186,7 +186,7 @@ func TestWaitsForSetUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := c.Files["slipway.toml"]; !strings.Contains(f, `wait_for = ["affine-migration"]`) {
+	if f := c.Files["dokforge.toml"]; !strings.Contains(f, `wait_for = ["affine-migration"]`) {
 		t.Error(f)
 	}
 }
@@ -204,7 +204,7 @@ func TestMended(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := c.Files["slipway.toml"]; strings.Contains(f, "9443") || !strings.Contains(f, `domains = ["{{domain}}:9000"]`) || strings.Count(f, "mkdir -p") != 1 || !strings.Contains(f, "/framework/framework/views && touch /framework/database.sqlite") {
+	if f := c.Files["dokforge.toml"]; strings.Contains(f, "9443") || !strings.Contains(f, `domains = ["{{domain}}:9000"]`) || strings.Count(f, "mkdir -p") != 1 || !strings.Contains(f, "/framework/framework/views && touch /framework/database.sqlite") {
 		t.Error(f)
 	}
 }
@@ -226,7 +226,7 @@ func TestTypedKeys(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f, m := c.Files["slipway.toml"], c.Files["template.toml"]
+		f, m := c.Files["dokforge.toml"], c.Files["template.toml"]
 		if !strings.Contains(f, `secrets = ["ADMIN_PASSWORD", "OPENAI_API_KEY"]`) || !strings.Contains(f, `AWS_ID = "{{aws_access_key_id}}"`) ||
 			!strings.Contains(f, `LOGIN = "admin:${{reelsaw.ADMIN_PASSWORD}}"`) {
 			t.Error(f)

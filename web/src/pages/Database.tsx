@@ -2,46 +2,22 @@ import { useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type LeftDatabase, type Service, type VolumeBackup } from '../api'
 import { dayClock, exact } from '../clock'
 import { Contents } from '../Contents'
-import { isStorage, references, useCluster } from '../cluster'
-import { EngineMark, ServiceTile } from '../logos'
+import { copied, isStorage, references, useCluster } from '../cluster'
+import { connectVars, drillNouns, engines, schedules, urlVar } from '../engines'
+import { EngineMark } from '../logos'
 import { useResource } from '../live'
 import { useTyped } from '../typed'
-import { copied, SecondCopySection } from './SecondCopy'
+import { AppLink } from './DatabaseOverview'
+import { SecondCopySection } from './SecondCopy'
 import { useCan } from '../me'
 import { Link, navigate, servicePath } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot, Time, duration, toast, type Tone, Loading, Switch, Section } from '../ui'
 import { CopyDialog, CopyNote, useCopy } from './CopyData'
 import { LoginsSection, PoolSection, VersionSection } from './DatabaseCare'
 
-// Databases Slipway runs: see docs/adr/0012-databases.md.
-
-export const engines: { id: Engine; label: string; blurb: string; version: string; name: string }[] = [
-  { id: 'postgres', label: 'PostgreSQL', blurb: 'The default for most apps', version: '17', name: 'postgres' },
-  { id: 'mysql', label: 'MySQL', blurb: 'For apps that expect MySQL', version: '8.4', name: 'mysql' },
-  { id: 'mariadb', label: 'MariaDB', blurb: 'The open MySQL, for WordPress and PHP apps', version: '11.8', name: 'mariadb' },
-  { id: 'mongodb', label: 'MongoDB', blurb: 'Documents; transactions work', version: '8.0', name: 'mongo' },
-  { id: 'redis', label: 'Redis', blurb: 'Cache, queues and sessions', version: '7.4', name: 'redis' },
-  { id: 'garage', label: 'File storage', blurb: 'Uploads and pictures, S3-compatible', version: '2.6.0', name: 'files' },
-]
-
-export const schedules: { id: BackupSchedule; label: string }[] = [
-  { id: '', label: 'Only when asked' },
-  { id: 'hourly', label: 'Every hour' },
-  { id: 'daily', label: 'Every day' },
-  { id: 'weekly', label: 'Every week' },
-]
+// Databases DokForge runs: see docs/adr/0012-databases.md.
 
 const nameRe = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
-
-// urlVar is the variable other services connect with.
-export const urlVar = (e?: Engine) => (e === 'redis' ? 'REDIS_URL' : e === 'mongodb' ? 'MONGO_URL' : e === 'garage' ? 'AWS_ENDPOINT_URL_S3' : 'DATABASE_URL')
-
-// connectVars are all the variables other services connect with: a database's
-// address has everything in it, and S3 libraries read these by themselves.
-export const connectVars = (e?: Engine) => (e === 'garage' ? ['AWS_ENDPOINT_URL_S3', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION', 'S3_BUCKET'] : [urlVar(e)])
-
-// whatOf names an engine in a sentence.
-export const whatOf = (e: Engine) => (e === 'garage' ? 'file storage' : `${engines.find((x) => x.id === e)?.label ?? e} database`)
 
 export function Select<T extends string>({ value, onChange, options, label }: { label?: string; value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
   return (
@@ -52,11 +28,12 @@ export function Select<T extends string>({ value, onChange, options, label }: { 
   )
 }
 
-export function CreateDatabase({ initial = 'postgres', project, env, taken, onClose, onCreated }: {
+export function CreateDatabase({ initial = 'postgres', project, env, taken, onBack, onClose, onCreated }: {
   initial?: Engine
   project: string
   env: string
   taken: string[]
+  onBack?: () => void
   onClose: () => void
   onCreated: (name: string) => void
 }) {
@@ -93,7 +70,7 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
   const noStorage = backup && storage.data && !storage.data.configured
 
   return (
-    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={engine === 'garage' ? 'folder' : 'database'} className="size-5 text-zinc-400" />{engine === 'garage' ? 'Create file storage' : 'Create a database'}</span>} onClose={onClose}>
+    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={engine === 'garage' ? 'folder' : 'database'} className="size-5 text-zinc-400" />{engine === 'garage' ? 'Create file storage' : 'Create a database'}</span>} onBack={onBack} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         {!!left.data?.length && <LeftDatabases list={left.data} project={project} env={env} taken={taken} onDone={(svc) => { onClose(); onCreated(svc) }} />}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Engine">
@@ -118,8 +95,8 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
         </Field>
         <p className="text-xs leading-relaxed text-zinc-500">
           {engine === 'garage'
-            ? 'For the files an app saves, with the S3 libraries it already uses. Slipway makes the first bucket and its keys. The files are on one server: the backups are the only other copy.'
-            : 'Slipway makes its user and passwords, keeps its data on a volume of the server it runs on, and checks it is up before it takes connections.'}
+            ? 'For the files an app saves, with the S3 libraries it already uses. DokForge makes the first bucket and its keys. The files are on one server: the backups are the only other copy.'
+            : 'DokForge makes its user and passwords, keeps its data on a volume of the server it runs on, and checks it is up before it takes connections.'}
           {env !== PRODUCTION && ` A copy of this environment gets its own, empty ${engine === 'garage' ? 'storage' : 'database'}.`}
         </p>
         {error && <ErrorNote>{error}</ErrorNote>}
@@ -170,18 +147,6 @@ function LeftDatabases({ list, project, env, taken, onDone }: { list: LeftDataba
       ))}
       {error && <ErrorNote>{error}</ErrorNote>}
     </div>
-  )
-}
-
-// AppLink opens an app's variables, where it is connected to a database.
-export function AppLink({ a, add, onConnect }: { a: Service; add?: boolean; onConnect?: () => void }) {
-  const cls = 'flex items-center gap-2 rounded-lg border border-line-strong bg-raised py-1 pl-1.5 pr-2.5 text-xs font-medium text-zinc-100 hover:bg-hover'
-  if (onConnect) return <button type="button" onClick={onConnect} className={cls}><Icon name="plus" className="mx-0.5 size-3.5 text-zinc-500" />{a.name}</button>
-  return (
-    <Link to={servicePath(a.project, a.environment, a.name, 'variables')} title={`Open the variables of ${a.name}`} className={cls}>
-      {!add && <ServiceTile service={a} size="sm" className="scale-75" />}<span className={add ? 'pl-1' : ''}>{a.name}</span>
-      {add && <Icon name="chevron" className="size-3 -rotate-90 text-zinc-500" />}
-    </Link>
   )
 }
 
@@ -275,8 +240,8 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
           )}
           <p className="text-sm text-zinc-400">
             {users.length === 0 ? 'A service you add later is connected on its Variables tab. ' : ''}
-            {files ? 'It gets the address, bucket and keys as five variables that S3 libraries know. If they change, Slipway redeploys it.'
-              : 'It gets the address and password as a variable. If they change, Slipway redeploys it.'}
+            {files ? 'It gets the address, bucket and keys as five variables that S3 libraries know. If they change, DokForge redeploys it.'
+              : 'It gets the address and password as a variable. If they change, DokForge redeploys it.'}
           </p>
           <details className="text-xs text-zinc-500">
             <summary className="w-fit cursor-pointer hover:text-zinc-200">Set the {files ? 'variables' : 'variable'} by hand</summary>
@@ -284,7 +249,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
               {vars.map((v) => <div key={v.key} className="[overflow-wrap:anywhere]">{v.key}=<wbr />{v.value}</div>)}
             </div>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-              <span>Add {files ? 'them' : 'it'} to the others in the Raw editor of the app’s Variables tab. Slipway puts the real {files ? 'values' : 'value'} in.</span>
+              <span>Add {files ? 'them' : 'it'} to the others in the Raw editor of the app’s Variables tab. DokForge puts the real {files ? 'values' : 'value'} in.</span>
               <CopyButton text={vars.map((v) => `${v.key}=${v.value}`).join('\n')} label={files ? 'Copy all' : 'Copy'} />
             </div>
           </details>
@@ -352,7 +317,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
         <Section title="Copy from another server" actions={deploy &&
           <Button size="sm" disabled={!s.node_id || copy.data?.status === 'running'} onClick={() => setCopying(true)}><Icon name="download" className="size-3.5" /> Copy data</Button>}>
           {copy.data?.status ? <CopyNote copy={copy.data} />
-            : <p className="text-sm text-zinc-400">Slipway reads a {engines.find((e) => e.id === d.engine)?.label} database that runs somewhere else, and puts its data in this one.</p>}
+            : <p className="text-sm text-zinc-400">DokForge reads a {engines.find((e) => e.id === d.engine)?.label} database that runs somewhere else, and puts its data in this one.</p>}
         </Section>
       </div>
       </>}
@@ -360,7 +325,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
       {copying && <CopyDialog at={{ project, env, name }} engine={d.engine} onClose={() => setCopying(false)} onStarted={copy.reload} />}
       {connect && (
         <Confirm title={`Connect ${connect.name} to ${name}?`} confirm="Connect"
-          body={<>Slipway adds {vars.map((v, i) => <span key={v.key}>{i > 0 && (i === vars.length - 1 ? ' and ' : ', ')}<Code>{v.key}</Code></span>)} to {connect.name}, with the {files ? 'address, bucket and keys' : 'address and password'} of {name}{connect.review_changes ? ', for you to review and deploy.' : ', and deploys it.'}</>}
+          body={<>DokForge adds {vars.map((v, i) => <span key={v.key}>{i > 0 && (i === vars.length - 1 ? ' and ' : ', ')}<Code>{v.key}</Code></span>)} to {connect.name}, with the {files ? 'address, bucket and keys' : 'address and password'} of {name}{connect.review_changes ? ', for you to review and deploy.' : ', and deploys it.'}</>}
           onConfirm={async () => {
             await api.setEnv(project, env, connect.name, { change_env: Object.fromEntries(vars.map((v) => [v.key, v.value])) })
             toast(connect.review_changes ? 'Saved, not deployed yet' : `${connect.name} is connected to ${name}`)
@@ -386,11 +351,6 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
   )
 }
 
-// drillNouns names what a drill counts in each engine.
-export const drillNouns: Record<Engine, [string, string]> = {
-  postgres: ['tables', 'rows'], mysql: ['tables', 'rows'], mariadb: ['tables', 'rows'],
-  mongodb: ['collections', 'documents'], redis: ['databases', 'keys'], garage: ['buckets', 'files'],
-}
 const drillSchedules: { id: DrillSchedule; label: string }[] = [
   { id: 'daily', label: 'Daily' }, { id: 'weekly', label: 'Weekly' }, { id: 'off', label: 'Only when asked' },
 ]
@@ -532,7 +492,7 @@ function PITRSection({ s, configured, onChanged }: { s: Service; configured: boo
       {!s.pitr && (
         <div className="mb-3 space-y-3 rounded-xl border border-line px-4 py-3">
           <p className="text-sm text-zinc-400">
-            Restore {name} to any minute of the last days, not just to its last backup. Slipway ships its write-ahead log to your bucket
+            Restore {name} to any minute of the last days, not just to its last backup. DokForge ships its write-ahead log to your bucket
             about every minute, with a base backup each night, and restores into a new database beside this one.
           </p>
           {deploy && (
@@ -555,7 +515,7 @@ function PITRSection({ s, configured, onChanged }: { s: Service; configured: boo
             {v.gaps?.map((g) => (
               <p key={g.from} className="text-xs text-amber-300">
                 {g.until ? <>Not to a time between {dayClock(g.from)} and {dayClock(g.until)}: part of the log from then is missing.</>
-                  : <>Part of the log after {dayClock(g.from)} is missing. The next base backup, which Slipway makes now, goes on from there.</>}
+                  : <>Part of the log after {dayClock(g.from)} is missing. The next base backup, which DokForge makes now, goes on from there.</>}
               </p>
             ))}
             <p className="text-xs text-zinc-500">
@@ -684,7 +644,7 @@ function BackupRows({ list, active, onDownload, onRestore }: {
   )
 }
 
-// Repository shows what opens a service's encrypted backups without Slipway,
+// Repository shows what opens a service's encrypted backups without DokForge,
 // and says so when that is the only thing that would.
 function Repository({ id }: { id: string }) {
   const own = useResource(['control-plane-backup'], api.controlPlaneBackup).data
@@ -702,13 +662,13 @@ function Repository({ id }: { id: string }) {
     <div className="mt-2 text-xs text-zinc-500">
       {own && !own.enabled && (
         <p className="mb-2 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
-          Slipway itself is not backed up. If you lose this server, these backups open only with the password below: keep a copy,
-          or <Link to="/settings#backups" className="underline">back up Slipway in Settings</Link>.
+          DokForge itself is not backed up. If you lose this server, these backups open only with the password below: keep a copy,
+          or <Link to="/settings#backups" className="underline">back up DokForge in Settings</Link>.
         </p>
       )}
       {!found ? <button type="button" className="underline hover:text-zinc-200" onClick={show}>Show the password, and how to open these with restic</button> : (
         <div className="space-y-2 rounded-lg border border-line px-3 py-2">
-          <p>Keep the password somewhere safe: with your bucket's keys it opens every backup of this service, without Slipway.</p>
+          <p>Keep the password somewhere safe: with your bucket's keys it opens every backup of this service, without DokForge.</p>
           {found.address && <div className="flex items-center justify-between gap-2"><span className="truncate font-mono">{found.address}</span><CopyButton text={found.address} /></div>}
           <div className="flex items-center justify-between gap-2"><span>Repository password</span><CopyButton text={found.password} label="Copy password" /></div>
         </div>
@@ -812,7 +772,7 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
       {restore && (
         <Confirm title={`Restore backup #${restore.number}?`} danger confirm={`Replace ${name}'s ${files ? 'files' : 'volumes'}`}
           body={<><Code>{name}</Code> is stopped and {files ? 'all its files are' : 'the files in its volumes are'} replaced with backup #{restore.number}, made{' '}
-            <Time iso={restore.created_at} />. Then it starts again. Slipway backs up what is there first, so you can undo this by
+            <Time iso={restore.created_at} />. Then it starts again. DokForge backs up what is there first, so you can undo this by
             restoring that backup.</>}
           onConfirm={async () => {
             await api.restoreBackup(project, env, name, restore.number)
@@ -879,7 +839,7 @@ function PublicAccessSection({ s, onChanged }: { s: Service; onChanged: () => vo
         <form onSubmit={save} className="space-y-3 rounded-xl border border-line p-4">
           {!p && (
             <p className="text-sm text-zinc-400">
-              Slipway picks a port from 20000–29999 on {s.name}'s server, keeps it while the port is open, and restarts the database with
+              DokForge picks a port from 20000–29999 on {s.name}'s server, keeps it while the port is open, and restarts the database with
               TLS on. Anyone who can reach the port can try its password.
             </p>
           )}
@@ -922,7 +882,7 @@ function PublicAccessSection({ s, onChanged }: { s: Service; onChanged: () => vo
               : <span className="text-amber-200">Any address may connect; its password protects it.</span>}
           </div>
           <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
-            <span>TLS uses a certificate Slipway made for {s.name}; clients that check the server trust it as the CA.</span>
+            <span>TLS uses a certificate DokForge made for {s.name}; clients that check the server trust it as the CA.</span>
             <Button size="sm" variant="ghost" onClick={downloadCert}>Download certificate</Button>
           </div>
         </div>
@@ -1003,14 +963,14 @@ function StorageForm({ current, onDone, onCancel }: { current?: { endpoint?: str
   }
   return (
     <form onSubmit={submit} className="space-y-3">
-      <p className="text-sm text-zinc-400">Database backups go to an S3-compatible bucket: AWS S3, Cloudflare R2, Backblaze B2, MinIO and others. Slipway writes a small file and removes it, to check, before saving.</p>
+      <p className="text-sm text-zinc-400">Database backups go to an S3-compatible bucket: AWS S3, Cloudflare R2, Backblaze B2, MinIO and others. DokForge writes a small file and removes it, to check, before saving.</p>
       <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
         <Field label="Endpoint"><Input mono value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://s3.us-east-1.amazonaws.com" /></Field>
         <Field label="Region"><Input mono value={region} onChange={(e) => setRegion(e.target.value)} placeholder="us-east-1" /></Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Bucket"><Input mono value={bucket} onChange={(e) => setBucket(e.target.value)} placeholder="my-backups" /></Field>
-        <Field label="Folder (optional)"><Input mono value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="slipway/" /></Field>
+        <Field label="Folder (optional)"><Input mono value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="dokforge/" /></Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Access key ID"><Input mono value={accessKey} onChange={(e) => setAccessKey(e.target.value)} autoComplete="off" /></Field>

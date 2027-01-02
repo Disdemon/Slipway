@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) AISettings(context.Context) (controlplane.AISettingsView, error) {
@@ -52,7 +52,7 @@ func (f *fakeControlPlane) Diagnose(_ context.Context, project, env, name string
 }
 
 func (f *fakeControlPlane) CodeFixAccess(context.Context, string, string, string) (controlplane.CodeFixAccess, error) {
-	return controlplane.CodeFixAccess{Why: "Slipway needs access", Link: "/settings#git"}, nil
+	return controlplane.CodeFixAccess{Why: "DokForge needs access", Link: "/settings#git"}, nil
 }
 
 func (f *fakeControlPlane) WriteFix(_ context.Context, project, env, name string, number int, by, _ string) (state.Plan, error) {

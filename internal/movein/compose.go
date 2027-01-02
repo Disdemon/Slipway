@@ -11,13 +11,15 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/Disdemon/DokForge/internal/compose"
 )
 
 // serviceURLRe matches Coolify's variables of a service's address, with the
 // port it answers at.
 var serviceURLRe = regexp.MustCompile(`^(SERVICE_(?:URL|FQDN)_[A-Z0-9_]+?)(?:_\d+)?$`)
 
-// prepare makes a pasted Compose file one that Slipway reads: files that the
+// prepare makes a pasted Compose file one that DokForge reads: files that the
 // old platform kept beside it, which filesOf finds by a mount's source and
 // target, move into the file, and variables without a value get theirs.
 func prepare(it *Item, content string, vars map[string]string, filesOf func(source, target string) map[string]string) (string, error) {
@@ -44,7 +46,7 @@ func prepare(it *Item, content string, vars map[string]string, filesOf func(sour
 		var refs []*yaml.Node
 		volumes.Content = slices.DeleteFunc(volumes.Content, func(v *yaml.Node) bool {
 			source, target, inline := mountOf(v)
-			if target == "" || !strings.HasPrefix(source, ".") && !strings.HasPrefix(source, "/") {
+			if target == "" || !strings.HasPrefix(source, ".") && !strings.HasPrefix(source, "/") && !strings.HasPrefix(source, "~") {
 				if strings.HasPrefix(target, "/") {
 					it.keep(target)
 				}
@@ -54,7 +56,9 @@ func prepare(it *Item, content string, vars map[string]string, filesOf func(sour
 			if len(found) == 0 && inline != nil {
 				found = map[string]string{"": *inline}
 			}
-			if len(found) == 0 && !strings.HasSuffix(target, "/docker.sock") {
+			if len(found) == 0 && compose.OwnFolder(source, target) {
+				it.keep(target) // it becomes a volume
+			} else if len(found) == 0 && !strings.HasSuffix(target, "/docker.sock") {
 				it.note("%s is %s on the server there, which stays behind: copy what is in it before you delete the old platform.", target, source)
 			}
 			for _, p := range slices.Sorted(maps.Keys(found)) {

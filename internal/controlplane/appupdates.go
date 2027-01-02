@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // Updates of apps deployed from a template, when the template has a newer
@@ -202,7 +202,7 @@ func (cp *ControlPlane) updateView(ctx context.Context, st state.Stack, u *appUp
 					if old != nil {
 						has = strings.TrimSpace("on " + engineTitle(old.Engine) + " " + old.Version)
 					}
-					note("The database %s stays %s. The new version is made for %s %s, and Slipway has not tried it with yours: see if the app's own release notes say that it works. An update never moves a database's data to another version.",
+					note("The database %s stays %s. The new version is made for %s %s, and DokForge has not tried it with yours: see if the app's own release notes say that it works. An update never moves a database's data to another version.",
 						p.Name, has, engineTitle(p.Database.Engine), p.Database.Version)
 				}
 			}

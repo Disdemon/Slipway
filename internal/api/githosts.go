@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 // The routes of git hosts besides GitHub; see docs/adr/0035-git-hosts.md.
@@ -57,7 +57,7 @@ func (s *server) gitHook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, res.Status, res)
 }
 
-// gitConnectionHook takes a delivery to a webhook Slipway added through a
+// gitConnectionHook takes a delivery to a webhook DokForge added through a
 // git connection.
 func (s *server) gitConnectionHook(w http.ResponseWriter, r *http.Request) {
 	body, ok := s.hookBody(w, r, controlplane.HookConnection, r.PathValue("id"))

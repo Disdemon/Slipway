@@ -17,7 +17,7 @@ import (
 )
 
 // LookupSuffix ends every name Caddy looks a route's upstreams up under.
-const LookupSuffix = ".upstreams.slipway."
+const LookupSuffix = ".upstreams.dokforge."
 
 // LookupRefresh is how long Caddy keeps the addresses it looked up. A
 // change reaches every request within it.

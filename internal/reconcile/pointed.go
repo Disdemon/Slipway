@@ -141,14 +141,16 @@ func (p *Proxy) hasCertificate(ctx context.Context, domain string) (has, known b
 // waitFor remembers the domains whose certificates Caddy gets itself.
 func (p *Proxy) waitFor(desired Desired) {
 	var out []string
-	for _, r := range desired.Routes {
-		d := strings.ToLower(r.GetDomain())
+	add := func(d string) {
 		if !strings.Contains(d, "*") && !slices.ContainsFunc(desired.NoCertificates, func(n string) bool { return strings.EqualFold(n, d) }) {
-			out = append(out, d)
+			out = append(out, strings.ToLower(d))
 		}
 	}
+	for _, r := range desired.Routes {
+		add(r.GetDomain())
+	}
 	for _, d := range desired.StatusDomains {
-		out = append(out, strings.ToLower(d))
+		add(d)
 	}
 	slices.Sort(out)
 	out = slices.Compact(out)

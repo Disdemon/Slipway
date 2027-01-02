@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // numbers lists one table's rows of a service.
@@ -62,9 +62,9 @@ func TestPruneHistory(t *testing.T) {
 	// 300 old builds and deploys of web, one for the other, and 40 of few.
 	insert := func(id string, n int, at time.Time) {
 		exec(`INSERT INTO deploys (service_id, number, spec, status, created_at, finished_at, pre_deploy_output)
-			SELECT $1, n, jsonb_build_object('image', 'slipway.local/' || $1 || ':' || n), 'succeeded', $3, $3, 'migrated' FROM generate_series(1, $2::int) n`, id, n, at)
+			SELECT $1, n, jsonb_build_object('image', 'dokforge.local/' || $1 || ':' || n), 'succeeded', $3, $3, 'migrated' FROM generate_series(1, $2::int) n`, id, n, at)
 		exec(`INSERT INTO builds (service_id, number, source, commit, branch, trigger, image, status, log, log_size, deploy, created_at, finished_at, node_id)
-			SELECT $1, n, '{}', 'c' || n, 'main', 'push', 'slipway.local/' || $1 || ':' || n, 'succeeded', 'built it', 8, n, $3, $3, 'n1' FROM generate_series(1, $2::int) n`, id, n, at)
+			SELECT $1, n, '{}', 'c' || n, 'main', 'push', 'dokforge.local/' || $1 || ':' || n, 'succeeded', 'built it', 8, n, $3, $3, 'n1' FROM generate_series(1, $2::int) n`, id, n, at)
 		exec(`INSERT INTO diagnoses (service_id, number, subject, status, created_at, finished_at)
 			SELECT $1, n, 'service', 'succeeded', $3, $3 FROM generate_series(1, $2::int) n`, id, n, at)
 	}
@@ -77,7 +77,7 @@ func TestPruneHistory(t *testing.T) {
 	exec("UPDATE deploys SET status = 'pending', finished_at = NULL WHERE service_id = $1 AND number = 20", web.ID)
 	exec("UPDATE deploys SET rollback_of = 30 WHERE service_id = $1 AND number = 290", web.ID)
 	exec("UPDATE builds SET status = 'running', finished_at = NULL WHERE service_id = $1 AND number = 40", web.ID)
-	exec("UPDATE services SET spec = jsonb_set(spec, '{image}', to_jsonb('slipway.local/' || $2::text || ':50')) WHERE id = $1", copied.ID, web.ID)
+	exec("UPDATE services SET spec = jsonb_set(spec, '{image}', to_jsonb('dokforge.local/' || $2::text || ':50')) WHERE id = $1", copied.ID, web.ID)
 	exec("INSERT INTO image_scans (service_id, deploy, image, tried_at) VALUES ($1, 60, 'x', $2)", web.ID, old)
 	// Only three of the last hundred deploys succeeded, and seven before.
 	exec("UPDATE deploys SET status = 'failed' WHERE service_id = $1 AND number NOT IN (20, 30, 71, 72, 73, 74, 75, 76, 77, 78, 298, 299, 300)", web.ID)
@@ -92,7 +92,7 @@ func TestPruneHistory(t *testing.T) {
 	for range 130 {
 		plan(0, "succeeded")
 	}
-	exec("INSERT INTO orphaned_images (image, node_id) VALUES ('slipway.local/gone:1', 'n1'), ('nginx:1', 'n1')")
+	exec("INSERT INTO orphaned_images (image, node_id) VALUES ('dokforge.local/gone:1', 'n1'), ('nginx:1', 'n1')")
 
 	gone, err := s.PruneHistory(ctx, now)
 	if err != nil {
@@ -116,7 +116,7 @@ func TestPruneHistory(t *testing.T) {
 	if err := s.pool.QueryRow(ctx, "SELECT count(*), count(*) FILTER (WHERE status = 'proposed') FROM ai_plans").Scan(&plans, &waiting); err != nil || plans != 101 || waiting != 1 {
 		t.Errorf("%d plans, %d waiting, %v", plans, waiting, err)
 	}
-	if nodes, err := s.BuildNodes(ctx, []string{"slipway.local/gone:1", "nginx:1", "slipway.local/" + web.ID + ":50"}); err != nil || len(nodes) != 2 || nodes["slipway.local/gone:1"] != "" {
+	if nodes, err := s.BuildNodes(ctx, []string{"dokforge.local/gone:1", "nginx:1", "dokforge.local/" + web.ID + ":50"}); err != nil || len(nodes) != 2 || nodes["dokforge.local/gone:1"] != "" {
 		t.Errorf("where images are: %v %v", nodes, err)
 	}
 	// Logs go after 90 days, and say so.

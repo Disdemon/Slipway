@@ -6,7 +6,7 @@
   var root = document.documentElement
   var paint = {}
   try {
-    paint = JSON.parse(localStorage.getItem('slipway.paint')) || { mode: localStorage.getItem('slipway.theme') }
+    paint = JSON.parse(localStorage.getItem('dokforge.paint')) || { mode: localStorage.getItem('dokforge.theme') }
   } catch (e) {}
   var mode = paint.mode === 'light' || paint.mode === 'dark' ? paint.mode : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
   root.dataset.theme = mode

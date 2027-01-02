@@ -1,4 +1,4 @@
-// Package jointoken defines the token a server uses to join a Slipway
+// Package jointoken defines the token a server uses to join a DokForge
 // cluster: sj1.<id>.<secret>.<ca-sha256>. See
 // docs/adr/0002-agent-enrollment-and-desired-state.md.
 package jointoken
@@ -25,9 +25,9 @@ var ErrMalformed = errors.New("malformed join token")
 
 // Token is a parsed join token.
 type Token struct {
-	// ID identifies the token in slipd's store.
+	// ID identifies the token in dokd's store.
 	ID string
-	// Secret proves possession of the token. slipd stores only its hash.
+	// Secret proves possession of the token. dokd stores only its hash.
 	Secret string
 	// CAFingerprint is the hex SHA-256 of the cluster CA certificate.
 	CAFingerprint string
@@ -74,7 +74,7 @@ func Parse(s string) (Token, error) {
 	return t, nil
 }
 
-// HashSecret returns the value slipd stores in place of the secret.
+// HashSecret returns the value dokd stores in place of the secret.
 func HashSecret(secret string) string {
 	sum := sha256.Sum256([]byte(secret))
 	return hex.EncodeToString(sum[:])

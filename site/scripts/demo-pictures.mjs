@@ -20,7 +20,7 @@ const taken = []
 // open starts a visit of its own, with the look someone chose.
 async function open(width, height, colorScheme, look) {
   const context = await browser.newContext({ viewport: { width, height: height + STRIP }, deviceScaleFactor: 2, colorScheme })
-  if (look) await context.addInitScript((v) => localStorage.setItem('slipway.prefs', JSON.stringify({ look: v })), look)
+  if (look) await context.addInitScript((v) => localStorage.setItem('dokforge.prefs', JSON.stringify({ look: v })), look)
   const page = await context.newPage()
   page.setDefaultTimeout(20_000)
   await page.goto(`${site.origin}${base}/demo/`)
@@ -129,7 +129,7 @@ async function social() {
     b { color: #2dd4bf; font-weight: 700 }
     p { position: absolute; left: 64px; top: 384px; margin: 0; width: 480px; font-size: 24px; line-height: 1.4; color: #a9a9b2 }
     .map { position: absolute; left: 660px; top: 64px; height: 860px; border: 1px solid #3a3a40; border-radius: 14px; box-shadow: 0 0 90px -20px rgba(45,212,191,.4) }
-  </style><div><img src="${await data(`${dir}/favicon.svg`, 'image/svg+xml')}" width="52" height="52">Slipway</div>
+  </style><div><img src="${await data(`${dir}/favicon.svg`, 'image/svg+xml')}" width="52" height="52">DokForge</div>
   <h1>Push to deploy,<br><b>on servers you own.</b></h1><p>Free and open source. Your apps and databases, on your own Linux servers.</p>
   <img class="map" src="${await data(`${dir}/demo/map-dark.webp`, 'image/webp')}">`)
   await page.evaluate(() => Promise.all([document.fonts.load('700 56px Inter'), ...[...document.images].map((i) => i.decode())]))
@@ -139,7 +139,7 @@ async function social() {
 
 const both = ['dark', 'light']
 await Promise.all(both.flatMap((c) => [map(1280, 760, 'map', c), map(390, 760, 'phone', c), screens(c), phones(c)]))
-await Promise.all(['slipway', 'nord', 'rose-pine', 'everforest'].flatMap((l) => both.map((c) => look(l, c))))
+await Promise.all(['dokforge', 'nord', 'rose-pine', 'everforest'].flatMap((l) => both.map((c) => look(l, c))))
 await social()
 await browser.close()
 site.close()

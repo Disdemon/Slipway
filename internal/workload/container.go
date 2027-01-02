@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Container is what few images need of their container beyond the rest of the
@@ -174,7 +174,7 @@ func (c *Container) validate(add func(format string, args ...any)) {
 	}
 	for _, name := range c.KeepCapabilities {
 		if !DefaultCapability(name) {
-			add("capability %s would give the app more rights than other containers have, which Slipway does not", name)
+			add("capability %s would give the app more rights than other containers have, which DokForge does not", name)
 		}
 	}
 	if len(c.KeepCapabilities) > 0 && !slices.Contains(c.DropCapabilities, "ALL") {

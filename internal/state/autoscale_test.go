@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // measured saves a sample of nodes n1..n<nodes>, each 4 cores and 8 GiB with

@@ -1,9 +1,9 @@
-// Types and calls for the slipd API (docs/adr). Every call is same-origin;
-// changes carry X-Slipway-Request, which slipd requires with a session.
+// Types and calls for the dokd API (docs/adr). Every call is same-origin;
+// changes carry X-Dokforge-Request, which dokd requires with a session.
 
 import type { HomePanel } from './home'
 
-// The shapes slipd sends are named here from api.gen.ts, which is made from
+// The shapes dokd sends are named here from api.gen.ts, which is made from
 // internal/api/openapi.json: run `pnpm api-types` after that changes. Where
 // the document says less than the dashboard relies on, a type is narrowed or
 // written out.
@@ -62,7 +62,7 @@ export type MoveInSurvey = Narrow<S['MoveInSurvey'], { projects: MoveInProject[]
 export type MoveInResult = Narrow<S['MoveInResult'], { status: 'made' | 'exists' | 'failed' }>
 export type DataCopy = Narrow<S['DataCopy'], { status?: 'running' | 'succeeded' | 'failed' }>
 // proxied sends the domain's records through Cloudflare's proxy, when
-// Slipway manages its DNS (ADR-044).
+// DokForge manages its DNS (ADR-044).
 // no_cache asks Cloudflare to store none of its answers (ADR-087).
 export type Domain = { host: string; port?: number; proxied?: boolean; no_cache?: boolean; rules?: EdgeRules }
 // What the proxy does for a domain beyond routing it (ADR-053). A password is
@@ -85,7 +85,7 @@ export type Port = { host_ip?: string; host_port: number; container_port: number
 export type Spec = {
   name: string
   image: string
-  // The version of the image Slipway looked up last, sha256:<hex>.
+  // The version of the image DokForge looked up last, sha256:<hex>.
   digest?: string
   command?: string[]
   // entrypoint replaces the image's, with command as its arguments; user is
@@ -110,7 +110,7 @@ export type Spec = {
   once?: Once
   wait_for?: string[]
   // site has the edge proxy serve it from files, without a container
-  // (ADR-121). found is what its build said, and Slipway's to fill in.
+  // (ADR-121). found is what its build said, and DokForge's to fill in.
   site?: { folder?: string; fallback?: string; assets?: string; found?: FoundSite | null }
   // trace has its requests followed through the apps (ADR-122).
   trace?: { language?: string; every?: number }
@@ -141,6 +141,8 @@ export type PreDeploy = { command: string; timeout_seconds?: number }
 // PreDeployLog is what a deploy's pre-deploy command did; output is the end
 // of what it printed, once it finished.
 export type PreDeployLog = S['PreDeployLog']
+// DeployOutput is the end of what the container of a failed deploy wrote.
+export type DeployOutput = S['DeployOutput']
 export type PreDeployStatus = 'succeeded' | 'failed'
 
 export type DeployStatus = 'pending' | 'succeeded' | 'failed' | 'superseded'
@@ -154,7 +156,7 @@ export type ImageScan = S['ImageScan']
 export type ScanSettings = S['ScanSettings']
 export type ServiceScan = S['ServiceScan']
 
-export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[] }
+export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[]; has_output?: boolean }
 
 // waiting and ci_failed are builds held by CI (ADR-052): neither was built.
 export type BuildStatus = 'waiting' | 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'ci_failed'
@@ -236,7 +238,7 @@ export type Service = {
   git_token_set?: boolean
   // preview is true for a service of a pull request's preview.
   preview?: boolean
-  // database is set when Slipway runs the service as a database (ADR-012).
+  // database is set when DokForge runs the service as a database (ADR-012).
   database?: Database
   // public is a database's public port (ADR-036).
   public?: PublicAccess
@@ -324,7 +326,7 @@ export type Move = {
 // MoveDNS is where a moved service's domains point: at its server, at one it
 // moved off, or elsewhere.
 export type MoveDNS = {
-  // address is its server's public one, when Slipway knows it.
+  // address is its server's public one, when DokForge knows it.
   address?: string
   hosts: {
     host: string
@@ -340,9 +342,11 @@ export type MoveDNS = {
 export type BesideDomain = S['BesideDomain']
 export type OldPlatform = S['OldPlatform']
 export type OldPlatformApp = S['OldPlatformApp']
+export type OldGroup = S['OldGroup']
+export type OldMove = S['OldMove']
 export type Node = {
   id: string
-  // How far its clock is ahead of Slipway's, or behind when negative; not
+  // How far its clock is ahead of DokForge's, or behind when negative; not
   // there when it is right.
   clock_ahead_seconds?: number
   // The size of its services' settings when they are too large to send.
@@ -364,7 +368,7 @@ export type Node = {
   former?: S['NodeFormer']
   tunnel?: { state: 'starting' | 'connected' | 'disconnected' | 'failed' | 'stopping'; message?: string; name: string; domains: string[]; created_at: string }
   last_cleanup?: Cleanup
-  // cloud is set when Slipway made the server at a provider (ADR-044).
+  // cloud is set when DokForge made the server at a provider (ADR-044).
   cloud?: NodeCloud
   // capacity is missing until the server has sent metrics (ADR-059).
   capacity?: NodeCapacity
@@ -427,7 +431,7 @@ export type HostDNS = {
   state: 'managed' | 'conflict' | 'no_zone' | 'no_address' | 'waiting' | 'error'
   message?: string
   records?: string[]
-  // kind is set for a domain of Slipway's own.
+  // kind is set for a domain of DokForge's own.
   kind?: 'dashboard' | 'status_page'
   // tunnel is set when visitors come through a server's tunnel (ADR-087).
   tunnel?: boolean
@@ -435,7 +439,14 @@ export type HostDNS = {
   cache_cleared_at?: string
   cache_error?: string
 }
-export type DNSStatus = { configured: boolean; updated_at?: string; zones: { id: string; name: string; account?: { id: string; name: string } }[]; hosts: HostDNS[]; checked_at?: string; error?: string }
+export type DNSStatus = { configured: boolean; updated_at?: string; zones: { id: string; name: string; account?: { id: string; name: string } }[]; hosts: HostDNS[]; checked_at?: string; error?: string
+  // tunnels is whether the token may make tunnels, if that is known.
+  tunnels?: boolean
+}
+// The addresses of the dashboard itself (ADR-133). state is missing for the one
+// DokForge was installed with, which always works.
+export type PanelAddress = Narrow<S['PanelAddress'], { state?: 'waiting' | 'working' | 'failing'; dns?: HostDNS }>
+export type PanelAddresses = Narrow<S['PanelAddresses'], { addresses: PanelAddress[] }>
 export type WildcardCert = { name: string; auto: boolean; not_after?: string; issued_at?: string; status: 'pending' | 'issued' | 'failed'; message?: string; next_try?: string }
 
 // An image cleanup on a server (ADR-025).
@@ -507,12 +518,12 @@ export class APIError extends Error {
   }
 }
 
-// noAnswer is for when slipd is not there, or only the proxy before it is.
-const noAnswer = 'Slipway does not answer right now. Try again in a moment.'
+// noAnswer is for when dokd is not there, or only the proxy before it is.
+const noAnswer = 'DokForge does not answer right now. Try again in a moment.'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
-  if (method !== 'GET') headers['X-Slipway-Request'] = '1'
+  if (method !== 'GET') headers['X-Dokforge-Request'] = '1'
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const res = await fetch(path, {
     method,
@@ -526,7 +537,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     // A 403 with a gate means a password change or two-factor setup must
     // come first; looking at the session again shows that screen.
     if ((res.status === 401 && !path.startsWith('/api/v1/auth/')) || (res.status === 403 && data.gate)) onUnauthorized()
-    throw new APIError(data.error ?? (res.status >= 502 && res.status <= 504 ? noAnswer : `slipd answered ${res.status}`), res.status, data.totp_required === true, data)
+    throw new APIError(data.error ?? (res.status >= 502 && res.status <= 504 ? noAnswer : `dokd answered ${res.status}`), res.status, data.totp_required === true, data)
   }
   return data as T
 }
@@ -565,7 +576,7 @@ const stk = (project: string, env: string, name: string, suffix = '') =>
 // StackGit is where a stack's Compose file is: a path in a branch.
 export type StackGit = { repository: string; branch?: string; path?: string }
 
-// Stack is a Compose file or a slipway.toml deployed into an environment
+// Stack is a Compose file or a dokforge.toml deployed into an environment
 // (ADR-019, ADR-020). removed names the services it made that the file no
 // longer has.
 export type Stack = {
@@ -573,7 +584,7 @@ export type Stack = {
   project: string
   environment: string
   name: string
-  kind: 'compose' | 'slipway'
+  kind: 'compose' | 'dokforge'
   git?: StackGit
   uploads?: Record<string, string>
   content: string
@@ -601,7 +612,7 @@ export type FileListing = Narrow<S['Listing'], { entries: FileEntry[] }>
 // version changes when the file does; saveFile takes it back.
 export type FileContent = S['Content']
 
-// Template is an app Slipway deploys in a step (ADR-021): a verified one,
+// Template is an app DokForge deploys in a step (ADR-021): a verified one,
 // built in and deploy-tested, or a community one from a catalogue, which is
 // not (ADR-038). A community template in the list comes without its file,
 // notes and parts.
@@ -643,7 +654,7 @@ export type Template = {
   // tried is what starting it on a test server gave, if it was tried as it is.
   tried?: { at: string; ok: boolean; why?: string }
 }
-// TemplateCatalogue is a community catalogue Slipway fetches every hour.
+// TemplateCatalogue is a community catalogue DokForge fetches every hour.
 export type TemplateCatalogue = {
   id: string
   title: string
@@ -662,7 +673,7 @@ export type TemplateCatalogue = {
 // shown this once.
 export type TemplateDeploy = { stack: Stack; notes: string; credentials: { service: string; key: string; value: string }[] }
 
-// Ejected is what runs an environment without Slipway (ADR-020): files by
+// Ejected is what runs an environment without DokForge (ADR-020): files by
 // path, and notes on what to do by hand.
 export type Ejected = { files: Record<string, string>; notes: string[] }
 
@@ -671,7 +682,7 @@ const filled = (q: object) => Object.entries(q).filter(([, v]) => v !== undefine
 // withQuery adds params to a path that may already have a query.
 const withQuery = (path: string, params: URLSearchParams) => `${path}${path.includes('?') ? '&' : '?'}${params}`
 
-// held asks slipd to keep a change for review where the environment does so.
+// held asks dokd to keep a change for review where the environment does so.
 const held = (path: string) => withQuery(path, new URLSearchParams({ review: 'auto' }))
 
 // PutService creates or replaces a service: its spec, domains and source.
@@ -1336,7 +1347,7 @@ export const api = {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin', signal: AbortSignal.timeout(10_000) }).catch(() => { throw new APIError(noAnswer, 0) })
     const data = await res.json().catch(() => ({}))
     // Being signed out is a 401 with an answer in it. Anything else is not
-    // slipd, or slipd in trouble, and says nothing about who is signed in.
+    // dokd, or dokd in trouble, and says nothing about who is signed in.
     if (typeof data.setup_needed !== 'boolean') throw new APIError(data.error ?? noAnswer, res.status)
     return data
   },
@@ -1373,9 +1384,9 @@ export const api = {
   setTeamHome: (panels: HomePanel[]) => call<{ panels?: HomePanel[] }>('PUT', '/api/v1/home', { panels }),
   setBrand: (b: Pick<Brand, 'name' | 'look' | 'accent'>) => call<Brand>('PUT', '/api/v1/brand', b),
   setBrandLogo: async (file: Blob): Promise<Brand> => {
-    const res = await fetch('/api/v1/brand/logo', { method: 'PUT', headers: { 'X-Slipway-Request': '1', 'Content-Type': 'application/octet-stream' }, body: file, credentials: 'same-origin' })
+    const res = await fetch('/api/v1/brand/logo', { method: 'PUT', headers: { 'X-Dokforge-Request': '1', 'Content-Type': 'application/octet-stream' }, body: file, credentials: 'same-origin' })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, false, data)
+    if (!res.ok) throw new APIError(data.error ?? `dokd answered ${res.status}`, res.status, false, data)
     return data
   },
   removeBrandLogo: () => call<Brand>('DELETE', '/api/v1/brand/logo'),
@@ -1423,14 +1434,19 @@ export const api = {
   projectDNS: (project: string) => call<DNSStatus>('GET', `/api/v1/projects/${encodeURIComponent(project)}/dns`),
   enableTunnel: (node: string, account?: string) => call<Node>('PUT', `/api/v1/nodes/${encodeURIComponent(node)}/tunnel`, account ? { account_id: account } : {}),
   disableTunnel: (node: string) => call<void>('DELETE', `/api/v1/nodes/${encodeURIComponent(node)}/tunnel`),
-  // switchDomain has a domain's visitors come to Slipway on a shared server,
-  // and takePorts has Slipway take ports 80 and 443.
+  // switchDomain has a domain's visitors come to DokForge on a shared server,
+  // and takePorts has DokForge take ports 80 and 443.
   switchDomain: (node: string, host: string, here: boolean) => call<Node>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/domains`, { host, here }),
   takePorts: (node: string, take: boolean) => call<Node>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/ports`, { take }),
   // oldPlatform is all the other platform runs there, and changeOldPlatform
   // turns it off or on, or deletes it.
   oldPlatform: (node: string) => call<OldPlatform>('GET', `/api/v1/nodes/${encodeURIComponent(node)}/beside/platform`),
   changeOldPlatform: (node: string, change: S['OldPlatformRequest']) => call<OldPlatform>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/platform`, change),
+  // oldGroups is what moves over together there. moveOld moves a service over
+  // with its group, and backOld stops that, or undoes it.
+  oldGroups: (node: string) => call<S['OldGroupList']>('GET', `/api/v1/nodes/${encodeURIComponent(node)}/beside/apps`),
+  moveOld: (node: string, at: S['MoveOldRequest']) => call<OldGroup>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/apps`, at),
+  backOld: (node: string, at: S['OldGroupRequest']) => call<OldGroup>('POST', `/api/v1/nodes/${encodeURIComponent(node)}/beside/apps/back`, at),
   copyOld: (project: string, env: string, name: string) => call<DataCopy>('POST', svc(project, env, name, '/copy-old')),
   setDomainRules: (project: string, host: string, rules: EdgeRules) =>
     call<EdgeRules>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}/rules`, rules),
@@ -1444,6 +1460,12 @@ export const api = {
   dns: () => call<DNSStatus>('GET', '/api/v1/dns'),
   setDNSToken: (token: string) => call<DNSStatus>('PUT', '/api/v1/dns', { token }),
   deleteDNSToken: () => call<void>('DELETE', '/api/v1/dns'),
+  // For somebody who just changed something at Cloudflare.
+  checkDNS: () => call<DNSStatus>('POST', '/api/v1/dns/check'),
+  addresses: () => call<PanelAddresses>('GET', '/api/v1/addresses'),
+  addAddress: (domain: string) => call<PanelAddresses>('PUT', `/api/v1/addresses/${encodeURIComponent(domain)}`),
+  removeAddress: (domain: string) => call<PanelAddresses>('DELETE', `/api/v1/addresses/${encodeURIComponent(domain)}`),
+  setMainAddress: (domain: string) => call<PanelAddresses>('POST', `/api/v1/addresses/${encodeURIComponent(domain)}/main`),
   certificates: () => call<{ certificates: WildcardCert[] }>('GET', '/api/v1/certificates').then((r) => r.certificates),
   addCertificate: (name: string) => call<WildcardCert>('POST', '/api/v1/certificates', { name }),
   removeCertificate: (name: string) => call<void>('DELETE', `/api/v1/certificates/${encodeURIComponent(name)}`),
@@ -1489,6 +1511,11 @@ export const api = {
     call<Service>('PUT', held(svc(project, env, name, '/pre-deploy')), p),
   preDeployLog: (project: string, env: string, name: string, deploy: number) =>
     call<PreDeployLog>('GET', svc(project, env, name, `/deploys/${deploy}/pre-deploy`)),
+  deployOutput: (project: string, env: string, name: string, deploy: number) =>
+    call<DeployOutput>('GET', svc(project, env, name, `/deploys/${deploy}/output`)),
+  // Builds from it, and keeps everything else about the service.
+  setSource: (project: string, env: string, name: string, source: { repository: string; branch?: string; context?: string; dockerfile?: string; builder?: string; git_token?: string }) =>
+    call<Service>('PUT', svc(project, env, name, '/source'), source),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
   setAutoscale: (project: string, env: string, name: string, a: Autoscale) => call<Service>('PUT', svc(project, env, name, '/autoscale'), a),
@@ -1496,7 +1523,7 @@ export const api = {
   stopAutoscale: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/autoscale')),
   moveService: (project: string, env: string, name: string, to: string, useCopy: boolean) =>
     call<Service>('POST', svc(project, env, name, '/move'), { to, use_copy: useCopy }),
-  // Slipway chooses the servers that are left empty.
+  // DokForge chooses the servers that are left empty.
   setFailover: (project: string, env: string, name: string, second: string, third: string) => call<Service>('PUT', svc(project, env, name, '/failover'), { second, third }),
   removeFailover: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/failover')),
   switchFailover: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/failover/switch')),
@@ -1586,7 +1613,7 @@ export const api = {
   imageTags: (image: string) => call<Found<string>>('GET', `/api/v1/discover/tags?image=${encodeURIComponent(image)}`),
   registries: () => call<{ logins: RegistryLogin[]; old_servers?: string[] }>('GET', '/api/v1/registries'),
   // saveRegistry replaces the sign-in for the same address. unchecked saves
-  // one Slipway could not check.
+  // one DokForge could not check.
   saveRegistry: (l: { address: string; username: string; password: string; unchecked?: boolean }) => call<RegistryLogin>('POST', '/api/v1/registries', l),
   removeRegistry: (id: string) => call<void>('DELETE', `/api/v1/registries/${encodeURIComponent(id)}`),
   gitConnections: () => call<GitConnection[]>('GET', '/api/v1/git/connections'),
@@ -1666,12 +1693,12 @@ export const api = {
   // line of JSON for each.
   ask: async (req: AskRequest, heard: (e: AskEvent) => void, signal: AbortSignal): Promise<void> => {
     const res = await fetch('/api/v1/ai/ask', {
-      method: 'POST', signal, credentials: 'same-origin', headers: { 'X-Slipway-Request': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(req),
+      method: 'POST', signal, credentials: 'same-origin', headers: { 'X-Dokforge-Request': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(req),
     })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
       if (res.status === 401 || (res.status === 403 && data.gate)) onUnauthorized()
-      throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, false, data)
+      throw new APIError(data.error ?? `dokd answered ${res.status}`, res.status, false, data)
     }
     const from = res.body!.pipeThrough(new TextDecoderStream()).getReader()
     let rest = ''
@@ -1715,14 +1742,14 @@ export const api = {
     new Promise<void>((resolve, reject) => {
       const x = new XMLHttpRequest()
       x.open('POST', filePath(project, env, name, '/upload', { path, ...(replace && { replace: 'true' }) }))
-      x.setRequestHeader('X-Slipway-Request', '1')
+      x.setRequestHeader('X-Dokforge-Request', '1')
       x.setRequestHeader('Content-Type', 'application/octet-stream')
       x.responseType = 'json'
       x.upload.onprogress = (e) => progress(e.loaded)
       x.onload = () => {
         if (x.status < 300) return resolve()
         if (x.status === 401) onUnauthorized()
-        reject(new APIError(x.response?.error ?? `slipd answered ${x.status}`, x.status, false, x.response ?? {}))
+        reject(new APIError(x.response?.error ?? `dokd answered ${x.status}`, x.status, false, x.response ?? {}))
       }
       x.onerror = () => reject(new Error('the upload was cut off'))
       x.onabort = () => reject(new Error('stopped'))
@@ -1734,7 +1761,7 @@ export const api = {
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
       if (res.status === 401) onUnauthorized()
-      throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, false, data)
+      throw new APIError(data.error ?? `dokd answered ${res.status}`, res.status, false, data)
     }
     const total = Number(res.headers.get('Content-Length')) || undefined
     const parts: Uint8Array<ArrayBuffer>[] = []

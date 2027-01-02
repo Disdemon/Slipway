@@ -6,7 +6,7 @@ import (
 	"strconv"
 )
 
-// DefaultCIDR is the address range of the mesh, unless slipd is given
+// DefaultCIDR is the address range of the mesh, unless dokd is given
 // another with --mesh-cidr. It must not overlap any network the servers are
 // on. See docs/adr/0016-mesh.md.
 const DefaultCIDR = "10.240.0.0/12"
@@ -122,17 +122,17 @@ func ProxyAddress(subnet string) (string, error) {
 
 // Bridge names the Linux bridge of a slot's network; interface names have
 // at most 15 characters.
-func Bridge(slot int) string { return "slw" + strconv.Itoa(slot) }
+func Bridge(slot int) string { return "dkf" + strconv.Itoa(slot) }
 
 // Interface is the WireGuard interface's name.
-const Interface = "slw-mesh"
+const Interface = "dkf-mesh"
 
 // NetworkName names the Docker network of an environment on a node. The dot
 // cannot be in a project or environment name, so no two environments share
 // one.
 func NetworkName(project, env string) string {
 	if env == "" || env == "production" {
-		return "slipway-" + project
+		return "dokforge-" + project
 	}
-	return "slipway-" + project + "." + env
+	return "dokforge-" + project + "." + env
 }

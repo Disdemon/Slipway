@@ -19,7 +19,7 @@ the parts connect, which folders it keeps, its file, and a panel that deploys it
 into a new project or an existing one.
 
 **The parts are worked out, not written.** `Template.Parts` is read from
-`slipway.toml`: a part uses another when its variables or command refer to it.
+`dokforge.toml`: a part uses another when its variables or command refer to it.
 So the map on the page is what will be deployed.
 
 **A second source.** `catalogue/cmd/import-dokploy` converts Dokploy's
@@ -29,8 +29,8 @@ templates (MIT) with the rules that `import-coolify` uses, now shared in
 **Left out rather than broken.** The importers refuse what would not run here,
 with the reason in their reports. New reasons:
 - A database that nothing in the app refers to. Compose finds it by a name that
-  Slipway changes, so the app would not.
-- A service that runs once and stops, since Slipway restarts what stops. When
+  DokForge changes, so the app would not.
+- A service that runs once and stops, since DokForge restarts what stops. When
   it runs the image of the service that waits for it, with no variables or
   volumes of its own, it becomes that service's pre-deploy command (ADR-048).
 - An image that its registry no longer has.
@@ -45,7 +45,7 @@ first, and a template with such a loop does not load.
 digest at import.
 
 **Logos are files beside the template,** SVG or PNG, at most 24 KiB. A
-catalogue carries them in `index.json`. They are served from slipd at an address
+catalogue carries them in `index.json`. They are served from dokd at an address
 with their hash, never from another site, so that opening the page tells nobody
 which apps one looks at. An SVG is served with a policy that lets it run and
 load nothing, and is only ever shown as an image. A server on v0.1.1 ignores
@@ -58,7 +58,7 @@ This replaces ADR-021's choice of initials over logos.
 - The catalogue goes from about 180 to about 550 community apps. They are
   checked to be accepted whole and to have images that exist, but nobody ran them:
   they stay marked Community, with a warning before the first deploy.
-- `index.json` is 3.4 MB, 1.7 MB as sent. slipd fetches it every hour.
+- `index.json` is 3.4 MB, 1.7 MB as sent. dokd fetches it every hour.
 - Apps that need a Compose `entrypoint`, `user` or a volume shared by several
   services are missing. Among them are Supabase, Appwrite, Chatwoot, Penpot,
   Dify and Authentik.

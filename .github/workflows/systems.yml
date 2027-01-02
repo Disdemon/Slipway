@@ -1,0 +1,66 @@
+# Installs DokForge on a new server with each Linux it supports that CI's own
+# machines do not have, and uses it there. See deploy/test-fresh.sh. Their
+# updates may change what the installer meets, so it is tried each week too.
+name: Systems
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/systems.yml
+      - deploy/install.sh
+      - deploy/test-fresh.sh
+      - deploy/test-install.sh
+  schedule:
+    - cron: "10 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A push does not stop what runs: with one now and then, it would never end.
+# The next run waits for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [debian-12, debian-13, ubuntu-26.04]
+    name: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build the dashboard
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Build the binaries
+        run: |
+          mkdir -p dist dist-next
+          for c in dokd dok-agent dok; do
+            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+            # A later release, for dokd to upgrade itself to.
+            CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/DokForge/internal/version.Version=v99.0.0-test" \
+              -o "dist-next/$c-linux-amd64" "./cmd/$c"
+          done
+          (cd dist-next && sha256sum -- * >SHA256SUMS)
+      - name: Install what runs a virtual machine
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - name: Install and use DokForge on ${{ matrix.system }}
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: sudo --preserve-env=GITHUB_REPOSITORY TMPDIR=/mnt deploy/test-fresh.sh "${{ matrix.system }}" dist "$BRANCH"

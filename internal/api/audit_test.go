@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func TestEveryWriteIsAudited(t *testing.T) {
@@ -54,6 +54,15 @@ func TestAuditRecordsRequests(t *testing.T) {
 			t.Fatal("nothing was recorded")
 		}
 		return cp.audits[len(cp.audits)-1]
+	}
+
+	// A template says which of its inputs are secret, not their names.
+	serve(t, cp, http.MethodPost, "/api/v1/projects/shop/templates/app", `{"inputs":{"database_dsn":"postgres://u:hunter2@h/d"}}`)
+	serve(t, cp, http.MethodPost, "/api/v1/projects/shop/stacks/app/update", `{"revision":"r1","inputs":{"smtp_login":"hunter2"}}`)
+	for i, want := range []string{`"database_dsn":"[redacted]"`, `"smtp_login":"[redacted]"`} {
+		if e := cp.audits[i]; !strings.Contains(string(e.Details), want) {
+			t.Errorf("%s: details %s lack %s", e.Action, e.Details, want)
+		}
 	}
 
 	// A change, by an API token: secret values are left out, their names kept.

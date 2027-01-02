@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-// Pull and merge requests that Slipway opens, each with one commit on a
+// Pull and merge requests that DokForge opens, each with one commit on a
 // branch of its own. See docs/adr/0118-code-fixes.md.
 
 // PullFile is a file as the pull request leaves it.
@@ -43,7 +43,7 @@ type Pull struct {
 }
 
 // ErrNoWriteAccess means the token may read the repository but not write.
-var ErrNoWriteAccess = errors.New("Slipway may read this repository but not write to it")
+var ErrNoWriteAccess = errors.New("DokForge may read this repository but not write to it")
 
 // ErrMerged means a pull request is merged, so it cannot be closed.
 var ErrMerged = errors.New("the pull request is merged already")
@@ -118,7 +118,7 @@ func (c *StatusClient) ClosePull(ctx context.Context, token, owner, repo string,
 	return nil
 }
 
-// dropBranch deletes a branch Slipway made. One that stays harms nothing.
+// dropBranch deletes a branch DokForge made. One that stays harms nothing.
 func (c *StatusClient) dropBranch(ctx context.Context, token, base, head string) {
 	_ = c.call(ctx, http.MethodDelete, base+"/git/refs/heads/"+escapePath(head), token, nil, nil)
 }
@@ -169,7 +169,7 @@ func (f *Forge) OpenPull(ctx context.Context, repo string, p NewPull) (Pull, err
 }
 
 // commitGitea commits on top of the branch as it is now. Naming each file's
-// hash has Gitea refuse when one changed since Slipway read it.
+// hash has Gitea refuse when one changed since DokForge read it.
 func (f *Forge) commitGitea(ctx context.Context, repo string, p NewPull) error {
 	files := make([]map[string]string, 0, len(p.Files))
 	for _, file := range p.Files {
@@ -218,7 +218,7 @@ func (f *Forge) commitBitbucket(ctx context.Context, repo string, p NewPull) err
 	}
 	req.Header.Set("Content-Type", form.FormDataContentType())
 	req.Header.Set("Authorization", "Bearer "+f.Token)
-	req.Header.Set("User-Agent", "slipway")
+	req.Header.Set("User-Agent", "dokforge")
 	hc := f.HTTP
 	if hc == nil {
 		hc = DefaultClient

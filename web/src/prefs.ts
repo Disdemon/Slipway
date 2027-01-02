@@ -8,7 +8,7 @@ import type { ProjectPrefs } from './projects'
 // it follows them, and in this browser, so the page starts out right.
 export type Prefs = {
   mode?: 'light' | 'dark' // unset, it follows the system
-  look?: string // one of looks.ts; unset, Slipway's own
+  look?: string // one of looks.ts; unset, DokForge's own
   accent?: string // #rrggbb instead of the look's
   size?: number // text, in percent
   space?: number // the room around things, in percent
@@ -33,16 +33,16 @@ export type Prefs = {
 // These are of a screen, not of a person.
 const ofScreen: (keyof Prefs)[] = ['panelWidth', 'panelFull']
 
-const KEY = 'slipway.prefs'
+const KEY = 'dokforge.prefs'
 
 function read(): Prefs {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
     const p: Prefs = v && typeof v === 'object' && !Array.isArray(v) ? v : {}
     // Before there were looks, light or dark was kept by itself.
-    const old = localStorage.getItem('slipway.theme')
+    const old = localStorage.getItem('dokforge.theme')
     if (old === 'light' || old === 'dark') p.mode ??= old
-    localStorage.removeItem('slipway.theme')
+    localStorage.removeItem('dokforge.theme')
     return p
   } catch {
     return {}

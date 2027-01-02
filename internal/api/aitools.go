@@ -11,9 +11,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/mcpserver"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/mcpserver"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // AIAuthenticator signs AI tools in with a member's account (ADR-106).
@@ -42,12 +42,12 @@ func (s *server) aiToolRoutes(mux *http.ServeMux, view func(http.HandlerFunc) ht
 
 func (s *server) nothingKnown(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
 
-// aiResource says who signs people in to the MCP server (RFC 9728): slipd
+// aiResource says who signs people in to the MCP server (RFC 9728): dokd
 // itself, at the address the tool used.
 func (s *server) aiResource(w http.ResponseWriter, r *http.Request) {
 	origin := mcpserver.Origin(r)
 	writeJSON(w, http.StatusOK, oauthex.ProtectedResourceMetadata{
-		Resource: origin + mcpserver.Path, AuthorizationServers: []string{origin}, BearerMethodsSupported: []string{"header"}, ResourceName: "Slipway",
+		Resource: origin + mcpserver.Path, AuthorizationServers: []string{origin}, BearerMethodsSupported: []string{"header"}, ResourceName: "DokForge",
 	})
 }
 

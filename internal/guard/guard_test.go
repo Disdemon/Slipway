@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 func TestReserve(t *testing.T) {
@@ -56,7 +56,7 @@ func TestApps(t *testing.T) {
 			t.Fatalf("parent %q", p)
 		}
 	}
-	if len(ran) != 1 || ran[0] != "systemctl set-property --runtime slipway.slice MemoryMax=3865470567" {
+	if len(ran) != 1 || ran[0] != "systemctl set-property --runtime dokforge.slice MemoryMax=3865470567" {
 		t.Errorf("ran %q", ran)
 	}
 	if c := apps().Ceiling(t.Context()); c != 3623878657 {

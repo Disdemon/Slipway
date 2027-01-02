@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/pgtest"
-	"github.com/Disdemon/Slipway/internal/seal"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/pgtest"
+	"github.com/Disdemon/DokForge/internal/seal"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestMain(m *testing.M) { pgtest.Main(m) }
@@ -289,7 +289,7 @@ func TestDeleteProjectWithServices(t *testing.T) {
 	}
 	put(t, s, "default", workload.Spec{Name: "web", Image: "nginx"}, "")
 	put(t, s, "shop", workload.Spec{Name: "db", Image: "postgres"}, "")
-	put(t, s, "shop", workload.Spec{Name: "web", Image: "nginx", Env: map[string]string{"HOST": "${{db.SLIPWAY_PRIVATE_HOST}}"}}, "")
+	put(t, s, "shop", workload.Spec{Name: "web", Image: "nginx", Env: map[string]string{"HOST": "${{db.DOKFORGE_PRIVATE_HOST}}"}}, "")
 	if _, err := s.CreateEnvironment(ctx, "shop", "staging", "production", t0); err != nil {
 		t.Fatal(err)
 	}

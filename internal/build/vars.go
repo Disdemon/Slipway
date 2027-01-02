@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Build variables and build secrets. See docs/adr/0049-build-variables.md.
@@ -22,7 +22,7 @@ import (
 
 // varEnvPrefix names the environment variables that carry values to
 // buildctl, so no variable's own name can change how buildctl runs.
-const varEnvPrefix = "SLIPWAY_BUILD_VAR_"
+const varEnvPrefix = "DOKFORGE_BUILD_VAR_"
 
 // minMasked is the shortest secret, or line of one, masked in a build log:
 // shorter ones would blank out ordinary text.
@@ -107,7 +107,7 @@ func (v buildVars) dockerfileFlags() []string {
 	// step that read the old value, or another service's, would be reused.
 	// An extra host name is part of every RUN step's key.
 	if v.secretsKey != "" {
-		out = append(out, "--opt", "add-hosts=slipway-"+v.secretsKey+".invalid=127.0.0.1")
+		out = append(out, "--opt", "add-hosts=dokforge-"+v.secretsKey+".invalid=127.0.0.1")
 	}
 	return out
 }

@@ -12,7 +12,7 @@ set -eu
 dist="$(realpath "${1:?usage: test-failover.sh DIST}")"
 domain="failover.localhost"
 jar="$(mktemp)"
-net=slipway-servers
+net=dokforge-servers
 here=172.30.0.1
 db=/api/v1/projects/default/services/db
 
@@ -35,12 +35,12 @@ fail() {
 	done
 	echo "--- this server" >&2
 	docker ps -a --format '{{.Names}} {{.Status}}' >&2 || true
-	journalctl -u slipd -u slip-agent --no-pager -n 100 >&2 || true
+	journalctl -u dokd -u dok-agent --no-pager -n 100 >&2 || true
 	exit 1
 }
 api() {
 	if ! api_answer="$(curl --fail-with-body -sS -k -m 60 --resolve "$domain:443:127.0.0.1" -b "$jar" -c "$jar" \
-			-H "X-Slipway-Request: 1" -H "Content-Type: application/json" \
+			-H "X-Dokforge-Request: 1" -H "Content-Type: application/json" \
 			-X "$1" "https://$domain$2" ${3:+--data "$3"})"; then
 		printf '%s\n' "$api_answer" >&2 # why
 		return 1
@@ -61,17 +61,17 @@ retry() { # SECONDS DESCRIPTION COMMAND...
 # server N: starts a container that stands for a server, and joins it.
 server() {
 	# shellcheck disable=SC1091
-	token="$(set -a && . /etc/slipway/slipd.env && set +a && slipd admin join-token)" || fail "no join token"
+	token="$(set -a && . /etc/dokforge/dokd.env && set +a && dokd admin join-token)" || fail "no join token"
 	docker run -d --privileged --name "srv-$1" --hostname "srv-$1" --network "$net" --ip "172.30.0.1$1" \
 		-v "$dist:/dist:ro" -e DOCKER_TLS_CERTDIR= -e TOKEN="$token" --entrypoint sh docker:28-dind -c '
 		apk add --no-cache iproute2 iptables util-linux >/dev/null
 		rm -f /var/run/docker.pid /var/run/docker/containerd/containerd.pid
 		dockerd-entrypoint.sh dockerd --registry-mirror=https://mirror.gcr.io >/var/log/docker.log 2>&1 &
 		until docker info >/dev/null 2>&1; do sleep 1; done
-		[ -f /var/lib/slip-agent/node.json ] ||
-			/dist/slip-agent-linux-amd64 join --server '"$here"':7443 --token "$TOKEN" --data-dir /var/lib/slip-agent || exit 1
+		[ -f /var/lib/dok-agent/node.json ] ||
+			/dist/dok-agent-linux-amd64 join --server '"$here"':7443 --token "$TOKEN" --data-dir /var/lib/dok-agent || exit 1
 		while :; do
-			/dist/slip-agent-linux-amd64 run --data-dir /var/lib/slip-agent >>/var/log/agent.log 2>&1
+			/dist/dok-agent-linux-amd64 run --data-dir /var/lib/dok-agent >>/var/log/agent.log 2>&1
 			sleep 3
 		done' >/dev/null || fail "start srv-$1"
 }
@@ -111,9 +111,9 @@ edge="$(sh deploy/test-address.sh)"
 # shellcheck disable=SC2086 # none, or two arguments
 sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" $edge
 # The other servers reach this one here, not under a name of its own.
-echo "SLIP_AGENT_MESH_ENDPOINT=$here:51820" >>/etc/slipway/slip-agent.env
-systemctl restart slip-agent
-code="$(cat /var/lib/slipd/setup-code)" || fail "no setup code file"
+echo "DOK_AGENT_MESH_ENDPOINT=$here:51820" >>/etc/dokforge/dok-agent.env
+systemctl restart dok-agent
+code="$(cat /var/lib/dokd/setup-code)" || fail "no setup code file"
 api POST /api/v1/auth/setup "{\"code\":\"$code\",\"email\":\"ci@example.com\",\"password\":\"correct-horse-battery\"}" >/dev/null ||
 	fail "setup"
 retry 60 "this server is connected" connected 1
@@ -142,7 +142,7 @@ all_there "with the second copy"
 log "--- the server of the main copy is lost"
 docker kill srv-2 >/dev/null
 retry 120 "the app saves rows again" goes_on
-retry 60 "slipd knows the new main copy" main_is "$three"
+retry 60 "dokd knows the new main copy" main_is "$three"
 all_there "after the main copy was lost"
 docker start srv-2 >/dev/null
 retry 300 "the old main copy is in step as the second" all_vote

@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // DockerHub is the address of Docker Hub's sign-in, and dockerHubServer the
@@ -62,7 +62,7 @@ func Address(s string) (string, error) {
 		return "", fmt.Errorf("%q is not the address of a registry, such as ghcr.io", host)
 	}
 	if ecrRe.MatchString(host) {
-		return "", errors.New("Amazon ECR's passwords stop working after 12 hours, so a saved one is of no use; Slipway cannot renew them")
+		return "", errors.New("Amazon ECR's passwords stop working after 12 hours, so a saved one is of no use; DokForge cannot renew them")
 	}
 	if slices.Contains(hubNames, host) {
 		host = DockerHub
@@ -207,7 +207,7 @@ func Denied(err error) bool {
 	return false
 }
 
-// FromProto and Proto convert the sign-ins slipd sends its agents.
+// FromProto and Proto convert the sign-ins dokd sends its agents.
 func FromProto(in []*agentv1.RegistryLogin) []Login {
 	out := make([]Login, 0, len(in))
 	for _, l := range in {

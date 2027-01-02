@@ -3,7 +3,7 @@ import { api, type NewLogin, type Service, type Upgrade } from '../api'
 import { useResource } from '../live'
 import { Link, servicePath } from '../router'
 import { Button, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Loading, Modal, Pill, Section, StatusDot, Time, duration, toast } from '../ui'
-import { drillNouns, engines } from './Database'
+import { drillNouns, engines } from '../engines'
 import { point, sentence, useRun } from './SecondCopy'
 
 // Looking after a database: its passwords and logins, moving it to a newer
@@ -40,7 +40,7 @@ export function LoginsSection({ s, onChanged }: Props) {
             <Icon name={l.look_only ? 'eye' : 'user'} className="size-4 text-zinc-500" />
             <span className="min-w-0 flex-1">
               <span className="break-all font-mono text-zinc-100">{l.name}</span>
-              <span className="block text-xs text-zinc-500">{l.look_only ? 'Sees all the data, changes nothing.' : 'Not made by Slipway, which leaves it alone.'}</span>
+              <span className="block text-xs text-zinc-500">{l.look_only ? 'Sees all the data, changes nothing.' : 'Not made by DokForge, which leaves it alone.'}</span>
             </span>
             {l.look_only && <Button size="sm" variant="ghost" aria-label={`Remove ${l.name}`} onClick={() => setRemoving(l.name)}>Remove</Button>}
           </Row>
@@ -68,9 +68,9 @@ function PasswordDialog({ s, onClose, onChanged }: Props & { onClose: () => void
     <Modal title={`Change the password of ${name}?`} onClose={onClose}>
       <div className="space-y-4">
         <ul className="space-y-2 text-sm leading-relaxed text-zinc-400">
-          {point('key', <>Slipway makes up a new one and sets it in the database and in its variables.</>)}
+          {point('key', <>DokForge makes up a new one and sets it in the database and in its variables.</>)}
           {point('refresh', <><span className="text-zinc-200">{and([name, ...services])} start{services.length ? '' : 's'} again</span> with it. Apps cannot reach the database for a moment.</>)}
-          {point('user', <>Anything outside Slipway that uses the old one, such as a tool on your computer, needs the new one. Find it on the Variables tab.{s.database!.engine !== 'redis' && ' Look-only logins keep theirs.'}</>)}
+          {point('user', <>Anything outside DokForge that uses the old one, such as a tool on your computer, needs the new one. Find it on the Variables tab.{s.database!.engine !== 'redis' && ' Look-only logins keep theirs.'}</>)}
         </ul>
         {typed.length > 0 && (
           <div className="rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
@@ -96,7 +96,7 @@ function AddLogin({ s, onClose, onAdded }: { s: Service; onClose: () => void; on
     return (
       <Modal keep title={`${made.name} can sign in`} onClose={onClose}>
         <div className="space-y-4">
-          <p className="text-sm text-zinc-400">Copy the address now. It has the password in it, and Slipway does not show it again. If it gets lost, remove the login and add it anew.</p>
+          <p className="text-sm text-zinc-400">Copy the address now. It has the password in it, and DokForge does not show it again. If it gets lost, remove the login and add it anew.</p>
           {([['From outside', made.public_url], [`From services in ${s.environment}`, made.url]] as const).map(([label, url]) => url && (
             <div key={label}>
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-zinc-300">{label}<CopyButton text={url} /></div>
@@ -272,7 +272,7 @@ function MoveDialog({ s, to, wait, onClose, onStarted }: { s: Service; to: strin
       <div className="space-y-4">
         <ul className="space-y-2 text-sm leading-relaxed text-zinc-400">
           {point('clock', <><span className="text-zinc-200">Apps can read but not save for about {wait || 'as long as the practice took'}.</span> Then the database starts again, and for a moment nothing loads. Pick a quiet time.</>)}
-          {point('check', 'Slipway switches only once it has checked that all the data arrived. If anything is wrong, everything stays as it is.')}
+          {point('check', 'DokForge switches only once it has checked that all the data arrived. If anything is wrong, everything stays as it is.')}
           {point('undo', <>The data of version {s.database!.version} stays on the server until you delete it. You can go back to it, without what was saved since the move.</>)}
           {point('key', 'The address, passwords and look-only logins stay the same.')}
           {s.pitr && point('disk', 'Point-in-time recovery starts afresh. Moments before the move cannot be restored any more; backups can.')}
@@ -353,7 +353,7 @@ function PoolDialog({ s, pool, apps, waits, onClose, onDone }: { s: Service; poo
   return (
     <Modal title={`Turn on a connection pool for ${s.name}`} onClose={onClose}>
       <div className="space-y-4">
-        <p className="text-sm text-zinc-400">Slipway adds PgBouncer as the service <Code>{pool}</Code>. {s.name} itself does not start again.</p>
+        <p className="text-sm text-zinc-400">DokForge adds PgBouncer as the service <Code>{pool}</Code>. {s.name} itself does not start again.</p>
         {apps.length > 0 ? (
           <fieldset>
             <legend className="text-xs font-medium text-zinc-300">Use it for</legend>

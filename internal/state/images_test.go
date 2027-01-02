@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestDeployImages(t *testing.T) {
@@ -29,7 +29,7 @@ func TestDeployImages(t *testing.T) {
 	built, _ := put(t, s, "default", spec("api", "app:1"), "")
 	for _, table := range []string{"services WHERE id", "deploys WHERE service_id"} {
 		name, where, _ := strings.Cut(table, " ")
-		if _, err := s.pool.Exec(ctx, "UPDATE "+name+` SET spec = jsonb_set(spec, '{image}', '"slipway.local/default-api:b1-abc"') `+where+" = $1", built.ID); err != nil {
+		if _, err := s.pool.Exec(ctx, "UPDATE "+name+` SET spec = jsonb_set(spec, '{image}', '"dokforge.local/default-api:b1-abc"') `+where+" = $1", built.ID); err != nil {
 			t.Fatal(err)
 		}
 	}

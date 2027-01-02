@@ -14,8 +14,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Disdemon/Slipway/internal/pathfilter"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/pathfilter"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // GitSource is where a service built from git gets its image. See
@@ -306,9 +306,9 @@ type BuilderSettings struct {
 var commitRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // UploadRepository is the repository of a service built from source
-// uploaded with slip up rather than fetched from git. It has no branch, and
+// uploaded with dok up rather than fetched from git. It has no branch, and
 // its builds' commits are the uploaded archives' digests. See
-// docs/adr/0020-slipway-toml.md.
+// docs/adr/0020-dokforge-toml.md.
 const UploadRepository = "upload"
 
 // Uploaded reports whether the source is uploaded rather than a repository.
@@ -364,9 +364,14 @@ func (s *PostgresStore) GetService(ctx context.Context, project, env, name strin
 }
 
 // GitToken implements Store.
-func (s *PostgresStore) GitToken(ctx context.Context, serviceID string) (string, error) {
+//
+// Git hosts write a repository's name in a push as its owner does, which may
+// be in other letters than the service has it.
+func (s *PostgresStore) GitToken(ctx context.Context, serviceID, repository string) (string, error) {
 	var token, projectID string
-	err := s.pool.QueryRow(ctx, "SELECT coalesce(git_token, ''), project_id FROM services WHERE id = $1", serviceID).Scan(&token, &projectID)
+	err := s.pool.QueryRow(ctx,
+		`SELECT CASE WHEN lower(git->>'repository') = lower($2) THEN coalesce(git_token, '') ELSE '' END, project_id
+		 FROM services WHERE id = $1`, serviceID, repository).Scan(&token, &projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -412,18 +417,34 @@ func (s *PostgresStore) ServiceByWebhook(ctx context.Context, webhookID string) 
 	return svc, secret, err
 }
 
-// cancelBuilds cancels a service's builds under way, saying why, and returns
-// the builders that had them, with their desired state bumped by the caller.
-func cancelBuilds(ctx context.Context, tx pgx.Tx, serviceID, why string, now time.Time) ([]string, error) {
+// active are the statuses of a build that is not done.
+var active = []string{string(BuildWaiting), string(BuildQueued), string(BuildRunning)}
+
+// cancelBuilds ends a service's builds that have one of the statuses, saying
+// why, and adds them and the builders that had them to change, whose
+// generations the caller raises. With below, only builds older than that one.
+func cancelBuilds(ctx context.Context, tx pgx.Tx, svc Service, statuses []string, below int, why string, now time.Time, change *Change) error {
 	rows, err := tx.Query(ctx,
-		`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
-		 WHERE service_id = $1 AND status IN ('waiting', 'queued', 'running') RETURNING coalesce(node_id, '')`,
-		serviceID, why, now)
+		`UPDATE builds b SET status = 'canceled', message = $2, finished_at = $3
+		 WHERE b.service_id = $1 AND b.status = ANY($4) AND ($5 = 0 OR b.number < $5)
+		 RETURNING coalesce(b.node_id, ''), `+buildCols,
+		svc.ID, why, now, statuses, below)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	return slices.DeleteFunc(nodes, func(n string) bool { return n == "" }), err
+	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+		var node string
+		b, err := scanBuild(after{row, []any{&node}}, false)
+		if err != nil {
+			return struct{}{}, err
+		}
+		if node != "" {
+			change.Nodes = appendNode(change.Nodes, node)
+		}
+		change.Ended = append(change.Ended, EndedBuild{Service: svc, Build: b})
+		return struct{}{}, nil
+	})
+	return err
 }
 
 // QueueBuild implements Store.
@@ -446,7 +467,7 @@ func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req Bu
 		if err != nil {
 			return err
 		}
-		if b, change.Nodes, err = s.queueBuildTx(ctx, tx, svc, req, now); err != nil {
+		if b, err = s.queueBuildTx(ctx, tx, svc, req, now, &change); err != nil {
 			return err
 		}
 		return bumpNodes(ctx, tx, change.Nodes)
@@ -454,40 +475,38 @@ func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req Bu
 	return b, change, err
 }
 
-// queueBuildTx queues a build of svc, canceling any under way, and returns
-// it with the builders to tell, whose generations the caller raises.
-func (s *PostgresStore) queueBuildTx(ctx context.Context, tx pgx.Tx, svc Service, req BuildRequest, now time.Time) (Build, []string, error) {
+// queueBuildTx queues a build of svc, ending any under way, and returns it.
+// It adds those and the builders to tell to change, whose generations the
+// caller raises.
+func (s *PostgresStore) queueBuildTx(ctx context.Context, tx pgx.Tx, svc Service, req BuildRequest, now time.Time, change *Change) (Build, error) {
 	var b Build
 	if svc.Git == nil {
-		return b, nil, kindError(ErrInvalid, fmt.Errorf("%s/%s is not built from git", svc.Project, svc.Name))
+		return b, kindError(ErrInvalid, fmt.Errorf("%s/%s is not built from git", svc.Project, svc.Name))
 	}
 	if svc.NodeID == "" {
-		return b, nil, kindError(ErrInvalid, fmt.Errorf("%s/%s is not placed on a server yet", svc.Project, svc.Name))
+		return b, kindError(ErrInvalid, fmt.Errorf("%s/%s is not placed on a server yet", svc.Project, svc.Name))
 	}
 	builder, err := chooseBuilder(ctx, tx, svc.NodeID, req.Offline)
 	if err != nil {
-		return b, nil, err
+		return b, err
 	}
 	var number int
 	if err := tx.QueryRow(ctx, "SELECT coalesce(max(number), 0) + 1 FROM builds WHERE service_id = $1", svc.ID).Scan(&number); err != nil {
-		return b, nil, err
+		return b, err
 	}
 	// A pushed commit that is to wait for CI replaces only one still waiting:
 	// what builds now already passed, or was asked for by hand.
 	held := svc.Git.Waits() && !svc.Git.Uploaded() && (req.Trigger == TriggerPush || req.Trigger == TriggerPreview)
-	replaced := []string{string(BuildWaiting), string(BuildQueued), string(BuildRunning)}
+	replaced := active
 	if held {
-		replaced = replaced[:1]
+		replaced = []string{string(BuildWaiting)}
 	}
-	if _, err := tx.Exec(ctx,
-		`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
-		 WHERE service_id = $1 AND status = ANY($4)`,
-		svc.ID, fmt.Sprintf("superseded by build #%d", number), now, replaced); err != nil {
-		return b, nil, err
+	if err := cancelBuilds(ctx, tx, svc, replaced, 0, fmt.Sprintf("superseded by build #%d", number), now, change); err != nil {
+		return b, err
 	}
 	source, err := json.Marshal(svc.Git)
 	if err != nil {
-		return b, nil, err
+		return b, err
 	}
 	title := req.Title
 	if i := strings.IndexByte(title, '\n'); i >= 0 {
@@ -515,22 +534,12 @@ func (s *PostgresStore) queueBuildTx(ctx context.Context, tx pgx.Tx, svc Service
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
 		svc.ID, number, source, b.Commit, svc.Git.Branch, b.Trigger, b.Title, b.Image, string(b.Status), now, node,
 		len(svc.BuildVars) > 0, held, nextAt); err != nil {
-		return b, nil, err
+		return b, err
 	}
-	// The builder gets the build; a build it replaced may be on another.
-	rows, err := tx.Query(ctx,
-		`SELECT DISTINCT node_id FROM builds WHERE service_id = $1 AND node_id IS NOT NULL AND finished_at = $2`, svc.ID, now)
-	if err != nil {
-		return b, nil, err
+	if !held {
+		change.Nodes = appendNode(change.Nodes, builder)
 	}
-	nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return b, nil, err
-	}
-	if !held && !slices.Contains(nodes, builder) {
-		nodes = append(nodes, builder)
-	}
-	return b, nodes, nil
+	return b, nil
 }
 
 // ListBuilds implements Store.
@@ -568,6 +577,19 @@ func (s *PostgresStore) BuildForDeploy(ctx context.Context, serviceID string, de
 	return b, err
 }
 
+// SupersededBuilds implements Store: those of the superseded deploys since the
+// last one before it that came to an end.
+func (s *PostgresStore) SupersededBuilds(ctx context.Context, serviceID string, deploy int) ([]Build, error) {
+	rows, err := s.pool.Query(ctx, "SELECT "+buildCols+` FROM builds b JOIN deploys d ON d.service_id = b.service_id AND d.number = b.deploy
+		WHERE b.service_id = $1 AND d.status = 'superseded' AND d.number < $2 AND d.number >
+			(SELECT coalesce(max(number), 0) FROM deploys WHERE service_id = $1 AND number < $2 AND status <> 'superseded')
+		ORDER BY b.number`, serviceID, deploy)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Build, error) { return scanBuild(row, false) })
+}
+
 // workloadMatch selects the service a node runs under a workload name.
 const workloadMatch = "s.node_id = $1 AND s.workload = $2"
 
@@ -593,7 +615,7 @@ func chooseBuilder(ctx context.Context, tx pgx.Tx, serviceNode string, offline [
 		   n.enrolled_at, n.id
 		 LIMIT 1`, serviceNode, offline).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", kindError(ErrInvalid, errors.New("no server builds images yet; choose one on the Servers page, or with: slip nodes builder <server>"))
+		return "", kindError(ErrInvalid, errors.New("no server builds images yet; choose one on the Servers page, or with: dok nodes builder <server>"))
 	}
 	return id, err
 }
@@ -656,6 +678,16 @@ func (s *PostgresStore) BuildUpload(ctx context.Context, nodeID, workloadName st
 	return digest, err
 }
 
+// BuildGitHubDeployment implements Store.
+func (s *PostgresStore) BuildGitHubDeployment(ctx context.Context, serviceID string, number int) (int64, error) {
+	var id int64
+	err := s.pool.QueryRow(ctx, "SELECT coalesce(github_deployment, 0) FROM builds WHERE service_id = $1 AND number = $2", serviceID, number).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return id, err
+}
+
 // SetBuildGitHubDeployment implements Store.
 func (s *PostgresStore) SetBuildGitHubDeployment(ctx context.Context, serviceID string, number int, id int64) error {
 	_, err := s.pool.Exec(ctx, "UPDATE builds SET github_deployment = $3 WHERE service_id = $1 AND number = $2", serviceID, number, id)
@@ -664,6 +696,9 @@ func (s *PostgresStore) SetBuildGitHubDeployment(ctx context.Context, serviceID 
 
 // oldBuilderMessage fails a build that ran without its variables.
 const oldBuilderMessage = "the server's agent is too old to give a build its variables, so it built without them: upgrade it, then deploy again"
+
+// noLongerBuilt is why a build of a service that now runs an image ends.
+const noLongerBuilt = "the service runs an image now, and is no longer built"
 
 // UpdateBuild implements Store.
 func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName string, number int, upd BuildUpdate, now time.Time) (BuildOutcome, error) {
@@ -747,6 +782,8 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 		}
 		if newer != 0 {
 			out.NotDeployed = fmt.Sprintf("build #%d is newer", newer)
+		} else if svc.Git == nil {
+			out.NotDeployed = noLongerBuilt
 		} else if err := s.deployBuild(ctx, tx, svc, build, now, &out); err != nil {
 			return err
 		}
@@ -888,7 +925,7 @@ func (s *PostgresStore) BuildNodes(ctx context.Context, images []string) (map[st
 	return out, rows.Err()
 }
 
-// builtImages is every image Slipway built and where: by the builds there
+// builtImages is every image DokForge built and where: by the builds there
 // are, and by what was kept of the removed ones.
 const builtImages = `(SELECT image, node_id, finished_at FROM builds WHERE status = 'succeeded' AND node_id IS NOT NULL
 	UNION ALL SELECT image, node_id, NULL FROM orphaned_images) b`
@@ -905,6 +942,15 @@ func keepSharedImages(ctx context.Context, tx pgx.Tx, where string, arg any) err
 		 ORDER BY b.image, b.finished_at DESC
 		 ON CONFLICT (image) DO NOTHING`, arg)
 	return err
+}
+
+// WorkloadNames implements Store.
+func (s *PostgresStore) WorkloadNames(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, "SELECT workload FROM services ORDER BY 1")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // RegistryKeep implements Store. An image is kept while any service runs it,

@@ -23,7 +23,7 @@ jobs:
       # Keep them between runs, so a Maven hiccup does not fail the tests.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: ~/.cache/slipway/embedded-postgres
+          path: ~/.cache/dokforge/embedded-postgres
           key: embedded-postgres-${{ runner.os }}-${{ hashFiles('go.sum') }}
           restore-keys: embedded-postgres-${{ runner.os }}-
       - name: Download images from a mirror of Docker Hub
@@ -35,20 +35,20 @@ jobs:
           id="$(docker create "$image")"
           docker cp "$id:/usr/bin/caddy" "$RUNNER_TEMP/caddy"
           docker rm "$id"
-          echo "SLIPWAY_CADDY=$RUNNER_TEMP/caddy" >>"$GITHUB_ENV"
+          echo "DOKFORGE_CADDY=$RUNNER_TEMP/caddy" >>"$GITHUB_ENV"
       # internal/controlplane deploys every community app, which with the race
       # detector comes close to Go's own limit of ten minutes.
       - run: go test -race -timeout 20m ./...
         env:
           # Also run the reconciler against the runner's real Docker daemon.
-          SLIPWAY_DOCKER_TESTS: "1"
+          DOKFORGE_DOCKER_TESTS: "1"
           # And build from this repository, at the commit under test, with BuildKit.
-          SLIPWAY_BUILD_TEST_REPO: ${{ github.server_url }}/${{ github.repository }}.git
-          SLIPWAY_BUILD_TEST_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          DOKFORGE_BUILD_TEST_REPO: ${{ github.server_url }}/${{ github.repository }}.git
+          DOKFORGE_BUILD_TEST_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Count traffic between containers in the kernel
-        run: sudo env "PATH=$PATH" SLIPWAY_ROOT_TESTS=1 go test -count=1 ./internal/links
+        run: sudo env "PATH=$PATH" DOKFORGE_ROOT_TESTS=1 go test -count=1 ./internal/links
       - name: Look for known holes in an old image
-        run: sudo env "PATH=$PATH" SLIPWAY_ROOT_TESTS=1 go test -count=1 -v -run Docker ./internal/scan
+        run: sudo env "PATH=$PATH" DOKFORGE_ROOT_TESTS=1 go test -count=1 -v -run Docker ./internal/scan
       - run: go build ./cmd/...
       - name: Check the docs' CLI reference is current
         run: |
@@ -141,13 +141,13 @@ jobs:
       - name: Build the binaries
         run: |
           mkdir -p dist
-          for c in slipd slip-agent slip; do
+          for c in dokd dok-agent dok; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-$(go env GOARCH)" "./cmd/$c"
           done
-          # A later release, for slipd to upgrade itself to.
+          # A later release, for dokd to upgrade itself to.
           mkdir -p dist-next
-          for c in slipd slip-agent slip; do
-            CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/Slipway/internal/version.Version=v99.0.0-test" \
+          for c in dokd dok-agent dok; do
+            CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/DokForge/internal/version.Version=v99.0.0-test" \
               -o "dist-next/$c-linux-$(go env GOARCH)" "./cmd/$c"
           done
           (cd dist-next && sha256sum -- * >SHA256SUMS)
@@ -155,12 +155,12 @@ jobs:
         run: sudo deploy/ci-docker-mirror.sh
       - name: Refuse releases that are not signed
         run: sudo deploy/test-verify.sh dist
-      - name: Install and use Slipway
+      - name: Install and use DokForge
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: sudo deploy/test-install.sh dist "$BRANCH"
+        run: sudo --preserve-env=GITHUB_REPOSITORY deploy/test-install.sh dist "$BRANCH"
 
-  # Installs Slipway on a server that has Dokploy's proxy, and moves over from
+  # Installs DokForge on a server that has Dokploy's proxy, and moves over from
   # it. See deploy/test-beside.sh.
   beside:
     runs-on: ubuntu-24.04
@@ -172,7 +172,7 @@ jobs:
       - name: Build the binaries
         run: |
           mkdir -p dist
-          for c in slipd slip-agent slip; do
+          for c in dokd dok-agent dok; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
       - name: Download images from a mirror of Docker Hub
@@ -180,7 +180,7 @@ jobs:
       - name: Share a server with Dokploy
         run: sudo deploy/test-beside.sh dist
 
-  # Removes Slipway from a server that has other things too, with and without
+  # Removes DokForge from a server that has other things too, with and without
   # its data. See deploy/test-remove.sh.
   remove:
     runs-on: ubuntu-24.04
@@ -192,12 +192,12 @@ jobs:
       - name: Build the binaries
         run: |
           mkdir -p dist
-          for c in slipd slip-agent slip; do
+          for c in dokd dok-agent dok; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
       - name: Download images from a mirror of Docker Hub
         run: sudo deploy/ci-docker-mirror.sh
-      - name: Install Slipway, and remove it
+      - name: Install DokForge, and remove it
         run: sudo deploy/test-remove.sh dist
 
   # Upgrades the newest published release to this code, as its users will: an
@@ -215,21 +215,23 @@ jobs:
         run: |
           release() { # FOLDER VERSION
             mkdir -p "$1"
-            for c in slipd slip-agent; do
-              CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/Slipway/internal/version.Version=$2" \
+            for c in dokd dok-agent dok; do
+              CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/DokForge/internal/version.Version=$2" \
                 -o "$1/$c-linux-amd64" "./cmd/$c"
             done
             (cd "$1" && sha256sum -- * >SHA256SUMS)
           }
           release dist-next v99.0.0-test
           release dist-next-later v99.0.5-test
+          # What it upgrades until there is a release of DokForge.
+          release dist-next-first v0.6.0-test
       - name: Download images from a mirror of Docker Hub
         run: sudo deploy/ci-docker-mirror.sh
       - name: Upgrade the newest release
-        run: sudo deploy/test-upgrade.sh dist-next
+        run: sudo --preserve-env=GITHUB_REPOSITORY deploy/test-upgrade.sh dist-next
 
-  # Breaks things around running apps on a fresh runner: kills slipd during a
-  # deploy, cuts slipd off from the agent, fills the disk. Two apps are probed
+  # Breaks things around running apps on a fresh runner: kills dokd during a
+  # deploy, cuts dokd off from the agent, fills the disk. Two apps are probed
   # through the edge proxy the whole time and not one request may fail. See
   # deploy/test-chaos.sh.
   chaos:
@@ -253,7 +255,7 @@ jobs:
       - name: Build the binaries
         run: |
           mkdir -p dist
-          for c in slipd slip-agent slip; do
+          for c in dokd dok-agent dok; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
       - name: Download images from a mirror of Docker Hub
@@ -262,7 +264,7 @@ jobs:
         run: sudo deploy/test-chaos.sh dist
 
   # A Postgres database with a second copy loses servers, and no row it said
-  # was saved: with the containers alone, then with Slipway on four servers.
+  # was saved: with the containers alone, then with DokForge on four servers.
   # See docs/adr/0109-database-failover.md.
   failover:
     runs-on: ubuntu-24.04
@@ -286,7 +288,7 @@ jobs:
       - name: Build the binaries
         run: |
           mkdir -p dist
-          for c in slipd slip-agent slip; do
+          for c in dokd dok-agent dok; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
       - name: Download images from a mirror of Docker Hub
@@ -294,6 +296,6 @@ jobs:
       - name: Lose the main copy, a vote and the second copy
         run: go test -count=1 -timeout 25m -v -run InDocker ./internal/failover
         env:
-          SLIPWAY_FAILOVER_TESTS: "1"
-      - name: Lose servers under Slipway
+          DOKFORGE_FAILOVER_TESTS: "1"
+      - name: Lose servers under DokForge
         run: sudo deploy/test-failover.sh dist

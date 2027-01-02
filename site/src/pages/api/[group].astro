@@ -26,7 +26,7 @@ const parts = (text = '') => text.split('`').map((t, i) => ({ t, code: i % 2 ===
         <p class="api-line not-content">
           <span class={`api-method api-${r.method}`}>{r.method.toUpperCase()}</span>
           <code>{r.path.split('/').map((s, i) => <>{i > 0 && <>/<wbr /></>}{s}</>)}</code>
-          <span class="api-role">{r['x-role'] ? `${r['x-role']}${r['x-role'] === 'Admin' ? '' : ' and up'}` : 'No token'}</span>
+          <span class="api-role">{r['x-role'] ? `${r['x-role']}${['Admin', 'Owner'].includes(r['x-role']) ? '' : ' and up'}` : 'No token'}</span>
         </p>
         {r.description && <p>{parts(r.description).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</p>}
         {answer.status !== '101' && <Code code={curl(r)} lang="sh" frame="none" />}

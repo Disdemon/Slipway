@@ -5,7 +5,7 @@ website = "https://emaki.ai/seedance-2-5"
 tags = ["ai", "video-generation", "text-to-video"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["emaki-video-starter.ACCESS_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.emaki-video-starter]

@@ -6,7 +6,7 @@ before it and on servers with an older agent.
 
 ## Context
 
-Slipway backs up the databases it runs (ADR-012), but much of an app's data
+DokForge backs up the databases it runs (ADR-012), but much of an app's data
 lives elsewhere: uploads in a volume, a SQLite file, a Ghost or WordPress
 content folder, the data of a self-hosted tool from a template (ADR-027).
 Those were not backed up at all; losing the server lost them.
@@ -25,7 +25,7 @@ schedule (hourly, daily or weekly, keeping the last 7 by default, or only
 when asked). The setting is `services.volume_backup`
 (`{schedule, keep, stop}`), set with
 `PUT .../services/{name}/volume-backup` (developers and up),
-`slip backups schedule`, or the service's **Backups** tab. A database's
+`dok backups schedule`, or the service's **Backups** tab. A database's
 volumes are not copied: its backups stay logical dumps.
 
 **Same pipeline as databases.** Volume backups are rows in the same
@@ -34,7 +34,7 @@ backups, queued by the same sweep, retried and failed the same way, and
 listed, downloaded and restored through the same routes. Each is a
 `.tar.gz` in the same bucket and prefix, with a folder per volume, which
 any machine can unpack. Like database backups they are not encrypted by
-Slipway: use the bucket's server-side encryption. A copied environment or
+DokForge: use the bucket's server-side encryption. A copied environment or
 preview does not inherit the schedule, and a preview cannot have one.
 
 **Copied live, or stopped on request.** By default the files are copied
@@ -48,7 +48,7 @@ and starts it as soon as the archive is made, before the upload.
 read-only under `/volumes/<name>`, never starts it, and reads the files
 out with Docker's archive API. It renames the entries to `<volume>/…`,
 keeps owners as numbers only, gzips them to a file under its data
-directory and uploads it with the URL slipd signs, as for a dump.
+directory and uploads it with the URL dokd signs, as for a dump.
 
 **Restore replaces, after a safety backup.** Restoring a volume backup
 first queues a backup of what is in the volumes now (trigger
@@ -78,7 +78,7 @@ backup runner and the reconciler).
 - A live copy of files being written can catch a half-written file; the
   stop option trades a short outage for a consistent copy.
 - The helper container image must be pullable on the node, once.
-- `slipway.toml` and `slip eject` do not carry volume backup settings yet.
+- `dokforge.toml` and `dok eject` do not carry volume backup settings yet.
 - The copy and restore were tested against real Docker volumes in CI
   (owners, modes, hard and symbolic links, files added since), against a
   fake Docker for the order of steps, and not against a real bucket.
@@ -95,5 +95,5 @@ backup runner and the reconciler).
 - **Restoring next to the data, or merging.** Leaves the service to be
   pointed at the copy by hand, or mixes old and new files; a safety backup
   then a clean replace keeps a restore simple and reversible.
-- **Encrypting with Slipway's keys.** An archive would then need Slipway to
+- **Encrypting with DokForge's keys.** An archive would then need DokForge to
   open; database backups are plain too, and the bucket can encrypt both.

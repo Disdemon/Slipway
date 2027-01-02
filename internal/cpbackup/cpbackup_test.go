@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/s3"
-	"github.com/Disdemon/Slipway/internal/seal"
+	"github.com/Disdemon/DokForge/internal/s3"
+	"github.com/Disdemon/DokForge/internal/seal"
 )
 
 func TestRecoveryKey(t *testing.T) {
@@ -27,7 +27,7 @@ func TestRecoveryKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := k.String()
-	if !strings.HasPrefix(s, "SWRK1-") || len(strings.Split(s, "-")) != 15 {
+	if !strings.HasPrefix(s, "DFRK1-") || len(strings.Split(s, "-")) != 15 {
 		t.Fatalf("key %q", s)
 	}
 	for _, typed := range []string{s, strings.ToLower(s), " " + strings.ReplaceAll(s, "-", " ") + "\n",
@@ -48,7 +48,7 @@ func TestRecoveryKey(t *testing.T) {
 	} else {
 		b[i] = 'A'
 	}
-	for _, bad := range []string{string(b), "SWRK1-ABCD", "hello", s[6:]} {
+	for _, bad := range []string{string(b), "DFRK1-ABCD", "hello", s[6:]} {
 		if _, err := ParseRecoveryKey(bad); !errors.Is(err, ErrBadRecoveryKey) {
 			t.Errorf("parse %q: %v", bad, err)
 		}
@@ -234,9 +234,9 @@ func TestBackupAndRestore(t *testing.T) {
 			}
 		}
 		if strings.Contains(script, "pg_dump") {
-			return os.WriteFile(filepath.Join(dir, "slipd.dump"), []byte("the database"), 0o600)
+			return os.WriteFile(filepath.Join(dir, "dokd.dump"), []byte("the database"), 0o600)
 		}
-		b, err := os.ReadFile(filepath.Join(dir, "slipd.dump"))
+		b, err := os.ReadFile(filepath.Join(dir, "dokd.dump"))
 		restored = string(b)
 		return err
 	}
@@ -247,9 +247,9 @@ func TestBackupAndRestore(t *testing.T) {
 	bucket := &s3.Client{Endpoint: srv.URL, Region: "us-east-1", Bucket: "bucket", PathStyle: true, AccessKey: "a", SecretKey: "s"}
 	k, _ := NewRecoveryKey()
 	when := time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)
-	m := Manifest{ID: "abc123", CreatedAt: when, Trigger: "nightly", SlipdVersion: "v1.2.3", Hostname: "cp1",
-		PublicURL: "https://slip.example.com", Nodes: []Node{{ID: "n1", Hostname: "cp1"}, {ID: "n2", Hostname: "web2"}}}
-	res, err := Run(ctx, Job{Source: src, Manifest: m, Public: k.Public(), Bucket: bucket, Prefix: "slipway/"})
+	m := Manifest{ID: "abc123", CreatedAt: when, Trigger: "nightly", DokdVersion: "v1.2.3", Hostname: "cp1",
+		PublicURL: "https://dok.example.com", Nodes: []Node{{ID: "n1", Hostname: "cp1"}, {ID: "n2", Hostname: "web2"}}}
+	res, err := Run(ctx, Job{Source: src, Manifest: m, Public: k.Public(), Bucket: bucket, Prefix: "dokforge/"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestBackupAndRestore(t *testing.T) {
 	if left, _ := os.ReadDir(WorkDir(data)); len(left) != 0 {
 		t.Errorf("left in the work directory: %v", left)
 	}
-	list, err := List(ctx, bucket, "slipway/")
+	list, err := List(ctx, bucket, "dokforge/")
 	if err != nil || len(list) != 1 || list[0].Name != res.Name || !list[0].Time.Equal(when) {
 		t.Fatalf("list %+v %v", list, err)
 	}
@@ -270,7 +270,7 @@ func TestBackupAndRestore(t *testing.T) {
 	// A new server.
 	data2 := t.TempDir()
 	masterFile2 := filepath.Join(t.TempDir(), "etc", "master.key")
-	file, err := Download(ctx, bucket, "slipway/", res.Name, data2)
+	file, err := Download(ctx, bucket, "dokforge/", res.Name, data2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestRunPrunes(t *testing.T) {
 	fake.objects[Folder+"notes.txt"] = []byte("someone else's")
 	run := func(_ context.Context, _ []string, _ string, args ...string) error {
 		dir := strings.TrimSuffix(args[7], ":/backup")
-		return os.WriteFile(filepath.Join(dir, "slipd.dump"), nil, 0o600)
+		return os.WriteFile(filepath.Join(dir, "dokd.dump"), nil, 0o600)
 	}
 	k, _ := NewRecoveryKey()
 	res, err := Run(ctx, Job{Source: Source{DataDir: data, MasterKeyFile: masterFile, Run: run},

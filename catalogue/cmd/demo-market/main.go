@@ -1,5 +1,5 @@
 // Command demo-market writes the marketplace of the website's live demo into
-// a folder: what slipd would answer about the built-in templates and the
+// a folder: what dokd would answer about the built-in templates and the
 // community ones of this repository, as files. See docs/adr/0093-live-demo.md.
 //
 //	go run ./catalogue/cmd/demo-market FOLDER
@@ -15,7 +15,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 var extensions = map[string]string{"image/svg+xml": ".svg", "image/png": ".png"}
@@ -46,7 +46,7 @@ func write(dir string) error {
 	}
 	all = append(all, community.Templates...)
 	for i, t := range all {
-		// slipd says with each logo that it may run nothing. A website of
+		// dokd says with each logo that it may run nothing. A website of
 		// files cannot, so one with a script is left out.
 		if bytes.Contains(bytes.ToLower(t.Logo.Data), []byte("<script")) {
 			t.LogoID = ""
@@ -61,7 +61,7 @@ func write(dir string) error {
 			return err
 		}
 		if t.Tier != templates.TierVerified {
-			// The list leaves these out, as slipd's does.
+			// The list leaves these out, as dokd's does.
 			t.File, t.Notes, t.Parts, t.Made = "", "", nil, nil
 		}
 		all[i] = t

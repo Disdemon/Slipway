@@ -5,7 +5,7 @@ website = "https://wakapi.dev/"
 tags = ["productivity", "self-hosted", "developer-tools", "time-tracker", "wakatime", "wakatime-api", "coding-statistics", "statistics", "timetracking", "analytics"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
 show = ["wakapi.WAKAPI_SECURITY_PASSWORD_SALT"]
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: WAKAPI_MAIL_SENDER, WAKAPI_MAIL_SMTP_HOST, WAKAPI_MAIL_SMTP_PASS, WAKAPI_MAIL_SMTP_USER, WAKAPI_PUBLIC_URL."
+notes = "A community template converted from Coolify's catalogue; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: WAKAPI_MAIL_SENDER, WAKAPI_MAIL_SMTP_HOST, WAKAPI_MAIL_SMTP_PASS, WAKAPI_MAIL_SMTP_USER, WAKAPI_PUBLIC_URL."
 
 [generate]
   [generate.wakapi]

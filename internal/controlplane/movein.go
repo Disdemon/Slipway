@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/cloudflare"
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/movein"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/cloudflare"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/movein"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Moving in from another platform. See docs/adr/0104-moving-in.md.
@@ -29,8 +29,10 @@ const (
 	moveInKept = time.Hour
 	// maxMoveIns is how many stay at once; the oldest goes first.
 	maxMoveIns = 4
-	// moveInTimeout bounds reading a server, or making one environment.
+	// moveInTimeout bounds reading a server, and makeTimeout making one
+	// environment.
 	moveInTimeout = 5 * time.Minute
+	makeTimeout   = 30 * time.Minute
 	// repoChecks is how many repositories are looked at at once.
 	repoChecks = 6
 )
@@ -47,8 +49,12 @@ type moveIn struct {
 	id     string
 	until  time.Time
 	survey *movein.Survey
-	// node is the one the old platform runs on, if Slipway shares it.
+	// node is the one the old platform runs on, if DokForge shares it.
 	node string
+	// turn has one environment made at a time. made is what became of each
+	// item, with turn held: whoever asked may not have seen it.
+	turn chan struct{}
+	made map[string]MoveInResult
 }
 
 func (m *moveIns) add(s *movein.Survey, node string, now time.Time) (string, error) {
@@ -63,7 +69,8 @@ func (m *moveIns) add(s *movein.Survey, node string, now time.Time) (string, err
 	if len(m.kept) >= maxMoveIns {
 		m.kept = slices.Delete(m.kept, 0, len(m.kept)-maxMoveIns+1)
 	}
-	m.kept = append(m.kept, &moveIn{id: id, until: now.Add(moveInKept), survey: s, node: node})
+	m.kept = append(m.kept, &moveIn{id: id, until: now.Add(moveInKept), survey: s, node: node,
+		turn: make(chan struct{}, 1), made: map[string]MoveInResult{}})
 	time.AfterFunc(moveInKept, func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -94,18 +101,18 @@ type MoveInRequest struct {
 	Platform string `json:"platform"`
 	Address  string `json:"address,omitempty"`
 	Key      string `json:"key"`
-	// Node is the server Slipway shares with the platform, to read that one.
+	// Node is the server DokForge shares with the platform, to read that one.
 	// Its data is then copied on the server itself. Platform may be left out,
 	// and on the server the dashboard runs on so may Address.
 	Node string `json:"node,omitempty"`
 }
 
-// MoveInSurvey is what runs on another platform's server, and what Slipway
+// MoveInSurvey is what runs on another platform's server, and what DokForge
 // would make of it.
 type MoveInSurvey struct {
 	// ID is what to make it by, for an hour.
 	ID string `json:"id"`
-	// Node is the server Slipway shares with the platform, if it does.
+	// Node is the server DokForge shares with the platform, if it does.
 	Node string `json:"node,omitempty"`
 	movein.Survey
 }
@@ -114,6 +121,7 @@ type MoveInSurvey struct {
 func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (MoveInSurvey, error) {
 	ctx, cancel := context.WithTimeout(ctx, moveInTimeout)
 	defer cancel()
+	own := false // the platform's dashboard is on the server of DokForge's
 	if req.Node != "" {
 		n, err := cp.besideNode(ctx, req.Node)
 		if err != nil {
@@ -124,7 +132,7 @@ func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (Move
 		}
 		req.Platform = n.Beside.Platform
 		if req.Address == "" && n.System != nil && n.System.ControlPlane {
-			req.Address = besideAddress[req.Platform]
+			req.Address, own = besideAddress[req.Platform], true
 		}
 	}
 	s, err := movein.Read(ctx, req.Platform, req.Address, req.Key, nil)
@@ -135,6 +143,13 @@ func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (Move
 		}
 		return MoveInSurvey{}, err
 	}
+	at := ""
+	if req.Node != "" {
+		if all, err := cp.nodeAddresses(ctx); err == nil {
+			at = cmp.Or(all[req.Node].IPv4, all[req.Node].IPv6)
+		}
+	}
+	s.Seen(at, own)
 	cp.lookOver(ctx, s)
 	id, err := cp.moveIns.add(s, req.Node, cp.now())
 	if err != nil {
@@ -151,7 +166,7 @@ func (cp *ControlPlane) ReadMoveIn(ctx context.Context, req MoveInRequest) (Move
 }
 
 // lookOver finds out ahead what would go wrong: repositories that cannot be
-// read yet, what a Compose file has that Slipway leaves out, and services of
+// read yet, what a Compose file has that DokForge leaves out, and services of
 // the same name.
 func (cp *ControlPlane) lookOver(ctx context.Context, s *movein.Survey) {
 	var wg sync.WaitGroup
@@ -226,19 +241,19 @@ func (cp *ControlPlane) readable(ctx context.Context, git state.GitSource) error
 	defer cancel()
 	src, err := git.Normalized()
 	if err != nil {
-		return fmt.Errorf("Slipway cannot build this: %w.", err) //nolint:staticcheck // shown as a sentence
+		return fmt.Errorf("DokForge cannot build this: %w.", err) //nolint:staticcheck // shown as a sentence
 	}
 	token, err := cp.gitToken(ctx, "", src)
 	if err == nil {
 		_, err = cp.resolve(ctx, src, token)
 	}
 	if err != nil {
-		return fmt.Errorf("Slipway cannot read this repository yet. Connect it under Settings, Git first. (%w)", err) //nolint:staticcheck // shown as a sentence
+		return fmt.Errorf("DokForge cannot read this repository yet. Connect it under Settings, Git first. (%w)", err) //nolint:staticcheck // shown as a sentence
 	}
 	return nil
 }
 
-// plansOf reads a Compose file that moves in, and what Slipway makes of it.
+// plansOf reads a Compose file that moves in, and what DokForge makes of it.
 func (cp *ControlPlane) plansOf(ctx context.Context, name string, c movein.Compose) ([]compose.Plan, []string, error) {
 	st := state.Stack{Name: name, Kind: state.StackCompose, Variables: c.Variables}
 	content, commit, token := c.Content, "", ""
@@ -263,7 +278,7 @@ func (cp *ControlPlane) plansOf(ctx context.Context, name string, c movein.Compo
 	return cp.stackPlans(ctx, st, content, commit, token)
 }
 
-// lookAtStack notes what Slipway makes of a Compose file, and returns the
+// lookAtStack notes what DokForge makes of a Compose file, and returns the
 // names of its services.
 func (cp *ControlPlane) lookAtStack(ctx context.Context, it *movein.Item) []string {
 	c := it.Stack(nil)
@@ -348,20 +363,31 @@ type moving struct {
 	// guarded are the hosts of each of them that not everyone may open there,
 	// with what keeps them out. It does not come along, so they do not either.
 	guarded map[string]map[string]string
-	// node is the server the old one is on, if Slipway shares it, and
+	// node is the server the old one is on, if DokForge shares it, and
 	// platform what runs there.
 	node, platform string
 }
 
 // MakeMoveIn makes what was read of one environment. What exists already
-// stays as it is, so that it can be asked again after a failure.
+// stays as it is, so that it can be asked again after a failure. It goes on when
+// whoever asked closes the page: half made, an app would have no domains, and
+// nothing would say where its data is.
 func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMake) ([]MoveInResult, error) {
 	kept := cp.moveIns.get(id, cp.now())
 	if kept == nil {
-		return nil, invalidArg("what was read is gone after an hour, or when Slipway restarts: read the old server again")
+		return nil, invalidArg("what was read is gone after an hour, or when DokForge restarts: read the old server again")
 	}
 	s := kept.survey
-	ctx, cancel := context.WithTimeout(ctx, moveInTimeout)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	select {
+	case kept.turn <- struct{}{}:
+		defer func() { <-kept.turn }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), makeTimeout)
 	defer cancel()
 	var env *movein.Environment
 	into := req.Into
@@ -386,6 +412,9 @@ func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMak
 		m := &moving{it: it, project: into, env: env.Here, node: kept.node, platform: s.Platform, services: map[string]string{}}
 		if it.Apart != "" {
 			m.project = it.Apart
+		}
+		if it.Elsewhere != "" {
+			m.node = "" // its data and its ports are on another server
 		}
 		m.res = &MoveInResult{ID: it.ID, Project: m.project, Environment: m.env}
 		if it.Problem != "" {
@@ -464,6 +493,13 @@ func (cp *ControlPlane) MakeMoveIn(ctx context.Context, id string, req MoveInMak
 			m.res.Message = ""
 		} else {
 			failed++
+		}
+		if was, ok := kept.made[m.it.ID]; ok && m.res.Status == MoveInExists && was.Project == m.project {
+			was.Status = MoveInExists
+			*m.res = was
+		}
+		if m.res.Status == MoveInMade {
+			kept.made[m.it.ID] = *m.res
 		}
 		out = append(out, *m.res)
 	}
@@ -624,7 +660,7 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 	m.res.Status = MoveInMade
 	for _, name := range view.Services {
 		m.services[name] = name
-		cp.besideOrigin(ctx, m, name, name)
+		cp.besideOrigin(ctx, m, name, name+it.PartSuffix)
 	}
 	if len(view.Services) > 0 {
 		m.res.Service = view.Services[0]
@@ -654,7 +690,7 @@ func (cp *ControlPlane) fileKeepers(ctx context.Context, m *moving, services []s
 	return out
 }
 
-// databasesOf are those of a stack's services that Slipway runs as databases.
+// databasesOf are those of a stack's services that DokForge runs as databases.
 func (cp *ControlPlane) databasesOf(ctx context.Context, m *moving, services []string) []movein.StackDatabase {
 	var out []movein.StackDatabase
 	for _, name := range services {
@@ -706,7 +742,7 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 	rules := map[string]*state.EdgeRules{}
 	add := func(m *moving, service string, a movein.Address) bool {
 		if cp.switchesAtOnce(ctx, a.Host) {
-			m.note("%s was left out: at Cloudflare it has no record of its own, so Slipway would make one and visitors would be here at once. Add it to %s when you switch", a.Host, service)
+			m.note("%s was left out: at Cloudflare it has no record of its own, so DokForge would make one and visitors would be here at once. Add it to %s when you switch", a.Host, service)
 			return false
 		}
 		if _, err := cp.SetServiceDomain(ctx, m.project, m.env, service, state.Domain{Host: a.Host, Port: a.Port}); err != nil {
@@ -824,7 +860,7 @@ func (cp *ControlPlane) moveInAddresses(ctx context.Context, items []*moving, fr
 }
 
 // switchesAtOnce reports whether giving a service this domain would move its
-// visitors here: Slipway keeps the records of the domains at Cloudflare, and
+// visitors here: DokForge keeps the records of the domains at Cloudflare, and
 // this one works there through a wildcard, which a record of its own beats. A
 // record somebody else made is left alone. When in doubt, it does.
 func (cp *ControlPlane) switchesAtOnce(ctx context.Context, host string) bool {

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Preview environments: a temporary environment per pull request, copied
@@ -108,24 +108,26 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 // were sent.
 func (cp *ControlPlane) Run(ctx context.Context) {
 	sending := make(chan struct{})
-	go func() { defer close(sending); cp.alertSendLoop(ctx) }()
+	go func() { defer close(sending); cp.keep(ctx, cp.alertSendLoop) }()
 	defer func() { <-sending }()
-	cp.refreshVariables(ctx)
-	go cp.cronLoop(ctx)
-	go cp.pruneLoop(ctx)
-	go cp.resumeUpgrade(ctx)
-	go cp.checkReleases(ctx)
-	go cp.scheduleControlPlaneBackups(ctx)
-	go cp.fetchCataloguesLoop(ctx)
-	go cp.cloudLoop(ctx)
-	go cp.dnsLoop(ctx)
-	go cp.cacheLoop(ctx)
-	go cp.certLoop(ctx)
-	go cp.runCI(ctx)
-	go cp.scanLoop(ctx)
-	go cp.secretStoreLoop(ctx)
-	go cp.failoverLoop(ctx)
-	go cp.careLoop(ctx)
+	cp.pass(func() { cp.refreshVariables(ctx) })
+	go cp.keep(ctx, cp.cronLoop)
+	go cp.keep(ctx, cp.pruneLoop)
+	go cp.keep(ctx, cp.resumeUpgrade)
+	go cp.keep(ctx, cp.checkReleases)
+	go cp.keep(ctx, cp.scheduleControlPlaneBackups)
+	go cp.keep(ctx, cp.fetchCataloguesLoop)
+	go cp.keep(ctx, cp.cloudLoop)
+	go cp.keep(ctx, cp.dnsLoop)
+	go cp.keep(ctx, cp.cacheLoop)
+	go cp.keep(ctx, cp.certLoop)
+	go cp.keep(ctx, cp.addressLoop)
+	go cp.keep(ctx, cp.runCI)
+	go cp.keep(ctx, cp.scanLoop)
+	go cp.keep(ctx, cp.secretStoreLoop)
+	go cp.keep(ctx, cp.failoverLoop)
+	go cp.keep(ctx, cp.careLoop)
+	go cp.keep(ctx, cp.resumeOldMoves)
 	previews := time.NewTicker(PreviewSweepInterval)
 	defer previews.Stop()
 	backups := time.NewTicker(BackupSweepInterval)
@@ -156,35 +158,35 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			cp.log.Error("check alerts", "err", err)
 		}
 	}
-	sweepPreviews()
-	sweepBackups()
+	cp.pass(sweepPreviews)
+	cp.pass(sweepBackups)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-previews.C:
-			sweepPreviews()
+			cp.pass(sweepPreviews)
 		case <-backups.C:
-			sweepBackups()
+			cp.pass(sweepBackups)
 		case <-replicas.C:
-			cp.sweepReplicas(ctx)
-			cp.sweepMoves(ctx)
-			cp.sweepBuilds(ctx)
-			cp.releaseWaiting(ctx)
-			cp.sweepAutoscale(ctx)
+			cp.pass(func() { cp.sweepReplicas(ctx) })
+			cp.pass(func() { cp.sweepMoves(ctx) })
+			cp.pass(func() { cp.sweepBuilds(ctx) })
+			cp.pass(func() { cp.releaseWaiting(ctx) })
+			cp.pass(func() { cp.sweepAutoscale(ctx) })
 		case <-alerts.C:
-			checkAlerts()
+			cp.pass(checkAlerts)
 		case <-uptimeTick.C:
-			evaluateUptime()
+			cp.pass(evaluateUptime)
 		case <-cp.alertNow:
-			checkAlerts()
+			cp.pass(checkAlerts)
 		}
 	}
 }
 
 // cronLoop starts cron runs on their own time: one that is CronLate is missed.
 func (cp *ControlPlane) cronLoop(ctx context.Context) {
-	every(ctx, CronInterval, func() {
+	cp.every(ctx, CronInterval, func() {
 		if err := cp.sweepCron(ctx); err != nil && ctx.Err() == nil {
 			cp.log.Error("start cron runs", "err", err)
 		}
@@ -194,7 +196,7 @@ func (cp *ControlPlane) cronLoop(ctx context.Context) {
 // pruneLoop deletes what is old, which takes a while when much of it is in the
 // backup storage.
 func (cp *ControlPlane) pruneLoop(ctx context.Context) {
-	every(ctx, time.Hour, func() {
+	cp.every(ctx, time.Hour, func() {
 		if err := cp.pruneObservations(ctx); err != nil && ctx.Err() == nil {
 			cp.log.Error("delete old metrics, history and alerts", "err", err)
 		}
@@ -202,19 +204,6 @@ func (cp *ControlPlane) pruneLoop(ctx context.Context) {
 			cp.log.Error("delete uploaded sources", "err", err)
 		}
 	})
-}
-
-// every does something now and then again and again until ctx ends.
-func every(ctx context.Context, d time.Duration, do func()) {
-	tick := time.NewTicker(d)
-	defer tick.Stop()
-	for ctx.Err() == nil {
-		do()
-		select {
-		case <-ctx.Done():
-		case <-tick.C:
-		}
-	}
 }
 
 // pullRequest makes, updates or removes the preview of svc's project for a
@@ -252,7 +241,7 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 		return HookResult{Status: http.StatusOK, Message: "removed preview " + p.Label()}
 	case gitsource.ChangeOpen, gitsource.ChangeUpdate:
 	default:
-		return ignored("Slipway acts on pull requests opened, reopened, pushed to and closed, not %q", c.Action)
+		return ignored("DokForge acts on pull requests opened, reopened, pushed to and closed, not %q", c.Action)
 	}
 	if c.FromFork {
 		if ok, why := cp.forkAllowed(ctx, svc, c); !ok {
@@ -312,7 +301,7 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 		return HookResult{Status: http.StatusConflict, Message: err.Error()}
 	case errors.Is(err, ErrInvalidArgument):
 		if strings.Contains(err.Error(), "previews are off") {
-			return ignored("%v; turn them on in the project's settings, or with: slip previews enable --project %s --domain <domain>", err, svc.Project)
+			return ignored("%v; turn them on in the project's settings, or with: dok previews enable --project %s --domain <domain>", err, svc.Project)
 		}
 		return HookResult{Status: http.StatusConflict, Message: err.Error()}
 	case err != nil:
@@ -397,7 +386,7 @@ func (cp *ControlPlane) previewToken(ctx context.Context, p state.Preview) (toke
 		if !svc.GitTokenSet {
 			continue
 		}
-		if token, err = cp.store.GitToken(ctx, svc.ID); err == nil && token != "" {
+		if token, err = cp.store.GitToken(ctx, svc.ID, svc.Git.Repository); err == nil && token != "" {
 			return token, o, r
 		}
 	}
@@ -420,7 +409,7 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 		return
 	}
 	cp.statusWG.Add(1)
-	go func() {
+	go cp.pass(func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -449,7 +438,7 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 			if id == 0 {
 				return
 			}
-			body = fmt.Sprintf("**Slipway preview** `%s`\n\n%s", p.Label(), note)
+			body = fmt.Sprintf("**DokForge preview** `%s`\n\n%s", p.Label(), note)
 		} else {
 			body = previewCommentBody(*sync, note)
 		}
@@ -469,14 +458,14 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 				cp.log.Warn("record preview comment", "preview", p.Label(), "err", err)
 			}
 		}
-	}()
+	})
 }
 
 // previewCommentBody is the pull request comment for a preview.
 func previewCommentBody(sync state.PreviewSync, note string) string {
 	p := sync.Preview
 	var b strings.Builder
-	fmt.Fprintf(&b, "**Slipway preview** `%s` of commit %s\n\n", p.Label(), shortSHA(p.Commit))
+	fmt.Fprintf(&b, "**DokForge preview** `%s` of commit %s\n\n", p.Label(), shortSHA(p.Commit))
 	b.WriteString("| Service | URL |\n|---|---|\n")
 	for _, svc := range sync.Services {
 		url := "—"

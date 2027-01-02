@@ -21,10 +21,10 @@ export const members: User[] = [
 ]
 
 export const tokens: Token[] = [
-  { id: 'tok_1', name: 'GitHub Actions', prefix: 'slip_7f3a', created_at: ago(120 * DAY), last_used_at: ago(3 * HOUR), projects: ['storefront'] },
-  { id: 'tok_2', name: 'Nightly report', prefix: 'slip_b20c', created_at: ago(22 * DAY), last_used_at: ago(1 * DAY), read_only: true, expires_at: iso(Date.now() + 68 * DAY) },
-  { id: 'tok_3', name: 'Claude Code', prefix: 'slip_91ce', created_at: ago(12 * DAY), last_used_at: ago(20 * MIN), app: true },
-  { id: 'tok_4', name: 'Cursor', prefix: 'slip_5d02', created_at: ago(5 * DAY), last_used_at: ago(2 * DAY), app: true, read_only: true, projects: ['storefront'] },
+  { id: 'tok_1', name: 'GitHub Actions', prefix: 'dok_7f3a', created_at: ago(120 * DAY), last_used_at: ago(3 * HOUR), projects: ['storefront'] },
+  { id: 'tok_2', name: 'Nightly report', prefix: 'dok_b20c', created_at: ago(22 * DAY), last_used_at: ago(1 * DAY), read_only: true, expires_at: iso(Date.now() + 68 * DAY) },
+  { id: 'tok_3', name: 'Claude Code', prefix: 'dok_91ce', created_at: ago(12 * DAY), last_used_at: ago(20 * MIN), app: true },
+  { id: 'tok_4', name: 'Cursor', prefix: 'dok_5d02', created_at: ago(5 * DAY), last_used_at: ago(2 * DAY), app: true, read_only: true, projects: ['storefront'] },
 ]
 
 /* Backups and drills */
@@ -50,7 +50,7 @@ export function backups(s: Service): Backup[] {
     const at = midnight - d * DAY + 40_000 * dice(s.id, d)
     if (drilled) out.push({ number: n--, kind: 'drill', trigger: 'schedule', status: 'succeeded', engine, key: '', restore_of: n, counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) }, created_at: iso(at + 22 * MIN), finished_at: iso(at + 22 * MIN + 21_000) })
     out.push({
-      number: n--, kind: 'backup', trigger: 'schedule', status: 'succeeded', engine, key: `slipway/${s.project}/${s.name}/${iso(at).slice(0, 10)}`, size: Math.round(size * MiB * (1 - d * 0.004)), created_at: iso(at), finished_at: iso(at + 9000 + size * 60),
+      number: n--, kind: 'backup', trigger: 'schedule', status: 'succeeded', engine, key: `dokforge/${s.project}/${s.name}/${iso(at).slice(0, 10)}`, size: Math.round(size * MiB * (1 - d * 0.004)), created_at: iso(at), finished_at: iso(at + 9000 + size * 60),
       ...(engine === 'volumes' || engine === 'garage' ? { format: 'restic' as const, added: Math.round(size * MiB * 0.004 * (0.4 + dice(s.id, d, 'add'))) } : { counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) }, ...(s.name === 'shop-db' && { databases: ['app', 'reports'] }) }),
     })
   }
@@ -161,10 +161,10 @@ export const checks: UptimeCheck[] = [
   check('storefront', 'https://shop.example.com/checkout', 74, { name: 'Checkout', kind: 'keyword', keyword: 'Pay now' }),
 ]
 checks.find((c) => c.name === 'blog.example.com')!.status_since = ago(19 * DAY)
-export const probes: Probe[] = [{ id: 'prb_1', name: 'Helsinki', prefix: 'slprb_41d', created_at: ago(88 * DAY), last_seen_at: ago(12_000), last_address: '198.51.100.24' }]
+export const probes: Probe[] = [{ id: 'prb_1', name: 'Helsinki', prefix: 'dokp_41d', created_at: ago(88 * DAY), last_seen_at: ago(12_000), last_address: '198.51.100.24' }]
 const checkOf = (name: string) => checks.find((c) => c.name === name)!.id
 export const statusPages: StatusPage[] = [{
-  id: 1, slug: 'acme', title: 'Acme status', description: 'How the shop and the blog are doing.', domain: 'status.example.com', accent: '#0d9488', created_at: ago(80 * DAY), updated_at: ago(30 * DAY),
+  id: 1, slug: 'acme', title: 'Acme status', description: 'How the shop and the blog are doing.', domain: 'status.example.com', accent: '#71717a', created_at: ago(80 * DAY), updated_at: ago(30 * DAY),
   groups: [{ name: 'Shop', components: [{ check_id: checkOf('shop.example.com'), name: 'Website' }, { check_id: checkOf('Checkout'), name: 'Checkout' }, { check_id: checkOf('api.example.com'), name: 'API' }] }, { name: 'Other', components: [{ check_id: checkOf('blog.example.com'), name: 'Blog' }] }],
 }]
 export const incidents: Incident[] = [{
@@ -191,7 +191,7 @@ const rules: Rule[] = [
   rule('not_answering', 'Not answering', () => 'A service with a domain or a health check page stopped answering, or was restarted for that. The alert ends after 30 minutes without it happening again.'),
   rule('error_rate', 'Many requests fail', (n, s) => `A service answered more than ${n}% of its requests with an error of its own (status 500 to 599) over ${period(s)}, and at least 20 requests came in.`, { unit: 'percent', threshold: 5, for_seconds: 300 }),
   rule('backup_failed', 'Backup failed', () => "The newest backup of a database, or of a service's volumes, failed, until one succeeds."),
-  rule('control_plane_backup', 'Control-plane backup failed', () => 'The newest backup of Slipway itself failed, or none was made for 48 hours, until one succeeds.', { scope: 'server' }),
+  rule('control_plane_backup', 'Control-plane backup failed', () => 'The newest backup of DokForge itself failed, or none was made for 48 hours, until one succeeds.', { scope: 'server' }),
   rule('image_holes', 'Critical hole in an image', () => 'The image a service runs has a critical known hole that has a fix, until a newer version is deployed or the hole is accepted. Only while images are scanned.'),
   rule('secrets_stale', 'Secrets out of date', (_, s) => `An environment's secrets could not be read from Infisical for ${period(s)}. Its services keep the last values.`, { for_seconds: 1800 }),
   rule('no_second_copy', 'Database without its second copy', (_, s) => `A database that has a second copy on another server would not have survived the loss of a server for ${period(s)}.`, { for_seconds: 300 }),
@@ -201,7 +201,7 @@ const rules: Rule[] = [
   rule('cert_expiring', 'Certificate expiring', (n) => `A site's TLS certificate expires within ${n} day${n === 1 ? '' : 's'}, or has expired.`, { unit: 'days', threshold: 14 }),
   rule('drill_failed', 'Restore drill failed', () => "A database's newest restore drill failed, until one passes."),
   rule('pitr_behind', 'Point-in-time recovery behind', (_, s) => `A database's write-ahead log has waited ${period(s)} to reach the bucket, or its newest base backup failed.`, { for_seconds: 900 }),
-  rule('update_available', 'New version of Slipway', () => 'A newer Slipway is out. One message for each version, which says whether it fixes a security problem. Not sent to PagerDuty.', { scope: 'server' }),
+  rule('update_available', 'New version of DokForge', () => 'A newer DokForge is out. One message for each version, which says whether it fixes a security problem. Not sent to PagerDuty.', { scope: 'server' }),
 ]
 const patches = new Map<string, AlertRulePatch>([['storefront/cpu_high', { threshold: 85 }], ['blog/cron_skipped', { enabled: false }]])
 export const patchRule = (id: string, p: AlertRulePatch | null, project = '') => { if (p) patches.set(`${project}/${id}`, { ...patches.get(`${project}/${id}`), ...p }); else patches.delete(`${project}/${id}`) }
@@ -236,7 +236,7 @@ export const hosts = (project?: string): HostDNS[] => services.filter((s) => !pr
 })))
 
 export const registries: RegistryLogin[] = [{ id: 'reg_1', address: 'ghcr.io/acme', username: 'acme-deploys', services: 0, created_at: ago(90 * DAY), updated_at: ago(90 * DAY) }]
-export const repositories: BackupRepository[] = [['uploads', 'storefront'], ['ghost', 'blog']].map(([service, project], i) => ({ id: `rep_${i + 1}`, project, environment: PROD, service, address: `s3:https://s3.example.net/acme-backups/slipway/${project}/${service}`, created_at: ago((12 + i * 120) * DAY), checked_at: ago((2 + i) * DAY) }))
+export const repositories: BackupRepository[] = [['uploads', 'storefront'], ['ghost', 'blog']].map(([service, project], i) => ({ id: `rep_${i + 1}`, project, environment: PROD, service, address: `s3:https://s3.example.net/acme-backups/dokforge/${project}/${service}`, created_at: ago((12 + i * 120) * DAY), checked_at: ago((2 + i) * DAY) }))
 export const drains: LogDrain[] = []
 
 /* The audit log */
@@ -249,8 +249,8 @@ export const written: AuditEntry[] = []
 export const wrote = (action: string, project?: string, environment?: string, target?: string) => written.unshift({ seq: 0, at: now(), actor_kind: 'user', actor: YOU, action, project, environment, target, status: 200, hash: '', address: '198.51.100.18' })
 export function audit(): AuditEntry[] {
   const from = timeline((x) => projects.some((p) => p.name === x.project)).filter((e) => done[e.kind] && !(e.kind === 'deploy' && e.actor === YOU && Date.parse(e.at) > opened)).map((e): AuditEntry => ({
-    seq: 0, at: e.at, actor_kind: e.actor === 'slipd' ? 'system' : 'user', actor: e.actor ?? 'slipd', action: e.changes?.some((c) => c.includes('variable')) ? 'service.env.set' : done[e.kind], project: e.project, environment: e.environment, target: e.service, status: 200, hash: '',
-    address: e.actor === 'slipd' ? undefined : e.actor === JONAS ? '198.51.100.61' : '198.51.100.18',
+    seq: 0, at: e.at, actor_kind: e.actor === 'dokd' ? 'system' : 'user', actor: e.actor ?? 'dokd', action: e.changes?.some((c) => c.includes('variable')) ? 'service.env.set' : done[e.kind], project: e.project, environment: e.environment, target: e.service, status: 200, hash: '',
+    address: e.actor === 'dokd' ? undefined : e.actor === JONAS ? '198.51.100.61' : '198.51.100.18',
   }))
   const all = [...written, ...signIns, ...from].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
   return all.map((e, i) => ({ ...e, seq: 4000 + all.length - i, hash: hex(64, e.at, e.action, e.target ?? '') }))

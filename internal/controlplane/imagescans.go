@@ -10,17 +10,17 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/mesh"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/mesh"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Known holes in the images services run. A server that has the image looks
-// at it when slipd asks. See docs/adr/0107-image-scanning.md.
+// at it when dokd asks. See docs/adr/0107-image-scanning.md.
 
 const (
-	// scanTick is how often slipd looks for deploys that wait for a scan,
+	// scanTick is how often dokd looks for deploys that wait for a scan,
 	// and scanDueEvery for images that were not scanned lately.
 	scanTick     = 5 * time.Second
 	scanDueEvery = time.Minute
@@ -96,7 +96,7 @@ func (cp *ControlPlane) sweepScans(ctx context.Context) error {
 	for _, svc := range gates {
 		switch {
 		case svc.StoppedByScan():
-			// Recorded, but slipd stopped before it could end the deploy.
+			// Recorded, but dokd stopped before it could end the deploy.
 			cp.endStopped(ctx, svc)
 		case !set.Enabled || set.StopAt == "":
 			cp.settleScan(ctx, svc, state.ScanSkipped)
@@ -141,11 +141,11 @@ func (cp *ControlPlane) startScan(ctx context.Context, svc state.Service, gate b
 		return false
 	}
 	cp.emit(EventDeploy, svc.Project, svc.Environment, svc.Name)
-	go func() {
+	go cp.pass(func() {
 		defer cp.emit(EventDeploy, svc.Project, svc.Environment, svc.Name)
 		defer cp.scans.end(node.NodeID, svc.ID)
 		cp.scan(ctx, svc, node, gate)
-	}()
+	})
 	return true
 }
 
@@ -312,7 +312,7 @@ func holesOf(answer *agentv1.ScanImageReply) []state.Hole {
 	return out
 }
 
-// imageSource is the registry a server gets an image from that Slipway built
+// imageSource is the registry a server gets an image from that DokForge built
 // on another one, as its desired state says.
 func (cp *ControlPlane) imageSource(ctx context.Context, nodeID, image string) string {
 	if !workload.IsBuiltImage(image) {

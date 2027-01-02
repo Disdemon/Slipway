@@ -5,7 +5,7 @@ website = "https://github.com/jularboolean/legejo"
 tags = ["ebooks", "library", "reading", "kobo", "opds"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["legejo.LEGEJO_ADMIN_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.legejo]

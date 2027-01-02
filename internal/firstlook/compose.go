@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/compose"
+	"github.com/Disdemon/DokForge/internal/compose"
 )
 
 // ComposeFile is what a Compose file says of the app its repository holds.
@@ -64,7 +64,7 @@ func ReadCompose(content []byte) ComposeFile {
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(app.Environment)) {
-		if len(out.Variables) == maxVariables || strings.HasPrefix(k, "SLIPWAY_") || !lineRe.MatchString(k+"=") {
+		if len(out.Variables) == maxVariables || strings.HasPrefix(k, "DOKFORGE_") || !lineRe.MatchString(k+"=") {
 			continue
 		}
 		v := variable(k, app.Environment[k], "")

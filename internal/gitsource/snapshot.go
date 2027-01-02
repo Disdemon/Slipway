@@ -73,7 +73,7 @@ func snapshot(ctx context.Context, hc *http.Client, target, host, token string) 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "slipway")
+	req.Header.Set("User-Agent", "dokforge")
 	if token != "" {
 		// Every host takes this one, and Go does not send it on when the host
 		// redirects to its storage elsewhere.

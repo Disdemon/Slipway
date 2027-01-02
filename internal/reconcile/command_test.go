@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/cron"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/cron"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const (

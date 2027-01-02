@@ -71,11 +71,11 @@ func TestResolverAnswers(t *testing.T) {
 		rcode dnsmessage.RCode
 		addrs int
 	}{
-		{"shop-web.upstreams.slipway.", dnsmessage.TypeA, dnsmessage.RCodeSuccess, 2},
-		{"SHOP-WEB.Upstreams.Slipway.", dnsmessage.TypeA, dnsmessage.RCodeSuccess, 2},
-		{"shop-web.upstreams.slipway.", dnsmessage.TypeAAAA, dnsmessage.RCodeSuccess, 0},
-		{"idle.upstreams.slipway.", dnsmessage.TypeA, dnsmessage.RCodeSuccess, 0},
-		{"gone.upstreams.slipway.", dnsmessage.TypeA, dnsmessage.RCodeNameError, 0},
+		{"shop-web.upstreams.dokforge.", dnsmessage.TypeA, dnsmessage.RCodeSuccess, 2},
+		{"SHOP-WEB.Upstreams.DokForge.", dnsmessage.TypeA, dnsmessage.RCodeSuccess, 2},
+		{"shop-web.upstreams.dokforge.", dnsmessage.TypeAAAA, dnsmessage.RCodeSuccess, 0},
+		{"idle.upstreams.dokforge.", dnsmessage.TypeA, dnsmessage.RCodeSuccess, 0},
+		{"gone.upstreams.dokforge.", dnsmessage.TypeA, dnsmessage.RCodeNameError, 0},
 		{"example.com.", dnsmessage.TypeA, dnsmessage.RCodeNameError, 0},
 	} {
 		h, got := parse(t, r.Answer(query(t, tc.name, tc.typ)))
@@ -86,7 +86,7 @@ func TestResolverAnswers(t *testing.T) {
 }
 
 func TestLookupName(t *testing.T) {
-	if got := LookupName("Shop-Web-r2"); got != "shop-web-r2.upstreams.slipway." {
+	if got := LookupName("Shop-Web-r2"); got != "shop-web-r2.upstreams.dokforge." {
 		t.Errorf("LookupName = %q", got)
 	}
 	long := LookupName(strings.Repeat("x", 70))
@@ -130,13 +130,13 @@ func TestResolverOverUnixSocket(t *testing.T) {
 	}}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	ips, err := res.LookupIP(ctx, "ip4", "web.upstreams.slipway.")
+	ips, err := res.LookupIP(ctx, "ip4", "web.upstreams.dokforge.")
 	if err != nil || len(ips) != 1 || ips[0].String() != "172.18.0.9" {
 		t.Fatalf("LookupIP = %v, %v", ips, err)
 	}
 	// The name moves to another container.
 	r.Set(map[string][]netip.Addr{LookupName("web"): {netip.MustParseAddr("172.18.0.10"), netip.MustParseAddr("172.18.0.11")}})
-	ips, err = res.LookupIP(ctx, "ip4", "web.upstreams.slipway.")
+	ips, err = res.LookupIP(ctx, "ip4", "web.upstreams.dokforge.")
 	got := []string{}
 	for _, ip := range ips {
 		got = append(got, ip.String())
@@ -145,7 +145,7 @@ func TestResolverOverUnixSocket(t *testing.T) {
 	if err != nil || !slices.Equal(got, []string{"172.18.0.10", "172.18.0.11"}) {
 		t.Fatalf("LookupIP after the switch = %v, %v", got, err)
 	}
-	if _, err := res.LookupIP(ctx, "ip4", "gone.upstreams.slipway."); err == nil {
+	if _, err := res.LookupIP(ctx, "ip4", "gone.upstreams.dokforge."); err == nil {
 		t.Fatal("an unknown name resolved")
 	}
 
@@ -155,7 +155,7 @@ func TestResolverOverUnixSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	q := query(t, "web.upstreams.slipway.", dnsmessage.TypeA)
+	q := query(t, "web.upstreams.dokforge.", dnsmessage.TypeA)
 	if _, err := c.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(q))), q...)); err != nil {
 		t.Fatal(err)
 	}

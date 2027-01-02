@@ -1,5 +1,5 @@
 // Package movein reads what runs on a Dokploy or Coolify server, or at Railway,
-// through its API and says how to make it again on Slipway. It only reads: the
+// through its API and says how to make it again on DokForge. It only reads: the
 // old place keeps running as it is. See docs/adr/0104-moving-in.md and
 // docs/adr/0114-moving-in-from-railway.md.
 package movein
@@ -21,10 +21,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/netguard"
 )
 
 // The platforms it reads.
@@ -49,6 +49,8 @@ type Survey struct {
 	// Host is the old server's, as far as its address tells.
 	Host     string     `json:"host"`
 	Projects []*Project `json:"projects"`
+	// Notes say what of the old platform itself belongs to no item.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // Project is a project of the old server.
@@ -85,7 +87,7 @@ type Item struct {
 	CronJobs  int      `json:"cron_jobs"`
 	// Data are the folders whose files stay on the old server.
 	Data []string `json:"data"`
-	// Engine is set for a database Slipway runs, and Port is where the old one
+	// Engine is set for a database DokForge runs, and Port is where the old one
 	// is open to other servers, if it is: its data is copied from there.
 	Engine string `json:"engine,omitempty"`
 	Port   int    `json:"port,omitempty"`
@@ -94,9 +96,14 @@ type Item struct {
 	// Sealed are the variables the old place shows to nobody: someone has to
 	// type them in here.
 	Sealed []string `json:"sealed,omitempty"`
-	// Databases are those of a Compose file that Slipway runs, which start
+	// Databases are those of a Compose file that DokForge runs, which start
 	// empty too.
 	Databases []StackDatabase `json:"databases,omitempty"`
+	// Stopped is set for one that does not run there. Here it would start.
+	Stopped bool `json:"stopped,omitempty"`
+	// Elsewhere is the server it runs on, when that is another one of the old
+	// platform's than the one that was read.
+	Elsewhere string `json:"elsewhere,omitempty"`
 	// Notes say what is different here, and Problem why it cannot be made.
 	Notes   []string `json:"notes"`
 	Problem string   `json:"problem,omitempty"`
@@ -104,10 +111,16 @@ type Item struct {
 	// names of others.
 	Apart string `json:"apart,omitempty"`
 
-	// Hosts are the names the other items reach it by.
-	Hosts     []string  `json:"-"`
-	Addresses []Address `json:"-"`
-	Jobs      []Job     `json:"-"`
+	// Server is the other server it runs on, if it does, and ServerIP where
+	// that is.
+	Server   string `json:"-"`
+	ServerIP string `json:"-"`
+	// Hosts are the names the other items reach it by, and PartSuffix what the
+	// old platform adds to the names of a Compose file's services.
+	Hosts      []string  `json:"-"`
+	PartSuffix string    `json:"-"`
+	Addresses  []Address `json:"-"`
+	Jobs       []Job     `json:"-"`
 	// Public is set for one that only had an address of the platform's own,
 	// which stays there, and PublicPort is where it answers.
 	Public     bool `json:"-"`
@@ -118,7 +131,7 @@ type Item struct {
 	Compose  *Compose `json:"-"`
 }
 
-// StackDatabase is a service of a Compose file that Slipway runs as a
+// StackDatabase is a service of a Compose file that DokForge runs as a
 // database.
 type StackDatabase struct {
 	Service string `json:"service"`
@@ -181,7 +194,7 @@ const (
 func Read(ctx context.Context, platform, address, key string, transport http.RoundTripper) (*Survey, error) {
 	title := map[string]string{Dokploy: "Dokploy", Coolify: "Coolify", Railway: "Railway"}[platform]
 	if title == "" {
-		return nil, errorf("%q is not a platform Slipway can read: choose dokploy, coolify or railway", platform)
+		return nil, errorf("%q is not a platform DokForge can read: choose dokploy, coolify or railway", platform)
 	}
 	if platform == Railway {
 		address = cmp.Or(strings.TrimSpace(address), railwayAPI)
@@ -306,7 +319,7 @@ func (c *client) once(ctx context.Context, path string, ask []byte, out any) (ti
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "slipway")
+	req.Header.Set("User-Agent", "dokforge")
 	resp, err := c.http.Do(req)
 	if err != nil {
 		switch {
@@ -317,7 +330,7 @@ func (c *client) once(ctx context.Context, path string, ask []byte, out any) (ti
 		}
 		var cert interface{ Unwrap() error }
 		if strings.Contains(err.Error(), "certificate") && errors.As(err, &cert) {
-			return 0, errorf("%s has no valid certificate, so Slipway did not send the key there.", c.base)
+			return 0, errorf("%s has no valid certificate, so DokForge did not send the key there.", c.base)
 		}
 		return 0, errorf("%s does not answer. Check the address, and that its firewall lets this server in.", c.base)
 	}
@@ -351,11 +364,11 @@ func (c *client) once(ctx context.Context, path string, ask []byte, out any) (ti
 	case code == http.StatusForbidden:
 		return 0, errorf("%s does not let this key read everything: %s", c.title, cmp.Or(short(said.Message), "make one that may"))
 	case code == http.StatusBadRequest && ask != nil:
-		return 0, errorf("%s does not understand Slipway any more: its API has changed. Look for a newer version of Slipway. (%s)", c.title, short(string(body)))
+		return 0, errorf("%s does not understand DokForge any more: its API has changed. Look for a newer version of DokForge. (%s)", c.title, short(string(body)))
 	case code >= 300:
 		return 0, errorf("%s has a problem right now (%d).", c.title, code)
 	case len(body) > maxAnswer:
-		return 0, errorf("%s gave a longer answer than Slipway reads.", c.title)
+		return 0, errorf("%s gave a longer answer than DokForge reads.", c.title)
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return 0, errorf("%s did not answer as %s does. Check the address.", c.base, c.title)
@@ -385,7 +398,7 @@ func each(n int, do func(i int) error) error {
 	return nil
 }
 
-// name makes a name Slipway allows of any, at most length long.
+// name makes a name DokForge allows of any, at most length long.
 func name(s, or string, length int) string {
 	s = compose.ServiceName(s)
 	if len(s) > length {
@@ -410,6 +423,43 @@ const (
 	maxEnvironment = 20
 	maxService     = 32
 )
+
+// Seen says from which server the old platform is looked at: the one with
+// this address, if it is one of the platform's other servers, or else the
+// platform's own. With own it is known to be that one, and may be listed as
+// another one too. What runs elsewhere has its data there.
+func (s *Survey) Seen(ip string, own bool) {
+	var all []*Item
+	for _, p := range s.Projects {
+		for _, e := range p.Environments {
+			all = append(all, e.Items...)
+		}
+	}
+	on := func(it *Item) bool { return ip != "" && it.ServerIP == ip }
+	own = own || !slices.ContainsFunc(all, on)
+	title := strings.ToUpper(s.Platform[:1]) + s.Platform[1:]
+	for _, it := range all {
+		switch {
+		case on(it), own && it.Server == "":
+			continue
+		case it.Server == "":
+			it.Elsewhere = title + "'s own server"
+			it.note("It runs on %s.", it.Elsewhere)
+		default:
+			it.Elsewhere = it.Server
+			if it.Port > 0 && it.OpenAt == "" {
+				it.OpenAt = it.ServerIP
+			}
+			it.note("It runs on another server of %s, %s.", title, it.Server)
+		}
+	}
+}
+
+// stopped notes that an item does not run there.
+func (it *Item) stopped() {
+	it.Stopped = true
+	it.note("It does not run there. Here it would start.")
+}
 
 // finish gives everything the name it gets here, and leaves out what is
 // empty.

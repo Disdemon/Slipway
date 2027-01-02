@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/logstore"
-	recording "github.com/Disdemon/Slipway/internal/tracing"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/logstore"
+	recording "github.com/Disdemon/DokForge/internal/tracing"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const nodeApp = `
@@ -47,12 +47,12 @@ public class App { public static void main(String[] a) throws Exception {
   s.start(); } }`
 
 // TestTraceAgainstRealDocker follows requests through apps in every language
-// Slipway has a package for, none of which knows of it: a real Caddy numbers
+// DokForge has a package for, none of which knows of it: a real Caddy numbers
 // them, and OpenTelemetry's own packages record them. It runs when
-// SLIPWAY_DOCKER_TESTS=1.
+// DOKFORGE_DOCKER_TESTS=1.
 func TestTraceAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -66,7 +66,7 @@ func TestTraceAgainstRealDocker(t *testing.T) {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
-	nodeID, network := "test-"+suffix, "slipway-test-"+suffix
+	nodeID, network := "test-"+suffix, "dokforge-test-"+suffix
 	dir := t.TempDir() // before the cleanup below, so it is removed after it
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -114,11 +114,11 @@ func TestTraceAgainstRealDocker(t *testing.T) {
 	desired := Desired{Known: true, Generation: 1, Workloads: specs, Routes: routes}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	httpsPort := freePort(t)
-	proxyName := "slipway-proxy-" + suffix
+	proxyName := "dokforge-proxy-" + suffix
 	w := &Workloads{Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired }, Network: network, Log: log, StopTimeout: time.Second,
 		PullTimeout: 4 * time.Minute, TraceDir: filepath.Join(dir, "packages"), TraceTo: proxyName}
 	p := &Proxy{Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired }, Dir: dir, Name: proxyName,
-		Volume: "slipway-proxy-test-" + suffix, Network: network, HTTPPort: freePort(t), HTTPSPort: httpsPort, Serving: w.Serving, Tracing: true,
+		Volume: "dokforge-proxy-test-" + suffix, Network: network, HTTPPort: freePort(t), HTTPSPort: httpsPort, Serving: w.Serving, Tracing: true,
 		Log: log, PullTimeout: 2 * time.Minute}
 	store, err := logstore.Open(filepath.Join(dir, "traces"))
 	if err != nil {

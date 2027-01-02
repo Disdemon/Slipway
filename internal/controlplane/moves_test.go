@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // moveRig has shop/files, with a volume and a domain, running on n1, and an
@@ -322,7 +322,7 @@ func TestMoveGoesBack(t *testing.T) {
 }
 
 // Once told to start on the new server, the service may be running there
-// even if slipd cannot see it: it is not taken back.
+// even if dokd cannot see it: it is not taken back.
 func TestMoveWaitsForServerThatMayServe(t *testing.T) {
 	g := newMoveRig(t)
 	g.start()

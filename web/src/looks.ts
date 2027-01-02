@@ -27,9 +27,9 @@ export type Look = { id: string; name: string; about: string; dark: Side; light:
 
 export const looks: Look[] = [
   {
-    id: 'slipway', name: 'Slipway', about: 'Neutral and teal',
-    dark: { canvas: '#0a0a0b', panel: '#131315', raised: '#1c1c1f', hover: '#242428', sunken: '#060607', line: '#27272b', strong: '#3a3a40', text: '#ededef', muted: '#a8a8b1', accent: '#14b8a6', chart: '#14a394' },
-    light: { canvas: '#fafafa', panel: '#ffffff', raised: '#f3f3f4', hover: '#eaeaec', sunken: '#f7f7f8', line: '#e5e5e8', strong: '#cfcfd5', text: '#1b1b1e', muted: '#4e4e57', accent: '#0f766e', chart: '#0d9488' },
+    id: 'dokforge', name: 'DokForge', about: 'Black and white',
+    dark: { canvas: '#0a0a0b', panel: '#131315', raised: '#1c1c1f', hover: '#242428', sunken: '#060607', line: '#27272b', strong: '#3a3a40', text: '#ededef', muted: '#a8a8b1', accent: '#ededef', chart: '#c9c9d1' },
+    light: { canvas: '#fafafa', panel: '#ffffff', raised: '#f3f3f4', hover: '#eaeaec', sunken: '#f7f7f8', line: '#e5e5e8', strong: '#cfcfd5', text: '#1b1b1e', muted: '#4e4e57', accent: '#1b1b1e', chart: '#3f3f46' },
   },
   {
     id: 'slate', name: 'Slate', about: 'Blue-gray and blue',
@@ -38,8 +38,8 @@ export const looks: Look[] = [
   },
   {
     id: 'contrast', name: 'High contrast', about: 'Easiest to read', sharp: true,
-    dark: { canvas: '#000000', panel: '#0a0a0a', raised: '#1a1a1a', hover: '#2e2e2e', sunken: '#000000', line: '#5a5a5a', strong: '#8c8c8c', text: '#ffffff', muted: '#dedede', accent: '#2dd4bf', chart: '#1fb8a6' },
-    light: { canvas: '#ffffff', panel: '#ffffff', raised: '#f2f2f2', hover: '#e2e2e2', sunken: '#f7f7f7', line: '#8a8a8a', strong: '#4a4a4a', text: '#000000', muted: '#262626', accent: '#0b5f58', chart: '#0b7a70' },
+    dark: { canvas: '#000000', panel: '#0a0a0a', raised: '#1a1a1a', hover: '#2e2e2e', sunken: '#000000', line: '#5a5a5a', strong: '#8c8c8c', text: '#ffffff', muted: '#dedede', accent: '#ffffff', chart: '#dedede' },
+    light: { canvas: '#ffffff', panel: '#ffffff', raised: '#f2f2f2', hover: '#e2e2e2', sunken: '#f7f7f7', line: '#8a8a8a', strong: '#4a4a4a', text: '#000000', muted: '#262626', accent: '#000000', chart: '#333333' },
   },
   {
     id: 'nord', name: 'Nord', about: 'Cold blue',
@@ -68,7 +68,7 @@ export const looks: Look[] = [
   },
 ]
 
-export const accents = ['#14b8a6', '#3b82f6', '#06b6d4', '#22c55e', '#eab308', '#f97316', '#ef4444', '#ec4899']
+export const accents = ['#3b82f6', '#06b6d4', '#22c55e', '#eab308', '#f97316', '#ef4444', '#ec4899', '#a855f7']
 
 type RGB = [number, number, number]
 const rgb = (hex: string): RGB => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as RGB
@@ -105,7 +105,7 @@ const apps: Record<Mode, string[]> = {
 
 export const lookOf = (id?: string) => looks.find((l) => l.id === id) ?? looks[0]
 
-/** varsOf are the CSS variables of a look; none for Slipway's own, which index.css has. */
+/** varsOf are the CSS variables of a look; none for DokForge's own, which index.css has. */
 export function varsOf(id: string | undefined, mode: Mode, accent?: string): Record<string, string> {
   const look = lookOf(id)
   const s = look[mode]

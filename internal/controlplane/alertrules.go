@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // The built-in alert rules and what can be tuned about each: see
@@ -26,7 +26,7 @@ const (
 	RuleMemoryHigh   = "memory_high"
 	RuleCPUHigh      = "cpu_high"
 	RuleBackupFailed = "backup_failed"
-	// RuleCPBackup is about the backups of Slipway itself.
+	// RuleCPBackup is about the backups of DokForge itself.
 	RuleCPBackup     = "control_plane_backup"
 	RuleCronFailed   = "cron_failed"
 	RuleCronSkipped  = "cron_skipped"
@@ -193,7 +193,7 @@ var AlertRules = defaultRules([]AlertRule{
 	{ID: RuleBackupFailed, Name: "Backup failed", Scope: ScopeProject,
 		describe: text("The newest backup of a database, or of a service's volumes, failed, until one succeeds.")},
 	{ID: RuleCPBackup, Name: "Control-plane backup failed", Scope: ScopeServer,
-		describe: text("The newest backup of Slipway itself failed, or none was made for " + periodText(cpBackupOld) + ", until one succeeds.")},
+		describe: text("The newest backup of DokForge itself failed, or none was made for " + periodText(cpBackupOld) + ", until one succeeds.")},
 	{ID: RuleCronFailed, Name: "Cron job failed", Scope: ScopeProject,
 		describe: text("A cron job's newest run failed or timed out, and has no retries left, until a run succeeds.")},
 	{ID: RuleCronSkipped, Name: "Cron run skipped or missed", Scope: ScopeProject,
@@ -231,8 +231,8 @@ var AlertRules = defaultRules([]AlertRule{
 		describe: func(_ int, d time.Duration) string {
 			return "A database's write-ahead log has waited " + periodText(d) + " to reach the bucket, or its newest base backup failed."
 		}},
-	{ID: RuleUpdate, Name: "New version of Slipway", Scope: ScopeServer,
-		describe: text("A newer Slipway is out. One message for each version, which says whether it fixes a security problem. Not sent to PagerDuty.")},
+	{ID: RuleUpdate, Name: "New version of DokForge", Scope: ScopeServer,
+		describe: text("A newer DokForge is out. One message for each version, which says whether it fixes a security problem. Not sent to PagerDuty.")},
 })
 
 // defaultRules fills in each rule's built-in values.

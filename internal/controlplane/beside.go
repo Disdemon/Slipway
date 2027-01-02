@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/beside"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/beside"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Sharing a server with another platform. See
@@ -25,44 +25,46 @@ const (
 	portsTimeout = 2 * time.Minute
 	// portsReport is how long the node may take to say so by itself.
 	portsReport = 30 * time.Second
-	// copyPoll is how often a node is asked how a copy of files does.
-	copyPoll = 2 * time.Second
 	// maxBeside bounds the domains a node may report of another platform.
 	maxBeside = 1000
 )
+
+// copyPoll is how often a node is asked how a copy of files does; tests shorten
+// it.
+var copyPoll = 2 * time.Second
 
 // NodeBeside is the other platform on a node.
 type NodeBeside struct {
 	// Platform is dokploy or coolify, and Title its name.
 	Platform string `json:"platform"`
 	Title    string `json:"title"`
-	// Ports is set when Slipway has ports 80 and 443, and the other
+	// Ports is set when DokForge has ports 80 and 443, and the other
 	// platform's proxy is stopped.
 	Ports bool `json:"ports"`
 	// Moving is set while the ports change hands, and Failed says why the last
 	// time did not work.
 	Moving bool   `json:"moving,omitempty"`
 	Failed string `json:"failed,omitempty"`
-	// Domains are those of Slipway's on this server while the other one has
+	// Domains are those of DokForge's on this server while the other one has
 	// the ports.
 	Domains []BesideDomain `json:"domains"`
 	// Others are the domains only the other platform has: nobody reaches them
-	// once Slipway has the ports.
+	// once DokForge has the ports.
 	Others []string `json:"others"`
-	// PlainHTTP are domains of Slipway's whose visitors come without HTTPS
-	// there. Slipway sends them on to HTTPS once it has the ports.
+	// PlainHTTP are domains of DokForge's whose visitors come without HTTPS
+	// there. DokForge sends them on to HTTPS once it has the ports.
 	PlainHTTP []string `json:"plain_http,omitempty"`
-	// LostPaths are paths of Slipway's domains that another app there
+	// LostPaths are paths of DokForge's domains that another app there
 	// answers, and none here. They come with the domain.
 	LostPaths []string `json:"lost_paths,omitempty"`
-	// AlsoLost is what else the other proxy does and Slipway's will not.
+	// AlsoLost is what else the other proxy does and DokForge's will not.
 	AlsoLost []string `json:"also_lost,omitempty"`
-	// NewCertificates are domains that need a new certificate when Slipway
+	// NewCertificates are domains that need a new certificate when DokForge
 	// takes the ports.
 	NewCertificates []string `json:"new_certificates,omitempty"`
 	// Off is that the other platform is turned off: nothing of it runs.
 	Off bool `json:"off,omitempty"`
-	// Message is why visitors do not reach Slipway, if they do not.
+	// Message is why visitors do not reach DokForge, if they do not.
 	Message string `json:"message,omitempty"`
 }
 
@@ -85,7 +87,7 @@ func nodeFormer(p *agentv1.ProxyStatus) *NodeFormer {
 // BesideDomain is a domain on a server shared with another platform.
 type BesideDomain struct {
 	Host string `json:"host"`
-	// Here is that its visitors come to Slipway.
+	// Here is that its visitors come to DokForge.
 	Here bool `json:"here"`
 	// Switched is that someone chose that, and can undo it.
 	Switched bool `json:"switched,omitempty"`
@@ -154,12 +156,12 @@ func (cp *ControlPlane) besideNode(ctx context.Context, nodeID string) (NodeStat
 	}
 	st := cp.nodeStatus(n)
 	if st.Beside == nil {
-		return NodeStatus{}, invalidArg("Slipway does not share this server with another platform")
+		return NodeStatus{}, invalidArg("DokForge does not share this server with another platform")
 	}
 	return st, nil
 }
 
-// SwitchDomain has the visitors of a domain come to Slipway, or go to the
+// SwitchDomain has the visitors of a domain come to DokForge, or go to the
 // other platform on the server again.
 func (cp *ControlPlane) SwitchDomain(ctx context.Context, nodeID, host string, here bool) (NodeStatus, error) {
 	st, err := cp.besideNode(ctx, nodeID)
@@ -170,12 +172,19 @@ func (cp *ControlPlane) SwitchDomain(ctx context.Context, nodeID, host string, h
 	i := slices.IndexFunc(st.Beside.Domains, func(d BesideDomain) bool { return d.Host == host })
 	switch {
 	case st.Beside.Ports:
-		return NodeStatus{}, &conflictMessage{fmt.Sprintf("Slipway has the ports of this server, so every domain leads to it. Give them back to %s first", st.Beside.Title)}
+		return NodeStatus{}, &conflictMessage{fmt.Sprintf("DokForge has the ports of this server, so every domain leads to it. Give them back to %s first", st.Beside.Title)}
 	case i < 0:
 		// Also while its app is stopped, as it is for a copy of its files.
-		return NodeStatus{}, &conflictMessage{fmt.Sprintf("no app that runs in Slipway on this server has the domain %s. If it is starting, try again in a moment", host)}
+		return NodeStatus{}, &conflictMessage{fmt.Sprintf("no app that runs in DokForge on this server has the domain %s. If it is starting, try again in a moment", host)}
 	case !here && st.Beside.Domains[i].Here && !st.Beside.Domains[i].Switched:
 		return NodeStatus{}, invalidArg("%s does not have the domain %s, so it cannot answer there", st.Beside.Title, host)
+	case cp.oldMoves.get(nodeID) != nil:
+		return NodeStatus{}, cp.oldMoves.busy(nodeID)
+	}
+	if !here {
+		if err := cp.movedHost(ctx, nodeID, host); err != nil {
+			return NodeStatus{}, err
+		}
 	}
 	change, err := cp.store.SwitchDomain(ctx, nodeID, host, here)
 	if err != nil {
@@ -233,7 +242,7 @@ func (m *portMoves) on(node string, b *NodeBeside) *NodeBeside {
 	return b
 }
 
-// TakePorts has Slipway take ports 80 and 443 from the other platform on a
+// TakePorts has DokForge take ports 80 and 443 from the other platform on a
 // server, or give them back. It returns before that begins: whoever asked may
 // come through the very proxy that stops.
 func (cp *ControlPlane) TakePorts(ctx context.Context, nodeID string, take bool) (NodeStatus, error) {
@@ -248,6 +257,8 @@ func (cp *ControlPlane) TakePorts(ctx context.Context, nodeID string, take bool)
 		return NodeStatus{}, &conflictMessage{fmt.Sprintf("%s is turned off, so its proxy would reach nothing. Turn it on first", st.Beside.Title)}
 	case st.Beside.Ports == take:
 		return NodeStatus{}, &conflictMessage{"the ports are there already"}
+	case cp.oldMoves.get(nodeID) != nil:
+		return NodeStatus{}, cp.oldMoves.busy(nodeID)
 	case !cp.ports.begin(nodeID):
 		return NodeStatus{}, &conflictMessage{"the ports are changing hands right now"}
 	}
@@ -256,9 +267,13 @@ func (cp *ControlPlane) TakePorts(ctx context.Context, nodeID string, take bool)
 		// The answer has to get through first.
 		time.Sleep(cp.portsAfter)
 		failed := ""
-		if err := cp.takePorts(ctx, nodeID, take); err != nil {
-			failed = cleanMessage(err.Error())
-			cp.log.Warn("the ports did not change hands on a shared server", "node_id", nodeID, "err", err)
+		if !cp.pass(func() {
+			if err := cp.takePorts(ctx, nodeID, take); err != nil {
+				failed = cleanMessage(err.Error())
+				cp.log.Warn("the ports did not change hands on a shared server", "node_id", nodeID, "err", err)
+			}
+		}) {
+			failed = "DokForge made a mistake, which its log describes. Look who has the ports now before you try again"
 		}
 		cp.ports.end(nodeID, failed)
 		cp.emitNode(EventNode, nodeID)
@@ -278,7 +293,7 @@ func (cp *ControlPlane) takePorts(ctx context.Context, nodeID string, take bool)
 	if err != nil {
 		return err
 	}
-	cp.log.Info("ports changed hands on a shared server", "node_id", nodeID, "slipway", take)
+	cp.log.Info("ports changed hands on a shared server", "node_id", nodeID, "dokforge", take)
 	for end := time.Now().Add(portsReport); cp.reports.last(nodeID).GetProxy().GetBeside().GetPorts() != take && time.Now().Before(end); {
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -303,15 +318,19 @@ func (cp *ControlPlane) oldApp(ctx context.Context, svc state.Service) (*state.O
 
 // askOld asks a node about an app of the other platform on it.
 func (cp *ControlPlane) askOld(ctx context.Context, node string, req *agentv1.OldAppRequest) (*agentv1.OldAppReply, error) {
-	rep, err := cp.requests.ask(ctx, node, &agentv1.WatchRequestsResponse{Request: &agentv1.WatchRequestsResponse_OldApp{OldApp: req}})
+	return cp.askOldWithin(ctx, node, req, RequestTimeout)
+}
+
+func (cp *ControlPlane) askOldWithin(ctx context.Context, node string, req *agentv1.OldAppRequest, within time.Duration) (*agentv1.OldAppReply, error) {
+	rep, err := cp.requests.askWithin(ctx, node, &agentv1.WatchRequestsResponse{Request: &agentv1.WatchRequestsResponse_OldApp{OldApp: req}}, within)
 	if err != nil {
 		return nil, err
 	}
 	if rep.GetError() != "" {
-		return nil, errors.New(cleanMessage(rep.GetError()))
+		return nil, &oldSaid{cleanMessage(rep.GetError())}
 	}
 	if rep.GetOldApp() == nil {
-		return nil, errors.New("the server's agent is too old to do this; upgrade it")
+		return nil, errOldAgent
 	}
 	return rep.GetOldApp(), nil
 }
@@ -320,6 +339,17 @@ func (cp *ControlPlane) askOld(ctx context.Context, node string, req *agentv1.Ol
 // platform on its server: a database's through its own tools, another
 // service's as files. It returns once the copy has begun.
 func (cp *ControlPlane) CopyOld(ctx context.Context, project, env, name string) (DataCopy, error) {
+	svc, err := cp.store.GetService(ctx, project, env, name)
+	if err != nil {
+		return DataCopy{}, storeErr(err)
+	}
+	if on := cp.oldMoves.get(svc.NodeID); on != nil && on.of(svc.Project, svc.Environment, svc.Name) {
+		return DataCopy{}, on.busy()
+	}
+	return cp.copyOld(ctx, project, env, name)
+}
+
+func (cp *ControlPlane) copyOld(ctx context.Context, project, env, name string) (DataCopy, error) {
 	svc, err := cp.store.GetService(ctx, project, env, name)
 	if err != nil {
 		return DataCopy{}, storeErr(err)

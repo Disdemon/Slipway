@@ -75,7 +75,7 @@ export function AppPage({ name, catalogue }: { name: string; catalogue: string }
           <Section title="Its file">
             <details className="group rounded-xl border border-line bg-panel">
               <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm text-zinc-300 hover:text-zinc-100">
-                <Icon name="chevron" className="size-4 -rotate-90 text-zinc-500 transition-transform group-open:rotate-0" />slipway.toml
+                <Icon name="chevron" className="size-4 -rotate-90 text-zinc-500 transition-transform group-open:rotate-0" />dokforge.toml
                 <span className="text-zinc-500">everything it sets up, line by line</span>
               </summary>
               <div className="relative border-t border-line">
@@ -135,7 +135,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const engineNames: Record<string, string> = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongodb: 'MongoDB', redis: 'Redis', garage: 'File storage' }
 const what = (p: TemplatePart) => p.engine ? `${engineNames[p.engine] ?? p.engine} ${p.version ?? ''}`.trim() : (p.image ?? p.repository ?? '').replace(/@sha256:.*$/, '')
 
-// isStore is a database Slipway does not run as one: to it, any container.
+// isStore is a database DokForge does not run as one: to it, any container.
 const isStore = (p: TemplatePart) => !p.engine && !!p.volumes?.length && /(^|\/)(postgres|postgis|pgvector|timescaledb|mysql|mariadb|mongo|redis|valkey|clickhouse|elasticsearch|couchdb|influxdb)[^/]*$/.test(p.image ?? '')
 
 function PartTile({ p, t }: { p: TemplatePart; t: Template }) {
@@ -229,7 +229,7 @@ function PartsTable({ parts, t }: { parts: TemplatePart[]; t: Template }) {
         <li key={p.name} className="flex items-start gap-3 px-4 py-3 text-sm">
           <PartTile p={p} t={t} />
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-medium text-zinc-100">{p.name}</span>{p.engine && <span className="text-xs text-zinc-500">Database, run by Slipway</span>}{isStore(p) && <span className="text-xs text-zinc-500">Database in a container of its own</span>}</div>
+            <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-medium text-zinc-100">{p.name}</span>{p.engine && <span className="text-xs text-zinc-500">Database, run by DokForge</span>}{isStore(p) && <span className="text-xs text-zinc-500">Database in a container of its own</span>}</div>
             <div className="break-all font-mono text-xs leading-relaxed text-zinc-400">{what(p)}</div>
             {(p.volumes?.length || p.port) && (
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
@@ -241,14 +241,14 @@ function PartsTable({ parts, t }: { parts: TemplatePart[]; t: Template }) {
         </li>
       ))}
       {parts.some((p) => p.engine || p.volumes?.length) && (
-        <li className="px-4 py-3 text-xs leading-relaxed text-zinc-500">Backups are off until you turn them on: for a database run by Slipway in its <span className="text-zinc-400">Database</span> tab, for folders under <span className="text-zinc-400">More → Backups</span>.{parts.some(isStore) && ' A database in a container of its own is copied as a folder: have it stopped during the copy.'}</li>
+        <li className="px-4 py-3 text-xs leading-relaxed text-zinc-500">Backups are off until you turn them on: for a database run by DokForge in its <span className="text-zinc-400">Database</span> tab, for folders under <span className="text-zinc-400">More → Backups</span>.{parts.some(isStore) && ' A database in a container of its own is copied as a folder: have it stopped during the copy.'}</li>
       )}
     </ul>
   )
 }
 
 // defaultPassword is whether an app's notes give the password it starts with,
-// rather than one Slipway made for it.
+// rather than one DokForge made for it.
 const defaultPassword = (notes: string) => /\bwith the password \S+|\bdefault password\b/i.test(notes)
 
 // Notes are what to do next: its address is a link, and a password that
@@ -265,6 +265,30 @@ function Notes({ lines }: { lines: string[] }) {
   )
 }
 
+const addressName = (t: Template, key: string) => key === 'domain' ? t.name : key.replace(/_/g, '-')
+
+// useFreeAddresses finds an address that needs no DNS for each domain an app
+// must have, so that it can be deployed as it is.
+function useFreeAddresses(t: Template, project: string, env: string): Record<string, string> {
+  const [found, setFound] = useState<{ at: string; hosts: Record<string, string> }>({ at: '', hosts: {} })
+  const at = project && `${project}/${env}`
+  useEffect(() => {
+    const keys = t.inputs.filter((i) => i.kind === 'domain' && !i.optional && !i.default).map((i) => i.key)
+    if (!at || !keys.length) return
+    let stale = false
+    // The name of a new project may still be being typed.
+    const timer = window.setTimeout(() => {
+      Promise.all(keys.map(async (k) => [k, (await api.freeDomain(project, env, addressName(t, k)).catch(() => undefined))?.host ?? '']))
+        .then((list) => !stale && setFound({ at, hosts: Object.fromEntries(list) }))
+    }, 250)
+    return () => {
+      stale = true
+      window.clearTimeout(timer)
+    }
+  }, [t, at, project, env])
+  return found.at === at ? found.hosts : {}
+}
+
 const select = 'h-9 w-full rounded-lg border border-line-strong/70 bg-canvas px-2.5 text-sm text-zinc-100 hover:border-line-strong focus:border-accent focus:outline-none'
 
 function Deploy({ t }: { t: Template }) {
@@ -274,7 +298,7 @@ function Deploy({ t }: { t: Template }) {
   const [picked, setPicked] = useState(from.project)
   const [environment, setEnvironment] = useState(from.env || PRODUCTION)
   const [fresh, setFresh] = useState<string>()
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(t.inputs.map((i) => [i.key, i.default ?? ''])))
+  const [typed, setValues] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState<{ d: TemplateDeploy; project: string; env: string; hosts: string[]; ip?: string } | null>(null)
@@ -291,6 +315,8 @@ function Deploy({ t }: { t: Template }) {
   const taken = making ? undefined : data?.services.find((s) => s.project === picked && s.environment === env && [...t.services, ...(t.databases ?? [])].includes(s.name))
   const made = isOwn(t) ? [...new Set(Object.values(t.made ?? {}).flat())] : []
   const nameTaken = making && projects.some((p) => p.name === target)
+  const offered = useFreeAddresses(t, data ? target : '', env)
+  const values: Record<string, string> = Object.fromEntries(t.inputs.map((i) => [i.key, typed[i.key] ?? (i.default || offered[i.key] || '')]))
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -378,10 +404,11 @@ function Deploy({ t }: { t: Template }) {
               <Field label={i.optional ? `${i.label} (optional)` : i.label} hint={i.kind === 'domain' && values[i.key]?.endsWith('.sslip.io') ? domainHint(values[i.key]) : i.hint}>
                 <Input className="h-9" mono={i.kind === 'domain'} type={i.kind === 'email' ? 'email' : i.kind === 'secret' ? 'password' : 'text'} autoComplete={i.kind === 'secret' ? 'new-password' : undefined} value={values[i.key] ?? ''} required={!i.optional}
                   placeholder={i.kind === 'domain' ? `${i.key === 'domain' ? t.name : i.key.replace(/_domain\d*$/, '').replace(/_/g, '-')}.example.com` : i.kind === 'email' ? 'you@example.com' : ''}
-                  onChange={(e) => setValues({ ...values, [i.key]: i.kind === 'domain' ? e.target.value.toLowerCase() : e.target.value })} />
+                  onFocus={(e) => i.kind === 'domain' && typed[i.key] === undefined && e.target.select()}
+                  onChange={(e) => setValues((v) => ({ ...v, [i.key]: i.kind === 'domain' ? e.target.value.toLowerCase() : e.target.value }))} />
               </Field>
               {i.kind === 'domain' && !values[i.key] && target && (
-                <FreeAddress project={target} env={env} name={i.key === 'domain' ? t.name : i.key.replace(/_/g, '-')} onPick={(host) => setValues((v) => ({ ...v, [i.key]: host }))} />
+                <FreeAddress project={target} env={env} name={addressName(t, i.key)} onPick={(host) => setValues((v) => ({ ...v, [i.key]: host }))} />
               )}
             </div>
           ))}
@@ -390,7 +417,7 @@ function Deploy({ t }: { t: Template }) {
           {t.tried?.ok && (
             <p className="flex items-start gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-xs leading-relaxed text-zinc-300">
               <Icon name="check" className="mt-0.5 size-3.5 shrink-0" />
-              <span>It started on a test server on {triedOn(t)}, and its page answered{t.catalogue !== 'slipway' && <>, says the <Code>{t.catalogue}</Code> catalogue</>}. Nobody tried more than that, so look at what it runs before you deploy it.</span>
+              <span>It started on a test server on {triedOn(t)}, and its page answered{t.catalogue !== 'dokforge' && <>, says the <Code>{t.catalogue}</Code> catalogue</>}. Nobody tried more than that, so look at what it runs before you deploy it.</span>
             </p>
           )}
           {t.tried && !t.tried.ok && (
@@ -402,7 +429,7 @@ function Deploy({ t }: { t: Template }) {
           {!isTested(t) && !isOwn(t) && !t.tried && (
             <p className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
               <Icon name="alert" className="mt-0.5 size-3.5 shrink-0" />
-              <span>Slipway has not tested this app{t.catalogue === 'slipway' ? '' : <>. It comes from the <Code>{t.catalogue}</Code> catalogue</>}. Look at what it runs before you deploy it.</span>
+              <span>DokForge has not tested this app{t.catalogue === 'dokforge' ? '' : <>. It comes from the <Code>{t.catalogue}</Code> catalogue</>}. Look at what it runs before you deploy it.</span>
             </p>
           )}
           {!taken && defaultPassword(t.notes) && <p className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200"><Icon name="alert" className="mt-0.5 size-3.5 shrink-0" /><span>It starts with a password everybody knows. Sign in and change it as soon as it runs.</span></p>}

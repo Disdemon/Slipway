@@ -25,14 +25,14 @@ and to Azure's `168.63.129.16`, where Azure talks to the server's own agent.
 - Refused with a reset, not dropped. Cloud SDKs look there when they find no other keys,
   and would wait for an answer that never comes.
 - Port 53 stays open: on Google Cloud and Azure one of these is the server's DNS resolver.
-- `SLIP_AGENT_CLOUD_METADATA=on` allows it for one server, for apps that sign in as the
+- `DOK_AGENT_CLOUD_METADATA=on` allows it for one server, for apps that sign in as the
   server on purpose.
-- Containers on networks that Slipway did not make are left alone, as another platform on
+- Containers on networks that DokForge did not make are left alone, as another platform on
   the same server may need the address.
 
 **The registry has two sides.** A builder runs the registry twice over the same images.
-`slipway-registry` on port 5443 has the registry's own read-only mode on and its volume
-mounted read-only; other servers pull from it, as before. `slipway-registry-push` on port
+`dokforge-registry` on port 5443 has the registry's own read-only mode on and its volume
+mounted read-only; other servers pull from it, as before. `dokforge-registry-push` on port
 5445 takes writes, for the builder's pushes and its retention. The firewall opens 5443 to
 the tunnel and not 5445, which is reached only from the builder itself. Both still want a
 certificate from the cluster.
@@ -52,7 +52,7 @@ certificate from the cluster.
 ## Alternatives considered
 
 - **Refusing every container on the server.** Simpler, but it reaches into containers that
-  are not Slipway's.
+  are not DokForge's.
 - **A setting in the dashboard.** Few apps need this, and those on Amazon's cloud mostly.
   It can come if people ask.
 - **Users and passwords in the registry.** Its built-in sign-in is all or nothing: whoever

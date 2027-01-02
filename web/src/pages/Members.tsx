@@ -56,7 +56,7 @@ export function MembersCard({ user }: { user: User }) {
         <ul className="divide-y divide-line">
           {members.data?.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3 text-sm">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-56">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-medium text-zinc-100">{m.email}</span>
                   {m.id === user.id && <span className="text-xs text-zinc-500">you</span>}
@@ -328,7 +328,7 @@ function GateScreen({ title, children, onSignOut }: { title: string; children: R
   return (
     <main className="flex min-h-screen items-center justify-center bg-canvas p-6 text-zinc-100">
       <div className="w-full max-w-sm space-y-5">
-        <div className="flex items-center gap-2.5 font-semibold"><Mark /> Slipway</div>
+        <div className="flex items-center gap-2.5 font-semibold"><Mark /> DokForge</div>
         <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
         {children}
         <button type="button" onClick={onSignOut} className="text-sm text-zinc-500 hover:text-zinc-300">Sign out</button>

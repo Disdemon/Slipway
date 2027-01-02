@@ -1,12 +1,12 @@
 ---
 title: Introduction
-description: What Slipway is, what it runs, and how it is put together.
+description: What DokForge is, what it runs, and how it is put together.
 sidebar: { order: 1 }
 ---
-Slipway deploys apps, databases and preview environments to servers you own. You work from a dashboard (the Control Center), from the `slip` CLI, or by pushing to git, and Slipway builds, deploys and serves your app over HTTPS.
+DokForge deploys apps, databases and preview environments to servers you own. You work from a dashboard (the Control Center), from the `dok` CLI, or by pushing to git, and DokForge builds, deploys and serves your app over HTTPS.
 
 :::caution[Pre-alpha]
-Slipway is not ready for production yet. Try it on a spare server, and [tell us what breaks](https://github.com/Disdemon/Slipway/issues).
+DokForge is not ready for production yet. Try it on a spare server, and [tell us what breaks](https://github.com/Disdemon/DokForge/issues).
 :::
 
 To look around before you install anything, open the [live demo](/demo/): the dashboard itself on made-up apps, in your browser.
@@ -24,13 +24,13 @@ To look around before you install anything, open the [live demo](/demo/): the da
 
 ## How it is built
 
-- **slipd** is the control plane: the API, the dashboard, and its state in Postgres.
-- **slip-agent** runs on every server. It dials out to slipd and keeps the server at the state slipd signed: containers, the Caddy edge proxy, the mesh. Apps keep running if slipd is down.
-- **slip** is the CLI. It does everything the dashboard does.
+- **dokd** is the control plane: the API, the dashboard, and its state in Postgres.
+- **dok-agent** runs on every server. It dials out to dokd and keeps the server at the state dokd signed: containers, the Caddy edge proxy, the mesh. Apps keep running if dokd is down.
+- **dok** is the CLI. It does everything the dashboard does.
 
 There is no Kubernetes or Swarm underneath: the agent runs containers with Docker. See [Architecture](/reference/architecture/).
 
 ## Next
 
-1. [Install Slipway](/start/install/) on a server.
+1. [Install DokForge](/start/install/) on a server.
 2. [Deploy your first app](/start/first-deploy/).

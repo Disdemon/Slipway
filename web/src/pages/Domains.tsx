@@ -58,14 +58,14 @@ export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; si
           <h3 className="text-sm font-medium text-zinc-200">Give {s.name} an address</h3>
           <p className="mt-1 text-sm text-zinc-400">{s.path_of?.length ? 'Its own domain, beside the address above.' : 'Nobody can open it from the internet yet. Your other services can still reach it.'}</p>
         </div>
-        <AddDomain s={s} managed={managed} onAdded={added} />
+        <AddDomain s={s} onAdded={added} />
       </div>
     )
   }
   return (
     <div className="space-y-6 p-6">
       {canEdit && (adding
-        ? <AddDomain s={s} managed={managed} onAdded={added} onCancel={() => setAdding(false)} />
+        ? <AddDomain s={s} onAdded={added} onCancel={() => setAdding(false)} />
         : <div className="flex justify-end"><Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add domain</Button></div>)}
       {error && <ErrorNote>{error}</ErrorNote>}
       <ReachedAt s={s} />
@@ -151,9 +151,9 @@ function Cloudflare({ d, st, managed, project, canEdit, onSet, onCleared }: {
       </div>
       {!on && st?.zone && <p className="text-zinc-500">Turns on Cloudflare’s proxy for this domain. It hides your server’s address and can make your site faster.</p>}
       {on && st?.zone && !d.no_cache && !st.cache_error && (
-        <p className="text-zinc-500">Slipway clears what Cloudflare stored after each deploy{st.cache_cleared_at && <>, last <Time iso={st.cache_cleared_at} /></>}.</p>
+        <p className="text-zinc-500">DokForge clears what Cloudflare stored after each deploy{st.cache_cleared_at && <>, last <Time iso={st.cache_cleared_at} /></>}.</p>
       )}
-      {!st?.zone && <p className="text-zinc-500">Tick this only if its record at Cloudflare goes through the proxy. {managed ? 'The token in Settings cannot see this domain' : 'Without a Cloudflare token in Settings'}{managed ? ', so Slipway cannot' : ' Slipway cannot'} set the record or clear stored files after a deploy.</p>}
+      {!st?.zone && <p className="text-zinc-500">Tick this only if its record at Cloudflare goes through the proxy. {managed ? 'The token in Settings cannot see this domain' : 'Without a Cloudflare token in Settings'}{managed ? ', so DokForge cannot' : ' DokForge cannot'} set the record or clear stored files after a deploy.</p>}
       {st?.note && <p className="text-amber-300">{st.note}</p>}
       {(error || st?.cache_error) && <ErrorNote>{error || `Stored files were not cleared, so visitors may still get old ones: ${st?.cache_error}`}</ErrorNote>}
     </div>

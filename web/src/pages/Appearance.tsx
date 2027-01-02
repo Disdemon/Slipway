@@ -82,7 +82,7 @@ export function AppearanceCards() {
           ))}
         </div>
         <div className="border-t border-line">
-          <Row title="Accent" about="For buttons and what is selected. Slipway adjusts it slightly where it would be hard to read.">
+          <Row title="Accent" about="For buttons and what is selected. DokForge adjusts it slightly where it would be hard to read.">
             <div className="flex flex-wrap items-center gap-2">
               {accents.map((c) => (
                 <button key={c} type="button" aria-label={`Accent ${c}`} aria-pressed={accent === c} onClick={() => setPrefs({ accent: c })}
@@ -149,7 +149,7 @@ function BrandCard() {
       <div className="divide-y divide-line">
         <Row title="Name" about="In the corner of every page, on the browser's tab and on the sign-in page, where anyone can see it.">
           <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void save({ name }, 'Name changed') }}>
-            <Input aria-label="Name" maxLength={40} placeholder="Slipway" value={name} onChange={(e) => setName(e.target.value)} className="w-52" />
+            <Input aria-label="Name" maxLength={40} placeholder="DokForge" value={name} onChange={(e) => setName(e.target.value)} className="w-52" />
             <Button size="sm" type="submit" busy={busy} disabled={name.trim() === (b.name ?? '')}>Save</Button>
           </form>
         </Row>
@@ -158,12 +158,12 @@ function BrandCard() {
             <span className="mr-1 grid h-11 min-w-11 place-items-center rounded-lg border border-line bg-canvas px-2"><BrandMark /></span>
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
             <Button size="sm" busy={busy} onClick={() => file.current?.click()}><Icon name="upload" className="size-3.5" />{b.logo ? 'Change' : 'Choose a picture'}</Button>
-            {b.logo && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(api.removeBrandLogo, 'Slipway’s logo is back')}>Remove</Button>}
+            {b.logo && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(api.removeBrandLogo, 'DokForge’s logo is back')}>Remove</Button>}
           </div>
         </Row>
         <Row title="Start everyone with your theme" about="The theme and accent you use now, for members who have not chosen theirs, and for the sign-in page.">
           <Switch aria-label="Start everyone with your theme" checked={shared} disabled={busy || (!shared && !mine.look && !mine.accent)}
-            onChange={(e) => void save(e.target.checked ? { look: mine.look ?? '', accent: mine.accent ?? '' } : { look: '', accent: '' }, e.target.checked ? 'New members start with your theme' : 'New members start with Slipway’s own look')} />
+            onChange={(e) => void save(e.target.checked ? { look: mine.look ?? '', accent: mine.accent ?? '' } : { look: '', accent: '' }, e.target.checked ? 'New members start with your theme' : 'New members start with DokForge’s own look')} />
         </Row>
       </div>
       {error && <div className="border-t border-line p-5"><ErrorNote>{error}</ErrorNote></div>}

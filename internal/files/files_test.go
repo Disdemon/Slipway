@@ -135,7 +135,7 @@ func try(t *testing.T, run Run, dir string) {
 	if c, err = Read(ctx, run, conf); err != nil || c.Text != "" || c.Size != 0 {
 		t.Errorf("empty: %+v, %v", c, err)
 	}
-	if left := sh("ls -A"); strings.Contains(left, ".slipway-") {
+	if left := sh("ls -A"); strings.Contains(left, ".dokforge-") {
 		t.Errorf("left behind: %s", left)
 	}
 	_, err = put(dir+"/nowhere/file", NewFile, "x")

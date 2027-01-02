@@ -6,14 +6,14 @@
 ## Context
 
 Servers pulled every image as anyone. An image that is private, on GitHub,
-Docker Hub, GitLab or a registry of one's own, could not run on Slipway, nor
-could a build start from one. Images Slipway builds were never affected: they
+Docker Hub, GitLab or a registry of one's own, could not run on DokForge, nor
+could a build start from one. Images DokForge builds were never affected: they
 come from the builder's own registry over the mesh (ADR-017).
 
 ## Decision
 
 **Saved once, for everybody.** An admin signs in to a registry in Settings →
-Registries, or with `slip registry login`. No service has a setting for it: a
+Registries, or with `dok registry login`. No service has a setting for it: a
 sign-in is used for every image its address covers. So a Compose file, a
 template, a cron job, a move or a deploy link needs nothing more either.
 
@@ -22,12 +22,12 @@ part of one (`ghcr.io/acme`). Of several that cover an image, the longest is
 used, so two accounts on one registry work side by side. Signing in again to
 the same address replaces the password.
 
-**Checked first.** Slipway signs in to the registry before it saves anything,
+**Checked first.** DokForge signs in to the registry before it saves anything,
 over https only. A refused password is not saved. A registry only the servers
 reach cannot be checked, and is saved only when asked to in so many words.
 
 **Sealed, and never shown again.** The password is sealed like the other
-secrets (ADR-027). The API, the audit log and the logs of slipd and the agents
+secrets (ADR-027). The API, the audit log and the logs of dokd and the agents
 name the address and the user, never the password.
 
 **Each server gets what it needs.** A server's desired state carries the
@@ -51,18 +51,18 @@ was a sign-in, whose, and where to save one. Registries do not tell a private
 image from one that does not exist, so it asks to check the name too.
 
 **Older agents** ignore the sign-ins and pull as anyone, as before. The
-dashboard and `slip registry` name the servers that have one.
+dashboard and `dok registry` name the servers that have one.
 
 ## Consequences
 
 - Whoever may deploy can run any image that a sign-in reaches, in any project,
   and read what is in it. The dashboard says so. Use an account that reads only
-  what Slipway should run.
+  what DokForge should run.
 - A server that runs builds can ask for every sign-in while it has a build.
 - An image that is already on a server starts there without a sign-in, as
   Docker does.
 - Registries whose passwords expire within hours do not work, such as Amazon
-  ECR, whose passwords last 12: Slipway says so rather than save one. Neither
+  ECR, whose passwords last 12: DokForge says so rather than save one. Neither
   do registries without https.
 - When a token expires nobody is warned. The next pull that needs it fails and
   says so.

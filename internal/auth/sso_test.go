@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
 )
 
 // fakeIdP stands in for an OpenID Connect provider and for GitHub: it
@@ -158,7 +158,7 @@ func (f *fakeIdP) visit(authURL string, c idpCode) (code, state, nonce string) {
 	return code, q.Get("state"), q.Get("nonce")
 }
 
-const testBase = "https://slip.example.com"
+const testBase = "https://dok.example.com"
 
 func TestSSO(t *testing.T) {
 	ctx := context.Background()
@@ -205,14 +205,14 @@ func TestSSO(t *testing.T) {
 	if _, err := s.SaveSSOProvider(ctx, dev, state.SSOProvider{ID: state.SSOGoogle, ClientID: "x", ClientSecret: "shh"}, testBase); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("a Developer set up SSO: %v", err)
 	}
-	v, err := s.SaveSSOProvider(ctx, owner, state.SSOProvider{ID: state.SSOOIDC, Name: "Authentik", ClientID: "slipway", ClientSecret: "shh",
+	v, err := s.SaveSSOProvider(ctx, owner, state.SSOProvider{ID: state.SSOOIDC, Name: "Authentik", ClientID: "dokforge", ClientSecret: "shh",
 		Issuer: idp.srv.URL + "/", JoinDomains: []string{"@Example.org", "example.org"}, JoinProjects: []string{"shop", " shop"}}, testBase)
 	if err != nil || v.HasSecret != true || v.ClientSecret != "" || v.CallbackURL != testBase+"/api/v1/auth/sso/oidc/callback" ||
 		v.Issuer != idp.srv.URL || len(v.JoinDomains) != 1 || v.JoinRole != state.RoleViewer {
 		t.Fatalf("save oidc: %+v %v", v, err)
 	}
 	// Saving again without the secret keeps it.
-	if _, err := s.SaveSSOProvider(ctx, owner, state.SSOProvider{ID: state.SSOOIDC, Name: "Authentik", ClientID: "slipway",
+	if _, err := s.SaveSSOProvider(ctx, owner, state.SSOProvider{ID: state.SSOOIDC, Name: "Authentik", ClientID: "dokforge",
 		Issuer: idp.srv.URL, JoinDomains: []string{"example.org"}, JoinProjects: []string{"shop"}}, testBase); err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestSSO(t *testing.T) {
 		t.Fatalf("password sign-in while SSO is required: %v", err)
 	}
 	if _, err := s.TokenForPassword(ctx, "dev@example.com", "temporary one 1", "", "cli", c); !errors.Is(err, ErrSSORequired) {
-		t.Fatalf("slip login while SSO is required: %v", err)
+		t.Fatalf("dok login while SSO is required: %v", err)
 	}
 	if _, err := s.Login(ctx, "owner@example.com", pw, "", c); err != nil {
 		t.Fatalf("the owner's password: %v", err)
@@ -383,7 +383,7 @@ func TestSSO(t *testing.T) {
 	}
 	// A new issuer unlinks the accounts at the old one.
 	idp2 := newFakeIdP(t)
-	p2 := state.SSOProvider{ID: state.SSOOIDC, ClientID: "slipway", Issuer: idp2.srv.URL}
+	p2 := state.SSOProvider{ID: state.SSOOIDC, ClientID: "dokforge", Issuer: idp2.srv.URL}
 	if _, err := s.SaveSSOProvider(ctx, owner, p2, testBase); !errors.Is(err, state.ErrInvalid) || !strings.Contains(err.Error(), "secret again") {
 		t.Fatalf("the old issuer's secret went to the new one: %v", err)
 	}

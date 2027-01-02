@@ -14,8 +14,8 @@ import (
 	"github.com/BurntSushi/toml"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/catalogue/internal/convert"
-	"github.com/Disdemon/Slipway/internal/compose"
+	"github.com/Disdemon/DokForge/catalogue/internal/convert"
+	"github.com/Disdemon/DokForge/internal/compose"
 )
 
 // blueprint is one of Dokploy's templates: a Compose file, and a
@@ -157,7 +157,7 @@ type reader struct {
 	inputs  []convert.Input
 }
 
-// helpers are the values Dokploy makes that Slipway can too.
+// helpers are the values Dokploy makes that DokForge can too.
 var helpers = []string{"domain", "password", "base64", "hash", "email", "username"}
 
 var refRe = regexp.MustCompile(`\$\{([a-zA-Z_][a-zA-Z0-9_]*)(?::([^}]*))?\}`)
@@ -213,7 +213,7 @@ func (r *reader) fill(key, text string, strict bool) (string, error) {
 		case "hash":
 			n := length(8)
 			if n%2 != 0 {
-				return fail("makes a key of %d hex digits, and Slipway makes them in twos", n)
+				return fail("makes a key of %d hex digits, and DokForge makes them in twos", n)
 			}
 			return secret("hex:" + strconv.Itoa(n/2))
 		case "email":
@@ -232,7 +232,7 @@ func (r *reader) fill(key, text string, strict bool) (string, error) {
 			}
 			return secret(spec)
 		case "timestamp", "timestamps", "timestampms", "randomPort":
-			return fail("needs a %s, which Slipway does not make", name)
+			return fail("needs a %s, which DokForge does not make", name)
 		}
 		if strict {
 			return fail("uses ${%s}, which it does not say the value of", name)
@@ -245,7 +245,7 @@ func (r *reader) fill(key, text string, strict bool) (string, error) {
 var timeRe = regexp.MustCompile(`\$\{timestamps?(ms)?(:[^}]*)?\}`)
 
 // signed says how a token is made from ${jwt:KEY:CLAIMS}, the names of two
-// variables. Slipway sets when it was made and ends itself.
+// variables. DokForge sets when it was made and ends itself.
 func (r *reader) signed(arg string) (string, error) {
 	keyName, claimsName, _ := strings.Cut(arg, ":")
 	if r.b.Variables[keyName] == "" || r.b.Variables[claimsName] == "" {
@@ -258,7 +258,7 @@ func (r *reader) signed(arg string) (string, error) {
 	m := genRe.FindStringSubmatch(key)
 	var claims map[string]any
 	if err := json.Unmarshal([]byte(timeRe.ReplaceAllString(r.b.Variables[claimsName], "0")), &claims); err != nil || m == nil {
-		return "", errors.New("needs a jwt that Slipway cannot make")
+		return "", errors.New("needs a jwt that DokForge cannot make")
 	}
 	delete(claims, "iat")
 	delete(claims, "exp")
@@ -293,7 +293,7 @@ func sentinelName(key string) string {
 var (
 	domainRe = convert.Sentinel(`DOMAIN_[A-Z0-9_]+?`)
 	// Dokploy serves an app without TLS until told otherwise, so its files
-	// say http; Slipway always has a certificate.
+	// say http; DokForge always has a certificate.
 	plainRe    = regexp.MustCompile(`\b(http|ws)://((?:[a-z0-9-]+\.)*` + domainRe + `)`)
 	withPortRe = regexp.MustCompile(domainRe + `:[0-9]`)
 	hostRe     = regexp.MustCompile(`^((?:[a-z0-9-]+\.)*)` + convert.Sentinel(`DOMAIN_([A-Z0-9_]+?)`) + `$`)
@@ -301,7 +301,7 @@ var (
 
 func secure(s string) string { return plainRe.ReplaceAllString(s, "${1}s://${2}") }
 
-// convert turns the blueprint into a Slipway template.
+// convert turns the blueprint into a DokForge template.
 func (b *blueprint) convert(name string, pin func(string) (string, error)) (convert.Converted, error) {
 	none := convert.Converted{}
 	name = compose.ServiceName(name)
@@ -340,7 +340,7 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 			return none, err
 		}
 		if w.Inside != "" && w.Inside != "/" {
-			return none, fmt.Errorf("answers a path of its domain under another one (%s), which Slipway domains do not", w.Inside)
+			return none, fmt.Errorf("answers a path of its domain under another one (%s), which DokForge domains do not", w.Inside)
 		}
 		if host == "" {
 			if host, err = r.fill(w.Service+"_domain", "${domain}", true); err != nil {
@@ -349,7 +349,7 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 		}
 		m := hostRe.FindStringSubmatch(host)
 		if m == nil {
-			return none, fmt.Errorf("its web address %q is not one Slipway can ask for", w.Host)
+			return none, fmt.Errorf("its web address %q is not one DokForge can ask for", w.Host)
 		}
 		port, err := strconv.Atoi(fmt.Sprint(w.Port))
 		if err != nil || port < 1 || port > 65535 {
@@ -409,7 +409,7 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 			v := p.Spec.Env[k]
 			p.Spec.Env[k] = secure(v)
 			if withPortRe.MatchString(v) {
-				return none, fmt.Errorf("%s: %s is its web address with a port, and Slipway serves it at 443 only", p.From, k)
+				return none, fmt.Errorf("%s: %s is its web address with a port, and DokForge serves it at 443 only", p.From, k)
 			}
 		}
 	}
@@ -432,7 +432,7 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 	})
 }
 
-// Keys that change nothing about how the app runs here: Slipway has its own
+// Keys that change nothing about how the app runs here: DokForge has its own
 // networks, names and log limits, and starts and stops containers itself.
 var dropped = []string{"expose", "networks", "container_name", "labels", "logging", "stop_grace_period", "stop_signal", "init", "hostname",
 	"tmpfs", "ulimits", "platform", "pull_policy", "stdin_open", "tty", "oom_score_adj",

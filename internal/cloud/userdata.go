@@ -6,7 +6,7 @@ import (
 )
 
 // UserData is the cloud-init script a new server boots with: it runs the
-// installer in join mode, which installs Docker and slip-agent and joins the
+// installer in join mode, which installs Docker and dok-agent and joins the
 // server with a one-use token. installCommand is the command a join token's
 // IssuedToken gives, such as
 // "curl -fsSL https://…/install.sh | sudo sh -s -- join --server … --token …".
@@ -15,11 +15,11 @@ func UserData(installCommand string) string {
 	// installed).
 	cmd := strings.Replace(installCommand, "| sudo sh", "| sh", 1)
 	return fmt.Sprintf(`#!/bin/sh
-# Written by Slipway: install slip-agent and join this server.
+# Written by DokForge: install dok-agent and join this server.
 set -e
 for i in 1 2 3 4 5; do
   if %s; then exit 0; fi
-  echo "slipway: install failed, retrying in 20s" >&2
+  echo "dokforge: install failed, retrying in 20s" >&2
   sleep 20
 done
 exit 1

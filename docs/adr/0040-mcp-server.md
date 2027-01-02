@@ -6,7 +6,7 @@
 
 The spec (§06) asks for an MCP server: "deploy and inspect from Claude
 Code, Cursor or any agent". Developers already ask agents to ship and debug
-their code. Without an MCP server, an agent has to shell out to `slip`, or
+their code. Without an MCP server, an agent has to shell out to `dok`, or
 be told what is on the platform.
 
 - **Railway** and **Vercel** ship MCP servers. They act with the user's
@@ -15,23 +15,23 @@ be told what is on the platform.
 
 An agent with the user's full rights can do anything the user can, at the
 agent's speed. ADR-039 already answers "what may an AI do without
-asking?" for Slipway's own AI. Agents should get the same answer, not a
+asking?" for DokForge's own AI. Agents should get the same answer, not a
 second one.
 
 ## Decision
 
 **Two transports, one set of tools.**
-- `slip mcp` serves MCP over stdio, for an agent on the user's computer:
-  `claude mcp add slipway -- slip mcp`. It acts with the CLI's sign-in, or
-  with `$SLIP_TOKEN`.
-- slipd serves the same tools at `/mcp` over Streamable HTTP, for agents
+- `dok mcp` serves MCP over stdio, for an agent on the user's computer:
+  `claude mcp add dokforge -- dok mcp`. It acts with the CLI's sign-in, or
+  with `$DOK_TOKEN`.
+- dokd serves the same tools at `/mcp` over Streamable HTTP, for agents
   elsewhere. Each request carries an API token as `Authorization: Bearer`,
   and a request without one gets 401. Sessions are stateless: each request
   builds the tools for its token. Signing in to claude.ai connectors with
   OAuth is left for later.
 
-**Tools call the public API.** Every tool is a call to Slipway's own REST
-API with the agent's token. `slip mcp` sends it over HTTP. `/mcp` hands it
+**Tools call the public API.** Every tool is a call to DokForge's own REST
+API with the agent's token. `dok mcp` sends it over HTTP. `/mcp` hands it
 to the API handler in the same process, with the caller's address. So
 everything that guards the API also guards the tools:
 - the member's role and project limits (ADR-031);
@@ -77,17 +77,17 @@ several changes waiting.
 `deploy_image` is new, and offered to agents only, not to the diagnosis
 model. It swaps the image of a service that runs one. Its undo rolls back
 to the deploy before it. Services built from git deploy by pushing, and
-databases and Compose services keep the image Slipway or the stack gives
+databases and Compose services keep the image DokForge or the stack gives
 them.
 
 The tool's answer says where the plan stands. When it waits, the answer
 tells the agent to ask the user to approve it on the dashboard's Approvals
-page or with `slip ai approve`, and not to approve it itself. `get_plan`
+page or with `dok ai approve`, and not to approve it itself. `get_plan`
 lets the agent check back later.
 
 **An agent cannot approve its own plan.** The plan records the API token
 that proposed it, and an approval sent with that same token is refused with
-403. A person approves from the dashboard, or from their own `slip login`.
+403. A person approves from the dashboard, or from their own `dok login`.
 
 The other changes act directly, within the member's role:
 - `diagnose` only reads, and its plan goes through the policies.
@@ -107,12 +107,12 @@ existing check applies unchanged. A scoped token cannot widen itself:
 - tokens it creates inherit its scope and expiry;
 - it can revoke only itself.
 
-The scope is set with `slip tokens create --read-only --project P
+The scope is set with `dok tokens create --read-only --project P
 --expires 30d`, or in Settings → API tokens.
 
 ## Consequences
 
-- Any MCP client can use Slipway with no extra service: Claude Code,
+- Any MCP client can use DokForge with no extra service: Claude Code,
   Cursor, Claude Desktop, VS Code, or the Agent SDK.
 - Production changes from agents wait for a person by default. Teams that
   trust an agent can widen this with a policy, and narrow it with a scoped
@@ -122,5 +122,5 @@ The scope is set with `slip tokens create --read-only --project P
 - Stateless sessions mean no server-to-client requests (sampling,
   elicitation). None of the tools needs them.
 - OAuth sign-in for remote connectors (claude.ai "Add custom connector")
-  needs an authorization server in slipd. It is a later step; until then,
+  needs an authorization server in dokd. It is a later step; until then,
   remote clients send a bearer token.

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) SetCIGate(_ context.Context, _, _, name string, wait bool, timeout, minWait time.Duration) (controlplane.ServiceView, error) {

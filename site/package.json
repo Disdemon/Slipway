@@ -1,5 +1,5 @@
 {
-  "name": "@slipway/site",
+  "name": "@dokforge/site",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.10.0",

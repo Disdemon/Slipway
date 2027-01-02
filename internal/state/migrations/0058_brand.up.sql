@@ -2,7 +2,7 @@
 -- with (ADR-096).
 CREATE TABLE brand (
     singleton  boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-    -- Empty is Slipway's own.
+    -- Empty is DokForge's own.
     name       text NOT NULL DEFAULT '',
     look       text NOT NULL DEFAULT '',
     accent     text NOT NULL DEFAULT '',

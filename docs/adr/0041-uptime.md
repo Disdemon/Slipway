@@ -5,7 +5,7 @@
 ## Context
 
 The spec lists "uptime checks run from outside; public status pages" for v1
-observability. Slipway already watches containers from the inside (ADR-014).
+observability. DokForge already watches containers from the inside (ADR-014).
 A service can be running and healthy while its users can't reach it:
 - DNS points elsewhere;
 - the certificate expired;
@@ -29,8 +29,8 @@ keeping it in step as domains change.
 - On a one-server install, that server checks its own domains. It says so
   ("serves it") in the check's detail.
 - A **probe** runs every check from a machine outside the cluster:
-  `slip probe`, or the `ghcr.io/disdemon/slip-probe` image.
-  - It authenticates with its own token (`slpp_…`, stored as a SHA-256
+  `dok probe`, or the `ghcr.io/disdemon/dok-probe` image.
+  - It authenticates with its own token (`dokp_…`, stored as a SHA-256
     hash), not an API token.
   - It calls `POST /api/v1/uptime/probe` every 15 seconds. The call sends
     the results so far, and the answer lists the checks to run.
@@ -49,7 +49,7 @@ keeping it in step as domains change.
   turn it off. They can't point it at another host, and it goes when the
   domain goes.
 - People add their own checks: HTTP, keyword (the page contains a text)
-  and TCP, including addresses Slipway doesn't host.
+  and TCP, including addresses DokForge doesn't host.
 - Checks run every minute by default, from 30 seconds to an hour.
 - Targets must be public. A check refuses loopback, private, link-local and
   CGNAT addresses, both when it is saved and when it connects, after DNS.
@@ -59,7 +59,7 @@ keeping it in step as domains change.
 - A place is *failing* a check when its last two runs failed.
 - A check is down when more than half of the places that ran it recently
   are failing. With two places, both must fail; with one, that one.
-- slipd decides this every 30 seconds. Each decision adds the time since
+- dokd decides this every 30 seconds. Each decision adds the time since
   the last one to the day's up or down seconds.
 - Raw results are kept 7 days. The days are kept 90.
 
@@ -70,8 +70,8 @@ keeping it in step as domains change.
   AI investigation (ADR-039).
 - A second rule, **Certificate expiring** (`cert_expiring`), fires 14 days
   before a certificate expires.
-- Slipway opens an incident ("<name> is down", investigating). When the
-  check recovers, Slipway resolves it with "Recovered after …".
+- DokForge opens an incident ("<name> is down", investigating). When the
+  check recovers, DokForge resolves it with "Recovered after …".
 - Admins can post updates to it, and write incidents of their own, such as
   maintenance, on a status page.
 
@@ -81,18 +81,18 @@ keeping it in step as domains change.
   - an optional own domain;
   - a logo, an accent colour, and groups of checks, which the page names
     its own way.
-- slipd renders a page as plain HTML with no script. It refreshes every
+- dokd renders a page as plain HTML with no script. It refreshes every
   minute and has a JSON copy at `status.json`.
 - A page shows:
   - each component's status;
   - 90 daily bars and its uptime;
   - open incidents, and those of the last 14 days.
-- A page never shows a check's target or errors. Updates Slipway wrote
+- A page never shows a check's target or errors. Updates DokForge wrote
   are reworded for the public.
 - A page's own domain is sent to every server in the desired state
-  (`status_domains`). The server that runs the dashboard routes it to slipd,
+  (`status_domains`). The server that runs the dashboard routes it to dokd,
   and Caddy gets its certificate.
-- slipd answers on a page's domain with only that page and its JSON. The
+- dokd answers on a page's domain with only that page and its JSON. The
   dashboard, the API and `/mcp` are not found there.
 - A page's domain can't be a service's domain or the dashboard's, and the
   other way round.
@@ -112,7 +112,7 @@ keeping it in step as domains change.
   network failing. The dashboard explains that a probe closes the gap.
 - Probes hold a token that only reports results and receives check targets.
   A stolen probe token can't read or change anything else.
-- slipd answers status pages itself. A page goes down with slipd: run
-  slipd's server apart from the apps, or point a probe at the page.
-- Slipway doesn't page anyone on call. Alerts go to the existing
+- dokd answers status pages itself. A page goes down with dokd: run
+  dokd's server apart from the apps, or point a probe at the page.
+- DokForge doesn't page anyone on call. Alerts go to the existing
   channels.

@@ -16,40 +16,40 @@ type engine struct {
 
 // mysqlClient writes a client options file, so the root password is not on
 // a command line.
-const mysqlClient = `umask 077; printf '[client]\nuser=root\npassword=%s\n' "$MYSQL_ROOT_PASSWORD" > /tmp/slipway.cnf; `
+const mysqlClient = `umask 077; printf '[client]\nuser=root\npassword=%s\n' "$MYSQL_ROOT_PASSWORD" > /tmp/dokforge.cnf; `
 
 // mariadbClient is mysqlClient for MariaDB's variables.
-const mariadbClient = `umask 077; printf '[client]\nuser=root\npassword=%s\n' "$MARIADB_ROOT_PASSWORD" > /tmp/slipway.cnf; `
+const mariadbClient = `umask 077; printf '[client]\nuser=root\npassword=%s\n' "$MARIADB_ROOT_PASSWORD" > /tmp/dokforge.cnf; `
 
 // mongoClient writes the root password to a config file the MongoDB tools
 // read, so it is not on a command line.
-const mongoClient = `umask 077; printf 'password: "%s"\n' "$MONGO_INITDB_ROOT_PASSWORD" > /tmp/slipway-mongo.yaml; `
+const mongoClient = `umask 077; printf 'password: "%s"\n' "$MONGO_INITDB_ROOT_PASSWORD" > /tmp/dokforge-mongo.yaml; `
 
 // mongoAuth are the MongoDB tools' options to sign in as the root user.
-const mongoAuth = `--config=/tmp/slipway-mongo.yaml --username="$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase=admin`
+const mongoAuth = `--config=/tmp/dokforge-mongo.yaml --username="$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase=admin`
 
 var engines = map[string]engine{
 	"postgres": {
 		dump:       []string{"sh", "-c", `export PGPASSWORD="$POSTGRES_PASSWORD"; exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom`},
 		dumpName:   "pg_dump",
-		restoreDir: "/tmp", restoreFile: "slipway-restore.dump",
+		restoreDir: "/tmp", restoreFile: "dokforge-restore.dump",
 		restore:     []string{"sh", "-c", pgRestore + `one "$@"`},
 		restoreName: "pg_restore",
 	},
 	"mysql": {
 		dump:       []string{"sh", "-c", mysqlDump(mysqlClient, "mysqldump", "mysql")},
 		dumpName:   "mysqldump",
-		restoreDir: "/tmp", restoreFile: "slipway-restore.sql",
+		restoreDir: "/tmp", restoreFile: "dokforge-restore.sql",
 		restore: []string{"sh", "-c", mysqlClient +
-			`mysql --defaults-extra-file=/tmp/slipway.cnf < /tmp/slipway-restore.sql; s=$?; rm -f /tmp/slipway.cnf /tmp/slipway-restore.sql; exit $s`},
+			`mysql --defaults-extra-file=/tmp/dokforge.cnf < /tmp/dokforge-restore.sql; s=$?; rm -f /tmp/dokforge.cnf /tmp/dokforge-restore.sql; exit $s`},
 		restoreName: "mysql",
 	},
 	"mariadb": {
 		dump:       []string{"sh", "-c", mysqlDump(mariadbClient, "mariadb-dump", "mariadb")},
 		dumpName:   "mariadb-dump",
-		restoreDir: "/tmp", restoreFile: "slipway-restore.sql",
+		restoreDir: "/tmp", restoreFile: "dokforge-restore.sql",
 		restore: []string{"sh", "-c", mariadbClient +
-			`mariadb --defaults-extra-file=/tmp/slipway.cnf < /tmp/slipway-restore.sql; s=$?; rm -f /tmp/slipway.cnf /tmp/slipway-restore.sql; exit $s`},
+			`mariadb --defaults-extra-file=/tmp/dokforge.cnf < /tmp/dokforge-restore.sql; s=$?; rm -f /tmp/dokforge.cnf /tmp/dokforge-restore.sql; exit $s`},
 		restoreName: "mariadb",
 	},
 	// The archive holds every database but local. A restore drops and loads
@@ -57,24 +57,24 @@ var engines = map[string]engine{
 	// settings as they are, so the database keeps its own credentials.
 	"mongodb": {
 		dump: []string{"sh", "-c", mongoClient +
-			`mongodump ` + mongoAuth + ` --quiet --archive; s=$?; rm -f /tmp/slipway-mongo.yaml; exit $s`},
+			`mongodump ` + mongoAuth + ` --quiet --archive; s=$?; rm -f /tmp/dokforge-mongo.yaml; exit $s`},
 		dumpName:   "mongodump",
-		restoreDir: "/tmp", restoreFile: "slipway-restore.archive",
+		restoreDir: "/tmp", restoreFile: "dokforge-restore.archive",
 		restore: []string{"sh", "-c", mongoClient +
-			`mongorestore ` + mongoAuth + ` --quiet --drop --nsExclude='admin.*' --nsExclude='config.*' --archive=/tmp/slipway-restore.archive; s=$?; rm -f /tmp/slipway-mongo.yaml /tmp/slipway-restore.archive; exit $s`},
+			`mongorestore ` + mongoAuth + ` --quiet --drop --nsExclude='admin.*' --nsExclude='config.*' --archive=/tmp/dokforge-restore.archive; s=$?; rm -f /tmp/dokforge-mongo.yaml /tmp/dokforge-restore.archive; exit $s`},
 		restoreName: "mongorestore",
 	},
 	"redis": {
-		dump:       []string{"sh", "-c", `f=/tmp/slipway-backup.rdb; REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --rdb "$f" >&2 || exit 1; cat "$f"; s=$?; rm -f "$f"; exit $s`},
+		dump:       []string{"sh", "-c", `f=/tmp/dokforge-backup.rdb; REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --rdb "$f" >&2 || exit 1; cat "$f"; s=$?; rm -f "$f"; exit $s`},
 		dumpName:   "redis-cli",
-		restoreDir: "/data", restoreFile: "slipway-restore.rdb",
-		// The container's command loads slipway-restore.rdb when it starts;
+		restoreDir: "/data", restoreFile: "dokforge-restore.rdb",
+		// The container's command loads dokforge-restore.rdb when it starts;
 		// see the redis engine in internal/state/databases.go.
 	},
 }
 
 // Commands are how an engine's database is dumped and loaded in its
-// container, for scripts that run without Slipway, such as slip eject's.
+// container, for scripts that run without DokForge, such as dok eject's.
 type Commands struct {
 	// Dump writes a dump of every database to stdout.
 	Dump []string

@@ -1,8 +1,8 @@
 // Command import-coolify converts Coolify's Compose templates
 // (https://github.com/coollabsio/coolify/tree/main/templates/compose,
-// Apache-2.0) into Slipway community templates: a template.toml and a
-// slipway.toml per app, in catalogue/templates. Each one it writes loads
-// as Slipway checks every template; the rest are listed in a report with
+// Apache-2.0) into DokForge community templates: a template.toml and a
+// dokforge.toml per app, in catalogue/templates. Each one it writes loads
+// as DokForge checks every template; the rest are listed in a report with
 // the reason. See docs/adr/0038-community-templates.md.
 //
 //	go run ./catalogue/cmd/import-coolify -from ../coolify/templates/compose -out catalogue/templates
@@ -24,10 +24,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/catalogue/internal/convert"
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/catalogue/internal/convert"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // Source is the credit every converted template carries.
@@ -83,7 +83,7 @@ func main() {
 			err = errors.New("the template from Dokploy's catalogue is the more complete one")
 		}
 		if err == nil && slices.ContainsFunc(verified, func(t templates.Template) bool { return t.Name == files.Name }) {
-			err = errors.New("Slipway has a verified template of it")
+			err = errors.New("DokForge has a verified template of it")
 		}
 		if err != nil {
 			skipped = append(skipped, fmt.Sprintf("- %s: %v", name, err))
@@ -93,7 +93,7 @@ func main() {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			fail(err)
 		}
-		files.Files["slipway.toml"] = newer.Lay(files.Name, files.Files["slipway.toml"])
+		files.Files["dokforge.toml"] = newer.Lay(files.Name, files.Files["dokforge.toml"])
 		for f, content := range files.Files {
 			if err := os.WriteFile(filepath.Join(dir, f), []byte(content), 0o644); err != nil {
 				fail(err)
@@ -202,7 +202,7 @@ var (
 	defaultRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*):?-([^}$]*)\}`)
 )
 
-// Convert turns one Coolify template into a Slipway one. pin gives an image
+// Convert turns one Coolify template into a DokForge one. pin gives an image
 // that names no version the one to run.
 func Convert(file string, src []byte, pin func(string) (string, error)) (convert.Converted, error) {
 	h := readHeader(src)
@@ -232,7 +232,7 @@ func Convert(file string, src []byte, pin func(string) (string, error)) (convert
 		return convert.Converted{}, err
 	}
 	if len(decls) == 0 {
-		return convert.Converted{}, errors.New("has no web address (SERVICE_URL_...): Slipway templates answer at a domain")
+		return convert.Converted{}, errors.New("has no web address (SERVICE_URL_...): DokForge templates answer at a domain")
 	}
 	text, err := yaml.Marshal(doc.Content[0])
 	if err != nil {
@@ -271,7 +271,7 @@ func Convert(file string, src []byte, pin func(string) (string, error)) (convert
 func valueOf(name string) (convert.Kind, string, error) {
 	m := magicRe.FindStringSubmatch(name)
 	if m == nil {
-		return 0, "", fmt.Errorf("uses %s, which Slipway does not make", name)
+		return 0, "", fmt.Errorf("uses %s, which DokForge does not make", name)
 	}
 	kind, id := m[1], m[2]
 	switch kind {

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // restarted is a new agent on the same server: it knows only what Docker and
@@ -61,7 +61,7 @@ func unhealthy(ProbeTarget) error { return errors.New("GET /up answered 503") }
 
 func TestRestartedAgentFinishesTheHealthCheck(t *testing.T) {
 	h, spec := interrupted(t, nil)
-	old := "slipway-web-" + web("nginx:1.26").Hash()[:8]
+	old := "dokforge-web-" + web("nginx:1.26").Hash()[:8]
 	tries := 0
 	h.probe = func(ProbeTarget) error {
 		if s := h.w.Serving("web"); s != old {
@@ -141,7 +141,7 @@ func TestAgentKilledBeforeTheNewContainerRan(t *testing.T) {
 		if err := h.pass(t); err != nil {
 			t.Fatal(err)
 		}
-		want = append(want, "start c01", "stop c01", "create c03 slipway-web-"+spec.Hash()[:8], "start c03", "remove c01")
+		want = append(want, "start c01", "stop c01", "create c03 dokforge-web-"+spec.Hash()[:8], "start c03", "remove c01")
 		assertCalls(t, h.rt.takeCalls(), want...)
 	}
 }
@@ -156,7 +156,7 @@ func TestNewerVersionReplacesAnUnfinishedDeploy(t *testing.T) {
 	}
 	// Back to the version that was checked, not to the one that never was.
 	assertCalls(t, h.rt.takeCalls(), "stop c02", "remove c02", "start c01",
-		"stop c01", "create c03 slipway-web-"+spec.Hash()[:8], "start c03", "remove c03", "start c01")
+		"stop c01", "create c03 dokforge-web-"+spec.Hash()[:8], "start c03", "remove c03", "start c01")
 	if st := h.status.GetWorkloads()[0]; st.GetContainerId() != "c01" || st.GetFailedDeploy() != 3 {
 		t.Fatalf("status = %v", st)
 	}

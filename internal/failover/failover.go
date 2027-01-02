@@ -16,7 +16,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const (
@@ -27,16 +27,16 @@ const (
 	// StatusPort is where Patroni says how its copy does.
 	StatusPort = 8008
 	// Role is the database role a copy follows the main one as.
-	Role = "slipway_copies"
+	Role = "dokforge_copies"
 
-	imageRepository = "slipway/postgres-failover"
+	imageRepository = "dokforge/postgres-failover"
 	// recipeVersion is raised when recipe.sh changes what is in the image.
 	recipeVersion = 1
 
 	postgresPort   = 5432
 	keeperPort     = 2379
 	keeperPeerPort = 2380
-	keeperData     = "/var/lib/slipway-keeper"
+	keeperData     = "/var/lib/dokforge-keeper"
 	proxyConfig    = "/usr/local/etc/haproxy/haproxy.cfg"
 	// startTimeout is how long, in seconds, a container of these has to
 	// start: a copy waits for the keepers, and they for each other.
@@ -95,7 +95,7 @@ type Cluster struct {
 	Image, KeeperImage string
 	// Copies are the numbers of the copies the proxies know.
 	Copies []int
-	// ReplicationPassword is Role's, and StatusPassword lets Slipway give
+	// ReplicationPassword is Role's, and StatusPassword lets DokForge give
 	// Patroni orders.
 	ReplicationPassword, StatusPassword string
 }
@@ -125,7 +125,7 @@ func ProxyWorkload(workload string) string { return workload + "-proxy" }
 func (c Cluster) host(name string) string { return name + "." + c.Domain }
 
 // scope is where the cluster's keys are in etcd.
-func (c Cluster) scope() string { return "/slipway/" + c.Workload }
+func (c Cluster) scope() string { return "/dokforge/" + c.Workload }
 
 func (c Cluster) keeperURLs(port int, scheme string) []string {
 	out := make([]string, 0, Keepers)
@@ -148,13 +148,13 @@ func (c Cluster) Copy(w workload.Spec, n int) (workload.Spec, error) {
 	follow := map[string]any{"username": Role, "password": c.ReplicationPassword}
 	dataDir := DataDir(w)
 	patroni := map[string]any{
-		"namespace": "/slipway/",
+		"namespace": "/dokforge/",
 		"scope":     c.Workload,
 		"name":      name,
 		"restapi": map[string]any{
 			"listen":          fmt.Sprintf("0.0.0.0:%d", StatusPort),
 			"connect_address": fmt.Sprintf("%s:%d", c.host(name), StatusPort),
-			"authentication":  map[string]any{"username": "slipway", "password": c.StatusPassword},
+			"authentication":  map[string]any{"username": "dokforge", "password": c.StatusPassword},
 		},
 		"etcd3": map[string]any{"hosts": c.keeperURLs(keeperPort, "")},
 		// There is no "bootstrap" section, and must never be one: with it,
@@ -163,7 +163,7 @@ func (c Cluster) Copy(w workload.Spec, n int) (workload.Spec, error) {
 			"listen":               fmt.Sprintf("*:%d", postgresPort),
 			"connect_address":      fmt.Sprintf("%s:%d", c.host(name), postgresPort),
 			"data_dir":             dataDir,
-			"pgpass":               "/run/slipway/pgpass",
+			"pgpass":               "/run/dokforge/pgpass",
 			"use_unix_socket":      true,
 			"use_unix_socket_repl": true,
 			"authentication": map[string]any{
@@ -202,10 +202,10 @@ func (c Cluster) Copy(w workload.Spec, n int) (workload.Spec, error) {
 		w.Env = map[string]string{}
 	}
 	w.Env["PGDATA"] = dataDir
-	w.Env["SLIPWAY_PATRONI"] = string(conf)
-	w.Env["SLIPWAY_SHARED"] = string(shared)
-	w.Env["SLIPWAY_SCOPE"] = c.scope()
-	w.Env["SLIPWAY_KEEPERS"] = strings.Join(c.keeperURLs(keeperPort, "http://"), ",")
+	w.Env["DOKFORGE_PATRONI"] = string(conf)
+	w.Env["DOKFORGE_SHARED"] = string(shared)
+	w.Env["DOKFORGE_SCOPE"] = c.scope()
+	w.Env["DOKFORGE_KEEPERS"] = strings.Join(c.keeperURLs(keeperPort, "http://"), ",")
 	w.Image, w.Digest = c.Image, ""
 	w.Entrypoint, w.Command = []string{"bash", "-c", copyScript}, nil
 	// That Patroni runs, not that Postgres answers: making the second copy
@@ -288,7 +288,7 @@ listen postgres
 	const variable = "HAPROXY_CONFIG"
 	env := map[string]string{variable: b.String()}
 	if waiting {
-		env["SLIPWAY_WAITING"] = "1"
+		env["DOKFORGE_WAITING"] = "1"
 	}
 	return workload.Spec{
 		Name: ProxyWorkload(c.Workload), Image: ProxyImage,
@@ -305,7 +305,7 @@ func Off(w workload.Spec) workload.Spec {
 	if len(w.Command) == 0 {
 		w.Command = []string{"postgres"}
 	}
-	w.Entrypoint = []string{"bash", "-c", offScript, "slipway"}
+	w.Entrypoint = []string{"bash", "-c", offScript, "dokforge"}
 	return w
 }
 
@@ -400,7 +400,7 @@ var Prepare = []string{"bash", "-c", `exec psql -X -q -v ON_ERROR_STOP=1 -U "${P
 // copy from the main one again.
 var KeepersReady = []string{"bash", "-c", `etcdctl --endpoints="$KEEPER_CLIENT,$KEEPER_OTHERS" --dial-timeout=3s --command-timeout=5s endpoint health 2>&1`}
 
-const ctl = "exec gosu postgres patronictl -c /run/slipway/patroni.json "
+const ctl = "exec gosu postgres patronictl -c /run/dokforge/patroni.json "
 
 // Switch is an order; see KeepersReady.
 func Switch(from, to string) []string {

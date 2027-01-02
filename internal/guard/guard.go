@@ -1,4 +1,4 @@
-// Package guard keeps memory back for the system and Slipway: every app and
+// Package guard keeps memory back for the system and DokForge: every app and
 // database on a server runs in one systemd slice, which may not use all of
 // the server's memory. See docs/adr/0057-protecting-the-server.md.
 package guard
@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 // Slice is the systemd slice apps run in.
-const Slice = "slipway.slice"
+const Slice = "dokforge.slice"
 
 const mib = 1 << 20
 
@@ -31,7 +31,7 @@ func Usable(total int64) int64 { return max(total-Reserve(total), 0) }
 
 // LabelCeiling marks a container whose only memory limit is the ceiling, which
 // nobody set: it is not shown as the app's limit.
-const LabelCeiling = "slipway.memory-ceiling"
+const LabelCeiling = "dokforge.memory-ceiling"
 
 // Ceiling is how much of the memory for apps, usable, one app may use: a
 // sixteenth less, at most 1 GiB. An app at a limit of its own waits for
@@ -75,7 +75,7 @@ func (a *Apps) Ceiling(ctx context.Context) int64 {
 // Parent returns the cgroup parent for an app's container: the slice, with
 // its limit set, or "" where that cannot be done. Only Docker's systemd
 // driver on cgroup v2 can put containers in a slice; elsewhere apps run as
-// before, and the kernel still kills them before Slipway.
+// before, and the kernel still kills them before DokForge.
 func (a *Apps) Parent(ctx context.Context) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -9,7 +9,7 @@ import "net/http"
 func (s *server) setFailover(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		// Second is the ID or host name of the server for the second copy,
-		// and Third of the one that only votes. Slipway chooses what is left
+		// and Third of the one that only votes. DokForge chooses what is left
 		// out.
 		Second string `json:"second"`
 		Third  string `json:"third"`
@@ -46,9 +46,9 @@ func (s *server) switchFailover(w http.ResponseWriter, r *http.Request) {
 func (s *server) replaceFailover(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		// Lost is the ID or host name of the server whose part another one
-		// takes, or empty for one that was removed from Slipway.
+		// takes, or empty for one that was removed from DokForge.
 		Lost string `json:"lost"`
-		// To is the other one; Slipway chooses when it is left out.
+		// To is the other one; DokForge chooses when it is left out.
 		To string `json:"to"`
 	}
 	if !decodeStrict(w, r, &req, 1<<10) {

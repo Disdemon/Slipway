@@ -1,11 +1,11 @@
 name: Bug report
-description: Something in Slipway doesn't work as it should.
+description: Something in DokForge doesn't work as it should.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Never paste secrets, tokens, passwords or the master key. Logs from `journalctl -u slipd` or `slip logs` are welcome once checked for those.
+        Thanks for reporting. Never paste secrets, tokens, passwords or the master key. Logs from `journalctl -u dokd` or `dok logs` are welcome once checked for those.
         Found a security problem? Don't open an issue: use **Report a vulnerability** on the Security tab, so it can be fixed before it's public.
   - type: textarea
     id: what
@@ -19,13 +19,13 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. slip run --name web --image nginx:1.27 --domain web.example.com
+        1. dok run --name web --image nginx:1.27 --domain web.example.com
         2. …
   - type: input
     id: version
     attributes:
-      label: Slipway version
-      description: From `slip version`, or Settings → Slipway version in the dashboard.
+      label: DokForge version
+      description: From `dok version`, or Settings → DokForge version in the dashboard.
     validations:
       required: true
   - type: dropdown
@@ -33,7 +33,7 @@ body:
     attributes:
       label: Where
       multiple: true
-      options: [Dashboard, CLI (slip), Control plane (slipd), Agent (slip-agent), Install or upgrade, Docs or website]
+      options: [Dashboard, CLI (dok), Control plane (dokd), Agent (dok-agent), Install or upgrade, Docs or website]
   - type: input
     id: os
     attributes:

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/guard"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/guard"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Limits next to real use: what a service used and a limit to suggest from
@@ -16,7 +16,7 @@ import (
 
 const (
 	// usageMinutes is how much a service must have been measured before
-	// Slipway suggests a limit: most of a day, so a quiet night or an hour
+	// DokForge suggests a limit: most of a day, so a quiet night or an hour
 	// after a deploy does not decide it.
 	usageMinutes = 20 * 60
 	// limitStep is what a suggested limit is rounded up to.
@@ -77,7 +77,7 @@ func adviseMemory(u state.WorkloadUsage, limit int64) (int64, string) {
 	case u.Minutes == 0:
 		return 0, "Not measured yet: its server sends what it uses once a minute."
 	case u.Minutes < usageMinutes:
-		return 0, "Slipway suggests a memory limit once it has measured about a day."
+		return 0, "DokForge suggests a memory limit once it has measured about a day."
 	}
 	fits := (u.MemoryPeak*3/2 + limitStep - 1) / limitStep * limitStep
 	fits = max(fits, limitStep)

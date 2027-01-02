@@ -6,13 +6,13 @@
 
 The live demo ([ADR-093](0093-live-demo.md)) is opened screen by screen on every change,
 which finds pages that break. It said nothing about people who use a keyboard or a screen
-reader, and it only ever ran in Chromium. Nobody had tried Slipway in Firefox or Safari.
+reader, and it only ever ran in Chromium. Nobody had tried DokForge in Firefox or Safari.
 
 A first run of [axe](https://github.com/dequelabs/axe-core), a widely used accessibility
 checker, found 1,007 places on 89 screens, from about fifteen causes. The map's cards were
 buttons with buttons inside, filters had no names, rows of the audit log only answered to
 a mouse, and labels said something else than the text on screen. Every browser tab was
-called "Slipway", so three of them could not be told apart.
+called "DokForge", so three of them could not be told apart.
 
 ## Decision
 

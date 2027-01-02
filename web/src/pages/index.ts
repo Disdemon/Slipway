@@ -1,15 +1,6 @@
-import { lazy, type ComponentType } from 'react'
-import { needed } from '../needed'
+import { later as page } from '../later'
 
-// Each page is a file of its own, so that opening the dashboard does not wait
-// for all of them.
-const loads: (() => Promise<unknown>)[] = []
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function page<K extends string, C extends ComponentType<any>>(load: () => Promise<Record<K, C>>, name: K) {
-  loads.push(load)
-  return lazy(async () => ({ default: (await needed(load))[name] }))
-}
+// Each page is a file of its own.
 
 export const Home = page(() => import('./Home'), 'Home')
 export const ProjectPage = page(() => import('./Project'), 'ProjectPage')
@@ -30,11 +21,3 @@ export const Login = page(() => import('./SignIn'), 'Login')
 export const Setup = page(() => import('./SignIn'), 'Setup')
 export const PasswordGate = page(() => import('./Members'), 'PasswordGate')
 export const TwoFactorGate = page(() => import('./Members'), 'TwoFactorGate')
-
-// fetchPages gets the other pages once the open one is there, so that going
-// to them is instant. One that does not come is asked for again when it is
-// needed.
-export function fetchPages() {
-  const t = window.setTimeout(() => loads.forEach((load) => void load().catch(() => {})), 2500)
-  return () => window.clearTimeout(t)
-}

@@ -22,7 +22,7 @@ uploaded source can have them. A service changed to run an image keeps
 them, so that a build-only value does not start reaching its containers.
 
 A build variable's name is letters, digits and underscores, not starting
-with a digit. `SLIPWAY_*` names are Slipway's. `BUILDKIT_*` names change how
+with a digit. `DOKFORGE_*` names are DokForge's. `BUILDKIT_*` names change how
 BuildKit builds, and `GIT_AUTH_TOKEN` and `GIT_AUTH_HEADER` are its own
 secrets for fetching repositories.
 
@@ -44,7 +44,7 @@ those values to mask; the build is not given them by themselves.
 
 **Old agents.** A builder's agent from before build variables ignores them
 and builds without. Its report of success does not say the build had its
-variables, so slipd fails that build and deploys nothing.
+variables, so dokd fails that build and deploys nothing.
 
 **Cache.** BuildKit does not key its cache on a secret's value, so a step
 that read an old value would be reused. A Dockerfile build with secrets adds
@@ -65,12 +65,12 @@ the failure message.
 
 **A change to a build input rebuilds.** When a change alters what a
 service's builds get (a value, a name or a scope, directly or through a
-reference), Slipway builds again and deploys the result. It builds the
+reference), DokForge builds again and deploys the result. It builds the
 commit of the build under way, which was about to be deployed, or else of
 the image the service runs: a variable must not deploy a newer commit that
 failed, was canceled or was rolled back from. With no build under way, while
 the latest deploy is a rollback someone made it builds nothing and says so,
-in the answer to the change and the service's history. Slipway's own
+in the answer to the change and the service's history. DokForge's own
 rollback of a failed deploy does not count: the fix for what failed is often
 a variable, and the image it restored is the one that gets built. A change that also alters the containers' variables
 deploys at once with the current image, as before, and then builds. A
@@ -89,12 +89,12 @@ build variables, so the image holds the copy's values. A preview builds the
 services of the pull request's repository, and builds them again when their
 inputs change.
 
-**In files.** `slipway.toml` (ADR-020) lists names in `build_env` (build and
+**In files.** `dokforge.toml` (ADR-020) lists names in `build_env` (build and
 runtime) and `build_only`. With neither key, a service keeps its scopes;
 with either, the two replace them. A Compose file's (ADR-019) `build.args`
 become build variables, and its `build.secrets` whose top-level secret comes
 from `environment` become build-only secrets to set after the first apply.
-Secrets from files are warned about and not imported. `slip eject` writes
+Secrets from files are warned about and not imported. `dok eject` writes
 both back.
 
 ## Consequences
@@ -111,7 +111,7 @@ both back.
 - Values are masked as written. A build that prints one encoded, split or
   transformed shows it.
 - A build with variables on an agent that has not been upgraded fails.
-  Upgrades reach agents from slipd (ADR-029).
+  Upgrades reach agents from dokd (ADR-029).
 - A preview runs the base's image for a service it does not build, with the
   values that image was built with. A service left out by watch paths is built
   all the same if the preview's values differ (ADR-050).

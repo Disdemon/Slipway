@@ -13,19 +13,19 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestBuildKitAgainstRealDocker builds testdata/site from this repository,
 // at the commit under test, with a real BuildKit daemon, and checks that the
-// image lands in Docker. It runs when SLIPWAY_DOCKER_TESTS=1 and CI names the
-// repository and commit in SLIPWAY_BUILD_TEST_REPO and SLIPWAY_BUILD_TEST_COMMIT.
+// image lands in Docker. It runs when DOKFORGE_DOCKER_TESTS=1 and CI names the
+// repository and commit in DOKFORGE_BUILD_TEST_REPO and DOKFORGE_BUILD_TEST_COMMIT.
 func TestBuildKitAgainstRealDocker(t *testing.T) {
-	repo, commit := os.Getenv("SLIPWAY_BUILD_TEST_REPO"), os.Getenv("SLIPWAY_BUILD_TEST_COMMIT")
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" || repo == "" || commit == "" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1, SLIPWAY_BUILD_TEST_REPO and SLIPWAY_BUILD_TEST_COMMIT to build with real BuildKit")
+	repo, commit := os.Getenv("DOKFORGE_BUILD_TEST_REPO"), os.Getenv("DOKFORGE_BUILD_TEST_COMMIT")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" || repo == "" || commit == "" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1, DOKFORGE_BUILD_TEST_REPO and DOKFORGE_BUILD_TEST_COMMIT to build with real BuildKit")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -41,7 +41,7 @@ func TestBuildKitAgainstRealDocker(t *testing.T) {
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
 	nodeID := "test-" + suffix
-	name := "slipway-buildkit-test-" + suffix
+	name := "dokforge-buildkit-test-" + suffix
 	app := "default-site-" + suffix
 	image := workload.BuiltImage(app, 1, commit)
 	t.Cleanup(func() {

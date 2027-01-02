@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, type Build, type BuildSummary, type Deploy, type Service } from '../api'
+import { api, type Build, type BuildSummary, type Deploy, type GitConnection, type Service } from '../api'
+import { gitPages, wellKnown, type GitPages } from '../githost'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link } from '../router'
+import { BuildLog } from './BuildLog'
 import { securityPath } from './Holes'
-import { Button, ErrorNote, Icon, Pill, Status, Time, duration, shortCommit, type Tone } from '../ui'
+import { Button, CopyButton, ErrorNote, Icon, Pill, Status, Time, duration, shortCommit, type Tone } from '../ui'
 
 // An entry is one change on its way out: a build and the deploy it made, a
 // deploy that needed no build, or a build that never became one.
@@ -97,8 +99,11 @@ export function Deployments({ service: s, deploys, builds, open, onOpen, onRollb
   const older = active ? entries.slice(entries.indexOf(active) + 1) : entries
   // The version to go back to: the newest that worked before this one.
   const before = older.find((e) => e.deploy?.status === 'succeeded')
+  // A git host of your own is known by its connection.
+  const own = builds.some((b) => b.source.repository && !wellKnown(b.source.repository))
+  const connections = useResource(['git-connections', own], () => (own ? api.gitConnections() : Promise.resolve([]))).data
   const row = (e: Entry) => (
-    <Row key={e.key} e={e} service={s} current={current} broken={broken} before={e === before} open={open === e.key} onToggle={() => onOpen(open === e.key ? null : e.key)}
+    <Row key={e.key} e={e} last={entries.slice(entries.indexOf(e) + 1).find((x) => x.deploy?.status === 'succeeded' && x.build?.commit)} connections={connections} service={s} current={current} broken={broken} before={e === before} open={open === e.key} onToggle={() => onOpen(open === e.key ? null : e.key)}
       onRollback={onRollback} onDiagnose={onDiagnose} onCancel={onCancel} />
   )
   if (entries.length === 0) {
@@ -119,8 +124,11 @@ export function Deployments({ service: s, deploys, builds, open, onOpen, onRollb
   )
 }
 
-function Row({ e, service: s, current, broken, before, open, onToggle, onRollback, onDiagnose, onCancel }: {
+function Row({ e, last, connections, service: s, current, broken, before, open, onToggle, onRollback, onDiagnose, onCancel }: {
   e: Entry
+  // last is the one that was deployed before it from a commit.
+  last?: Entry
+  connections?: GitConnection[]
   service: Service
   current: number
   broken?: boolean
@@ -137,6 +145,7 @@ function Row({ e, service: s, current, broken, before, open, onToggle, onRollbac
   const failure = d?.status === 'failed' ? d.message : b?.status === 'failed' && !d ? b.message : undefined
   const refused = refusedImage(failure)
   const admin = useCan('admin')
+  const pages = useMemo(() => b && gitPages(b.source.repository, connections), [b, connections])
   const took = duration(b?.started_at ?? d?.created_at, d ? d.finished_at : b?.finished_at)
   return (
     <li className={`group/row rounded-xl border transition-colors ${active && broken ? 'border-rose-500/40 bg-rose-500/[0.06]' : active ? 'border-emerald-500/35 bg-emerald-500/[0.06]' : tone === 'busy' ? 'border-sky-500/35 bg-sky-500/[0.05]' : 'border-line bg-raised/40 hover:border-line-strong'}`}>
@@ -150,7 +159,9 @@ function Row({ e, service: s, current, broken, before, open, onToggle, onRollbac
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
             <span className="tabular-nums">{d ? `#${d.number}` : `Build #${b?.number}`}</span>
-            {b?.commit && <><span aria-hidden>·</span><span className="font-mono">{shortCommit(b.commit)}</span></>}
+            {b?.commit && <><span aria-hidden>·</span>{pages
+              ? <a href={pages.commit(b.commit)} target="_blank" rel="noreferrer" title="See the commit" className="relative -my-1 py-1 font-mono hover:text-accent-strong hover:underline max-sm:pointer-events-none">{shortCommit(b.commit)}</a>
+              : <span className="font-mono">{shortCommit(b.commit)}</span>}</>}
             <span aria-hidden>·</span><Time iso={e.at} />
             {took !== '–' && <span className="max-sm:hidden"><span aria-hidden className="mr-2">·</span>took {took}</span>}
           </div>
@@ -193,14 +204,14 @@ function Row({ e, service: s, current, broken, before, open, onToggle, onRollbac
         </div>
         <Icon name="chevron" className={`size-4 text-zinc-500 transition-transform ${open ? 'rotate-180' : ''}`} />
       </div>
-      {open && <Details e={e} service={s} />}
+      {open && <Details e={e} last={last} pages={pages} service={s} />}
     </li>
   )
 }
 
 const starters: Record<string, string> = { change: 'a change of its settings', push: 'a push', manual: 'hand', preview: 'a pull request', link: 'its deploy link' }
 
-function Details({ e, service: s }: { e: Entry; service: Service }) {
+function Details({ e, last, pages, service: s }: { e: Entry; last?: Entry; pages?: GitPages; service: Service }) {
   const { deploy: d, build: b } = e
   const line = (k: string, v: ReactNode) => (
     <div className="grid grid-cols-[6rem_1fr] gap-3"><dt className="text-zinc-500">{k}</dt><dd className="min-w-0 break-words text-zinc-300">{v}</dd></div>
@@ -209,6 +220,13 @@ function Details({ e, service: s }: { e: Entry; service: Service }) {
     <div className="border-t border-line">
       <dl className="space-y-1.5 px-4 py-3 text-xs">
         {b && d && line('Build', `#${b.number}`)}
+        {b?.commit && pages && line('Commit', (
+          <span className="inline-flex flex-wrap gap-x-4 gap-y-1">
+            <Out to={pages.commit(b.commit)}><span className="font-mono">{shortCommit(b.commit)}</span></Out>
+            {last?.build?.commit && last.build.commit !== b.commit && last.build.source.repository === b.source.repository
+              && <Out to={pages.compare(last.build.commit, b.commit)}>What changed since #{last.deploy?.number}</Out>}
+          </span>
+        ))}
         {b?.trigger && line('Started by', starters[b.trigger] ?? b.trigger)}
         {d && line('Image', <span className="break-all font-mono">{d.spec.image}{d.spec.digest && <span className="text-zinc-500"> {d.spec.digest.replace('sha256:', '').slice(0, 12)}</span>}</span>)}
         {!!d?.changes?.length && line('Changed', d.changes.join('; '))}
@@ -221,16 +239,19 @@ function Details({ e, service: s }: { e: Entry; service: Service }) {
         {d?.scan && d.scan !== 'waiting' && line('Image scan', d.scan === 'skipped' ? 'It could not run, so the deployment went ahead.' : <Link to={securityPath(s, d.number)} className="text-accent-strong underline underline-offset-2">{d.scan === 'passed' ? 'Nothing that stops it' : 'Stopped it'}</Link>)}
         {d?.spec.pre_deploy && <PreDeployResult d={d} service={s} />}
       </dl>
+      {d?.has_output && <FailedOutput d={d} service={s} />}
       {b && !heldByCI(b) && <BuildLog project={s.project} env={s.environment} name={s.name} number={b.number} />}
     </div>
   )
 }
 
+// Out is a link to the git host.
+const Out = ({ to, children }: { to: string; children: ReactNode }) => (
+  <a href={to} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">{children}<Icon name="external" className="size-3" /></a>
+)
+
 // RunLink opens the check that holds or failed a commit on the git host.
-function RunLink({ url }: { url?: string }) {
-  if (!url || !/^https?:\/\//.test(url)) return null
-  return <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">View run<Icon name="external" className="size-3" /></a>
-}
+const RunLink = ({ url }: { url?: string }) => (url && /^https?:\/\//.test(url) ? <Out to={url}>View run</Out> : null)
 
 // PreDeployResult shows how a deploy's pre-deploy command went, and what it
 // printed.
@@ -253,27 +274,21 @@ function PreDeployResult({ d, service: s }: { d: Deploy; service: Service }) {
   )
 }
 
-function BuildLog({ project, env, name, number }: { project: string; env: string; name: string; number: number }) {
-  const { data, error } = useResource(['build', project, env, name, number], () => api.build(project, env, name, number))
-  const ref = useRef<HTMLPreElement>(null)
-  const follow = useRef(true)
-  useEffect(() => {
-    const el = ref.current
-    if (el && follow.current) el.scrollTop = el.scrollHeight
-  }, [data?.log])
-  if (error) return <div className="border-t border-line p-4"><ErrorNote>{error}</ErrorNote></div>
-  const missing = data ? data.log_size - (data.log?.length ?? 0) : 0
+// FailedOutput is the end of what the container of a failed deploy wrote: most
+// often the reason. The container itself is gone.
+function FailedOutput({ d, service: s }: { d: Deploy; service: Service }) {
+  const { data, error } = useResource(['deploy-output', s.project, s.environment, s.name, d.number], () => api.deployOutput(s.project, s.environment, s.name, d.number))
+  const end = useRef<HTMLPreElement>(null)
+  useEffect(() => { if (end.current) end.current.scrollTop = end.current.scrollHeight }, [data])
   return (
-    <pre ref={ref} onScroll={(e) => {
-      const el = e.currentTarget
-      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-    }} className="max-h-80 overflow-auto rounded-b-xl border-t border-line bg-sunken px-4 py-3 font-mono text-xs leading-relaxed text-zinc-300" aria-label={`Log of build #${number}`}>
-      {!data ? 'Loading…' : (
-        <>
-          {missing > 0 && <span className="text-zinc-500">[… {missing.toLocaleString()} earlier bytes not kept …]{'\n'}</span>}
-          {data.log || (data.status === 'queued' ? 'Waiting for the builder…' : 'No output.')}
-        </>
+    <section aria-label="Container output" className="space-y-1.5 border-t border-line px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <h4 className="text-xs font-medium text-zinc-300">What the app wrote before it failed</h4>
+        {data && <CopyButton text={data.output} />}
+      </div>
+      {error ? <ErrorNote>{error}</ErrorNote> : (
+        <pre ref={end} tabIndex={0} className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-sunken p-2.5 font-mono text-xs text-zinc-300">{data ? data.output : 'Loading…'}</pre>
       )}
-    </pre>
+    </section>
   )
 }

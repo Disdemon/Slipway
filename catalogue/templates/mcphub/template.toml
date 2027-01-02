@@ -5,7 +5,7 @@ website = "https://docs.mcphub.app/"
 tags = ["ai", "mcp", "mcp-server", "mcp-gateway", "mcp-router", "pgvector", "postgresql"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
 show = ["mcphub.ADMIN_PASSWORD"]
-notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: OPENAI_API_KEY."
+notes = "A community template converted from Coolify's catalogue; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: OPENAI_API_KEY."
 
 [generate]
   [generate.mcphub]

@@ -1,4 +1,4 @@
-// Package seal encrypts the secrets slipd keeps in its database, with
+// Package seal encrypts the secrets dokd keeps in its database, with
 // envelope encryption: each value is sealed with a data key, and each data
 // key is wrapped by the master key, which lives in a file on the server.
 // See docs/adr/0027-secrets-at-rest.md.
@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/fileutil"
 )
 
 // Key is an AES-256 key.
@@ -32,14 +32,14 @@ func NewKey() (Key, error) {
 	return k, err
 }
 
-// ID names a master key without giving it away, so slipd can tell whether
+// ID names a master key without giving it away, so dokd can tell whether
 // the key file is the one the database's data keys were wrapped with.
 func (k Key) ID() string {
-	sum := sha256.Sum256(append([]byte("slipway master key id\x00"), k[:]...))
+	sum := sha256.Sum256(append([]byte("dokforge master key id\x00"), k[:]...))
 	return hex.EncodeToString(sum[:8])
 }
 
-const fileHeader = "slipway-master-key-v1"
+const fileHeader = "dokforge-master-key-v1"
 
 // File is the key as a key file holds it.
 func (k Key) File() []byte {
@@ -52,7 +52,7 @@ func ParseFile(b []byte) (Key, error) {
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(rest))
 	var k Key
 	if strings.TrimSpace(header) != fileHeader || err != nil || len(raw) != len(k) {
-		return k, errors.New("not a Slipway master key file")
+		return k, errors.New("not a DokForge master key file")
 	}
 	copy(k[:], raw)
 	return k, nil
@@ -138,7 +138,7 @@ type Box struct {
 
 // NewBox returns a box for a data key.
 func NewBox(k Key) *Box {
-	m := sha256.Sum256(append([]byte("slipway mac key v1\x00"), k[:]...))
+	m := sha256.Sum256(append([]byte("dokforge mac key v1\x00"), k[:]...))
 	return &Box{a: aead(k), mac: m[:]}
 }
 

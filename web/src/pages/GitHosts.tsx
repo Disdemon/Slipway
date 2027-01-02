@@ -5,7 +5,7 @@ import { Button, Card, Confirm, ErrorNote, Icon, Input, Time } from '../ui'
 import { connAddress, providerName } from './GitHub'
 
 // Git hosts: an access token for GitLab, Gitea/Forgejo or a Bitbucket
-// workspace, beside the GitHub App. Slipway uses it for the repository
+// workspace, beside the GitHub App. DokForge uses it for the repository
 // picker, adds its webhook, and posts statuses and preview comments.
 
 const tokenHint: Record<GitProvider, string> = {
@@ -25,12 +25,12 @@ export function GitHostsCard({ admin }: { admin: boolean }) {
       <div className="space-y-4 px-5 py-4">
         <p className="text-sm leading-relaxed text-zinc-400">
           Connect GitLab, Gitea / Forgejo or Bitbucket with an access token to pick repositories when you create a service.
-          Slipway adds its webhook to the repositories, posts build and deploy statuses on commits, and comments on previews.
+          DokForge adds its webhook to the repositories, posts build and deploy statuses on commits, and comments on previews.
         </p>
         {conns.error && <ErrorNote>{conns.error}</ErrorNote>}
         {noHooks && (
           <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-200">
-            Slipway has no public URL, so it cannot add webhooks: add them to repositories by hand.
+            DokForge has no public URL, so it cannot add webhooks: add them to repositories by hand.
           </div>
         )}
         {list.length > 0 && (
@@ -52,7 +52,7 @@ export function GitHostsCard({ admin }: { admin: boolean }) {
       {remove && (
         <Confirm
           title={`Remove ${providerName[remove.provider]} ${connAddress(remove)}?`}
-          body="Slipway forgets the token: the repository picker stops listing its repositories, and statuses and preview comments stop. Webhooks it added stay on the repositories; delete them there."
+          body="DokForge forgets the token: the repository picker stops listing its repositories, and statuses and preview comments stop. Webhooks it added stay on the repositories; delete them there."
           confirm="Remove"
           danger
           onConfirm={async () => {

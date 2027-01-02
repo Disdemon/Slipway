@@ -17,7 +17,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // partStore is a bucket that takes one object in parts.
@@ -216,7 +216,7 @@ func TestWrongParts(t *testing.T) {
 }
 
 // A small backup that is cut off goes up again, whole, and so does one that
-// slipd could not be asked about. One that is refused does not.
+// dokd could not be asked about. One that is refused does not.
 func TestSmallBackupIsSentAgain(t *testing.T) {
 	s := &partStore{parts: map[string][]byte{}}
 	srv := httptest.NewServer(s)

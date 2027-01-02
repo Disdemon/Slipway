@@ -33,7 +33,7 @@ function Start({ services, env, onChanged }: { services: Service[]; env: string;
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
       <h2 className="text-xl font-semibold tracking-tight text-zinc-100">See what a slow request waited for</h2>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-400">
-        Slipway can follow a request through all your apps and databases, and show every query and every call, with how long each took. You see at a glance where the time goes, and where a failure began. The record of one request is called a trace.
+        DokForge can follow a request through all your apps and databases, and show every query and every call, with how long each took. You see at a glance where the time goes, and where a failure began. The record of one request is called a trace.
       </p>
       <Example />
       {services.length === 0 ? (
@@ -111,7 +111,7 @@ function Chooser({ services, first, onDone }: { services: Service[]; first?: boo
       <ul className="mt-4 space-y-1.5 text-xs leading-relaxed text-zinc-400">
         {[
           'Works by itself for apps in Node.js, Python, Java and .NET. Others, such as Go or PHP, have to record their steps themselves, with OpenTelemetry.',
-          'Your code stays as it is: Slipway adds the recording when the app starts, so each is deployed once more, as for any change. It uses some more memory and processor time.',
+          'Your code stays as it is: DokForge adds the recording when the app starts, so each is deployed once more, as for any change. It uses some more memory and processor time.',
           'What was recorded stays on your servers for 3 days. Passwords, headers and the values in queries are left out.',
         ].map((t) => <li key={t} className="flex gap-2"><Icon name="check" className="mt-0.5 size-3.5 shrink-0 text-zinc-500" />{t}</li>)}
       </ul>

@@ -5,8 +5,8 @@
 
 ## Context
 
-[ADR-001](0001-no-orchestrator-in-core.md) has every node run `slip-agent`,
-dial out to `slipd`, and reconcile to a signed desired state. This record fixes
+[ADR-001](0001-no-orchestrator-in-core.md) has every node run `dok-agent`,
+dial out to `dokd`, and reconcile to a signed desired state. This record fixes
 how a node gets an identity, how it trusts the control plane, and the format of
 what it receives. These are the hardest parts to change once nodes are in the
 field.
@@ -17,18 +17,18 @@ Requirements:
 - A node's private key never leaves the node.
 - A node cannot be tricked into enrolling with, or taking orders from, an
   impostor control plane.
-- A node keeps running its last known desired state when `slipd` is down, and
+- A node keeps running its last known desired state when `dokd` is down, and
   refuses tampered or older copies of it.
 
 ## Decision
 
 ### Trust roots
 
-`slipd` creates two keys on first start, in its data directory:
+`dokd` creates two keys on first start, in its data directory:
 
 | Key | Type | Used for |
 |-----|------|----------|
-| Cluster CA | ECDSA P-256, 10-year self-signed certificate | Issues the slipd server certificate and every node's client certificate |
+| Cluster CA | ECDSA P-256, 10-year self-signed certificate | Issues the dokd server certificate and every node's client certificate |
 | State signing key | Ed25519 | Signs every desired-state document |
 
 The server certificate is issued in memory from the CA, valid 90 days, and
@@ -38,14 +38,14 @@ the usage, so a node certificate cannot pose as the control plane.
 
 ### Join tokens
 
-An operator creates a join token (`slip token create`). It looks like:
+An operator creates a join token (`dok token create`). It looks like:
 
 ```
 sj1.<id>.<secret>.<ca-sha256>
 ```
 
 - `id`: 8 random bytes, hex. Identifies the token.
-- `secret`: 32 random bytes, base64url. `slipd` stores only its SHA-256.
+- `secret`: 32 random bytes, base64url. `dokd` stores only its SHA-256.
 - `ca-sha256`: hex SHA-256 of the cluster CA certificate. The agent pins the CA
   with it on first contact, the way `kubeadm join` uses a discovery hash.
 
@@ -53,12 +53,12 @@ Tokens expire (default 1 hour) and have a use count (default 1).
 
 ### Enrollment
 
-1. `slip-agent join --server <host:port> --token <token>` generates an ECDSA
+1. `dok-agent join --server <host:port> --token <token>` generates an ECDSA
    P-256 key on the node and a certificate signing request (CSR).
 2. It connects over TLS without a client certificate. It accepts the server
    only if the presented chain contains a CA whose hash matches the token, and
    the server certificate verifies against that CA for `serverAuth`.
-3. It calls `Enroll(token, csr, node info)`. `slipd` checks the token (exists,
+3. It calls `Enroll(token, csr, node info)`. `dokd` checks the token (exists,
    not expired, uses left; secret compared in constant time), consumes one use,
    creates the node, and signs the CSR with the node ID as the subject. The
    certificate is valid for 1 year.
@@ -75,14 +75,14 @@ Agents renew their certificate over the authenticated connection
 ### Desired state
 
 The API is gRPC over mutual TLS, defined in
-`proto/slipway/agent/v1/agent.proto`.
+`proto/dokforge/agent/v1/agent.proto`.
 
 `WatchDesiredState` is a server stream. The agent sends the generation it
-already has; `slipd` sends the current document if it is newer, then every
+already has; `dokd` sends the current document if it is newer, then every
 change as it happens.
 
 Each message carries `payload` (a serialized `DesiredState`) and an Ed25519
-`signature` over `"slipway.desired-state.v1\x00" || payload`. The prefix keeps
+`signature` over `"dokforge.desired-state.v1\x00" || payload`. The prefix keeps
 the signature from being valid for any other kind of message. Signing the exact
 bytes on the wire avoids depending on deterministic protobuf encoding.
 
@@ -109,13 +109,13 @@ jitter, and keeps reconciling from its cache in the meantime.
 **Costs**
 
 - The CA private key and the state signing key are the cluster's crown jewels.
-  They need backing up with `slipd`'s data and, later, an option to keep them
+  They need backing up with `dokd`'s data and, later, an option to keep them
   in a KMS or HSM.
-- If `slipd` is restored from a backup older than the generations its nodes
-  hold, nodes refuse the older documents. `slipd restore` must raise every
+- If `dokd` is restored from a backup older than the generations its nodes
+  hold, nodes refuse the older documents. `dokd restore` must raise every
   node's generation above any value it may have issued. A later change may add
   an epoch to the document for this.
-- There is no certificate revocation list yet. Removing a node from `slipd`
+- There is no certificate revocation list yet. Removing a node from `dokd`
   stops it at the next call, because every call checks that the node exists.
 - Until user authentication lands, the admin HTTP API that creates tokens binds
   to `127.0.0.1` only.

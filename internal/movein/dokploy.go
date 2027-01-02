@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Dokploy's API, read from its source at 0.32. Environments came with 0.25;
@@ -154,15 +154,26 @@ type dokployApp struct {
 	Update *struct {
 		Order string `json:"Order"`
 	} `json:"updateConfigSwarm"`
-	// Compose files:
+	// Compose files. With Randomize, each name in one has the suffix behind
+	// it, unless it is isolated: then it has a network of its own instead.
 	ComposeFile string `json:"composeFile"`
 	ComposePath string `json:"composePath"`
 	Suffix      string `json:"suffix"`
 	Randomize   bool   `json:"randomize"`
+	Isolated    bool   `json:"isolatedDeployment"`
 	// Databases:
 	Backups []struct {
 		Enabled *bool `json:"enabled"`
 	} `json:"backups"`
+	// Status of an app or a database, and of a Compose file: idle, running, done
+	// or error. Idle is one that was stopped, or never deployed.
+	Status        string `json:"applicationStatus"`
+	ComposeStatus string `json:"composeStatus"`
+	// Server is the one it runs on, when that is not Dokploy's own.
+	Server *struct {
+		Name string `json:"name"`
+		IP   string `json:"ipAddress"`
+	} `json:"server"`
 	DatabaseName     string `json:"databaseName"`
 	DatabaseUser     string `json:"databaseUser"`
 	DatabasePassword string `json:"databasePassword"`
@@ -194,6 +205,21 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 	}
 	s := &Survey{}
 	_ = c.get(ctx, "/api/settings.getDokployVersion", &s.Version)
+	// Databases have schedules since 0.32.
+	databaseSchedules := newer(s.Version, 0, 32)
+	// Commands that Dokploy runs on its own server belong to no app. Any id does.
+	var own []dokploySchedule
+	if c.get(ctx, "/api/schedule.list?id=dokforge&scheduleType=dokploy-server", &own) == nil {
+		var names []string
+		for _, sc := range own {
+			if sc.Enabled == nil || *sc.Enabled {
+				names = append(names, sc.Name)
+			}
+		}
+		if len(names) > 0 {
+			s.Notes = append(s.Notes, "Dokploy runs commands of its own on the server on a schedule, and they end with it: "+strings.Join(names, ", ")+". Make them jobs of the server itself, or cron jobs of an app here.")
+		}
+	}
 	type job struct {
 		env  *Environment
 		kind string
@@ -238,7 +264,7 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 		}
 	}
 	if len(jobs) > maxItems {
-		return nil, errorf("There are %d apps there, more than Slipway reads at once.", len(jobs))
+		return nil, errorf("There are %d apps there, more than DokForge reads at once.", len(jobs))
 	}
 	apps := make([]*dokployApp, len(jobs))
 	schedules := make([][]dokploySchedule, len(jobs))
@@ -253,7 +279,8 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 			return err
 		}
 		apps[i] = &a
-		if j.kind == "application" || j.kind == "compose" {
+		switch j.kind {
+		case "application", "compose":
 			if err := c.get(ctx, "/api/schedule.list?id="+url.QueryEscape(j.id)+"&scheduleType="+j.kind, &schedules[i]); err != nil {
 				if ctx.Err() != nil {
 					return err
@@ -261,6 +288,10 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 				if !errors.Is(err, errNotFound) { // from before it had schedules
 					j.it.note("Its schedules could not be read.")
 				}
+			}
+		default:
+			if databaseSchedules {
+				_ = c.get(ctx, "/api/schedule.list?id="+url.QueryEscape(j.id)+"&scheduleType="+j.kind, &schedules[i])
 			}
 		}
 		return nil
@@ -292,11 +323,23 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 			a.compose(j.it, vars)
 		case "libsql":
 			j.it.What = a.DockerImage
-			j.it.Problem = "Slipway runs no libSQL databases, so its data stays there. Copy it yourself before you delete Dokploy."
+			j.it.Problem = "DokForge runs no libSQL databases, so its data stays there. Copy it yourself before you delete Dokploy."
 		default:
 			a.database(j.it, j.kind, vars)
 		}
-		if j.it.Problem == "" {
+		if a.Status == "idle" || a.ComposeStatus == "idle" {
+			j.it.stopped()
+		}
+		if a.Server != nil {
+			j.it.Server, j.it.ServerIP = cmp.Or(a.Server.Name, a.Server.IP), a.Server.IP
+		}
+		if j.it.Kind == KindDatabase {
+			for _, sc := range schedules[i] {
+				if sc.Enabled == nil || *sc.Enabled {
+					j.it.note("Dokploy runs %q in it on the schedule %s, which ends with Dokploy. Here an app's cron job can do that.", short(sc.Command), sc.Cron)
+				}
+			}
+		} else if j.it.Problem == "" {
 			for _, sc := range schedules[i] {
 				if sc.Enabled != nil && !*sc.Enabled {
 					j.it.note("The schedule %s is off there, so it was left out.", sc.Name)
@@ -307,6 +350,17 @@ func readDokploy(ctx context.Context, c *client) (*Survey, error) {
 		}
 	}
 	return s, nil
+}
+
+// newer reports whether a version such as v0.32.2 is at least major.minor.
+func newer(version string, major, minor int) bool {
+	parts := strings.Split(strings.TrimPrefix(version, "v"), ".")
+	if len(parts) < 2 {
+		return false
+	}
+	a, err1 := strconv.Atoi(parts[0])
+	b, err2 := strconv.Atoi(parts[1])
+	return err1 == nil && err2 == nil && (a > major || a == major && b >= minor)
 }
 
 type dokploySchedule struct {
@@ -325,7 +379,7 @@ func (a *dokployApp) redacted() bool {
 
 var dokployRefRe = regexp.MustCompile(`\$\{\{\s*([^{}]*?)\s*\}\}`)
 
-// dokployVars has references to shared variables lead to Slipway's, and
+// dokployVars has references to shared variables lead to DokForge's, and
 // writes out those to an app's own.
 func dokployVars(it *Item, vars []variable, shared map[string]map[string]string, here map[string]string) []variable {
 	own := varMap(vars)
@@ -380,11 +434,11 @@ func (a *dokploySource) git(it *Item) (repo, branch, dir string) {
 			it.note("It is fetched with an SSH key there, and over https here.")
 		}
 	case "drop":
-		it.Problem = "Its code was uploaded, so it is on that server only. Deploy it from its folder with slip up, or from a repository."
+		it.Problem = "Its code was uploaded, so it is on that server only. Deploy it from its folder with dok up, or from a repository."
 	case "azure-devops":
-		it.Problem = "Its code is on Azure DevOps, which Slipway cannot fetch from yet."
+		it.Problem = "Its code is on Azure DevOps, which DokForge cannot fetch from yet."
 	default:
-		it.Problem = "Slipway does not know its source, " + a.SourceType + "."
+		it.Problem = "DokForge does not know its source, " + a.SourceType + "."
 	}
 	return repo, branch, folder(dir)
 }
@@ -430,7 +484,7 @@ func (a *dokployApp) addresses(it *Item) {
 			continue
 		}
 		if d.InternalPath != "" && d.InternalPath != "/" {
-			it.note("%s leads to the path %s inside the app there, which Slipway does not do.", d.Host, d.InternalPath)
+			it.note("%s leads to the path %s inside the app there, which DokForge does not do.", d.Host, d.InternalPath)
 		}
 		guard := d.guard()
 		if guard == "" && d.HTTPS != nil && !*d.HTTPS {
@@ -532,7 +586,7 @@ func (a *dokployApp) application(it *Item, vars func(string) []variable) {
 		case m.Type == "file":
 			x.files = append(x.files, file{path.Clean("/" + m.MountPath), m.Content})
 		default:
-			it.note("%s is the folder %s of the server there. Slipway gives apps no folders of the server: use a volume, or the server's own tools.", m.MountPath, m.HostPath)
+			it.serverFolder(m.HostPath, m.MountPath)
 		}
 	}
 	if a.HealthCheck != nil && len(a.HealthCheck.Test) > 0 {
@@ -562,6 +616,13 @@ func (a *dokployApp) compose(it *Item, vars func(string) []variable) {
 	it.Variables = len(env)
 	c := &Compose{Variables: varMap(env)}
 	it.Compose = c
+	if a.Randomize && !a.Isolated && a.Suffix != "" {
+		it.PartSuffix = "-" + a.Suffix
+		if _, ok := c.Variables["COMPOSE_PREFIX"]; !ok {
+			c.Variables["COMPOSE_PREFIX"] = a.Suffix
+		}
+		it.note("Dokploy adds %q to the names of its services. Here they have the names in the file, so change what names one of them with that.", it.PartSuffix)
+	}
 	if a.SourceType == "raw" {
 		it.What = "Compose file"
 		files := map[string]string{}
@@ -637,7 +698,7 @@ func (a *dokployApp) database(it *Item, kind string, vars func(string) []variabl
 	spec := workload.Spec{}
 	a.limits(it, &spec)
 	if a.Command != "" || len(a.Args) > 0 {
-		it.note("It starts with a command of its own there, which Slipway's databases do not.")
+		it.note("It starts with a command of its own there, which DokForge's databases do not.")
 	}
 	switch kind {
 	case "postgres":

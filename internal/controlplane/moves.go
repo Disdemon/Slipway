@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/mesh"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/mesh"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
-// Moving a service to another server with its files. The agents copy; slipd
+// Moving a service to another server with its files. The agents copy; dokd
 // tells each its part, takes the move to its next step when they report, and
 // sends the service back where it was if a step fails. See
 // docs/adr/0060-moving-a-service.md.
@@ -111,10 +111,10 @@ func (cp *ControlPlane) CancelMove(ctx context.Context, project, env, name strin
 func (cp *ControlPlane) abandonMove(ctx context.Context, cur state.Service, m state.Move) (ServiceView, error) {
 	there := cp.serverName(ctx, m.ToNode)
 	if cp.connected(m.ToNode) {
-		return ServiceView{}, &invalidArgError{fmt.Errorf("server %s is connected, so Slipway stops %s there itself before it starts it again on %s. If that never happens, switch %s off and try again",
+		return ServiceView{}, &invalidArgError{fmt.Errorf("server %s is connected, so DokForge stops %s there itself before it starts it again on %s. If that never happens, switch %s off and try again",
 			there, cur.Name, cp.serverName(ctx, m.FromNode), there)}
 	}
-	// A server that is only out of touch for a moment, such as while slipd
+	// A server that is only out of touch for a moment, such as while dokd
 	// restarts, still runs the service.
 	if away := cp.goneFor(m.ToNode); away < moveOffline {
 		return ServiceView{}, &invalidArgError{fmt.Errorf("server %s has been away for less than %d minutes and may come back; it may still run %s. Try again after that",

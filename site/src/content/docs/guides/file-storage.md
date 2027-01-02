@@ -11,14 +11,14 @@ Give an app somewhere to keep the files people upload. File storage speaks S3, t
 In the Control Center, choose **Create**, then **File storage**. Or:
 
 ```sh
-slip db create --project shop --engine garage --backup daily files
+dok db create --project shop --engine garage --backup daily files
 ```
 
-Slipway makes a first bucket, named `files`, and its keys. When you deploy a repository whose `.env.example` asks for S3 settings, you can also choose **Use file storage** there.
+DokForge makes a first bucket, named `files`, and its keys. When you deploy a repository whose `.env.example` asks for S3 settings, you can also choose **Use file storage** there.
 
 ## Connect an app
 
-Open the storage's **Storage** tab and pick the app. Slipway adds these variables to it. The app gets them with its next deploy:
+Open the storage's **Storage** tab and pick the app. DokForge adds these variables to it. The app gets them with its next deploy:
 
 | Variable | What it is |
 |---|---|
@@ -63,20 +63,20 @@ Files are never public by themselves: without a signed link or the keys, the sto
 
 The files are on one server, so turn on backups. They go to the bucket in **Settings → Backup storage**, which should be somewhere else: storage on the same server is lost with it. Only what changed is sent, encrypted. The storage keeps running while its files are copied, then stops for a moment for the last changes.
 
-Keep the backups' password somewhere safe, or [back up Slipway](/operations/control-plane-backup/) too: without either, nobody can open them if you lose the server. An Admin finds the password below the list of backups.
+Keep the backups' password somewhere safe, or [back up DokForge](/operations/control-plane-backup/) too: without either, nobody can open them if you lose the server. An Admin finds the password below the list of backups.
 
-A restore replaces all its files. Slipway backs up what is there first. A download holds the storage's own data, for a restore; to get at single files, use an S3 client. See [Backups and restores](/guides/backups-and-restores/).
+A restore replaces all its files. DokForge backs up what is there first. A download holds the storage's own data, for a restore; to get at single files, use an S3 client. See [Backups and restores](/guides/backups-and-restores/).
 
 ## More buckets and keys
 
 The key can make buckets, so `CreateBucket` in your S3 library works. For anything else, run Garage's own commands:
 
 ```sh
-slip shell files -- /garage bucket list
-slip shell files -- /garage key list
+dok shell files -- /garage bucket list
+dok shell files -- /garage key list
 ```
 
-To change the keys, change `GARAGE_DEFAULT_ACCESS_KEY` and `GARAGE_DEFAULT_SECRET_KEY` together. With only one of them changed, the storage does not start. The old pair works until you delete it with `slip shell files -- /garage key delete --yes OLD_ACCESS_KEY`.
+To change the keys, change `GARAGE_DEFAULT_ACCESS_KEY` and `GARAGE_DEFAULT_SECRET_KEY` together. With only one of them changed, the storage does not start. The old pair works until you delete it with `dok shell files -- /garage key delete --yes OLD_ACCESS_KEY`.
 
 ## Good to know
 

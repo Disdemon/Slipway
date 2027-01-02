@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // deployed makes a git service of web, with a database it refers to, and
@@ -159,7 +159,7 @@ func TestBuildVariablesAreChecked(t *testing.T) {
 	deployedWithDB(t, s)
 	for name, scopes := range map[string]map[string]BuildScope{
 		"missing":  {"NOPE": ScopeBuild},
-		"reserved": {"SLIPWAY_SERVICE": ScopeBuild},
+		"reserved": {"DOKFORGE_SERVICE": ScopeBuild},
 	} {
 		if _, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Scopes: scopes}, t0); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
@@ -170,7 +170,7 @@ func TestBuildVariablesAreChecked(t *testing.T) {
 	if !errors.Is(err, ErrInvalid) {
 		t.Errorf("image service: %v", err)
 	}
-	for _, name := range []string{"A-B", "1A", "A.B", "GIT_AUTH_TOKEN", "SLIPWAY_X", "BUILDKIT_SYNTAX", ""} {
+	for _, name := range []string{"A-B", "1A", "A.B", "GIT_AUTH_TOKEN", "DOKFORGE_X", "BUILDKIT_SYNTAX", ""} {
 		if ValidBuildName(name) == nil {
 			t.Errorf("%q accepted", name)
 		}
@@ -388,7 +388,7 @@ func TestVariableRebuildsRunThePreDeployCommand(t *testing.T) {
 	}
 }
 
-// Slipway's own rollback of a failed deploy, such as one whose pre-deploy
+// DokForge's own rollback of a failed deploy, such as one whose pre-deploy
 // command failed, must not stop the fix from building: the image it runs is
 // the good one, and its commit is what gets built.
 func TestVariablesStillBuildAfterAFailedDeploy(t *testing.T) {

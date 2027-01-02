@@ -5,7 +5,7 @@ website = "https://the-ponos.app/"
 tags = ["ai", "ai-agent", "automation", "claude", "developer-tools", "notion", "github"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["ponos.PONOS_WEB_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.ponos]

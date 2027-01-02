@@ -79,7 +79,7 @@ func TestUnpackKeepsWhatVisitorsMaySee(t *testing.T) {
 	got, err := unpack(t, s, "one",
 		file("dist/index.html", "hello"), file("dist/a/b.js", "b"),
 		file("dist/.env", "SECRET=1"), file("dist/.git/config", "x"), file("dist/a/.htpasswd", "x"),
-		file("dist/.well-known/security.txt", "mail"), file("dist/slipway.toml", "x"), file("dist/a/slipway.toml", "kept"),
+		file("dist/.well-known/security.txt", "mail"), file("dist/dokforge.toml", "x"), file("dist/a/dokforge.toml", "kept"),
 		link("dist/latest.js", "a/b.js"), link("dist/again.js", "latest.js"), link("dist/abs.js", "/app/dist/a/b.js"),
 		link("dist/passwd", "/etc/passwd"), link("dist/keys", "../../data"), link("dist/a/up", "../../../x"), link("dist/env.txt", ".env"),
 		link("dist/loop", "loop"), link("dist/folder", "a"),
@@ -90,7 +90,7 @@ func TestUnpackKeepsWhatVisitorsMaySee(t *testing.T) {
 	if err := s.Use("web", "one"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{".well-known/security.txt", "a/b.js", "a/slipway.toml", "abs.js", "again.js", "hard.js", "index.html", "latest.js"}
+	want := []string{".well-known/security.txt", "a/b.js", "a/dokforge.toml", "abs.js", "again.js", "hard.js", "index.html", "latest.js"}
 	if files := served(t, s, Current); !slices.Equal(files, want) {
 		t.Errorf("served %v, want %v", files, want)
 	}

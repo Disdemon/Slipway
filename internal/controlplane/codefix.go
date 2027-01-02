@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Code fixes: when the cause of a failure is in the app's code, someone can
@@ -106,10 +106,10 @@ func (cp *ControlPlane) CodeFixAccess(ctx context.Context, project, env, name st
 }
 
 func (cp *ControlPlane) codeFixAccess(ctx context.Context, svc state.Service, policies []state.AIPolicy) CodeFixAccess {
-	connect := CodeFixAccess{Why: "Slipway needs access to the repository to open a pull request there", Link: "/settings#git", LinkText: "Connect it"}
+	connect := CodeFixAccess{Why: "DokForge needs access to the repository to open a pull request there", Link: "/settings#git", LinkText: "Connect it"}
 	switch {
 	case svc.Git == nil:
-		return CodeFixAccess{Why: svc.Name + " is not built from a repository, so Slipway does not have its code"}
+		return CodeFixAccess{Why: svc.Name + " is not built from a repository, so DokForge does not have its code"}
 	case svc.Preview:
 		return CodeFixAccess{Why: "This is a preview: its code is in a pull request that is still open"}
 	}
@@ -123,7 +123,7 @@ func (cp *ControlPlane) codeFixAccess(ctx context.Context, svc state.Service, po
 		}
 		return CodeFixAccess{Available: true}
 	}
-	if own, err := cp.store.GitToken(ctx, svc.ID); err == nil && own != "" {
+	if own, err := cp.store.GitToken(ctx, svc.ID, svc.Git.Repository); err == nil && own != "" {
 		return CodeFixAccess{Available: true}
 	}
 	in, err := cp.store.InstallationFor(ctx, owner)
@@ -133,7 +133,7 @@ func (cp *ControlPlane) codeFixAccess(ctx context.Context, svc state.Service, po
 	if cp.appWrites(ctx, in.ID) {
 		return CodeFixAccess{Available: true}
 	}
-	return CodeFixAccess{Why: "Slipway's GitHub App may only read your code. On GitHub, set its repository permission Contents to “Read and write”, then accept the change where the app is installed",
+	return CodeFixAccess{Why: "DokForge's GitHub App may only read your code. On GitHub, set its repository permission Contents to “Read and write”, then accept the change where the app is installed",
 		Link: cp.appPermissionsURL(ctx), LinkText: "Open its permissions on GitHub"}
 }
 
@@ -223,7 +223,7 @@ func (cp *ControlPlane) WriteFix(ctx context.Context, project, env, name string,
 	go func(plan state.Plan) {
 		defer cp.statusWG.Done()
 		defer cancel()
-		cp.finishFix(wctx, settings, svc, d, plan)
+		cp.pass(func() { cp.finishFix(wctx, settings, svc, d, plan) })
 	}(plan)
 	plan.Doing = cp.writers.doing(plan.ID)
 	return plan, nil
@@ -341,14 +341,14 @@ func (cp *ControlPlane) snapshot(ctx context.Context, svc state.Service, token, 
 	}
 	f, path := cp.forge(ctx, svc.ID, *svc.Git)
 	if f == nil {
-		return nil, errors.New("Slipway has no access to the repository any more")
+		return nil, errors.New("DokForge has no access to the repository any more")
 	}
 	return f.Snapshot(ctx, path, commit)
 }
 
 // pullNote ends every pull request the AI's fixes come in. It names nobody:
 // the repository may be public.
-const pullNote = "\n\n---\nWritten by the AI in [Slipway](https://github.com/Disdemon/Slipway) after a diagnosis, and approved by a person. Slipway has not run this code."
+const pullNote = "\n\n---\nWritten by the AI in [DokForge](https://github.com/Disdemon/DokForge) after a diagnosis, and approved by a person. DokForge has not run this code."
 
 // openPull opens the pull request of a plan's step, and returns how it is
 // undone and where it is.
@@ -372,7 +372,7 @@ func (cp *ControlPlane) openPull(ctx context.Context, p state.Plan, s *state.Pla
 	if _, err := rand.Read(random); err != nil {
 		return nil, "", err
 	}
-	pull := gitsource.NewPull{Base: c.Branch, Commit: c.Commit, Head: fmt.Sprintf("slipway/fix-%d-%s", p.ID, hex.EncodeToString(random)),
+	pull := gitsource.NewPull{Base: c.Branch, Commit: c.Commit, Head: fmt.Sprintf("dokforge/fix-%d-%s", p.ID, hex.EncodeToString(random)),
 		Title: c.Title, Body: c.Body + pullNote}
 	for _, f := range files {
 		pull.Files = append(pull.Files, gitsource.PullFile(f))
@@ -387,7 +387,7 @@ func (cp *ControlPlane) openPull(ctx context.Context, p state.Plan, s *state.Pla
 	} else {
 		f, path := cp.forge(ctx, svc.ID, *svc.Git)
 		if f == nil {
-			return nil, "", errors.New("Slipway has no access to the repository any more")
+			return nil, "", errors.New("DokForge has no access to the repository any more")
 		}
 		made, err = f.OpenPull(ctx, path, pull)
 	}
@@ -421,7 +421,7 @@ func (cp *ControlPlane) closePull(ctx context.Context, p state.Plan, a state.Pla
 	} else {
 		f, path := cp.forge(ctx, svc.ID, *svc.Git)
 		if f == nil {
-			return errors.New("Slipway has no access to the repository any more")
+			return errors.New("DokForge has no access to the repository any more")
 		}
 		err = f.ClosePull(ctx, path, a.Pull, a.Head)
 	}

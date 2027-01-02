@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"context"
 
-	"github.com/Disdemon/Slipway/internal/eject"
-	"github.com/Disdemon/Slipway/internal/manifest"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/eject"
+	"github.com/Disdemon/DokForge/internal/manifest"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // environmentServices returns the services of one environment of a
@@ -15,8 +15,8 @@ func (cp *ControlPlane) environmentServices(ctx context.Context, project, env st
 	return cp.store.ListServices(ctx, project, cmp.Or(env, state.DefaultEnvironment))
 }
 
-// ExportManifest writes an environment's services as a slipway.toml. See
-// docs/adr/0020-slipway-toml.md.
+// ExportManifest writes an environment's services as a dokforge.toml. See
+// docs/adr/0020-dokforge-toml.md.
 func (cp *ControlPlane) ExportManifest(ctx context.Context, project, env string) (string, error) {
 	services, err := cp.environmentServices(ctx, project, env)
 	if err != nil {
@@ -25,7 +25,7 @@ func (cp *ControlPlane) ExportManifest(ctx context.Context, project, env string)
 	return string(manifest.Export(project, env, services)), nil
 }
 
-// Eject writes what runs an environment's services without Slipway: a
+// Eject writes what runs an environment's services without DokForge: a
 // Compose file, a Caddyfile, a .env and backup scripts. Secrets' values are
 // in the .env only when withSecrets is set.
 func (cp *ControlPlane) Eject(ctx context.Context, project, env string, withSecrets bool) (eject.Output, error) {

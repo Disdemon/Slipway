@@ -17,18 +17,18 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/sites"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/sites"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestSiteAgainstRealDocker has a real Caddy serve a website from images of
 // files only, which can run nothing: a first version, a second one without a
-// reload, and a container in between. It runs when SLIPWAY_DOCKER_TESTS=1.
+// reload, and a container in between. It runs when DOKFORGE_DOCKER_TESTS=1.
 func TestSiteAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -42,7 +42,7 @@ func TestSiteAgainstRealDocker(t *testing.T) {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
-	nodeID, network, app := "test-"+suffix, "slipway-test-"+suffix, "site-"+suffix
+	nodeID, network, app := "test-"+suffix, "dokforge-test-"+suffix, "site-"+suffix
 	dir := t.TempDir() // before the cleanup below, so it is removed after it
 	var images []string
 	t.Cleanup(func() {
@@ -79,7 +79,7 @@ func TestSiteAgainstRealDocker(t *testing.T) {
 			_, _ = tw.Write([]byte(text))
 		}
 		_ = tw.Close()
-		image := "slipway-test-" + app + ":" + version
+		image := "dokforge-test-" + app + ":" + version
 		cmd := exec.CommandContext(ctx, "docker", "import", "-c", "WORKDIR /app", "-", image)
 		cmd.Stdin = &buf
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -104,7 +104,7 @@ func TestSiteAgainstRealDocker(t *testing.T) {
 	var status *agentv1.ProxyStatus
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
-		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: dir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: httpsPort, Serving: w.Serving, Site: w.Site,
 		OnStatus: func(st *agentv1.ProxyStatus) { status = st }, Log: log, PullTimeout: 2 * time.Minute,
 	}

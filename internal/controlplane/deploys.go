@@ -3,7 +3,7 @@ package controlplane
 import (
 	"context"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // maxDeploysListed bounds one deploy history listing.
@@ -51,6 +51,12 @@ func (cp *ControlPlane) settleDeploys(ctx context.Context, nodeID string, change
 // whether it did.
 func (cp *ControlPlane) finishDeploy(ctx context.Context, svc state.Service, status state.DeployStatus, message string) bool {
 	number := svc.Deploy.Number
+	// Before its deploy is settled: a rollback has the agent forget it.
+	if output := cp.failedOutput(svc); status == state.DeployFailed && output != "" {
+		if err := cp.store.SaveDeployOutput(ctx, svc.ID, number, output); err != nil {
+			cp.log.Warn("keep the output of a failed deploy", "service", svc.Label(), "deploy", number, "err", err)
+		}
+	}
 	out, err := cp.store.FinishDeploy(ctx, svc.ID, number, status, message, cp.now())
 	if err != nil {
 		cp.log.Warn("record deploy outcome", "service", svc.Label(), "deploy", number, "err", err)
@@ -79,6 +85,25 @@ func (cp *ControlPlane) finishDeploy(ctx context.Context, svc state.Service, sta
 		cp.log.Warn("could not roll back", "service", svc.Label(), "err", out.RollbackError)
 	}
 	return true
+}
+
+// failedOutput is what the container that failed a service's latest deploy
+// wrote, if its server said.
+func (cp *ControlPlane) failedOutput(svc state.Service) string {
+	for _, p := range svc.Placements() {
+		st := cp.reports.workloads(p.NodeID)[svc.AsReplica(p.Ordinal, p.NodeID).WorkloadName()]
+		if st.GetFailedDeploy() == uint64(svc.Deploy.Number) && st.GetFailedOutput() != "" {
+			return st.GetFailedOutput()
+		}
+	}
+	return ""
+}
+
+// GetDeployOutput returns the end of what the container of a failed deploy
+// wrote.
+func (cp *ControlPlane) GetDeployOutput(ctx context.Context, project, env, name string, number int) (state.DeployOutput, error) {
+	out, err := cp.store.GetDeployOutput(ctx, project, env, name, number)
+	return out, storeErr(err)
 }
 
 // ListDeploys returns a service's deploy history, newest first.

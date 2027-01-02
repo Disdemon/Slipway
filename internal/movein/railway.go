@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/compose"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/compose"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Railway's API, read from its documentation and from the schema and source of
@@ -207,7 +207,7 @@ func (c *client) ask(ctx context.Context, query string, vars map[string]any, out
 		return errorf("%s could not answer: %s", c.title, m)
 	}
 	if err := json.Unmarshal(said.Data, out); err != nil {
-		return errorf("%s answered something Slipway does not understand. Look for a newer version of Slipway.", c.title)
+		return errorf("%s answered something DokForge does not understand. Look for a newer version of DokForge.", c.title)
 	}
 	return nil
 }
@@ -263,7 +263,7 @@ func readRailway(ctx context.Context, c *client) (*Survey, error) {
 		}
 	}
 	if items > maxItems {
-		return nil, errorf("There are %d apps there, more than Slipway reads at once.", items)
+		return nil, errorf("There are %d apps there, more than DokForge reads at once.", items)
 	}
 	return s, nil
 }
@@ -612,7 +612,7 @@ func (s *railwayService) look(at map[string]*railwayService) {
 	}
 }
 
-// railwayRefs turns references of Railway's into Slipway's.
+// railwayRefs turns references of Railway's into DokForge's.
 type railwayRefs struct {
 	at     map[string]*railwayService
 	byName map[string]*railwayService
@@ -620,11 +620,11 @@ type railwayRefs struct {
 	sealed map[string]bool
 }
 
-// railwayGiven are variables Railway gives a service that Slipway has too.
+// railwayGiven are variables Railway gives a service that DokForge has too.
 var railwayGiven = map[string]string{"RAILWAY_PRIVATE_DOMAIN": state.VarPrivateHost, "RAILWAY_TCP_PROXY_DOMAIN": state.VarPrivateHost,
 	"RAILWAY_SERVICE_NAME": state.VarService, "RAILWAY_PROJECT_NAME": state.VarProject, "RAILWAY_ENVIRONMENT_NAME": state.VarEnvironment}
 
-// reference is Slipway's for one of Railway's, if there is one, and whether it
+// reference is DokForge's for one of Railway's, if there is one, and whether it
 // leads to a sealed variable.
 func (r *railwayRefs) reference(s *railwayService, name string) (ref string, sealed, ok bool) {
 	target, key := s, name
@@ -878,7 +878,7 @@ func (s *railwayService) build(repo, branch string, trigger, checks bool) {
 	it.What = describe(g)
 }
 
-// railwayWatch is a pattern as .gitignore files have them, as Slipway's globs.
+// railwayWatch is a pattern as .gitignore files have them, as DokForge's globs.
 func railwayWatch(p string) string {
 	p, not := strings.CutPrefix(strings.TrimSpace(p), "!")
 	if rooted, ok := strings.CutPrefix(p, "/"); ok {

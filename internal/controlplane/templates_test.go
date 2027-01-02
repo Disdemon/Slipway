@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
-	"github.com/Disdemon/Slipway/internal/workload"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
+	"github.com/Disdemon/DokForge/internal/workload"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 func TestDeployTemplate(t *testing.T) {
@@ -56,7 +56,7 @@ func TestDeployTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Stack.Name != "directus" || d.Stack.Kind != state.StackSlipway || !slices.Equal(d.Stack.Services, []string{"directus", "directus-db"}) ||
+	if d.Stack.Name != "directus" || d.Stack.Kind != state.StackDokForge || !slices.Equal(d.Stack.Services, []string{"directus", "directus-db"}) ||
 		len(d.Stack.Warnings) > 0 {
 		t.Fatalf("stack %+v", d.Stack)
 	}
@@ -152,13 +152,13 @@ func TestDeployEveryCommunityTemplate(t *testing.T) {
 					t.Errorf("%s: %v", tp.Name, err)
 					continue
 				}
-				st := state.Stack{Project: tp.Name, Name: tp.Name, Kind: state.StackSlipway}
+				st := state.Stack{Project: tp.Name, Name: tp.Name, Kind: state.StackDokForge}
 				view, err := cp.applyStackWith(ctx, st, r.Content, "", "", r.Secrets)
 				if err != nil || len(view.Warnings) > 0 {
 					t.Errorf("%s: %v %q", tp.Name, err, view.Warnings)
 				}
 				// Each service is as its template has it, or an update
-				// would take what Slipway made of it for a choice of the
+				// would take what DokForge made of it for a choice of the
 				// person's and keep it. Here every field changes.
 				plans, _, err := cp.stackPlans(ctx, st, r.Content, "", "")
 				if err != nil {

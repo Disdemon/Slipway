@@ -43,7 +43,7 @@ checked in the container, after following links.
 
 **The tab says what outlives a deploy.** Outside a volume, the next deploy
 starts from the image again, so every such folder and file says that. A file
-Slipway writes from a variable says where to change it instead.
+DokForge writes from a variable says where to change it instead.
 
 **Developers and up may use it**, as they may open a shell. The audit log has
 who opened, downloaded or changed which file, never what is in it.

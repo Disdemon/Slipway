@@ -23,7 +23,7 @@ other setting. So a change made another way meanwhile is not undone, one that is
 put back disappears, and one can be taken out alone. It is sealed like the
 secrets it may hold ([ADR-027](0027-secrets-at-rest.md)).
 
-**The review is a trial, not a guess.** slipd makes the changes in a database
+**The review is a trial, not a guess.** dokd makes the changes in a database
 transaction with the code that deploys them, notes what happened, and undoes it.
 What it reports is what deploying does. The same trial refuses a change that is
 wrong when it is saved.
@@ -35,8 +35,8 @@ gets one deploy, whatever number of changes reach it. A review that is no longer
 current is refused, and shown again.
 
 **It is on by default, and each environment has a switch.** Waiting has to be
-asked for by the request, and only the dashboard asks. `slip`, the API, the AI's
-actions and `slipway.toml` say what they want deployed, so they deploy at once.
+asked for by the request, and only the dashboard asks. `dok`, the API, the AI's
+actions and `dokforge.toml` say what they want deployed, so they deploy at once.
 Previews never wait.
 
 **Only what restarts containers waits.** Domains, replicas, maintenance, backups
@@ -59,5 +59,5 @@ moving and redeploying a service.
   changed since the copy was made.
 - **A list of actions to replay.** Saving the same variable three times would be
   three entries, and taking one out could break the next.
-- **Waiting for everyone, `slip` included.** Scripts and CI jobs that deploy
+- **Waiting for everyone, `dok` included.** Scripts and CI jobs that deploy
   today would stop doing so.

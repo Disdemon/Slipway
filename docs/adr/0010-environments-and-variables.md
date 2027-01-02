@@ -5,10 +5,10 @@
 
 ## Context
 
-Comparing Slipway with Dokploy, Coolify, Easypanel, Railway, Render and Vercel
+Comparing DokForge with Dokploy, Coolify, Easypanel, Railway, Render and Vercel
 showed one structural gap. Every one of them except Easypanel has
 **Project → Environment → Service**: production, staging and pull request
-copies are environments of one project. Slipway had only Project → Service,
+copies are environments of one project. DokForge had only Project → Service,
 which forced the first version of previews (ADR-009) to make each preview a
 separate project with a reserved name, and to find the services a copy should
 talk to by rewriting names inside environment variables.
@@ -44,7 +44,7 @@ there, so everything written before this ADR keeps working. Others, such as
   prefix), so placement refuses a service whose workload or volume name is
   already used by another environment. Volumes are still shared within an
   environment, as they were within a project.
-- **Making one.** `slip environments create --project shop staging [--from
+- **Making one.** `dok environments create --project shop staging [--from
   production]` makes an empty environment, or copies one: each service's spec,
   source and variables, but not its domains (a domain belongs to one
   service), host ports (they would clash), pin, or secrets. Volumes start
@@ -52,7 +52,7 @@ there, so everything written before this ADR keeps working. Others, such as
   that names one of the source's services literally (`postgres://shop-db/app`)
   is pointed at the copy's (`shop-staging-db`), so a copy cannot reach the
   source's database by accident; references do this without rewriting.
-- **Removing one** removes its services. As with `slip rm`, their volumes are
+- **Removing one** removes its services. As with `dok rm`, their volumes are
   kept on the servers, except a preview's (ADR-009).
 - The API keeps its service URLs and names the environment with
   `?environment=staging`; leaving it out means production, so existing
@@ -71,24 +71,24 @@ optional; the service is a service name, the variable a name of letters,
 digits and underscores. References resolve recursively, so a value can refer
 to one that itself refers on.
 
-Every service also has these variables, set by Slipway and available to
+Every service also has these variables, set by DokForge and available to
 references:
 
 | Variable | Value |
 |---|---|
-| `SLIPWAY_PROJECT`, `SLIPWAY_ENVIRONMENT`, `SLIPWAY_SERVICE` | its names |
-| `SLIPWAY_PRIVATE_HOST` | the name other services reach it by, from any server: `db.shop.internal`, or `db.staging.shop.internal` outside production ([ADR-016](0016-mesh.md)) |
-| `SLIPWAY_PUBLIC_URL` | `https://` and its first domain, when it has one |
+| `DOKFORGE_PROJECT`, `DOKFORGE_ENVIRONMENT`, `DOKFORGE_SERVICE` | its names |
+| `DOKFORGE_PRIVATE_HOST` | the name other services reach it by, from any server: `db.shop.internal`, or `db.staging.shop.internal` outside production ([ADR-016](0016-mesh.md)) |
+| `DOKFORGE_PUBLIC_URL` | `https://` and its first domain, when it has one |
 
 So a web service sets
-`DATABASE_URL=postgres://app:${{db.POSTGRES_PASSWORD}}@${{db.SLIPWAY_PRIVATE_HOST}}:5432/app`,
+`DATABASE_URL=postgres://app:${{db.POSTGRES_PASSWORD}}@${{db.DOKFORGE_PRIVATE_HOST}}:5432/app`,
 and in staging or a preview the same value names that environment's database.
 
 - **Resolution happens at deploy time.** The stored spec keeps the reference;
   the container gets the resolved value. A deploy is made when either the
   spec or the resolved variables change.
 - **Changes flow to dependents.** When a service's variables, secrets or
-  domains change, or a service is created, Slipway resolves the other
+  domains change, or a service is created, DokForge resolves the other
   services of the environment again and deploys those whose variables
   changed, health-gated like any deploy, in the same transaction.
 - **Broken references are refused.** Saving a service is rejected if one of
@@ -103,7 +103,7 @@ and in staging or a preview the same value names that environment's database.
 
 ### Secrets
 
-A service's variables can be marked secret (`slip env set --secret web
+A service's variables can be marked secret (`dok env set --secret web
 STRIPE_KEY=...`, or the dashboard). A secret:
 
 - is stored apart from the spec and never returned by the API or shown in the
@@ -123,7 +123,7 @@ A name is either a plain variable or a secret, not both.
 - Staging comes for free, with the same safety: copying production never
   copies its secrets.
 - Changing a service's first domain now redeploys it, because
-  `SLIPWAY_PUBLIC_URL` changes. This narrows ADR-006, where a domain change
+  `DOKFORGE_PUBLIC_URL` changes. This narrows ADR-006, where a domain change
   alone was never a deploy: the container's variables now change with it.
   Other domains, and the pin, still are not deploys.
 - Containers get five more variables. Services running before this change
@@ -149,4 +149,4 @@ A name is either a plain variable or a secret, not both.
   without that.
 - **Encrypting secrets at rest.** The database already holds git tokens and
   webhook secrets in plain text; encrypting all of them with a key held by
-  slipd is a separate change.
+  dokd is a separate change.

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 type entry struct {
@@ -129,7 +129,7 @@ func uploadJob(builder string) *agentv1.Build {
 		Commit:     strings.Repeat("ab", 32),
 		Dockerfile: "Dockerfile",
 		Builder:    builder,
-		Image:      "slipway.local/default-web:b1-abababababab",
+		Image:      "dokforge.local/default-web:b1-abababababab",
 	}
 }
 
@@ -176,8 +176,8 @@ func TestUploadedSourceBuildsWithItsDockerfile(t *testing.T) {
 			builds = append(builds, strings.Join(c, " "))
 		}
 	}
-	want := []string{"buildctl build --progress=plain --frontend=dockerfile.v0 --local context=/slipway-sources/default-web-1 " +
-		"--local dockerfile=/slipway-sources/default-web-1 --opt filename=Dockerfile --output type=docker,name=" + uploadJob("").Image}
+	want := []string{"buildctl build --progress=plain --frontend=dockerfile.v0 --local context=/dokforge-sources/default-web-1 " +
+		"--local dockerfile=/dokforge-sources/default-web-1 --opt filename=Dockerfile --output type=docker,name=" + uploadJob("").Image}
 	if !slices.Equal(builds, want) {
 		t.Fatalf("buildctl:\n got %q\nwant %q", builds, want)
 	}
@@ -192,7 +192,7 @@ func TestUploadedSourceBuildsWithItsDockerfile(t *testing.T) {
 	for _, cfg := range h.docker.configs {
 		mounts = cfg.HostConfig.Mounts
 	}
-	if !slices.Contains(mounts, docker.Mount{Type: "bind", Source: dir, Target: "/slipway-sources", ReadOnly: true}) {
+	if !slices.Contains(mounts, docker.Mount{Type: "bind", Source: dir, Target: "/dokforge-sources", ReadOnly: true}) {
 		t.Errorf("mounts = %+v", mounts)
 	}
 }
@@ -213,9 +213,9 @@ func TestUploadedSourceWithoutADockerfileUsesRailpack(t *testing.T) {
 			builds = append(builds, strings.Join(c, " "))
 		}
 	}
-	work := "/tmp/slipway-builds/default-web-1"
+	work := "/tmp/dokforge-builds/default-web-1"
 	if len(builds) != 2 ||
-		!strings.Contains(builds[0], "--opt context:src=local:src --local src=/slipway-sources/default-web-1 ") ||
+		!strings.Contains(builds[0], "--opt context:src=local:src --local src=/dokforge-sources/default-web-1 ") ||
 		strings.Contains(builds[0], "GIT_AUTH_TOKEN") ||
 		!strings.Contains(builds[1], "--frontend=gateway.v0") || !strings.Contains(builds[1], "--local context="+work+"/out/src") {
 		t.Fatalf("buildctl: %q", builds)

@@ -15,10 +15,10 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/pgtest"
-	"github.com/Disdemon/Slipway/internal/state/statetest"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/pgtest"
+	"github.com/Disdemon/DokForge/internal/state/statetest"
 )
 
 func TestMain(m *testing.M) {
@@ -133,7 +133,7 @@ func TestCleanInfo(t *testing.T) {
 		long[i] = 'é'
 	}
 	got := cleanInfo(&agentv1.NodeInfo{Hostname: "web\x1b[31m-1\n", Os: string(long)})
-	if got.Hostname != "web[31m-1" {
+	if got.Hostname != "web-1" {
 		t.Errorf("Hostname = %q", got.Hostname)
 	}
 	if n := len([]rune(got.OS)); n != 253 {

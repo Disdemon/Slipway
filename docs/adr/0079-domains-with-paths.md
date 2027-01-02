@@ -7,7 +7,7 @@
 
 A domain led to one service. Many projects put a website and its API on one
 address, such as `shop.example.com` and `shop.example.com/api`, so that
-browsers need no cross-origin rules and cookies are shared. In Slipway that
+browsers need no cross-origin rules and cookies are shared. In DokForge that
 took a proxy of one's own. A Compose file that did it with `PathPrefix` gave the
 whole domain to whichever service came last, and the catalogue left such apps
 out.
@@ -27,7 +27,7 @@ and headers stay with the domain, so there is one place to look.
   do not wait for a review.
 - The domain's password covers its paths and is not passed on. A service's
   maintenance page shows at its paths and nowhere else.
-- `slipd` sends the target's containers, on this server and on others, as it
+- `dokd` sends the target's containers, on this server and on others, as it
   does for replicas (ADR-034). So the two may run on different servers, and a
   target that moves is followed.
 - A path to a service that is not there answers 503. Setting one in the
@@ -39,7 +39,7 @@ and headers stay with the domain, so there is one place to look.
   for the domain's own.
 
 An agent that does not know paths would send every visitor to the domain's own
-service, which may show what should be behind another. So `slipd` refuses to set
+service, which may show what should be behind another. So `dokd` refuses to set
 paths on such a server.
 
 **Compose files say it already.** `Host(...) && PathPrefix(...)` gives a path of

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) HeldChanges(_ context.Context, project, env string, check bool) (state.HeldChanges, error) {

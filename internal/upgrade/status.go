@@ -9,30 +9,30 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/fileutil"
 )
 
 // The states of an upgrade, in the order they happen.
 const (
-	// StateDownloading: slipd is fetching and checking the release.
+	// StateDownloading: dokd is fetching and checking the release.
 	StateDownloading = "downloading"
-	// StateUpgrading: `slipd upgrade apply` is replacing slipd.
+	// StateUpgrading: `dokd upgrade apply` is replacing dokd.
 	StateUpgrading = "upgrading"
-	// StateRollingBack: the new slipd was not healthy; the old one and its
+	// StateRollingBack: the new dokd was not healthy; the old one and its
 	// database are being put back.
 	StateRollingBack = "rolling_back"
-	// StateRolledBack: the old slipd runs again, on its database as it was.
+	// StateRolledBack: the old dokd runs again, on its database as it was.
 	StateRolledBack = "rolled_back"
 	// StateFailed: the upgrade stopped and something needs a person; the
 	// message says what.
 	StateFailed = "failed"
-	// StateServers: slipd runs the new version and is upgrading the
+	// StateServers: dokd runs the new version and is upgrading the
 	// servers' agents in waves.
 	StateServers = "upgrading_servers"
 	// StateServersStopped: a server's agent did not come back healthy; it
 	// was rolled back and the servers after it were left as they are.
 	StateServersStopped = "servers_stopped"
-	// StateDone: slipd and every connected server run the new version.
+	// StateDone: dokd and every connected server run the new version.
 	StateDone = "done"
 )
 
@@ -56,7 +56,7 @@ const (
 	ServerSkipped = "skipped"
 )
 
-// Status is the last or current upgrade, kept in a file in slipd's data
+// Status is the last or current upgrade, kept in a file in dokd's data
 // directory so it outlives a restore of the database.
 type Status struct {
 	ID         string     `json:"id"`
@@ -71,7 +71,7 @@ type Status struct {
 	// Message says why an upgrade was rolled back, failed or stopped.
 	Message string   `json:"message,omitempty"`
 	Servers []Server `json:"servers,omitempty"`
-	// Recorded is set once slipd has put the outcome of its own upgrade in
+	// Recorded is set once dokd has put the outcome of its own upgrade in
 	// the audit log.
 	Recorded bool `json:"recorded,omitempty"`
 }
@@ -94,12 +94,12 @@ func NewID() string {
 	return hex.EncodeToString(b)
 }
 
-// Paths inside slipd's data directory.
+// Paths inside dokd's data directory.
 const (
 	upgradeDir = "upgrade"
 	statusFile = "status.json"
 	planFile   = "plan.json"
-	// migrationFile is there while a starting slipd changes its database.
+	// migrationFile is there while a starting dokd changes its database.
 	migrationFile = "migrating.json"
 	toldFile      = "told.json"
 	releasesDir   = "releases"
@@ -113,7 +113,7 @@ func ReleaseDir(dataDir, version string) string {
 	return filepath.Join(dataDir, releasesDir, version)
 }
 
-// PlanPath is where the plan for `slipd upgrade apply` is written.
+// PlanPath is where the plan for `dokd upgrade apply` is written.
 func PlanPath(dataDir string) string { return filepath.Join(Dir(dataDir), planFile) }
 
 // ReadStatus returns the last upgrade, or nil if there has been none.

@@ -7,15 +7,15 @@ import (
 	"strconv"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Workloads that run once per deploy, such as one that fills a database: the
 // agent starts one container for each deploy, never blocks on it, and leaves
 // it stopped once it ends, for its logs. Its deploy is what it is known by, so
-// an agent that restarts finds the run again, and slipd says when a deploy has
+// an agent that restarts finds the run again, and dokd says when a deploy has
 // ended, so none is run twice because its container went away. See
 // docs/adr/0078-services-that-run-once.md.
 
@@ -102,7 +102,7 @@ func (w *Workloads) startOnce(ctx context.Context, spec workload.Spec, hash, dep
 	if n := spec.Once.Retries; n > 0 {
 		cfg.HostConfig.RestartPolicy = docker.RestartPolicy{Name: "on-failure", MaximumRetryCount: n}
 	}
-	name := "slipway-" + spec.Name + "-run-" + deploy
+	name := "dokforge-" + spec.Name + "-run-" + deploy
 	id, err := w.Runtime.CreateContainer(ctx, name, cfg)
 	if err != nil {
 		return "", err

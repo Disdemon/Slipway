@@ -7,7 +7,7 @@
 
 The Marketplace has other people's apps. Somebody who sets up the same thing
 again and again, for each customer or each new project, had to make it by hand
-each time, or keep a `slipway.toml` and remember which values to change in it.
+each time, or keep a `dokforge.toml` and remember which values to change in it.
 A copy of an environment (ADR-010) stays within its project, and has no
 secrets.
 
@@ -17,7 +17,7 @@ secrets.
 Marketplace, and deploys like every other app, into any project.
 
 It is kept in the control plane's database in the form every template has: a
-`slipway.toml` and a `template.toml`. It goes with the control plane's backup,
+`dokforge.toml` and a `template.toml`. It goes with the control plane's backup,
 and nothing is sent anywhere.
 
 **What belongs to one environment is taken out:**
@@ -42,7 +42,7 @@ secrets of the services that need it, and is not kept with the other inputs.
 Templates of a catalogue can use it too, with `input:KEY` under `[generate]`.
 
 **A saved template is not checked like one for everybody.** It may build from a
-Git repository and use images without a version. Source uploaded with `slip up`
+Git repository and use images without a version. Source uploaded with `dok up`
 cannot be in one, because the template would have nowhere to get it from.
 
 **Saving again makes a new version.** Apps deployed from it are offered the
@@ -57,7 +57,7 @@ saved templates, and an Admin can remove them.
   also without access to the project. The dialog lists each of them first.
 - Whether a variable looks like a password is a guess by its name. The person
   saving it has the last word.
-- An app that needs a key in a form Slipway cannot make is asked for it.
+- An app that needs a key in a form DokForge cannot make is asked for it.
 
 ## Alternatives considered
 

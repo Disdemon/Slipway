@@ -69,7 +69,7 @@ export function HolesTab({ s, deploy: canDeploy, onChanged }: { s: Service; depl
   if (!enabled) {
     return (
       <Nothing title="Image scanning is off">
-        <p>Slipway can look at the image of every service for known holes, each day and before a new image goes live.</p>
+        <p>DokForge can look at the image of every service for known holes, each day and before a new image goes live.</p>
         {admin ? <Link to="/settings#scanning" className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-sm font-medium text-accent-ink hover:bg-accent-strong">Open Image scanning</Link> : <p>An Admin turns it on in Settings.</p>}
       </Nothing>
     )
@@ -83,7 +83,7 @@ export function HolesTab({ s, deploy: canDeploy, onChanged }: { s: Service; depl
   if (!scan?.scanned_at) {
     return (
       <Nothing title={scanning ? 'Looking at the image…' : scan?.error ? 'The image could not be scanned' : 'Not scanned yet'}>
-        <p>{scanning ? 'The first scan of a server takes longest, as it fetches the list of known holes.' : scan?.error ? `${capital(scan.error)}.` : 'Slipway looks at it within a few minutes, once its server is connected.'}</p>
+        <p>{scanning ? 'The first scan of a server takes longest, as it fetches the list of known holes.' : scan?.error ? `${capital(scan.error)}.` : 'DokForge looks at it within a few minutes, once its server is connected.'}</p>
         {error && <ErrorNote>{error}</ErrorNote>}
         {now}
       </Nothing>

@@ -1,6 +1,6 @@
-// Package manifest reads and writes slipway.toml, the file that describes
+// Package manifest reads and writes dokforge.toml, the file that describes
 // the services of one environment of a project. See
-// docs/adr/0020-slipway-toml.md.
+// docs/adr/0020-dokforge-toml.md.
 package manifest
 
 import (
@@ -17,18 +17,18 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Disdemon/Slipway/internal/pathfilter"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/pathfilter"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // FileName is the name of the file.
-const FileName = "slipway.toml"
+const FileName = "dokforge.toml"
 
 // MaxFileSize bounds the file.
 const MaxFileSize = 1 << 20
 
-// File is a slipway.toml.
+// File is a dokforge.toml.
 type File struct {
 	// Project, if set, is the project the file is for.
 	Project   string              `toml:"project"`
@@ -41,7 +41,7 @@ type File struct {
 type Service struct {
 	Image string `toml:"image"`
 	// Build is a folder to build: next to the file in its repository, or
-	// uploaded by slip up.
+	// uploaded by dok up.
 	Build string `toml:"build"`
 	Git   *Git   `toml:"git"`
 	// Dockerfile and Builder say how Build or Git is built.
@@ -79,7 +79,7 @@ type Service struct {
 	KeepCapabilities []string          `toml:"keep_capabilities"`
 	Env              map[string]string `toml:"env"`
 	// Secrets names the secrets the service needs. Their values are set
-	// with slip env set --secret, never in the file.
+	// with dok env set --secret, never in the file.
 	Secrets []string `toml:"secrets"`
 	// BuildEnv names the variables and secrets the build gets as well as
 	// the container, and BuildOnly those only the build gets. With either,
@@ -88,7 +88,7 @@ type Service struct {
 	BuildOnly []string `toml:"build_only"`
 	// Domains are host or host:port.
 	Domains []string `toml:"domains"`
-	// Proxied names the domains whose DNS records, when Slipway manages
+	// Proxied names the domains whose DNS records, when DokForge manages
 	// them in Cloudflare, go through Cloudflare's proxy.
 	Proxied []string `toml:"proxied"`
 	// NoCache names the domains Cloudflare is asked to store nothing of.
@@ -231,7 +231,7 @@ type Health struct {
 	Restart *bool `toml:"restart"`
 }
 
-// Database is a database Slipway runs and backs up.
+// Database is a database DokForge runs and backs up.
 type Database struct {
 	Engine  string `toml:"engine"`
 	Version string `toml:"version"`
@@ -247,7 +247,7 @@ type Database struct {
 	Node          string            `toml:"node"`
 }
 
-// Load reads a slipway.toml and checks it. Every problem is an error,
+// Load reads a dokforge.toml and checks it. Every problem is an error,
 // keys it does not know among them, so a typo is caught rather than
 // ignored.
 func Load(content []byte) (*File, error) {
@@ -412,7 +412,7 @@ func Load(content []byte) (*File, error) {
 		if after, err := sleepAfter(s.SleepAfter); err != nil {
 			bad(label, "%v", err)
 		} else if after != nil && *after != 0 && (s.Replicas > 1 || len(s.Ports) > 0) {
-			bad(label, "sleep_after goes with one replica and no published ports: Slipway does not see who uses those")
+			bad(label, "sleep_after goes with one replica and no published ports: DokForge does not see who uses those")
 		}
 		if s.Health != nil {
 			if _, err := health(s.Health); err != nil {
@@ -471,7 +471,7 @@ func Load(content []byte) (*File, error) {
 }
 
 // Builds returns the folder each service with build is built from,
-// relative to the file, for slip up to upload.
+// relative to the file, for dok up to upload.
 func (f *File) Builds() map[string]string {
 	out := map[string]string{}
 	for name, s := range f.Services {
@@ -487,7 +487,7 @@ func (f *File) Builds() map[string]string {
 func Folder(p string) (string, error) {
 	clean := path.Clean(strings.ReplaceAll(p, `\`, "/"))
 	if path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") || strings.Contains(p, ":") {
-		return "", fmt.Errorf("build %q must be a folder inside the one slipway.toml is in", p)
+		return "", fmt.Errorf("build %q must be a folder inside the one dokforge.toml is in", p)
 	}
 	return clean, nil
 }

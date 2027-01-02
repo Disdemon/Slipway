@@ -50,9 +50,9 @@ type BasicAuthUser struct {
 	// it is stored and is never returned.
 	Password string `json:"password,omitempty"`
 	// PasswordSet is true when the user has a password. One without cannot
-	// sign in: slipway.toml names users, and their passwords are set apart.
+	// sign in: dokforge.toml names users, and their passwords are set apart.
 	PasswordSet bool `json:"password_set,omitempty"`
-	// Hash is the password's bcrypt hash. It never leaves slipd but for the
+	// Hash is the password's bcrypt hash. It never leaves dokd but for the
 	// proxies.
 	Hash string `json:"-"`
 }
@@ -146,7 +146,7 @@ func (r *EdgeRules) Normalized(host string) (*EdgeRules, error) {
 		}
 		u.PasswordSet = u.Hash != ""
 	}
-	// One rule a name, as slipway.toml's tables hold them.
+	// One rule a name, as dokforge.toml's tables hold them.
 	seen := map[string]bool{}
 	for i := range out.Headers {
 		h := &out.Headers[i]
@@ -196,7 +196,7 @@ func (h *HeaderRule) validate() error {
 	case strings.ContainsFunc(h.Value, func(r rune) bool { return r != '\t' && unicode.IsControl(r) }):
 		return fmt.Errorf("header %s: the value has a line break or control character", h.Name)
 	case strings.Contains(h.Value, "{$") || strings.HasSuffix(h.Value, `\`):
-		// slip eject's Caddyfile would read them as something else.
+		// dok eject's Caddyfile would read them as something else.
 		return fmt.Errorf("header %s: the value cannot contain {$ or end in a backslash", h.Name)
 	}
 	return nil
@@ -617,7 +617,7 @@ func (s *PostgresStore) SetDomainRules(ctx context.Context, project, host string
 // page saying so instead of reaching the service.
 type Maintenance struct {
 	Enabled bool `json:"enabled"`
-	// Title and Message are on the page; empty uses Slipway's.
+	// Title and Message are on the page; empty uses DokForge's.
 	Title   string `json:"title,omitempty"`
 	Message string `json:"message,omitempty"`
 	// RetryAfter is what the Retry-After header says, in seconds; 0 is

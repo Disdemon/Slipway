@@ -445,7 +445,7 @@
       "type": "string"
      },
      "actor": {
-      "description": "The user's email, or \"slipd\".",
+      "description": "The user's email, or \"dokd\".",
       "type": "string"
      },
      "actor_id": {
@@ -477,7 +477,7 @@
       "type": "integer"
      },
      "status": {
-      "description": "The HTTP status of the request; 0 for slipd's own actions.",
+      "description": "The HTTP status of the request; 0 for dokd's own actions.",
       "type": "integer"
      },
      "target": {
@@ -976,7 +976,7 @@
       "type": "boolean"
      },
      "prefix": {
-      "description": "Goes before every object's key, such as slipway/.",
+      "description": "Goes before every object's key, such as dokforge/.",
       "type": "string"
      },
      "region": {
@@ -1008,7 +1008,7 @@
       "type": "string"
      },
      "password_set": {
-      "description": "True when the user has a password. One without cannot sign in: slipway.toml names users, and their passwords are set apart.",
+      "description": "True when the user has a password. One without cannot sign in: dokforge.toml names users, and their passwords are set apart.",
       "type": "boolean"
      },
      "username": {
@@ -1021,7 +1021,7 @@
     "description": "A domain on a server shared with another platform.",
     "properties": {
      "here": {
-      "description": "That its visitors come to Slipway.",
+      "description": "That its visitors come to DokForge.",
       "type": "boolean"
      },
      "host": {
@@ -1062,7 +1062,7 @@
     "type": "object"
    },
    "Brand": {
-    "description": "The name and look a team gives its dashboard. What is empty is Slipway's own.",
+    "description": "The name and look a team gives its dashboard. What is empty is DokForge's own.",
     "properties": {
      "accent": {
       "type": "string"
@@ -1708,7 +1708,7 @@
     "type": "object"
    },
    "CloudServer": {
-    "description": "A server Slipway made at a provider.",
+    "description": "A server DokForge made at a provider.",
     "properties": {
      "created_at": {
       "format": "date-time",
@@ -2044,7 +2044,7 @@
     "description": "The control plane's backups as the API shows them.",
     "properties": {
      "available": {
-      "description": "False when slipd cannot back itself up here; `blocked` says why.",
+      "description": "False when dokd cannot back itself up here; `blocked` says why.",
       "type": "boolean"
      },
      "backups": {
@@ -2278,7 +2278,7 @@
       "type": "string"
      },
      "node_id": {
-      "description": "Empty once the server was removed from Slipway.",
+      "description": "Empty once the server was removed from DokForge.",
       "type": "string"
      },
      "state": {
@@ -2705,6 +2705,13 @@
       },
       "type": "array"
      },
+     "tunnels": {
+      "description": "Whether the token may make tunnels, and left out while that is not known.",
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
      "updated_at": {
       "format": "date-time",
       "type": [
@@ -2727,7 +2734,7 @@
     "type": "object"
    },
    "DataCopy": {
-    "description": "A service's last copy from elsewhere. slipd keeps it in memory, and after a restart looks it up in the audit log: nobody knows then how one ended that was running.",
+    "description": "A service's last copy from elsewhere. dokd keeps it in memory, and after a restart looks it up in the audit log: nobody knows then how one ended that was running.",
     "properties": {
      "finished_at": {
       "format": "date-time",
@@ -2805,7 +2812,7 @@
     "type": "object"
    },
    "Database": {
-    "description": "Makes a service a database Slipway runs: it picks the image, the volume, the health check and the credentials.",
+    "description": "Makes a service a database DokForge runs: it picks the image, the volume, the health check and the credentials.",
     "properties": {
      "backup": {
       "description": "How often it is backed up: hourly, daily, weekly, or empty for only when asked. `keep` is how many scheduled backups are kept; 0 means DefaultKeep.",
@@ -2832,7 +2839,7 @@
       "type": "string"
      },
      "policy": {
-      "description": "The policy that decided, or 0 for Slipway's default.",
+      "description": "The policy that decided, or 0 for DokForge's default.",
       "type": "integer"
      },
      "reason": {
@@ -2858,7 +2865,7 @@
     "description": "One change to a service's workload spec.",
     "properties": {
      "automatic": {
-      "description": "Marks a rollback slipd made because a deploy failed.",
+      "description": "Marks a rollback dokd made because a deploy failed.",
       "type": "boolean"
      },
      "changes": {
@@ -2878,6 +2885,10 @@
        "string",
        "null"
       ]
+     },
+     "has_output": {
+      "description": "True when what the container of a failed deploy wrote was kept.",
+      "type": "boolean"
      },
      "message": {
       "type": "string"
@@ -2955,7 +2966,7 @@
       "type": "string"
      },
      "url": {
-      "description": "Empty when slipd has no public `url` configured; `path` is then what goes after it.",
+      "description": "Empty when dokd has no public `url` configured; `path` is then what goes after it.",
       "type": "string"
      },
      "used_at": {
@@ -2989,6 +3000,25 @@
     },
     "type": "object"
    },
+   "DeployOutput": {
+    "description": "The end of what the container of a failed deploy wrote.",
+    "properties": {
+     "deploy": {
+      "type": "integer"
+     },
+     "message": {
+      "type": "string"
+     },
+     "output": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deploy",
+     "output"
+    ],
+    "type": "object"
+   },
    "DeployPage": {
     "description": "The body of GET /api/v1/deploys, and next the before= of the next older page, if there may be one.",
     "properties": {
@@ -3019,7 +3049,7 @@
       "type": "string"
      },
      "automatic": {
-      "description": "Marks a rollback slipd made because a deploy failed.",
+      "description": "Marks a rollback dokd made because a deploy failed.",
       "type": "boolean"
      },
      "build": {
@@ -3127,7 +3157,7 @@
     "description": "A deploy without its spec.",
     "properties": {
      "automatic": {
-      "description": "Marks a rollback slipd made because a deploy failed.",
+      "description": "Marks a rollback dokd made because a deploy failed.",
       "type": "boolean"
      },
      "message": {
@@ -3397,7 +3427,7 @@
       "type": "integer"
      },
      "proxied": {
-      "description": "Sends the domain's DNS records through Cloudflare's proxy, when Slipway manages them.",
+      "description": "Sends the domain's DNS records through Cloudflare's proxy, when DokForge manages them.",
       "type": "boolean"
      },
      "rules": {
@@ -4010,7 +4040,7 @@
       "type": "array"
      },
      "message": {
-      "description": "Says why Slipway turned it off by itself.",
+      "description": "Says why DokForge turned it off by itself.",
       "type": "string"
      },
      "since": {
@@ -4053,7 +4083,7 @@
       "type": "integer"
      },
      "node_id": {
-      "description": "Empty once the server was removed from Slipway.",
+      "description": "Empty once the server was removed from DokForge.",
       "type": "string"
      }
     },
@@ -4140,7 +4170,7 @@
     "type": "object"
    },
    "FoundImage": {
-    "description": "What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of Slipway's, and the rest of the Create box works without it.",
+    "description": "What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of DokForge's, and the rest of the Create box works without it.",
     "properties": {
      "results": {
       "items": {
@@ -4158,7 +4188,7 @@
     "type": "object"
    },
    "FoundRepository": {
-    "description": "What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of Slipway's, and the rest of the Create box works without it.",
+    "description": "What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of DokForge's, and the rest of the Create box works without it.",
     "properties": {
      "results": {
       "items": {
@@ -4196,7 +4226,7 @@
     "type": "object"
    },
    "FoundString": {
-    "description": "What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of Slipway's, and the rest of the Create box works without it.",
+    "description": "What a search of GitHub or Docker Hub gave. `unavailable` says why there is nothing when the site could not be asked: that is no fault of DokForge's, and the rest of the Create box works without it.",
     "properties": {
      "results": {
       "items": {
@@ -4270,7 +4300,7 @@
       "type": "string"
      },
      "hook_url": {
-      "description": "Where its webhooks deliver; empty if slipd has no public URL, in which case Slipway adds none.",
+      "description": "Where its webhooks deliver; empty if dokd has no public URL, in which case DokForge adds none.",
       "type": "string"
      },
      "id": {
@@ -4294,7 +4324,7 @@
     "type": "object"
    },
    "GitHubApp": {
-    "description": "The GitHub App Slipway made from a manifest. The client secret, private key and webhook secret never leave slipd.",
+    "description": "The GitHub App DokForge made from a manifest. The client secret, private key and webhook secret never leave dokd.",
     "properties": {
      "app_id": {
       "type": "integer"
@@ -4532,7 +4562,7 @@
     "description": "How the agent probes a new container.",
     "properties": {
      "no_restart": {
-      "description": "Leaves a container that stops answering or keeps crashing alone, where Slipway would restart or pause it.",
+      "description": "Leaves a container that stops answering or keeps crashing alone, where DokForge would restart or pause it.",
       "type": "boolean"
      },
      "path": {
@@ -4887,7 +4917,7 @@
     "type": "object"
    },
    "HostDNS": {
-    "description": "What Slipway did about a domain's records.",
+    "description": "What DokForge did about a domain's records.",
     "properties": {
      "cache_cleared_at": {
       "description": "When Cloudflare's cache of it was last cleared, and `cache_error` why that did not work the last time.",
@@ -4907,7 +4937,7 @@
       "type": "string"
      },
      "kind": {
-      "description": "Dashboard or status_page for a domain of Slipway's own, and empty for a service's.",
+      "description": "Dashboard or status_page for a domain of DokForge's own, and empty for a service's.",
       "type": "string"
      },
      "message": {
@@ -5428,7 +5458,7 @@
       "type": "string"
      },
      "install_command": {
-      "description": "Installs Docker and slip-agent on a fresh Ubuntu or Debian server and joins it.",
+      "description": "Installs Docker and dok-agent on a fresh Ubuntu or Debian server and joins it.",
       "type": "string"
      },
      "join_command": {
@@ -5468,7 +5498,7 @@
       "type": "array"
      },
      "databases": {
-      "description": "Those of a Compose file that Slipway runs, which start empty too.",
+      "description": "Those of a Compose file that DokForge runs, which start empty too.",
       "items": {
        "$ref": "#/components/schemas/StackDatabase"
       },
@@ -5480,8 +5510,12 @@
       },
       "type": "array"
      },
+     "elsewhere": {
+      "description": "The server it runs on, when that is another one of the old platform's than the one that was read.",
+      "type": "string"
+     },
      "engine": {
-      "description": "Set for a database Slipway runs, and `port` is where the old one is open to other servers, if it is: its data is copied from there.",
+      "description": "Set for a database DokForge runs, and `port` is where the old one is open to other servers, if it is: its data is copied from there.",
       "type": "string"
      },
      "id": {
@@ -5520,6 +5554,10 @@
      "service": {
       "description": "The name it gets here: of a service, or of a stack.",
       "type": "string"
+     },
+     "stopped": {
+      "description": "Set for one that does not run there. Here it would start.",
+      "type": "boolean"
      },
      "variables": {
       "type": "integer"
@@ -5843,7 +5881,7 @@
     "description": "Somebody who can sign in to a database, besides the app and the database's own administrators.",
     "properties": {
      "look_only": {
-      "description": "Set for one that Slipway made, which cannot change data.",
+      "description": "Set for one that DokForge made, which cannot change data.",
       "type": "boolean"
      },
      "name": {
@@ -5911,7 +5949,7 @@
       ]
      },
      "title": {
-      "description": "`title` and `message` are on the page; empty uses Slipway's.",
+      "description": "`title` and `message` are on the page; empty uses DokForge's.",
       "type": "string"
      }
     },
@@ -6147,7 +6185,7 @@
     "description": "Where a moved service's domains point.",
     "properties": {
      "address": {
-      "description": "The public address of the service's server, or empty when Slipway does not know one.",
+      "description": "The public address of the service's server, or empty when DokForge does not know one.",
       "type": "string"
      },
      "hosts": {
@@ -6180,7 +6218,7 @@
       "type": "string"
      },
      "managed": {
-      "description": "True when Slipway changes the domain's records itself.",
+      "description": "True when DokForge changes the domain's records itself.",
       "type": "boolean"
      },
      "points": {
@@ -6231,7 +6269,7 @@
       "type": "string"
      },
      "node": {
-      "description": "The server Slipway shares with the platform, to read that one. Its data is then copied on the server itself. `platform` may be left out, and on the server the dashboard runs on so may `address`.",
+      "description": "The server DokForge shares with the platform, to read that one. Its data is then copied on the server itself. `platform` may be left out, and on the server the dashboard runs on so may `address`.",
       "type": "string"
      },
      "platform": {
@@ -6304,7 +6342,7 @@
     "type": "object"
    },
    "MoveInSurvey": {
-    "description": "What runs on another platform's server, and what Slipway would make of it.",
+    "description": "What runs on another platform's server, and what DokForge would make of it.",
     "properties": {
      "host": {
       "description": "The old server's, as far as its address tells.",
@@ -6315,8 +6353,15 @@
       "type": "string"
      },
      "node": {
-      "description": "The server Slipway shares with the platform, if it does.",
+      "description": "The server DokForge shares with the platform, if it does.",
       "type": "string"
+     },
+     "notes": {
+      "description": "`notes` say what of the old platform itself belongs to no item.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      },
      "platform": {
       "type": "string"
@@ -6344,6 +6389,26 @@
      "platform",
      "projects"
     ],
+    "type": "object"
+   },
+   "MoveOldRequest": {
+    "description": "Moves a service over from the other platform on its server.",
+    "properties": {
+     "environment": {
+      "description": "Production if empty.",
+      "type": "string"
+     },
+     "jobs": {
+      "description": "Turns on the cron jobs that are off until the move.",
+      "type": "boolean"
+     },
+     "project": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "MoveinEnvironment": {
@@ -6581,14 +6646,14 @@
     "description": "The other platform on a node.",
     "properties": {
      "also_lost": {
-      "description": "What else the other proxy does and Slipway's will not.",
+      "description": "What else the other proxy does and DokForge's will not.",
       "items": {
        "type": "string"
       },
       "type": "array"
      },
      "domains": {
-      "description": "Those of Slipway's on this server while the other one has the ports.",
+      "description": "Those of DokForge's on this server while the other one has the ports.",
       "items": {
        "$ref": "#/components/schemas/BesideDomain"
       },
@@ -6598,14 +6663,14 @@
       "type": "string"
      },
      "lost_paths": {
-      "description": "Paths of Slipway's domains that another app there answers, and none here. They come with the domain.",
+      "description": "Paths of DokForge's domains that another app there answers, and none here. They come with the domain.",
       "items": {
        "type": "string"
       },
       "type": "array"
      },
      "message": {
-      "description": "Why visitors do not reach Slipway, if they do not.",
+      "description": "Why visitors do not reach DokForge, if they do not.",
       "type": "string"
      },
      "moving": {
@@ -6613,7 +6678,7 @@
       "type": "boolean"
      },
      "new_certificates": {
-      "description": "`domains` that need a new certificate when Slipway takes the ports.",
+      "description": "`domains` that need a new certificate when DokForge takes the ports.",
       "items": {
        "type": "string"
       },
@@ -6624,14 +6689,14 @@
       "type": "boolean"
      },
      "others": {
-      "description": "The domains only the other platform has: nobody reaches them once Slipway has the ports.",
+      "description": "The domains only the other platform has: nobody reaches them once DokForge has the ports.",
       "items": {
        "type": "string"
       },
       "type": "array"
      },
      "plain_http": {
-      "description": "`domains` of Slipway's whose visitors come without HTTPS there. Slipway sends them on to HTTPS once it has the ports.",
+      "description": "`domains` of DokForge's whose visitors come without HTTPS there. DokForge sends them on to HTTPS once it has the ports.",
       "items": {
        "type": "string"
       },
@@ -6642,7 +6707,7 @@
       "type": "string"
      },
      "ports": {
-      "description": "Set when Slipway has ports 80 and 443, and the other platform's proxy is stopped.",
+      "description": "Set when DokForge has ports 80 and 443, and the other platform's proxy is stopped.",
       "type": "boolean"
      },
      "title": {
@@ -6854,7 +6919,7 @@
       "description": "Nil until the node has sent metrics."
      },
      "clock_ahead_seconds": {
-      "description": "How far the node's clock is ahead of slipd's, negative when it is behind; absent when it is right, or not known.",
+      "description": "How far the node's clock is ahead of dokd's, negative when it is behind; absent when it is right, or not known.",
       "type": "integer"
      },
      "cloud": {
@@ -6866,7 +6931,7 @@
         "type": "null"
        }
       ],
-      "description": "Set when Slipway made the server at a provider; removing the node destroys it there."
+      "description": "Set when DokForge made the server at a provider; removing the node destroys it there."
      },
      "connected": {
       "type": "boolean"
@@ -6992,7 +7057,7 @@
       ]
      },
      "control_plane": {
-      "description": "Set for the server slipd runs on.",
+      "description": "Set for the server dokd runs on.",
       "type": "boolean"
      },
      "docker": {
@@ -7015,7 +7080,7 @@
       "type": "integer"
      },
      "unsupported": {
-      "description": "Says why Slipway cannot install updates on it.",
+      "description": "Says why DokForge cannot install updates on it.",
       "type": "string"
      },
      "updates": {
@@ -7061,7 +7126,7 @@
       ]
      },
      "control_plane": {
-      "description": "Set for the server slipd runs on.",
+      "description": "Set for the server dokd runs on.",
       "type": "boolean"
      },
      "docker": {
@@ -7100,7 +7165,7 @@
       "type": "integer"
      },
      "unsupported": {
-      "description": "Says why Slipway cannot install updates on it.",
+      "description": "Says why DokForge cannot install updates on it.",
       "type": "string"
      },
      "updates": {
@@ -7152,6 +7217,199 @@
      "domains",
      "name",
      "state"
+    ],
+    "type": "object"
+   },
+   "OldGroup": {
+    "description": "Apps and databases that share something, so that they move over together.",
+    "properties": {
+     "environment": {
+      "type": "string"
+     },
+     "here": {
+      "description": "That it moved already.",
+      "type": "boolean"
+     },
+     "hosts": {
+      "description": "The domains that come along, and `jobs` the cron jobs that are off here, each as service/name.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "jobs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "move": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OldMove"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its last one."
+     },
+     "project": {
+      "type": "string"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/OldGroupService"
+      },
+      "type": "array"
+     },
+     "warnings": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "why": {
+      "description": "Says why it cannot move now, and `warnings` what to know before.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "environment",
+     "hosts",
+     "jobs",
+     "project",
+     "services"
+    ],
+    "type": "object"
+   },
+   "OldGroupList": {
+    "description": "What moves over together on a shared server.",
+    "properties": {
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/OldGroup"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "groups"
+    ],
+    "type": "object"
+   },
+   "OldGroupRequest": {
+    "description": "Names a service, and with it all that moves over with it.",
+    "properties": {
+     "environment": {
+      "description": "Production if empty.",
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "OldGroupService": {
+    "description": "A service of an OldGroup.",
+    "properties": {
+     "copied_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "data": {
+      "description": "That it has some to copy, and `copied_at` when that last was.",
+      "type": "boolean"
+     },
+     "database": {
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "OldMove": {
+    "description": "A move of apps that belong together.",
+    "properties": {
+     "finished_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "hosts": {
+      "description": "The domains it switches, and `jobs` the cron jobs it turned on, each as service/name.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "id": {
+      "type": "string"
+     },
+     "jobs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "message": {
+      "type": "string"
+     },
+     "notes": {
+      "description": "`notes` say what did not come along, and `message` why it failed.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "services": {
+      "description": "Those that move, by name.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "started_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "status": {
+      "description": "Running, undoing, done, failed or undone.",
+      "type": "string"
+     },
+     "step": {
+      "description": "What it does now, or did when it failed: check, try, stop, copy, start, switch or end.",
+      "type": "string"
+     },
+     "stopped_at": {
+      "description": "Since when the old apps are stopped.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "hosts",
+     "id",
+     "services",
+     "started_at",
+     "status"
     ],
     "type": "object"
    },
@@ -7262,6 +7520,10 @@
       "type": "boolean"
      },
      "service": {
+      "type": "string"
+     },
+     "title": {
+      "description": "What people call it, if the name is made up, as Coolify's are.",
       "type": "string"
      },
      "volumes": {
@@ -7706,6 +7968,86 @@
     ],
     "type": "object"
    },
+   "PanelAddress": {
+    "description": "An address of the dashboard.",
+    "properties": {
+     "checked_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "dns": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/HostDNS"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What DokForge did about its records at Cloudflare. Without it, or while its state is not managed, somebody points the domain at the server."
+     },
+     "domain": {
+      "type": "string"
+     },
+     "installed": {
+      "description": "Set on the one DokForge was installed with. It always works, and cannot be removed.",
+      "type": "boolean"
+     },
+     "main": {
+      "description": "Set on the one that links, webhooks and sign-ins use.",
+      "type": "boolean"
+     },
+     "message": {
+      "type": "string"
+     },
+     "state": {
+      "description": "Waiting, working or failing, and empty for the installed one, which is not looked at. `message` says what is missing.",
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "domain",
+     "main",
+     "url"
+    ],
+    "type": "object"
+   },
+   "PanelAddresses": {
+    "description": "All of them, the installed one first.",
+    "properties": {
+     "addresses": {
+      "items": {
+       "$ref": "#/components/schemas/PanelAddress"
+      },
+      "type": "array"
+     },
+     "blocked": {
+      "description": "Says why no domain can be added.",
+      "type": "string"
+     },
+     "hooks": {
+      "description": "Says why webhooks still go to the address before.",
+      "type": "string"
+     },
+     "node": {
+      "type": "string"
+     },
+     "server": {
+      "description": "The public address to point a domain at, if it is known, and `node` the server that has the dashboard.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "addresses"
+    ],
+    "type": "object"
+   },
    "Part": {
     "description": "One service or database of a template.",
     "properties": {
@@ -7762,7 +8104,7 @@
     "type": "object"
    },
    "PasswordTokenRequest": {
-    "description": "The body of POST /api/v1/auth/tokens, which slip login uses to swap an email and password for an API token.",
+    "description": "The body of POST /api/v1/auth/tokens, which dok login uses to swap an email and password for an API token.",
     "properties": {
      "code": {
       "description": "As in LoginRequest.",
@@ -8029,7 +8371,7 @@
       "type": "string"
      },
      "policy": {
-      "description": "The policy that decided, or 0 for Slipway's default.",
+      "description": "The policy that decided, or 0 for DokForge's default.",
       "type": "integer"
      },
      "pull": {
@@ -8634,10 +8976,10 @@
         "type": "null"
        }
       ],
-      "description": "Makes the service a database Slipway runs."
+      "description": "Makes the service a database DokForge runs."
      },
      "digest": {
-      "description": "The version of `image` that was the newest when Slipway last looked it up, as sha256:<hex>. Empty means whichever version of it the server has.",
+      "description": "The version of `image` that was the newest when DokForge last looked it up, as sha256:<hex>. Empty means whichever version of it the server has.",
       "type": "string"
      },
      "domains": {
@@ -8743,6 +9085,10 @@
       ],
       "description": "A command run before a new version rolls out, such as a database migration. Nil means none."
      },
+     "restarted": {
+      "description": "The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. DokForge sets it.",
+      "type": "integer"
+     },
      "secrets": {
       "additionalProperties": {
        "type": "string"
@@ -8811,14 +9157,14 @@
       ]
      },
      "kind": {
-      "description": "Compose or slipway; empty is compose, unless git names a .toml file.",
+      "description": "Compose or dokforge; empty is compose, unless git names a .toml file.",
       "type": "string"
      },
      "uploads": {
       "additionalProperties": {
        "type": "string"
       },
-      "description": "`uploads`, for a pasted slipway.toml, are the digests of the source uploaded for its services built from folders.",
+      "description": "`uploads`, for a pasted dokforge.toml, are the digests of the source uploaded for its services built from folders.",
       "type": "object"
      },
      "variables": {
@@ -8973,7 +9319,7 @@
       "type": "string"
      },
      "unchecked": {
-      "description": "Saves it although Slipway cannot reach the registry: one only the servers reach.",
+      "description": "Saves it although DokForge cannot reach the registry: one only the servers reach.",
       "type": "boolean"
      },
      "username": {
@@ -9042,7 +9388,7 @@
     "type": "object"
    },
    "Release": {
-    "description": "A published Slipway release.",
+    "description": "A published DokForge release.",
     "properties": {
      "published": {
       "format": "date-time",
@@ -9686,7 +10032,7 @@
       "type": "string"
      },
      "client_id": {
-      "description": "That of the machine identity Slipway signs in as.",
+      "description": "That of the machine identity DokForge signs in as.",
       "type": "string"
      },
      "environment": {
@@ -10058,7 +10404,7 @@
         "type": "null"
        }
       ],
-      "description": "What automatic scaling makes of it now; null until Slipway has looked."
+      "description": "What automatic scaling makes of it now; null until DokForge has looked."
      },
      "build": {
       "$ref": "#/components/schemas/BuildSummary",
@@ -10093,7 +10439,7 @@
         "type": "null"
        }
       ],
-      "description": "Set when the service is a database Slipway runs."
+      "description": "Set when the service is a database DokForge runs."
      },
      "deploy": {
       "$ref": "#/components/schemas/DeploySummary",
@@ -10152,7 +10498,7 @@
         "type": "null"
        }
       ],
-      "description": "Set for a service built from git; its image is Slipway's."
+      "description": "Set for a service built from git; its image is DokForge's."
      },
      "git_token_set": {
       "description": "True when the service has a git token. The token itself is never shown.",
@@ -10238,7 +10584,7 @@
       "type": "array"
      },
      "password_changed_at": {
-      "description": "When Slipway last changed a database's password.",
+      "description": "When DokForge last changed a database's password.",
       "format": "date-time",
       "type": [
        "string",
@@ -10751,7 +11097,7 @@
         "type": "null"
        }
       ],
-      "description": "What the build of the image said about it. Slipway fills it in."
+      "description": "What the build of the image said about it. DokForge fills it in."
      }
     },
     "type": "object"
@@ -10896,7 +11242,7 @@
       "type": "integer"
      },
      "digest": {
-      "description": "The version of `image` that was the newest when Slipway last looked it up, as sha256:<hex>. Empty means whichever version of it the server has.",
+      "description": "The version of `image` that was the newest when DokForge last looked it up, as sha256:<hex>. Empty means whichever version of it the server has.",
       "type": "string"
      },
      "entrypoint": {
@@ -10971,6 +11317,10 @@
       ],
       "description": "A command run before a new version rolls out, such as a database migration. Nil means none."
      },
+     "restarted": {
+      "description": "The number of the deploy that last restarted it. Nothing else of the spec changes in a restart, and only another spec gets new containers. DokForge sets it.",
+      "type": "integer"
+     },
      "site": {
       "anyOf": [
        {
@@ -11020,7 +11370,7 @@
     "type": "object"
    },
    "StackDatabase": {
-    "description": "A service of a Compose file that Slipway runs as a database.",
+    "description": "A service of a Compose file that DokForge runs as a database.",
     "properties": {
      "engine": {
       "type": "string"
@@ -11058,7 +11408,7 @@
       "type": "string"
      },
      "path": {
-      "description": "The file in the repository; empty means, at the root, the first of ComposeFileNames, or slipway.toml for a slipway.toml.",
+      "description": "The file in the repository; empty means, at the root, the first of ComposeFileNames, or dokforge.toml for a dokforge.toml.",
       "type": "string"
      },
      "repository": {
@@ -11071,7 +11421,7 @@
     "description": "The template a stack was deployed from.",
     "properties": {
      "catalogue": {
-      "description": "Empty for a template built into Slipway.",
+      "description": "Empty for a template built into DokForge.",
       "type": "string"
      },
      "inputs": {
@@ -11144,7 +11494,7 @@
       "type": "string"
      },
      "kind": {
-      "description": "The file's format: StackCompose or StackSlipway.",
+      "description": "The file's format: StackCompose or StackDokForge.",
       "type": "string"
      },
      "name": {
@@ -11160,7 +11510,7 @@
       "type": "array"
      },
      "services": {
-      "description": "The Slipway services the file makes.",
+      "description": "The DokForge services the file makes.",
       "items": {
        "type": "string"
       },
@@ -11185,7 +11535,7 @@
       "additionalProperties": {
        "type": "string"
       },
-      "description": "`uploads` name, for a slipway.toml applied with slip up, the source uploaded for each service it builds from a folder.",
+      "description": "`uploads` name, for a dokforge.toml applied with dok up, the source uploaded for each service it builds from a folder.",
       "type": "object"
      },
      "variable_names": {
@@ -11195,7 +11545,7 @@
       "type": "array"
      },
      "warnings": {
-      "description": "`warnings` name what the file has that Slipway left out; `error` is why the last apply failed, if it did.",
+      "description": "`warnings` name what the file has that DokForge left out; `error` is why the last apply failed, if it did.",
       "items": {
        "type": "string"
       },
@@ -11228,7 +11578,7 @@
     "type": "object"
    },
    "Status": {
-    "description": "The last or current upgrade, kept in a file in slipd's data directory so it outlives a restore of the database.",
+    "description": "The last or current upgrade, kept in a file in dokd's data directory so it outlives a restore of the database.",
     "properties": {
      "finished_at": {
       "format": "date-time",
@@ -11248,7 +11598,7 @@
       "type": "string"
      },
      "recorded": {
-      "description": "Set once slipd has put the outcome of its own upgrade in the audit log.",
+      "description": "Set once dokd has put the outcome of its own upgrade in the audit log.",
       "type": "boolean"
      },
      "servers": {
@@ -11571,7 +11921,7 @@
     "description": "Says who answers a domain on a shared server.",
     "properties": {
      "here": {
-      "description": "True for Slipway, and false for the other platform.",
+      "description": "True for DokForge, and false for the other platform.",
       "type": "boolean"
      },
      "host": {
@@ -11700,7 +12050,7 @@
     "description": "Says who has ports 80 and 443 of a shared server.",
     "properties": {
      "take": {
-      "description": "True for Slipway, and false for the other platform.",
+      "description": "True for DokForge, and false for the other platform.",
       "type": "boolean"
      }
     },
@@ -11750,7 +12100,7 @@
     "type": "object"
    },
    "Template": {
-    "description": "One app Slipway can deploy in a step.",
+    "description": "One app DokForge can deploy in a step.",
     "properties": {
      "catalogue": {
       "description": "Names the catalogue a community template came from.",
@@ -11778,7 +12128,7 @@
       "type": "string"
      },
      "file": {
-      "description": "Its slipway.toml as written, with {{input}} placeholders.",
+      "description": "Its dokforge.toml as written, with {{input}} placeholders.",
       "type": "string"
      },
      "images": {
@@ -11841,14 +12191,14 @@
       "description": "Says where one's own template came from."
      },
      "services": {
-      "description": "`services`, `databases` and `images` are read from its slipway.toml.",
+      "description": "`services`, `databases` and `images` are read from its dokforge.toml.",
       "items": {
        "type": "string"
       },
       "type": "array"
      },
      "show": {
-      "description": "Names the generated secrets the person deploying it needs, such as an admin password, as service.KEY: the deploy shows them once, since Slipway never shows a secret again.",
+      "description": "Names the generated secrets the person deploying it needs, such as an admin password, as service.KEY: the deploy shows them once, since DokForge never shows a secret again.",
       "items": {
        "type": "string"
       },
@@ -12432,7 +12782,7 @@
       "type": "boolean"
      },
      "outdated": {
-      "description": "Names the service's servers whose agent is of another version than slipd, and may not count requests yet.",
+      "description": "Names the service's servers whose agent is of another version than dokd, and may not count requests yet.",
       "items": {
        "type": "string"
       },
@@ -12627,7 +12977,7 @@
       "type": "string"
      },
      "ongoing": {
-      "description": "False for what Slipway or Docker already recovered from.",
+      "description": "False for what DokForge or Docker already recovered from.",
       "type": "boolean"
      },
      "text": {
@@ -12797,13 +13147,13 @@
     "type": "object"
    },
    "UpgradeInfo": {
-    "description": "What slipd knows of versions and upgrades.",
+    "description": "What dokd knows of versions and upgrades.",
     "properties": {
      "available": {
       "type": "boolean"
      },
      "blocked": {
-      "description": "Says why slipd cannot upgrade itself here.",
+      "description": "Says why dokd cannot upgrade itself here.",
       "type": "string"
      },
      "check_error": {
@@ -12825,7 +13175,7 @@
         "type": "null"
        }
       ],
-      "description": "The newest release, when slipd has looked."
+      "description": "The newest release, when dokd has looked."
      },
      "servers": {
       "items": {
@@ -12845,7 +13195,7 @@
       "description": "The last or current upgrade."
      },
      "version": {
-      "description": "The running slipd's.",
+      "description": "The running dokd's.",
       "type": "string"
      }
     },
@@ -13430,7 +13780,7 @@
       "type": "string"
      },
      "connection": {
-      "description": "The address of the git connection that covers the repository, and `via_connection` is true once Slipway added its webhook to the repository: then this one is not needed.",
+      "description": "The address of the git connection that covers the repository, and `via_connection` is true once DokForge added its webhook to the repository: then this one is not needed.",
       "type": "string"
      },
      "content_type": {
@@ -13446,7 +13796,7 @@
       "type": "string"
      },
      "provider": {
-      "description": "The repository's host, when Slipway knows it: github, gitlab, gitea or bitbucket.",
+      "description": "The repository's host, when DokForge knows it: github, gitlab, gitea or bitbucket.",
       "type": "string"
      },
      "repository": {
@@ -13460,7 +13810,7 @@
       "type": "boolean"
      },
      "url": {
-      "description": "Empty when slipd has no public `url` configured; `path` is then what goes after it.",
+      "description": "Empty when dokd has no public `url` configured; `path` is then what goes after it.",
       "type": "string"
      },
      "via_app": {
@@ -13485,7 +13835,7 @@
     "type": "object"
    },
    "WildcardCert": {
-    "description": "A wildcard certificate slipd issues.",
+    "description": "A wildcard certificate dokd issues.",
     "properties": {
      "auto": {
       "type": "boolean"
@@ -13634,16 +13984,178 @@
   }
  },
  "info": {
-  "description": "Everything the dashboard and slip do goes through this API. Send a token with each request, as Authorization: Bearer. Make one in Settings or with slip tokens create. A token can do what the member it belongs to can, or less if it was made so. Bodies and answers are JSON. A field that a body does not know is an error, and the message says so when one is needed and missing. When something is wrong, the answer has a status of 400 or more and an error that says what.",
+  "description": "Everything the dashboard and dok do goes through this API. Send a token with each request, as Authorization: Bearer. Make one in Settings or with dok tokens create. A token can do what the member it belongs to can, or less if it was made so. Bodies and answers are JSON. A field that a body does not know is an error, and the message says so when one is needed and missing. When something is wrong, the answer has a status of 400 or more and an error that says what.",
   "license": {
    "identifier": "Apache-2.0",
    "name": "Apache-2.0"
   },
-  "title": "Slipway API",
+  "title": "DokForge API",
   "version": "v1"
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/v1/addresses": {
+   "get": {
+    "description": "The one DokForge was installed with, which always works, and the domains it was given. Links, webhooks and sign-ins use the main one.",
+    "operationId": "listDashboardOwnAddresses",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PanelAddresses"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the dashboard's own addresses",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/addresses/{domain}": {
+   "delete": {
+    "operationId": "takeDomainOffDashboard",
+    "parameters": [
+     {
+      "description": "The domain, such as panel.example.com.",
+      "in": "path",
+      "name": "domain",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PanelAddresses"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Take a domain off the dashboard",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Owner"
+   },
+   "put": {
+    "description": "It becomes the main address once it leads to DokForge.",
+    "operationId": "giveDashboardDomain",
+    "parameters": [
+     {
+      "description": "The domain, such as panel.example.com.",
+      "in": "path",
+      "name": "domain",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PanelAddresses"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Give the dashboard a domain",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Owner"
+   }
+  },
+  "/api/v1/addresses/{domain}/main": {
+   "post": {
+    "description": "Also one that DokForge could not reach itself.",
+    "operationId": "makeAddressMainOne",
+    "parameters": [
+     {
+      "description": "The domain, such as panel.example.com.",
+      "in": "path",
+      "name": "domain",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PanelAddresses"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Make an address the main one",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Owner"
+   }
+  },
   "/api/v1/ai": {
    "delete": {
     "description": "And its key.",
@@ -14546,7 +15058,7 @@
     },
     "summary": "Read the audit log",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    }
@@ -14648,7 +15160,7 @@
     },
     "summary": "Export the audit log",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    }
@@ -14680,7 +15192,7 @@
     },
     "summary": "Show how long the audit log is kept",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    },
@@ -14720,7 +15232,7 @@
     },
     "summary": "Set how long the audit log is kept",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    }
@@ -14752,14 +15264,14 @@
     },
     "summary": "Check the audit log for changes",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    }
   },
   "/api/v1/auth/tokens": {
    "post": {
-    "description": "As slip login does.",
+    "description": "As dok login does.",
     "operationId": "tradeEmailAndPasswordForToken",
     "requestBody": {
      "content": {
@@ -14835,7 +15347,7 @@
   },
   "/api/v1/backup-repositories/{id}/password": {
    "get": {
-    "description": "It opens the backups with restic, without Slipway.",
+    "description": "It opens the backups with restic, without DokForge.",
     "operationId": "showRepositoryPassword",
     "parameters": [
      {
@@ -15129,7 +15641,7 @@
     ]
    },
    "put": {
-    "description": "look and accent are for members who have not chosen theirs. What you leave out goes back to Slipway's own; the logo stays.",
+    "description": "look and accent are for members who have not chosen theirs. What you leave out goes back to DokForge's own; the logo stays.",
     "operationId": "changeDashboardNameAndLook",
     "requestBody": {
      "content": {
@@ -15176,7 +15688,7 @@
   },
   "/api/v1/brand/logo": {
    "delete": {
-    "operationId": "goBackToSlipwayLogo",
+    "operationId": "goBackToDokforgeLogo",
     "responses": {
      "200": {
       "content": {
@@ -15199,7 +15711,7 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Go back to Slipway's logo",
+    "summary": "Go back to DokForge's logo",
     "tags": [
      "Members and tokens"
     ],
@@ -15686,7 +16198,7 @@
   },
   "/api/v1/control-plane-backup": {
    "get": {
-    "operationId": "showSlipwayOwnBackup",
+    "operationId": "showDokforgeOwnBackup",
     "responses": {
      "200": {
       "content": {
@@ -15709,16 +16221,16 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Show Slipway's own backup",
+    "summary": "Show DokForge's own backup",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    }
   },
   "/api/v1/control-plane-backup/key": {
    "delete": {
-    "operationId": "turnOffSlipwayOwnBackup",
+    "operationId": "turnOffDokforgeOwnBackup",
     "responses": {
      "204": {
       "description": "It worked. The answer is empty."
@@ -15734,9 +16246,9 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Turn off Slipway's own backup",
+    "summary": "Turn off DokForge's own backup",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    },
@@ -15767,14 +16279,14 @@
     },
     "summary": "Make a new recovery key",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    }
   },
   "/api/v1/control-plane-backup/run": {
    "post": {
-    "operationId": "backUpSlipwayNow",
+    "operationId": "backUpDokforgeNow",
     "responses": {
      "202": {
       "description": "It has started."
@@ -15790,9 +16302,9 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Back up Slipway now",
+    "summary": "Back up DokForge now",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    }
@@ -16271,6 +16783,39 @@
      }
     },
     "summary": "Connect Cloudflare DNS",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/dns/check": {
+   "post": {
+    "description": "Which zones the token sees now, whether it may make tunnels, and whether the records are right.",
+    "operationId": "lookAtCloudflareAgain",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DNSStatus"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Look at Cloudflare again",
     "tags": [
      "Domains and certificates"
     ],
@@ -17544,7 +18089,7 @@
   },
   "/api/v1/move-in": {
    "post": {
-    "description": "What runs on a Dokploy or Coolify server or at Railway, which needs no `address`, and what Slipway would make of it. The key is used for this and not kept; what was read stays for an hour.",
+    "description": "What runs on a Dokploy or Coolify server or at Railway, which needs no `address`, and what DokForge would make of it. The key is used for this and not kept; what was read stays for an hour.",
     "operationId": "readAnotherPlatformServer",
     "requestBody": {
      "content": {
@@ -17748,9 +18293,168 @@
     "x-role": "Admin"
    }
   },
+  "/api/v1/nodes/{id}/beside/apps": {
+   "get": {
+    "description": "The apps and databases that moved in, by what goes together: those that use the same database or each other, or come from one Compose file. `why` says why one cannot move now, and `move` how its last one went.",
+    "operationId": "whatCanMoveOverOnSharedServer",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OldGroupList"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "What can move over on a shared server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   },
+   "post": {
+    "description": "Moves a service and what goes with it. The old apps stop, but not their databases, the data is copied once more, the apps here start with it, and the domains come here. If anything goes wrong the old apps start again and the domains stay with them. It answers when that begins; `move` in the list says how it goes. `jobs` turns on their cron jobs, which are off until then.",
+    "operationId": "moveAppOverOnSharedServer",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "project": "shop",
+        "service": "web",
+        "jobs": true
+       },
+       "schema": {
+        "$ref": "#/components/schemas/MoveOldRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OldGroup"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Move an app over on a shared server",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/nodes/{id}/beside/apps/back": {
+   "post": {
+    "description": "Starts the old apps again and has the domains lead to them, also after the move is done. What was saved here since then stays here.",
+    "operationId": "stopOrUndoMovingAppOver",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "project": "shop",
+        "service": "web"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/OldGroupRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OldGroup"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Stop or undo moving an app over",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
   "/api/v1/nodes/{id}/beside/domains": {
    "post": {
-    "description": "For a server Slipway shares with Dokploy or Coolify: whether the visitors of a domain both have come to Slipway.",
+    "description": "For a server DokForge shares with Dokploy or Coolify: whether the visitors of a domain both have come to DokForge.",
     "operationId": "switchDomainOnSharedServer",
     "parameters": [
      {
@@ -17850,7 +18554,7 @@
     "x-role": "Admin"
    },
    "post": {
-    "description": "`off` stops everything it runs and deletes nothing, once Slipway has the ports; `on` starts it again. `delete` needs it off. Of its data it deletes only the `volumes` named and, with `folder`, its folder. It answers when that begins: `doing` is set until it is done, and `failed` says what did not work.",
+    "description": "`off` stops everything it runs and deletes nothing, once DokForge has the ports; `on` starts it again. `delete` needs it off. Of its data it deletes only the `volumes` named and, with `folder`, its folder. It answers when that begins: `doing` is set until it is done, and `failed` says what did not work.",
     "operationId": "turnOtherPlatformOnSharedServerOffOrOnOrDeleteIt",
     "parameters": [
      {
@@ -18152,7 +18856,7 @@
   },
   "/api/v1/nodes/{id}/removal": {
    "get": {
-    "description": "files are the services whose files are only there. destroys is set for a server Slipway made, whose disk goes too unless it is kept.",
+    "description": "files are the services whose files are only there. destroys is set for a server DokForge made, whose disk goes too unless it is kept.",
     "operationId": "seeWhatRemovingServerWouldDo",
     "parameters": [
      {
@@ -18535,7 +19239,7 @@
     "security": [],
     "summary": "Get this reference as OpenAPI",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ]
    }
   },
@@ -19712,7 +20416,7 @@
   },
   "/api/v1/projects/{project}/dns": {
    "get": {
-    "description": "What Slipway did about them at Cloudflare, and when it last cleared the cache.",
+    "description": "What DokForge did about them at Cloudflare, and when it last cleared the cache.",
     "operationId": "showDnsRecordsOfProjectDomains",
     "parameters": [
      {
@@ -19815,7 +20519,7 @@
   },
   "/api/v1/projects/{project}/domains/{host}/clear-cache": {
    "post": {
-    "description": "Slipway does so by itself after each deploy.",
+    "description": "DokForge does so by itself after each deploy.",
     "operationId": "clearCloudflareCacheOfDomain",
     "parameters": [
      {
@@ -19924,7 +20628,7 @@
   },
   "/api/v1/projects/{project}/eject": {
    "post": {
-    "description": "To run it without Slipway.",
+    "description": "To run it without DokForge.",
     "operationId": "exportProjectAsPlainComposeFiles",
     "parameters": [
      {
@@ -20612,7 +21316,7 @@
   },
   "/api/v1/projects/{project}/manifest": {
    "get": {
-    "operationId": "exportEnvironmentAsSlipwayToml",
+    "operationId": "exportEnvironmentAsDokforgeToml",
     "parameters": [
      {
       "description": "The project's name.",
@@ -20662,7 +21366,7 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Export an environment as slipway.toml",
+    "summary": "Export an environment as dokforge.toml",
     "tags": [
      "Projects and environments"
     ],
@@ -21516,7 +22220,7 @@
     "x-role": "Developer"
    },
    "put": {
-    "description": "Slipway then runs min to max copies, as many as keep each at cpu_percent of its CPU limit (of one core without one) and requests_per_minute. Leave one of the two out to go by the other.",
+    "description": "DokForge then runs min to max copies, as many as keep each at cpu_percent of its CPU limit (of one core without one) and requests_per_minute. Leave one of the two out to go by the other.",
     "operationId": "scaleServiceAutomatically",
     "parameters": [
      {
@@ -22556,7 +23260,7 @@
   },
   "/api/v1/projects/{project}/services/{name}/copy-old": {
    "post": {
-    "description": "Replaces the data of a service that moved in on a server Slipway shares: a database with the database's own tools, another service's volumes as files. The service is stopped while files are copied.",
+    "description": "Replaces the data of a service that moved in on a server DokForge shares: a database with the database's own tools, another service's volumes as files. The service is stopped while files are copied.",
     "operationId": "copyServiceDataFromOtherPlatformOnItsServer",
     "parameters": [
      {
@@ -23718,6 +24422,76 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/deploys/{number}/output": {
+   "get": {
+    "description": "The end of it, kept as the container itself is removed.",
+    "operationId": "showWhatContainerOfFailedDeployWrote",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The deploy's number.",
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployOutput"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show what the container of a failed deploy wrote",
+    "tags": [
+     "Deploys and builds"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/deploys/{number}/pre-deploy": {
    "get": {
     "operationId": "showOutputOfDeployPreDeployCommand",
@@ -24642,7 +25416,7 @@
     "x-role": "Developer"
    },
    "put": {
-    "description": "For Postgres. It takes over by itself when the server of the main copy is lost. A third server only votes. Give servers by ID or host name, or leave them out for Slipway to choose. The database starts again once. How it goes is in failover and failover_status of the service.",
+    "description": "For Postgres. It takes over by itself when the server of the main copy is lost. A third server only votes. Give servers by ID or host name, or leave them out for DokForge to choose. The database starts again once. How it goes is in failover and failover_status of the service.",
     "operationId": "keepSecondCopyOfDatabaseOnAnotherServer",
     "parameters": [
      {
@@ -24725,7 +25499,7 @@
   },
   "/api/v1/projects/{project}/services/{name}/failover/replace": {
    "post": {
-    "description": "Leave lost out for a server that was removed from Slipway, and to for Slipway to choose.",
+    "description": "Leave lost out for a server that was removed from DokForge, and to for DokForge to choose.",
     "operationId": "giveLostServerPartToAnotherServer",
     "parameters": [
      {
@@ -27853,7 +28627,7 @@
   },
   "/api/v1/projects/{project}/services/{name}/shell": {
    "get": {
-    "description": "This is a WebSocket, which curl cannot open. From a terminal, use slip shell. Give console=1 for a database's own console, or cmd once for each word of a command to run.",
+    "description": "This is a WebSocket, which curl cannot open. From a terminal, use dok shell. Give console=1 for a database's own console, or cmd once for each word of a command to run.",
     "operationId": "openShell",
     "parameters": [
      {
@@ -28023,6 +28797,105 @@
     "summary": "Set when a service sleeps",
     "tags": [
      "Services"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/source": {
+   "put": {
+    "description": "Another repository, branch, folder, Dockerfile or builder. It builds, and runs what it ran until the build is done.",
+    "operationId": "changeWhatServiceIsBuiltFrom",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "repository": "https://github.com/acme/shop",
+        "branch": "main",
+        "context": "api"
+       },
+       "schema": {
+        "properties": {
+         "branch": {
+          "type": "string"
+         },
+         "builder": {
+          "type": "string"
+         },
+         "context": {
+          "type": "string"
+         },
+         "dockerfile": {
+          "type": "string"
+         },
+         "git_token": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "repository": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change what a service is built from",
+    "tags": [
+     "Deploys and builds"
     ],
     "x-role": "Developer"
    }
@@ -30658,7 +31531,7 @@
   },
   "/api/v1/sources": {
    "post": {
-    "description": "The body is a gzipped tar file of at most 200 MiB. The answer names it, for a service or slipway.toml to build from.",
+    "description": "The body is a gzipped tar file of at most 200 MiB. The answer names it, for a service or dokforge.toml to build from.",
     "operationId": "uploadSourceCode",
     "requestBody": {
      "content": {
@@ -31717,7 +32590,7 @@
   },
   "/api/v1/upgrade": {
    "get": {
-    "operationId": "showWhetherThereIsNewerSlipway",
+    "operationId": "showWhetherThereIsNewerDokforge",
     "responses": {
      "200": {
       "content": {
@@ -31740,14 +32613,14 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Show whether there is a newer Slipway",
+    "summary": "Show whether there is a newer DokForge",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Viewer"
    },
    "post": {
-    "operationId": "upgradeSlipway",
+    "operationId": "upgradeDokforge",
     "requestBody": {
      "content": {
       "application/json": {
@@ -31780,9 +32653,9 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Upgrade Slipway",
+    "summary": "Upgrade DokForge",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    }
@@ -31814,7 +32687,7 @@
     },
     "summary": "Upgrade the servers' agents",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ],
     "x-role": "Admin"
    }
@@ -32016,14 +32889,14 @@
     "security": [],
     "summary": "Show the version",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ]
    }
   },
   "/healthz": {
    "get": {
     "description": "It needs no token. The answer is the text ok. Its path does not start with /api/v1.",
-    "operationId": "checkThatSlipwayAnswers",
+    "operationId": "checkThatDokforgeAnswers",
     "responses": {
      "200": {
       "content": {
@@ -32043,9 +32916,9 @@
      }
     },
     "security": [],
-    "summary": "Check that Slipway answers",
+    "summary": "Check that DokForge answers",
     "tags": [
-     "Slipway itself"
+     "DokForge itself"
     ]
    }
   },
@@ -32165,7 +33038,7 @@
    "url": "{dashboard}",
    "variables": {
     "dashboard": {
-     "default": "https://slip.example.com",
+     "default": "https://dok.example.com",
      "description": "Your dashboard's address."
     }
    }
@@ -32202,13 +33075,13 @@
     "removePreview",
     "listEveryPreview",
     "showProjectTimeline",
-    "exportEnvironmentAsSlipwayToml",
+    "exportEnvironmentAsDokforgeToml",
     "exportProjectAsPlainComposeFiles"
    ],
    "x-slug": "projects"
   },
   {
-   "description": "A service is a container Slipway keeps running, from an image, a repository or uploaded source.",
+   "description": "A service is a container DokForge keeps running, from an image, a repository or uploaded source.",
    "name": "Services",
    "x-order": [
     "listServicesOfEveryProject",
@@ -32246,6 +33119,7 @@
     "deployAgain",
     "rollBack",
     "showOutputOfDeployPreDeployCommand",
+    "showWhatContainerOfFailedDeployWrote",
     "listKnownHolesInServiceImage",
     "lookForKnownHolesNow",
     "acceptKnownHoles",
@@ -32255,6 +33129,7 @@
     "showBuildAndItsLog",
     "cancelBuild",
     "setHowLongBuildMayTake",
+    "changeWhatServiceIsBuiltFrom",
     "setWhichPathsStartBuild",
     "setWhetherPushesWaitForCi",
     "showWebhookForPushes",
@@ -32267,7 +33142,7 @@
    "x-slug": "deploys"
   },
   {
-   "description": "Apps from templates, and services made from a Compose or slipway.toml file.",
+   "description": "Apps from templates, and services made from a Compose or dokforge.toml file.",
    "name": "Apps and stacks",
    "x-order": [
     "listTemplates",
@@ -32308,9 +33183,14 @@
     "addWildcardCertificate",
     "renewWildcardCertificateNow",
     "removeWildcardCertificate",
+    "listDashboardOwnAddresses",
+    "giveDashboardDomain",
+    "takeDomainOffDashboard",
+    "makeAddressMainOne",
     "showDnsConnection",
     "connectCloudflareDns",
-    "disconnectDns"
+    "disconnectDns",
+    "lookAtCloudflareAgain"
    ],
    "x-slug": "domains"
   },
@@ -32507,6 +33387,9 @@
     "turnServerTunnelOff",
     "switchDomainOnSharedServer",
     "takeOverPorts80And443OfSharedServer",
+    "whatCanMoveOverOnSharedServer",
+    "moveAppOverOnSharedServer",
+    "stopOrUndoMovingAppOver",
     "lookAtAllOfOtherPlatformOnSharedServer",
     "turnOtherPlatformOnSharedServerOffOrOnOrDeleteIt",
     "cleanUpServerOldImages",
@@ -32572,7 +33455,7 @@
     "changeDashboardNameAndLook",
     "showLogo",
     "changeLogo",
-    "goBackToSlipwayLogo",
+    "goBackToDokforgeLogo",
     "showSingleSignOn",
     "setUpSingleSignOnProvider",
     "changeSingleSignOnProvider",
@@ -32582,18 +33465,18 @@
   },
   {
    "description": "Its version, its own backup and the audit log.",
-   "name": "Slipway itself",
+   "name": "DokForge itself",
    "x-order": [
     "showVersion",
-    "checkThatSlipwayAnswers",
+    "checkThatDokforgeAnswers",
     "getThisReferenceAsOpenapi",
-    "showWhetherThereIsNewerSlipway",
-    "upgradeSlipway",
+    "showWhetherThereIsNewerDokforge",
+    "upgradeDokforge",
     "upgradeServersAgents",
-    "showSlipwayOwnBackup",
+    "showDokforgeOwnBackup",
     "makeNewRecoveryKey",
-    "turnOffSlipwayOwnBackup",
-    "backUpSlipwayNow",
+    "turnOffDokforgeOwnBackup",
+    "backUpDokforgeNow",
     "readAuditLog",
     "exportAuditLog",
     "checkAuditLogForChanges",

@@ -14,14 +14,14 @@ import (
 
 // Template catalogues: see docs/adr/0038-community-templates.md.
 
-// DefaultCatalogue is the ID of Slipway's own community catalogue.
-const DefaultCatalogue = "slipway"
+// DefaultCatalogue is the ID of DokForge's own community catalogue.
+const DefaultCatalogue = "dokforge"
 
-// TestedCatalogue is the ID of the templates Slipway tests, as published
+// TestedCatalogue is the ID of the templates DokForge tests, as published
 // between two releases. See docs/adr/0123-templates-between-releases.md.
-const TestedCatalogue = "slipway-tested"
+const TestedCatalogue = "dokforge-tested"
 
-// TemplateCatalogue is a community catalogue slipd fetches templates from.
+// TemplateCatalogue is a community catalogue dokd fetches templates from.
 type TemplateCatalogue struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
@@ -91,17 +91,17 @@ func (s *PostgresStore) scanCatalogue(row pgx.Row) (TemplateCatalogue, error) {
 	return c, nil
 }
 
-// TemplateCatalogues implements Store: every catalogue, Slipway's own
+// TemplateCatalogues implements Store: every catalogue, DokForge's own
 // first.
 func (s *PostgresStore) TemplateCatalogues(ctx context.Context) ([]TemplateCatalogue, error) {
-	rows, err := s.pool.Query(ctx, "SELECT "+catalogueCols+" FROM template_catalogues ORDER BY builtin DESC, builtin AND id = 'slipway-tested' DESC, id")
+	rows, err := s.pool.Query(ctx, "SELECT "+catalogueCols+" FROM template_catalogues ORDER BY builtin DESC, builtin AND id = 'dokforge-tested' DESC, id")
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (TemplateCatalogue, error) { return s.scanCatalogue(row) })
 }
 
-// Tested reports whether it is the one with the templates Slipway tests.
+// Tested reports whether it is the one with the templates DokForge tests.
 func (c TemplateCatalogue) Tested() bool { return c.Builtin && c.ID == TestedCatalogue }
 
 // TemplateCatalogue implements Store.
@@ -145,7 +145,7 @@ func (s *PostgresStore) AddTemplateCatalogue(ctx context.Context, c TemplateCata
 	return s.TemplateCatalogue(ctx, c.ID)
 }
 
-// UpdateTemplateCatalogue implements Store. Slipway's own catalogue can
+// UpdateTemplateCatalogue implements Store. DokForge's own catalogue can
 // only be turned on or off.
 func (s *PostgresStore) UpdateTemplateCatalogue(ctx context.Context, id string, u CatalogueUpdate) (TemplateCatalogue, error) {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -157,7 +157,7 @@ func (s *PostgresStore) UpdateTemplateCatalogue(ctx context.Context, id string, 
 			return err
 		}
 		if c.Builtin && (u.Title != nil || u.URL != nil || u.Token != "" || u.ClearToken) {
-			return kindError(ErrInvalid, errors.New("Slipway's own catalogue can only be turned on or off"))
+			return kindError(ErrInvalid, errors.New("DokForge's own catalogue can only be turned on or off"))
 		}
 		urlChanged, before := false, c.URL
 		if u.Title != nil {
@@ -209,7 +209,7 @@ func (s *PostgresStore) DeleteTemplateCatalogue(ctx context.Context, id string) 
 		return err
 	}
 	if c.Builtin {
-		return kindError(ErrInvalid, errors.New("Slipway's own catalogue can be turned off, not removed"))
+		return kindError(ErrInvalid, errors.New("DokForge's own catalogue can be turned off, not removed"))
 	}
 	_, err = s.pool.Exec(ctx, "DELETE FROM template_catalogues WHERE id = $1", id)
 	return err

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestMesh(t *testing.T) {

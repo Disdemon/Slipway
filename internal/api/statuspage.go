@@ -13,13 +13,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Public status pages (ADR-041): served at /status/{slug} on the
 // dashboard's address, and at "/" on the page's own domain, which the
-// dashboard's server routes to slipd. They are plain HTML that refreshes
+// dashboard's server routes to dokd. They are plain HTML that refreshes
 // itself, with no script, and a JSON copy at status.json.
 
 // statusDomains caches the pages' domains, so the dashboard's requests do
@@ -28,17 +28,55 @@ type statusDomains struct {
 	mu      sync.Mutex
 	at      time.Time
 	domains []string
+	// asking is closed when the look-up under way ends; nil without one.
+	asking chan struct{}
 }
+
+// statusAsk is how long a look-up may take. Every request waits for it, so a
+// busy database must not hold up the dashboard for longer.
+var statusAsk = 2 * time.Second
 
 func (d *statusDomains) has(ctx context.Context, cp ControlPlane, host string) bool {
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	if time.Since(d.at) > 15*time.Second {
-		if list, err := cp.StatusDomains(ctx); err == nil {
-			d.domains, d.at = list, time.Now()
-		}
+	asking, stale := d.asking, time.Since(d.at) > 15*time.Second
+	if asking == nil && stale {
+		d.asking = make(chan struct{})
 	}
+	d.mu.Unlock()
+	// Not by the old list meanwhile: it may be a day old, and lack a page's
+	// new domain.
+	switch {
+	case asking != nil:
+		<-asking
+	case stale:
+		d.ask(ctx, cp)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	return slices.Contains(d.domains, host)
+}
+
+// ask looks the domains up, for all who wait. Without an answer the old ones
+// stay, and are not asked for again at once; the first time there are none to
+// go by.
+func (d *statusDomains) ask(ctx context.Context, cp ControlPlane) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusAsk)
+	defer cancel()
+	var list []string
+	err := errors.New("no answer")
+	defer func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if err == nil {
+			d.domains = list
+		}
+		if err == nil || !d.at.IsZero() {
+			d.at = time.Now()
+		}
+		close(d.asking)
+		d.asking = nil
+	}()
+	list, err = cp.StatusDomains(ctx)
 }
 
 // statusHosts serves status pages at their own domains. Every other path
@@ -110,7 +148,7 @@ func (s *server) renderStatusPage(w http.ResponseWriter, r *http.Request, slug, 
 	if slug != "" {
 		jsonPath = "/status/" + page.Slug + "/status.json"
 	}
-	if err := statusTemplate.Execute(w, statusData{StatusView: view, Accent: cmpOr(page.Accent, "#0d9488"), JSONPath: jsonPath}); err != nil {
+	if err := statusTemplate.Execute(w, statusData{StatusView: view, Accent: cmpOr(page.Accent, "#71717a"), JSONPath: jsonPath}); err != nil {
 		s.log.Warn("status page", "err", err)
 	}
 }

@@ -4,7 +4,7 @@
 # opens an issue. See docs/adr/0021-templates.md.
 #
 # On main it then publishes the templates that passed, signed, on the branch
-# tested-templates, from which Slipway servers take them between two releases.
+# tested-templates, from which DokForge servers take them between two releases.
 # They also have to work on the latest release, which is what most servers run.
 # Servers accept only what this workflow signed on main: its name is in
 # internal/signing. See docs/adr/0123-templates-between-releases.md.
@@ -94,7 +94,7 @@ jobs:
       - name: Build the binaries
         run: |
           mkdir -p dist
-          for c in slipd slip-agent slip; do
+          for c in dokd dok-agent dok; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
       - name: Download images from a mirror of Docker Hub
@@ -145,8 +145,13 @@ jobs:
           release="$(gh release view --json tagName --jq .tagName)"
           # shellcheck disable=SC2046 # names are letters, digits and dashes
           go run ./catalogue/cmd/publish-tested -before published.json -out candidate.json $(ls passed)
-          list="$(go run ./catalogue/cmd/publish-tested -pending -before published.json -release "$release" |
-            while read -r t; do [ ! -e "passed/$t" ] || echo "$t"; done)"
+          # Up to v0.5.0 it was called Slipway: no server has that, so there is
+          # no release yet to try them on.
+          case "$release" in
+          v0.[0-5].*) list="" ;;
+          *) list="$(go run ./catalogue/cmd/publish-tested -pending -before published.json -release "$release" |
+            while read -r t; do [ ! -e "passed/$t" ] || echo "$t"; done)" ;;
+          esac
           [ -z "$list" ] || echo "commit=$(deploy/push-file.sh tested-templates-next index.json candidate.json "Templates to try on $release")" >>"$GITHUB_OUTPUT"
           echo "templates=$(echo $list)" >>"$GITHUB_OUTPUT"
           echo "release=$release" >>"$GITHUB_OUTPUT"
@@ -294,7 +299,7 @@ jobs:
             echo "::error::Another run published templates while this one worked. Run this workflow again."
             exit 1
           fi
-          deploy/push-file.sh tested-templates tested.json tested.json "The templates Slipway tests, from $GITHUB_SHA"
+          deploy/push-file.sh tested-templates tested.json tested.json "The templates DokForge tests, from $GITHUB_SHA"
 
   report:
     needs: [pick, deploy, candidate, released, collect, sign, publish]

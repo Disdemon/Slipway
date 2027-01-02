@@ -16,21 +16,21 @@ Every public domain a service serves is checked from outside. In the Control Cen
 - A domain behind a [password](/guides/domains-and-https/#redirects-passwords-and-headers) answers its check with 401, which counts as up, as does a domain that redirects to one. The check then shows the domain answers, not that the app behind it does. A check you set an expected status on goes by that instead.
 
 ```sh
-slip uptime                                   # every check and its status
-slip uptime show 4                            # where a check ran from, and its uptime
-slip uptime set --path /healthz 4             # check a domain on its health endpoint
-slip uptime set --disable 4
+dok uptime                                   # every check and its status
+dok uptime show 4                            # where a check ran from, and its uptime
+dok uptime set --path /healthz 4             # check a domain on its health endpoint
+dok uptime set --disable 4
 ```
 
 ## Your own checks
 
-Add HTTP, keyword and TCP checks for addresses Slipway does not host:
+Add HTTP, keyword and TCP checks for addresses DokForge does not host:
 
 ```sh
-slip uptime add --name docs https://docs.example.com/
-slip uptime add --keyword "Welcome" --expect 200 https://docs.example.com/
-slip uptime add --interval 60 --timeout 10 db.example.com:5432    # host:port is a TCP check
-slip uptime rm 7                                                  # only checks you added
+dok uptime add --name docs https://docs.example.com/
+dok uptime add --keyword "Welcome" --expect 200 https://docs.example.com/
+dok uptime add --interval 60 --timeout 10 db.example.com:5432    # host:port is a TCP check
+dok uptime rm 7                                                  # only checks you added
 ```
 
 A check has no password to sign in with. For an address behind basic auth, set `--expect 401`, or it counts as down.
@@ -41,7 +41,7 @@ Targets must be public. A check refuses loopback, private, link-local and CGNAT 
 
 - A place is failing a check when its last two runs failed.
 - A check is **down** when more than half of the places that ran it recently are failing. With two places, both must fail. With one, that one.
-- Slipway then fires the **Site down** alert to your channels and opens an incident. When the check recovers, the incident is resolved. **Certificate expiring** fires 14 days before a certificate expires.
+- DokForge then fires the **Site down** alert to your channels and opens an incident. When the check recovers, the incident is resolved. **Certificate expiring** fires 14 days before a certificate expires.
 - For a domain's check, the alert names the service, so the [AI investigation](/guides/ai/) can start.
 
 See [Logs, metrics and alerts](/guides/logs-metrics-alerts/) for channels.
@@ -51,15 +51,15 @@ See [Logs, metrics and alerts](/guides/logs-metrics-alerts/) for channels.
 A probe runs your checks from a machine outside your servers. It closes the gap where a one-server install cannot see its own network fail.
 
 ```sh
-slip probes create fra-1        # prints the probe's token, once
-slip probes                     # list the probes
-slip probes rm fra-1            # its token stops working
+dok probes create fra-1        # prints the probe's token, once
+dok probes                     # list the probes
+dok probes rm fra-1            # its token stops working
 ```
 
 Then run the printed command on a machine elsewhere:
 
 ```sh
-SLIP_PROBE_TOKEN=slpp_... slip --server https://slipway.example.com probe
+DOK_PROBE_TOKEN=dokp_... dok --server https://dok.example.com probe
 ```
 
 A probe's token only reports results and receives the checks to run. It cannot read or change anything else.
@@ -73,20 +73,20 @@ Make and edit status pages in the dashboard, under Uptime. Each page has:
 
 A page shows each component's status, 90 daily bars and uptime, open incidents and those of the last 14 days. It never shows a check's target or errors. It is plain HTML with no script, refreshes every minute and has a JSON copy at `status.json`.
 
-A page's own domain is served by slipd. A page goes down with slipd, so point a probe at it.
+A page's own domain is served by dokd. A page goes down with dokd, so point a probe at it.
 
 ```sh
-slip status-pages               # the pages and their addresses
+dok status-pages               # the pages and their addresses
 ```
 
 ## Incidents
 
-Slipway opens an incident when a check goes down. Admins can post updates, and write incidents of their own, such as maintenance:
+DokForge opens an incident when a check goes down. Admins can post updates, and write incidents of their own, such as maintenance:
 
 ```sh
-slip incidents                  # open incidents, and those of the last 90 days
-slip incidents open --page 1 --title "Database upgrade" --impact maintenance --message "Back by 10:00 UTC"
-slip incidents update --status resolved --message "Done" 12
+dok incidents                  # open incidents, and those of the last 90 days
+dok incidents open --page 1 --title "Database upgrade" --impact maintenance --message "Back by 10:00 UTC"
+dok incidents update --status resolved --message "Done" 12
 ```
 
 `--impact` is `minor`, `major` or `maintenance`. Statuses are `investigating`, `identified`, `monitoring` and `resolved`.

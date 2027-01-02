@@ -10,9 +10,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // firingNow is the message of the alert of a rule that fires, or nothing.
@@ -21,7 +21,7 @@ func firingNow(t *testing.T, cp *ControlPlane, rule string) string {
 	if err := cp.CheckAlerts(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	list, err := cp.ListAlerts(context.Background(), true)
+	list, err := cp.ListAlerts(context.Background(), true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestControlPlaneBackupAlert(t *testing.T) {
 		}
 	}
 	record(false, "the bucket said no")
-	if got := firingNow(t, cp, RuleCPBackup); got != "The backup of Slipway itself failed: the bucket said no." {
+	if got := firingNow(t, cp, RuleCPBackup); got != "The backup of DokForge itself failed: the bucket said no." {
 		t.Fatalf("failed: %q", got)
 	}
 	if got := cp.alertPath(state.Alert{Rule: RuleCPBackup}); got != "/settings#backups" {
@@ -100,7 +100,7 @@ func TestControlPlaneBackupAlert(t *testing.T) {
 	if got := firingNow(t, cp, RuleCPBackup); got != "" {
 		t.Fatalf("after one worked: %q", got)
 	}
-	// None is made at all, which leaves no run that failed. Slipway gets the
+	// None is made at all, which leaves no run that failed. DokForge gets the
 	// time to make up for it first.
 	now = now.Add(cpBackupOld + time.Hour)
 	if got := firingNow(t, cp, RuleCPBackup); got != "" {

@@ -4,7 +4,7 @@
 
 ## Context
 
-Everything about Slipway was in a 600-line README and 45 decision records. There
+Everything about DokForge was in a 600-line README and 45 decision records. There
 was no page to send someone to, no way to see the dashboard without installing
 it, and the install's speed was a claim nobody had measured.
 
@@ -18,7 +18,7 @@ it, and the install's speed was a claim nobody had measured.
   the README's voice, and say nothing those don't.
 - The decision records stay in `docs/adr/`. `scripts/sync-adrs.mjs` copies
   them into the site at build time, under `/adr/`, rewriting their links.
-- The CLI reference is generated from `slip`'s own help text
+- The CLI reference is generated from `dok`'s own help text
   (`site/scripts/cli-reference.sh`, `make site-cli`). CI regenerates it and
   fails if the committed page differs.
 - Links in the docs are written from the site's root (`/adr/0012-databases/`)
@@ -26,15 +26,15 @@ it, and the install's speed was a claim nobody had measured.
   build on a link to a page that does not exist.
 - The **Site** workflow builds the site on every pull request that touches it
   and publishes it to **GitHub Pages** from `main`, at
-  `https://disdemon.github.io/Slipway/`. A custom domain is `SITE_URL` and
+  `https://disdemon.github.io/DokForge/`. A custom domain is `SITE_URL` and
   `BASE` in the workflow.
 
 ### The look
 
-**Slipway's own palette: harbour teal, in dark and light.**
-- The accent is teal (`#2dd4bf` on dark, `#0f766e` on light; buttons
-  `#14b8a6` and `#0f766e`), on teal-tinted neutrals. Green, amber and red
-  stay for status only.
+**DokForge's own palette: black, gray and white, in dark and light.**
+- The accent is white on dark and black on light, on neutrals without a tint
+  (changed 2027-01-01; it was harbour teal). Green, amber and red stay for
+  status only.
 - The site follows the system's setting, with a switch. The landing page and
   the docs share the reader's choice.
 - The landing page draws the project canvas in HTML instead of showing a
@@ -50,7 +50,7 @@ it, and the install's speed was a claim nobody had measured.
 
 *Replaced by the live demo, [ADR-093](0093-live-demo.md); `record.mjs` is gone.*
 
-**`site/demo/record.mjs` drives a running Slipway with Playwright and records
+**`site/demo/record.mjs` drives a running DokForge with Playwright and records
 it.**
 - It signs in through the form, then tours a project: the canvas, a
   service's deploys, logs, metrics and variables, a database, another

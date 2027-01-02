@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // routed sets a desired state where web has a domain on port 8080.
@@ -31,7 +31,7 @@ func TestHealthyRolloutMovesTrafficBeforeRemovingOld(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := h.w.Serving("web")
-	if first != "slipway-web-"+web("nginx:1.26").Hash()[:8] {
+	if first != "dokforge-web-"+web("nginx:1.26").Hash()[:8] {
 		t.Fatalf("serving %q", first)
 	}
 	if len(h.probes) == 0 || h.probes[0].Path != "/" || h.probes[0].Host != "www.example.com" || h.probes[0].Strict ||
@@ -53,7 +53,7 @@ func TestHealthyRolloutMovesTrafficBeforeRemovingOld(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	second := "slipway-web-" + web("nginx:1.27").Hash()[:8]
+	second := "dokforge-web-" + web("nginx:1.27").Hash()[:8]
 	if atSwitch.serving != second || atSwitch.containers != 2 {
 		t.Fatalf("at the switch: serving %q with %d containers running; want the new one, with the old still up", atSwitch.serving, atSwitch.containers)
 	}
@@ -87,7 +87,7 @@ func TestFailedHealthCheckKeepsOldServing(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "503") {
 		t.Fatalf("err = %v", err)
 	}
-	assertCalls(t, h.rt.takeCalls(), "create c02 slipway-web-"+bad.Hash()[:8], "start c02", "remove c02")
+	assertCalls(t, h.rt.takeCalls(), "create c02 dokforge-web-"+bad.Hash()[:8], "start c02", "remove c02")
 	if h.w.Serving("web") != oldName || len(h.rt.running()) != 1 {
 		t.Fatalf("serving %q, running %v; want the old container", h.w.Serving("web"), h.rt.running())
 	}
@@ -116,7 +116,7 @@ func TestFailedHealthCheckKeepsOldServing(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	assertCalls(t, h.rt.takeCalls(), "create c03 slipway-web-"+bad.Hash()[:8], "start c03", "stop c01", "remove c01")
+	assertCalls(t, h.rt.takeCalls(), "create c03 dokforge-web-"+bad.Hash()[:8], "start c03", "stop c01", "remove c01")
 	if st := h.status.GetWorkloads()[0]; st.GetFailedSpecHash() != "" || st.GetSpecHash() != bad.Hash() {
 		t.Fatalf("status = %v", st)
 	}
@@ -142,7 +142,7 @@ func TestStopFirstFailureRestartsOld(t *testing.T) {
 	}
 	// Two copies never share the volume: the old one stops first, and comes
 	// back when the new one fails.
-	assertCalls(t, h.rt.takeCalls(), "stop c01", "create c02 slipway-web-"+spec.Hash()[:8], "start c02", "remove c02", "start c01")
+	assertCalls(t, h.rt.takeCalls(), "stop c01", "create c02 dokforge-web-"+spec.Hash()[:8], "start c02", "remove c02", "start c01")
 	if got := h.rt.running(); len(got) != 1 || h.rt.containers["c01"].State != "running" {
 		t.Fatalf("running = %v", got)
 	}
@@ -166,7 +166,7 @@ func TestStopFirstWhenAsked(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	assertCalls(t, h.rt.takeCalls(), "stop c01", "create c02 slipway-bot-"+spec.Hash()[:8], "start c02", "remove c01")
+	assertCalls(t, h.rt.takeCalls(), "stop c01", "create c02 dokforge-bot-"+spec.Hash()[:8], "start c02", "remove c01")
 
 	h.rt.crash["broken:1"] = true
 	spec.Image = "broken:1"
@@ -174,7 +174,7 @@ func TestStopFirstWhenAsked(t *testing.T) {
 	if err := h.pass(t); err == nil {
 		t.Fatal("the broken version was deployed")
 	}
-	assertCalls(t, h.rt.takeCalls(), "stop c02", "create c03 slipway-bot-"+spec.Hash()[:8], "start c03", "remove c03", "start c02")
+	assertCalls(t, h.rt.takeCalls(), "stop c02", "create c03 dokforge-bot-"+spec.Hash()[:8], "start c03", "remove c03", "start c02")
 }
 
 func TestFirstDeployFailureLeavesNothingServing(t *testing.T) {
@@ -337,7 +337,7 @@ func TestRolloutKeepsOtherWorkloadsRouted(t *testing.T) {
 	if err := fresh.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	if zAtSwitch != "slipway-z-"+z.Hash()[:8] {
+	if zAtSwitch != "dokforge-z-"+z.Hash()[:8] {
 		t.Fatalf("z served by %q while a switched", zAtSwitch)
 	}
 }

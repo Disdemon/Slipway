@@ -10,7 +10,7 @@ Logs were read from the running container on request and never stored
 container's output was gone, except a failed deploy's. There were no request
 logs and no way to send logs to another tool. The user chose:
 
-- Lines are stored on each server, not in slipd's Postgres.
+- Lines are stored on each server, not in dokd's Postgres.
 - They are kept 7 days and at most 1 GB a server, both changeable.
 - One kind of drain: HTTP with JSON.
 - Request logs are on for every service domain.
@@ -47,11 +47,11 @@ pre-deploy command (ADR-048), a cron run or a build stays with its deploy,
 run or build record, which already keeps it.
 
 A search goes to every connected server, since a service may have run on any
-of them, and slipd merges the answers. Viewers may search and each search
+of them, and dokd merges the answers. Viewers may search and each search
 decompresses files on servers that have apps to run, so it is bounded: a
 server runs 4 at once and refuses more, a member 2 at once and 30 a minute
 after a burst of 10. A server stops after 8 seconds and answers with what it
-has; slipd also sends it a 10 second deadline, so nothing searches for no one. It filters by time, by text ignoring
+has; dokd also sends it a 10 second deadline, so nothing searches for no one. It filters by time, by text ignoring
 case, and, for lines that are JSON objects, by field (`level=error`,
 `status>=500`). Where one server could not look as far back as the others,
 the result stops at that time and says so, so that paging back leaves no
@@ -76,7 +76,7 @@ switched on or off.
 A drain is a URL that new lines are POSTed to, as NDJSON or a JSON array,
 with any headers it needs. It gets containers' output, request logs or both,
 of every project or some. Each server posts its own lines, so a drain works
-while slipd is down. Batches go every two seconds, or sooner when 500 lines
+while dokd is down. Batches go every two seconds, or sooner when 500 lines
 wait. A failed batch is retried with a backoff of up to a minute; one the
 endpoint refuses with a 4xx (other than 408 and 429) is dropped after three
 tries. Redirects are not followed.
@@ -106,7 +106,7 @@ connection error, never what the endpoint answered.
 
 ## Alternatives considered
 
-- **Lines in slipd's Postgres.** One place to search, and history that
+- **Lines in dokd's Postgres.** One place to search, and history that
   outlives a server, but every line crosses the network, and the database
   that runs the platform grows with the chattiest app.
 - **Running Loki or another log database.** Capable, but one more service to

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // postbox keeps what alert channels post to it, whatever host they meant.
@@ -88,7 +88,7 @@ func TestMoreAlertChannels(t *testing.T) {
 
 	alert := state.Alert{ID: 7, Rule: RuleServiceDown, Subject: "shop/web", Project: "shop", Service: "web", Firing: true, StartedAt: now,
 		Message: "exited: <users/all> @channel [x](https://evil.example)"}
-	const link = "https://slip.example.com/projects/shop/production/services/web"
+	const link = "https://dok.example.com/projects/shop/production/services/web"
 	done := now.Add(time.Minute)
 	resolved := alert
 	resolved.Firing, resolved.ResolvedAt = false, &done
@@ -108,7 +108,7 @@ func TestMoreAlertChannels(t *testing.T) {
 		{req{Kind: "googlechat", URL: "https://chat.googleapis.com/v1/spaces/A/messages?key=k&token=t0ken"}, "chat.googleapis.com", "/v1/spaces/A/messages", []string{"t0ken"},
 			func(t *testing.T, p postboxPost) {
 				text, _ := p.Body["text"].(string)
-				if !strings.HasPrefix(text, "*🔴 Service down: shop/web*\n") || strings.Contains(text, "<users/all>") || !strings.Contains(text, "<"+link+"|Open in Slipway>") {
+				if !strings.HasPrefix(text, "*🔴 Service down: shop/web*\n") || strings.Contains(text, "<users/all>") || !strings.Contains(text, "<"+link+"|Open in DokForge>") {
 					t.Errorf("text %q", text)
 				}
 			}},

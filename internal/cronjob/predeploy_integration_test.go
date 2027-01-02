@@ -11,21 +11,21 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/cronjob"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/cronjob"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestCronDuringPreDeployAgainstRealDocker holds a cron run while a
 // pre-deploy command runs, then runs one on the version still serving and,
 // once the command has succeeded, one on the new version. The versions are
 // two busybox images, told apart by what busybox says of itself. It runs
-// when SLIPWAY_DOCKER_TESTS=1.
+// when DOKFORGE_DOCKER_TESTS=1.
 func TestCronDuringPreDeployAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {

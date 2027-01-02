@@ -270,7 +270,7 @@ func scanAlert(row pgx.Row) (Alert, error) {
 
 // FireAlert implements Store. If the rule already fires for the key, it
 // returns that alert and created is false. The messages are queued with it,
-// so that none is lost when slipd stops right after.
+// so that none is lost when dokd stops right after.
 func (s *PostgresStore) FireAlert(ctx context.Context, a Alert, now time.Time, to ...AlertTarget) (Alert, bool, error) {
 	a.Message = clip(a.Message, 2000)
 	var out Alert
@@ -316,11 +316,13 @@ func (s *PostgresStore) ResolveAlert(ctx context.Context, id int64, now time.Tim
 }
 
 // ListAlerts implements Store: firing ones, then the rest, newest first.
-func (s *PostgresStore) ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error) {
+func (s *PostgresStore) ListAlerts(ctx context.Context, firingOnly bool, projects []string, limit int) ([]Alert, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 500
 	}
-	rows, err := s.pool.Query(ctx, "SELECT "+alertColumns+" FROM alerts WHERE firing OR NOT $1 ORDER BY firing DESC, started_at DESC, id DESC LIMIT $2", firingOnly, limit)
+	rows, err := s.pool.Query(ctx, "SELECT "+alertColumns+` FROM alerts WHERE (firing OR NOT $1)
+		AND ($2::text[] IS NULL OR project = '' OR project = ANY($2))
+		ORDER BY firing DESC, started_at DESC, id DESC LIMIT $3`, firingOnly, projects, limit)
 	if err != nil {
 		return nil, err
 	}

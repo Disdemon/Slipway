@@ -1,4 +1,4 @@
-// The Slipway website: the landing page (src/pages/index.astro) and the
+// The DokForge website: the landing page (src/pages/index.astro) and the
 // docs (Starlight, src/content/docs). See docs/adr/0046-website.md.
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'astro/config'
@@ -8,10 +8,10 @@ import { unified } from '@astrojs/markdown-remark'
 const api = JSON.parse(readFileSync(new URL('../internal/api/openapi.json', import.meta.url), 'utf8'))
 
 // SITE and BASE say where the site is served. GitHub Pages serves it at
-// https://disdemon.github.io/Slipway/; with a custom domain, set
-// SITE_URL=https://slipway.example.com and BASE=/ in the workflow.
+// https://disdemon.github.io/DokForge/; with a custom domain, set
+// SITE_URL=https://dok.example.com and BASE=/ in the workflow.
 const site = process.env.SITE_URL ?? 'https://disdemon.github.io'
-const base = process.env.BASE ?? '/Slipway'
+const base = process.env.BASE ?? '/DokForge'
 
 // withBase prefixes links that start with "/" with the base path, so pages
 // link to /adr/0012-databases/ wherever the site is served.
@@ -34,12 +34,12 @@ export default defineConfig({
   markdown: { processor: unified({ remarkPlugins: [withBase] }) },
   integrations: [
     starlight({
-      title: 'Slipway',
+      title: 'DokForge',
       description: 'Deploy apps, databases and preview environments to servers you own.',
       logo: { src: './src/assets/mark.svg', alt: '' },
       favicon: '/favicon.svg',
-      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/Disdemon/Slipway' }],
-      editLink: { baseUrl: 'https://github.com/Disdemon/Slipway/edit/main/site/' },
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/Disdemon/DokForge' }],
+      editLink: { baseUrl: 'https://github.com/Disdemon/DokForge/edit/main/site/' },
       customCss: ['./src/styles/docs.css'],
       // The menu is long: show the part with the page one is on.
       head: [

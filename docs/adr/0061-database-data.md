@@ -16,7 +16,7 @@ and pages, a form for one row, and a place to write SQL. MongoDB and Redis can
 be looked at; they are changed in the console.
 
 **The database's own client does the work, in its container**, through the
-same path as the console (ADR-032). Slipway does not connect to the database
+same path as the console (ADR-032). DokForge does not connect to the database
 itself: it would need a driver for each engine, a route into the network of
 every project, and the password, which only the container needs to know now.
 Agents need no update. The cost is a client start for each request, which is a
@@ -29,7 +29,7 @@ someone writes is split into statements first, and the client's own commands,
 such as `\!`, which would run a program in the container, are refused.
 
 **A query only reads until someone allows changes.** The database enforces it
-with a read-only transaction, so that it does not depend on Slipway
+with a read-only transaction, so that it does not depend on DokForge
 understanding the SQL. The choice is not remembered.
 
 **One row at a time, by its primary key.** A table without one is shown but not
@@ -48,7 +48,7 @@ nor what someone filtered by.
 
 ## Consequences
 
-- It works for databases Slipway runs, not for others.
+- It works for databases DokForge runs, not for others.
 - An image without a shell or the engine's own client has no Data tab that
   works. The official images have both.
 - Binary columns are shown but not edited.

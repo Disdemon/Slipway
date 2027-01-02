@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/version"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/version"
 )
 
 func TestTellOfRelease(t *testing.T) {
@@ -62,13 +62,13 @@ func TestTellOfRelease(t *testing.T) {
 	for _, p := range got {
 		switch p.Host {
 		case "hook.example.com":
-			if p.Header.Get("X-Slipway-Event") != "update.available" || p.Body["type"] != "update.available" ||
-				p.Body["url"] != "https://slip.example.com/settings#updates" {
+			if p.Header.Get("X-Dokforge-Event") != "update.available" || p.Body["type"] != "update.available" ||
+				p.Body["url"] != "https://dok.example.com/settings#updates" {
 				t.Errorf("webhook %s", p.Raw)
 			}
 		case "ntfy.sh":
 			msg, _ := p.Body["message"].(string)
-			if p.Body["title"] != "Slipway v0.2.0 is out, with a security fix" || p.Body["priority"] != 3.0 ||
+			if p.Body["title"] != "DokForge v0.2.0 is out, with a security fix" || p.Body["priority"] != 3.0 ||
 				!strings.HasPrefix(msg, "It closes a gap.\n\nYou have v0.1.0.") || !strings.Contains(msg, v2.URL) {
 				t.Errorf("ntfy %s", p.Raw)
 			}
@@ -82,7 +82,7 @@ func TestTellOfRelease(t *testing.T) {
 		t.Errorf("told %d channels again", len(got))
 	}
 	// It is news, not an alert that fires and ends.
-	if list, err := cp.ListAlerts(ctx, false); err != nil || len(list) != 0 {
+	if list, err := cp.ListAlerts(ctx, false, nil); err != nil || len(list) != 0 {
 		t.Errorf("stored as %+v, %v", list, err)
 	}
 
@@ -109,10 +109,10 @@ func TestTellOfRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := io.ReadAll(quotedprintable.NewReader(m.Body))
-	if s := m.Header.Get("Subject"); s != "[Slipway] v0.3.0 is out" {
+	if s := m.Header.Get("Subject"); s != "[DokForge] v0.3.0 is out" {
 		t.Errorf("subject %q", s)
 	}
-	if s := string(body); !strings.HasPrefix(s, "Slipway v0.3.0 is out.\r\n\r\nYou have v0.1.0.") || strings.Contains(s, "Firing") || strings.Contains(s, "Started") {
+	if s := string(body); !strings.HasPrefix(s, "DokForge v0.3.0 is out.\r\n\r\nYou have v0.1.0.") || strings.Contains(s, "Firing") || strings.Contains(s, "Started") {
 		t.Errorf("email %q", s)
 	}
 }

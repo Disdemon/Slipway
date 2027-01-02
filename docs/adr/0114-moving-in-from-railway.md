@@ -25,7 +25,7 @@ are. What differs:
 - **Few requests.** The smallest plan allows a hundred an hour. The variables of ten services
   go into one request, and two requests run at a time.
 - **Variables are read twice**, with their references and with what they come down to. A
-  reference becomes Slipway's own where the other end comes along. If it does not, the value
+  reference becomes DokForge's own where the other end comes along. If it does not, the value
   is used as it was, so an app still reaches the bucket or the database at Railway.
 - **References go by ID until the end**, because names here are settled only once everything
   is read, and what comes along only when somebody chose it.
@@ -36,10 +36,10 @@ are. What differs:
 - **A service with a schedule** starts, works and ends there. Here it is an app that runs once
   and only prints a line, with a cron job for the command. It must not do its work at the
   moment it is moved in.
-- **Its databases** are recognised by their images and become Slipway's, with the version of
+- **Its databases** are recognised by their images and become DokForge's, with the version of
   the tag. The variables apps refer to, such as `PGHOST`, are kept. The parts of a cluster
   other than the first are left out, and references to its proxy lead to the database.
-- **The start command replaces the image's entrypoint** through a shell. When Slipway may build
+- **The start command replaces the image's entrypoint** through a shell. When DokForge may build
   with Railpack, it is given to Railpack as well.
 
 **Two items that refer to each other's private name** now both come along, from any
@@ -57,7 +57,7 @@ platform: when nothing else is left, that name is written out instead of referre
 
 ## Alternatives considered
 
-- **Reading its config files from the repository** would need Slipway to follow a format that
+- **Reading its config files from the repository** would need DokForge to follow a format that
   Railway is replacing.
 - **Moving the buckets too.** Copying files between two S3 servers is worth having for itself,
   and it is a separate piece of work.

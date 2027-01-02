@@ -5,13 +5,16 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 type fakeShellClient struct {
@@ -129,4 +132,115 @@ func TestStartShell(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+}
+
+// slowShells is a dokd that is busy when a session begins. It passes on what
+// each one said, and how it ended.
+type slowShells struct {
+	agentv1.UnimplementedAgentServiceServer
+	said chan string
+}
+
+func (s *slowShells) Shell(stream grpc.BidiStreamingServer[agentv1.ShellRequest, agentv1.ShellResponse]) error {
+	if _, err := stream.Recv(); err != nil {
+		return err
+	}
+	time.Sleep(50 * time.Millisecond)
+	var out strings.Builder
+	for {
+		m, err := stream.Recv()
+		switch {
+		case err != nil:
+			s.said <- out.String() + " lost: " + err.Error()
+			return err
+		case m.GetExited():
+			s.said <- out.String() + " " + m.GetError()
+			return nil
+		}
+		out.Write(m.GetOutput())
+	}
+}
+
+// quickProcess says something and ends. It takes no input.
+type quickProcess struct {
+	io.Reader
+	fakeProcess
+	wrote chan struct{}
+}
+
+func (p *quickProcess) Read(b []byte) (int, error) { return p.Reader.Read(b) }
+func (p *quickProcess) Write([]byte) (int, error) {
+	close(p.wrote)
+	return 0, io.ErrClosedPipe
+}
+func (p *quickProcess) Wait(context.Context) (int, error) { return 0, nil }
+
+// A command that ends at once has ended, also for a dokd that reads it late,
+// and not lost its connection.
+func TestTheEndOfAShellArrives(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dokd := &slowShells{said: make(chan string, 1)}
+	srv := grpc.NewServer()
+	agentv1.RegisterAgentServiceServer(srv, dokd)
+	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(srv.Stop)
+	conn, err := grpc.NewClient(l.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	a := &Agent{log: slog.New(slog.DiscardHandler)}
+	a.setClient(agentv1.NewAgentServiceClient(conn))
+	for range 5 {
+		rep := a.StartShell(t.Context(), &agentv1.StartShellRequest{Session: "s1"}, func(context.Context, *agentv1.StartShellRequest) (ShellProcess, error) {
+			return &quickProcess{Reader: strings.NewReader("copied")}, nil
+		})
+		if rep.GetError() != "" {
+			t.Fatal(rep.GetError())
+		}
+		select {
+		case said := <-dokd.said:
+			if said != "copied " {
+				t.Fatalf("dokd heard %q", said)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("dokd never heard of the end")
+		}
+	}
+}
+
+// What a command says last, as it ends before it took all its input, is the
+// reason why.
+func TestAShellThatTakesNoMoreInput(t *testing.T) {
+	a := &Agent{log: slog.New(slog.DiscardHandler)}
+	stream := &fakeClientShell{sent: make(chan *agentv1.ShellRequest, 8), toNode: make(chan *agentv1.ShellResponse, 8)}
+	a.setClient(&fakeShellClient{stream: stream})
+	pr, pw := io.Pipe()
+	proc := &quickProcess{Reader: pr, wrote: make(chan struct{})}
+	a.StartShell(t.Context(), &agentv1.StartShellRequest{Session: "s1"}, func(context.Context, *agentv1.StartShellRequest) (ShellProcess, error) {
+		return proc, nil
+	})
+	<-stream.sent
+	for range 3 {
+		stream.toNode <- &agentv1.ShellResponse{Input: []byte("more")}
+	}
+	<-proc.wrote
+	time.Sleep(20 * time.Millisecond)
+	proc.mu.Lock()
+	if proc.closed {
+		t.Error("it was closed before it said why")
+	}
+	proc.mu.Unlock()
+	_, _ = pw.Write([]byte("no room"))
+	_ = pw.Close()
+	if m := <-stream.sent; string(m.GetOutput()) != "no room" {
+		t.Errorf("output %v", m)
+	}
+	if m := <-stream.sent; !m.GetExited() {
+		t.Errorf("end %v", m)
+	}
+	close(stream.toNode)
 }

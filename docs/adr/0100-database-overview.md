@@ -34,7 +34,7 @@ count all of that themselves.
 - `pg_stat_statements` shows all databases of a server from any of them, so its
   extension is made in the one named `postgres`. The app's own database, its
   dumps and the Data tab never see it.
-- Slipway's own looks, dumps and changes of tables are left out of the list.
+- DokForge's own looks, dumps and changes of tables are left out of the list.
 - `GET .../data/health` is for Developers and up, like the Data tab, because
   queries say a lot about an app. Viewers see the backups and the address.
 

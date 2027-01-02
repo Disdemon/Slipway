@@ -103,6 +103,15 @@ func (u User) Limited() bool {
 	return !u.AllProjects && RoleRank(u.Role) < RoleRank(RoleAdmin)
 }
 
+// OnlyProjects are the projects of a user limited to some, or nil for one who
+// reaches every project.
+func (u User) OnlyProjects() []string {
+	if !u.Limited() {
+		return nil
+	}
+	return append([]string{}, u.Projects...)
+}
+
 // Session is a signed-in browser.
 type Session struct {
 	// ID is the SHA-256 of the cookie value.

@@ -3,6 +3,7 @@ package beside
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -13,10 +14,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
-// Once Slipway has the ports, the other platform can go: first off, which
+// Once DokForge has the ports, the other platform can go: first off, which
 // stops all it runs and deletes nothing, so that it can be turned on again, and
 // then deleted. See docs/adr/0124-removing-the-other-platform.md.
 
@@ -44,6 +45,7 @@ type RetireDocker interface {
 	RemoveContainer(ctx context.Context, id string) error
 	RemoveNetwork(ctx context.Context, name string) error
 	RemoveVolume(ctx context.Context, name string) error
+	ListImages(ctx context.Context) ([]docker.Image, error)
 	DeleteImage(ctx context.Context, ref string) ([]string, error)
 	PruneBuildCache(ctx context.Context) error
 }
@@ -54,6 +56,8 @@ var _ RetireDocker = (*docker.Client)(nil)
 // of the platform itself.
 type Thing struct {
 	App
+	// Title is what people call it, if its name is made up.
+	Title string
 	// Core is that it belongs to the platform itself.
 	Core bool
 	// Running is that at least one container of it does.
@@ -93,6 +97,8 @@ type stopped struct {
 	// Container is the name of one that no service looks after.
 	Container string `json:"container,omitempty"`
 	Restart   string `json:"restart,omitempty"`
+	// Spec is what it was made with, if it may have to be made again.
+	Spec json.RawMessage `json:"spec,omitempty"`
 }
 
 // under reports whether a path is in a folder, or the folder itself.
@@ -156,6 +162,9 @@ func (m *Manager) look(ctx context.Context) ([]Thing, []string, error) {
 		}
 		if part, ok := strings.CutPrefix(s.Spec.Name, stack+"_"); ok && stack != "" {
 			t.App = App{Name: stack, Part: part}
+			if one := (App{Name: stack}); one.started(part) {
+				t.App = one
+			}
 		}
 		for _, x := range s.Spec.TaskTemplate.ContainerSpec.Mounts {
 			t.mounts(x.Type, x.Source, x.Source)
@@ -179,7 +188,10 @@ func (m *Manager) look(ctx context.Context) ([]Thing, []string, error) {
 		case t.Core:
 		case m.Platform.Label != "" && c.Labels[m.Platform.Label] != "",
 			project != "" && (under(c.Labels[composeDir], m.Platform.Folder) || deployed(project)):
-			if project != "" {
+			switch {
+			case alone(c):
+				t.App = App{Name: project}
+			case project != "":
 				t.App = App{Name: project, Part: c.Labels[composeService]}
 			}
 		default:
@@ -199,9 +211,26 @@ func (m *Manager) look(ctx context.Context) ([]Thing, []string, error) {
 	return things, foreign, nil
 }
 
+// title is an app's project and name at Coolify, whose own names for apps are
+// made up.
+func title(labels map[string]string) string {
+	name := labels["coolify.resourceName"]
+	if name == "" {
+		return ""
+	}
+	if p := labels["coolify.projectName"]; p != "" {
+		name = p + "/" + name
+	}
+	if n := labels["coolify.pullRequestId"]; n != "" && n != "0" {
+		name += ", pull request " + n
+	}
+	return name
+}
+
 func (t *Thing) add(c docker.Container) {
 	t.containers = append(t.containers, c)
 	t.Running = t.Running || c.Running()
+	t.Title = cmp.Or(t.Title, title(c.Labels))
 	for _, x := range c.Mounts {
 		t.mounts(x.Type, x.Name, x.Source)
 	}
@@ -254,10 +283,12 @@ func (m *Manager) begin(ctx context.Context, doing string, check func() error, d
 		return errors.New("something is being done to " + m.Title() + " already")
 	case m.step != Stay:
 		return errors.New("the ports are changing hands right now")
+	case m.moving():
+		return errors.New("an app is moving over right now")
 	case m.state.Gone:
 		return errors.New(m.Title() + " is gone already")
 	case !m.state.Ports:
-		return fmt.Errorf("%s's proxy still lets the visitors in. Let Slipway take over the ports first", m.Title())
+		return fmt.Errorf("%s's proxy still lets the visitors in. Let DokForge take over the ports first", m.Title())
 	}
 	if err := check(); err != nil {
 		return err
@@ -432,7 +463,7 @@ func (m *Manager) turnOn(ctx context.Context, d RetireDocker) error {
 			return d.ScaleSwarmService(ctx, t.service.ID, known[i].Replicas)
 		}
 		var errs []error
-		for _, c := range t.containers {
+		for _, c := range joinedLast(t.containers) {
 			i := slices.IndexFunc(known, func(s stopped) bool { return s.Container == c.Name() && s.Container != "" })
 			if i < 0 {
 				continue
@@ -454,6 +485,41 @@ func (m *Manager) turnOn(ctx context.Context, d RetireDocker) error {
 	m.state.OffAt, m.state.Stopped = time.Time{}, nil
 	m.mu.Unlock()
 	return nil
+}
+
+// joinedLast puts last what is in the network of another container, such as an
+// app behind a VPN: Docker refuses to start it before the other one runs.
+func joinedLast(list []docker.Container) []docker.Container {
+	on, joined := []docker.Container{}, []docker.Container{}
+	for _, c := range list {
+		if c.Joins() {
+			joined = append(joined, c)
+		} else {
+			on = append(on, c)
+		}
+	}
+	return append(on, joined...)
+}
+
+// authorizedKeys are the SSH keys that root can be signed in with.
+const authorizedKeys = "/root/.ssh/authorized_keys"
+
+// signsIn reports whether the platform's SSH key still opens the server. It
+// stays, as its comment alone does not prove whose it is, but is named.
+func (m *Manager) signsIn() bool {
+	if m.Platform.Key == "" {
+		return false
+	}
+	keys, err := os.ReadFile(m.path(authorizedKeys))
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(keys)) {
+		if f := strings.Fields(line); len(f) > 2 && !strings.HasPrefix(f[0], "#") && f[len(f)-1] == m.Platform.Key {
+			return true
+		}
+	}
+	return false
 }
 
 // Delete removes the other platform once it is off: what it runs, its networks,
@@ -490,7 +556,17 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	theirs := slices.Clone(m.state.Volumes)
 	folders := slices.Clone(m.state.Outside)
 	services := slices.Clone(m.state.Services)
+	names := slices.Clone(m.state.Projects)
+	for _, h := range m.state.Halted {
+		names = append(names, h.App.Name) // a clean-up may have deleted it
+	}
 	for _, t := range things {
+		names = append(names, t.Name)
+		for _, c := range t.containers {
+			if p := c.Labels[composeProject]; p != "" {
+				names = append(names, p)
+			}
+		}
 		theirs = append(theirs, t.Volumes...)
 		if t.service != nil && !slices.Contains(services, t.service.Spec.Name) {
 			services = append(services, t.service.Spec.Name)
@@ -503,8 +579,10 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	}
 	slices.Sort(theirs)
 	slices.Sort(folders)
-	theirs, folders = slices.Compact(theirs), slices.Compact(folders)
-	m.state.Volumes, m.state.Outside, m.state.Services = theirs, folders, services
+	slices.Sort(names)
+	theirs, folders, names = slices.Compact(theirs), slices.Compact(folders), slices.Compact(names)
+	m.state.Volumes, m.state.Outside, m.state.Services, m.state.Projects = theirs, folders, services, names
+	m.state.Halted = nil // nothing of it starts again
 	err = m.save()
 	m.mu.Unlock()
 	if err != nil {
@@ -524,7 +602,6 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	}
 	m.units(ctx, "daemon-reload")
 
-	projects := map[string]bool{}
 	fail("", m.each(things, true, func(t Thing) error {
 		if t.service != nil {
 			return d.RemoveSwarmService(ctx, t.service.ID)
@@ -535,28 +612,16 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 		}
 		return errors.Join(errs...)
 	}))
-	for _, t := range things {
-		for _, c := range t.containers {
-			projects[c.Labels[composeProject]] = true
-		}
-		projects[t.Name] = true
-	}
-	delete(projects, "")
 	fail("", m.clearOut(ctx, d, services))
 
 	for _, v := range volumes {
 		fail("volume "+v, d.RemoveVolume(ctx, v))
 	}
-	if err := m.letGo(ctx, d, projects); err != nil {
-		fail("its networks", err)
-	}
-	if nets, err := d.ListNetworks(ctx, nil); err != nil {
-		fail("its networks", err)
-	} else {
-		for _, n := range nets {
-			if slices.Contains(m.Platform.Networks, n.Name) && len(foreign) == 0 ||
-				projects[n.Labels[composeProject]] || projects[n.Labels[stackName]] {
-				fail("network "+n.Name, d.RemoveNetwork(ctx, n.Name))
+	fail("its networks", m.dropNetworks(ctx, d, names, len(foreign) == 0))
+	if list, err := d.ListAllContainers(ctx); err == nil {
+		for _, c := range list {
+			if strings.HasPrefix(c.Labels[docker.LabelKeeps], keepsImage) {
+				fail(c.Name(), d.RemoveContainer(ctx, c.ID))
 			}
 		}
 	}
@@ -584,6 +649,9 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	for _, f := range folders {
 		kept = append(kept, "the folder "+f)
 	}
+	if m.signsIn() {
+		kept = append(kept, fmt.Sprintf("the SSH key %q in %s, with which it signed in here", m.Platform.Key, authorizedKeys))
+	}
 	for _, v := range theirs {
 		if !slices.Contains(volumes, v) {
 			kept = append(kept, "the volume "+v)
@@ -596,39 +664,73 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	return nil
 }
 
-// letGo takes Slipway's containers off the other platform's networks: a
-// database that was copied may still be on one.
-func (m *Manager) letGo(ctx context.Context, d RetireDocker, projects map[string]bool) error {
+// dockersOwn are the networks that Docker itself makes.
+var dockersOwn = []string{"bridge", "host", "none", "ingress", "docker_gwbridge"}
+
+// isTheirs reports whether a network is the platform's or one of its apps', and
+// whether only its name says so. Both platforms make one for a Compose file by
+// hand, called like the app, and put no label on it.
+func (m *Manager) isTheirs(n docker.Network, apps []string) (theirs, byName bool) {
+	if strings.HasPrefix(n.Name, "dokforge") || slices.Contains(dockersOwn, n.Name) {
+		return false, false
+	}
+	project, stack := n.Labels[composeProject], n.Labels[stackName]
+	switch {
+	case slices.Contains(m.Platform.Networks, n.Name),
+		project != "" && slices.Contains(apps, project), stack != "" && slices.Contains(apps, stack):
+		return true, false
+	case project == "" && stack == "" && slices.Contains(apps, n.Name):
+		return true, true
+	}
+	return false, false
+}
+
+// dropNetworks deletes the networks of the platform and of these apps of it.
+// The platform's own stay if others are on them, too.
+func (m *Manager) dropNetworks(ctx context.Context, d RetireDocker, apps []string, own bool) error {
 	nets, err := d.ListNetworks(ctx, nil)
 	if err != nil {
 		return err
 	}
-	theirs := map[string]bool{}
-	for _, n := range nets {
-		if slices.Contains(m.Platform.Networks, n.Name) || projects[n.Labels[composeProject]] || projects[n.Labels[stackName]] {
-			theirs[n.Name] = true
-		}
-	}
+	nets = slices.DeleteFunc(slices.Clone(nets), func(n docker.Network) bool {
+		theirs, _ := m.isTheirs(n, apps)
+		return !theirs
+	})
 	list, err := d.ListAllContainers(ctx)
 	if err != nil {
 		return err
 	}
 	var errs []error
+	used := map[string]bool{} // by somebody else
 	for _, c := range list {
-		if !ours(c) {
-			continue
-		}
 		for n := range c.NetworkSettings.Networks {
-			if theirs[n] && !strings.HasPrefix(n, "slipway") {
+			if !ours(c) {
+				used[n] = true
+			} else if slices.ContainsFunc(nets, func(t docker.Network) bool { return t.Name == n }) {
+				// A database that was copied may still be on one.
 				errs = append(errs, d.DisconnectNetwork(ctx, n, c.ID))
 			}
+		}
+	}
+	for _, n := range nets {
+		_, byName := m.isTheirs(n, apps)
+		if byName && used[n.Name] || !own && slices.Contains(m.Platform.Networks, n.Name) {
+			continue
+		}
+		err := d.RemoveNetwork(ctx, n.Name)
+		if err != nil && byName {
+			m.Log.Warn("a network of the other platform's is still there", "network", n.Name, "err", err)
+		} else if err != nil {
+			errs = append(errs, fmt.Errorf("network %s: %w", n.Name, err))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// dropImages deletes the images of what is gone, apart from those that a
-// container still has: Docker keeps these too, but could take their name.
+// dropImages deletes the images of what is gone, and the platform's own, of
+// which some never had a container that stays, and older ones are left from its
+// updates. It keeps those that a container still has: Docker does too, but could
+// take their name.
 func (m *Manager) dropImages(ctx context.Context, d RetireDocker, things []Thing) {
 	list, err := d.ListAllContainers(ctx)
 	if err != nil {
@@ -654,6 +756,25 @@ func (m *Manager) dropImages(ctx context.Context, d RetireDocker, things []Thing
 		}
 		if err != nil {
 			m.Log.Warn("an image of the other platform is still there", "image", t.image, "err", err)
+		}
+	}
+	images, err := d.ListImages(ctx)
+	if err != nil {
+		m.Log.Warn("the other platform's own images are still there", "err", err)
+		return
+	}
+	for _, i := range images {
+		for _, name := range i.RepoTags {
+			repo, _ := docker.SplitTag(name)
+			for _, from := range []string{"docker.io/", "ghcr.io/"} {
+				repo = strings.TrimPrefix(repo, from)
+			}
+			if !slices.Contains(m.Platform.Images, repo) || used[name] {
+				continue
+			}
+			if _, err := d.DeleteImage(ctx, name); err != nil {
+				m.Log.Warn("an image of the other platform is still there", "image", name, "err", err)
+			}
 		}
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // instLine is what `apt-get -s` writes for each package it would install:

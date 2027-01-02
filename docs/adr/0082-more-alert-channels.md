@@ -31,7 +31,7 @@ when it was over.
 - **An alert's text cannot make links or mentions.** Part of it comes from
   containers. Each message keeps it as plain text in the way its service allows.
 - **PagerDuty gets the same key when an alert starts and when it ends**, made of
-  the alert's number and start time, so that two Slipways that share an
+  the alert's number and start time, so that two DokForges that share an
   integration never close each other's incidents. A test opens an incident and
   closes it.
 - **Keys and tokens are kept like a Telegram bot's**: encrypted, never shown
@@ -41,7 +41,7 @@ when it was over.
 
 ## Consequences
 
-- slipd has to reach each service that is used, from inside its network.
+- dokd has to reach each service that is used, from inside its network.
 - Going back to a version from before this removes channels of these kinds.
 - Nobody has sent through real accounts of these services yet: the messages
   follow their documentation, and tests check them against that.

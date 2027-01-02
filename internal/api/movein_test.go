@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/movein"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/movein"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) ReadMoveIn(_ context.Context, req controlplane.MoveInRequest) (controlplane.MoveInSurvey, error) {
@@ -88,8 +88,40 @@ func (f *fakeControlPlane) ChangeOldPlatform(_ context.Context, _, do string, vo
 	return controlplane.OldPlatform{Doing: do}, nil
 }
 
+func (f *fakeControlPlane) OldGroups(context.Context, string) ([]controlplane.OldGroup, error) {
+	return []controlplane.OldGroup{{Project: "shop", Services: []controlplane.OldGroupService{{Name: "web"}}}}, nil
+}
+
+func (f *fakeControlPlane) MoveOld(_ context.Context, _, project, env, service string, jobs bool) (controlplane.OldGroup, error) {
+	if !jobs {
+		return controlplane.OldGroup{}, controlplane.ErrConflict
+	}
+	return controlplane.OldGroup{Project: project, Environment: env, Services: []controlplane.OldGroupService{{Name: service}}, Move: &state.OldMove{Status: state.OldMoveRunning}}, nil
+}
+
+func (f *fakeControlPlane) BackOld(_ context.Context, _, project, env, service string) (controlplane.OldGroup, error) {
+	return controlplane.OldGroup{Project: project, Environment: env, Services: []controlplane.OldGroupService{{Name: service}}, Move: &state.OldMove{Status: state.OldMoveUndoing}}, nil
+}
+
 func TestBesideRoutes(t *testing.T) {
 	f := &fakeControlPlane{}
+	const apps = "/api/v1/nodes/n1/beside/apps"
+	if rec := serve(t, f, http.MethodGet, apps, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"groups":[{"project":"shop"`) {
+		t.Errorf("groups: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, apps, `{"project":"shop","environment":"test","service":"web","jobs":true}`); rec.Code != http.StatusAccepted ||
+		!strings.Contains(rec.Body.String(), `"environment":"test","services":[{"name":"web"}]`) || !strings.Contains(rec.Body.String(), `"status":"running"`) {
+		t.Errorf("move: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, apps, `{"project":"shop","service":"web"}`); rec.Code != http.StatusConflict {
+		t.Errorf("one that cannot: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, apps+"/back", `{"project":"shop","service":"web"}`); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"status":"undoing"`) {
+		t.Errorf("back: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, apps+"/back", `{"project":"shop","service":"web","jobs":true}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("back with what it does not know: %d %s", rec.Code, rec.Body)
+	}
 	const platform = "/api/v1/nodes/n1/beside/platform"
 	if rec := serve(t, f, http.MethodGet, platform, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"shop"`) {
 		t.Errorf("platform: %d %s", rec.Code, rec.Body)

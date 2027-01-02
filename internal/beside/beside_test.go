@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -27,7 +28,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/DokForge/internal/docker"
 )
 
 type fakeDocker struct {
@@ -37,6 +38,8 @@ type fakeDocker struct {
 	details  map[string]docker.ContainerDetails
 	err      error
 	away     bool
+	gone     []string // volumes that were deleted
+	changes  []string // files that containers have outside their volumes
 
 	// Apart from mu, which those who call it may hold.
 	callMu sync.Mutex
@@ -91,6 +94,9 @@ func (f *fakeDocker) StopContainer(_ context.Context, id string, _ time.Duration
 	f.set(id, "exited")
 	return nil
 }
+func (f *fakeDocker) ContainerChanges(context.Context, string) ([]string, error) {
+	return f.changes, nil
+}
 func (f *fakeDocker) SetRestartPolicy(_ context.Context, id string, p docker.RestartPolicy) error {
 	f.call("restart " + id + " " + p.Name)
 	return nil
@@ -123,6 +129,16 @@ func (f *fakeDocker) Recreate(_ context.Context, spec json.RawMessage) (string, 
 	c.State = "created"
 	f.list = append(f.list, c)
 	return c.ID, nil
+}
+func (f *fakeDocker) GetVolume(_ context.Context, name string) (docker.Volume, error) {
+	if slices.Contains(f.gone, name) {
+		return docker.Volume{}, fmt.Errorf("volume %s: %w", name, docker.ErrNotFound)
+	}
+	return docker.Volume{Name: name}, nil
+}
+func (f *fakeDocker) Reattach(_ context.Context, id string, _ json.RawMessage) error {
+	f.call("reattach " + id)
+	return nil
 }
 func (f *fakeDocker) ConnectNetwork(_ context.Context, n, id string, _ []string) error {
 	f.call("connect " + id + " " + n)
@@ -195,7 +211,7 @@ func TestWhichDomainsPass(t *testing.T) {
 	d := &fakeDocker{list: []docker.Container{traefik()}}
 	m := newManager(t, d)
 	plan, err := m.Plan(ctx)
-	if err != nil || !plan.Beside || plan.Network != "dokploy-network" || plan.Alias != "slipway-edge-12345678" || plan.Step != Stay ||
+	if err != nil || !plan.Beside || plan.Network != "dokploy-network" || plan.Alias != "dokforge-edge-12345678" || plan.Step != Stay ||
 		!slices.Equal(plan.Gateways, []string{"10.0.1.1", "172.17.0.1"}) {
 		t.Fatalf("plan = %+v %v", plan, err)
 	}
@@ -206,7 +222,7 @@ func TestWhichDomainsPass(t *testing.T) {
 		t.Errorf("status = %v", st)
 	}
 	file := m.published(t)
-	for _, want := range []string{"rule: \"Host(`new.example.com`)\"", `url: "http://slipway-edge-12345678:8089"`, `entryPoints: ["websecure"]`, "certResolver: letsencrypt"} {
+	for _, want := range []string{"rule: \"Host(`new.example.com`)\"", `url: "http://dokforge-edge-12345678:8089"`, `entryPoints: ["websecure"]`, "certResolver: letsencrypt"} {
 		if !strings.Contains(file, want) {
 			t.Errorf("no %s in\n%s", want, file)
 		}
@@ -333,7 +349,8 @@ func TestThePortsChangeHands(t *testing.T) {
 	if err := m.Change(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"restart traefik always", "start traefik"}; !slices.Equal(d.calls, want) {
+	// A clean-up may have deleted its networks while it was stopped.
+	if want := []string{"restart traefik always", "reattach traefik", "start traefik"}; !slices.Equal(d.calls, want) {
 		t.Errorf("calls = %v", d.calls)
 	}
 
@@ -445,11 +462,11 @@ func TestAStoppedAppKeepsItsDomain(t *testing.T) {
 	}
 	d.set("shop", "exited")
 	if !there("stopped") {
-		t.Error("stopped, its domain went to Slipway")
+		t.Error("stopped, its domain went to DokForge")
 	}
 	d.list = d.list[:1]
 	if !there("removed") {
-		t.Error("removed, its domain went to Slipway")
+		t.Error("removed, its domain went to DokForge")
 	}
 	if m, err = New("dokploy", d, m.NodeID, m.File, m.Log); err != nil {
 		t.Fatal(err)
@@ -615,6 +632,17 @@ func TestFindsTheOldApps(t *testing.T) {
 	}
 	named := func(n string) docker.Container { return docker.Container{Names: []string{"/" + n}} }
 	const project, service = "com.docker.compose.project", "com.docker.compose.service"
+	// Coolify writes a Compose file for an app, whose service is called what
+	// the container is.
+	coolify := func(uuid, name string) docker.Container {
+		c := labels("coolify.managed", "true", "coolify.name", uuid, project, uuid, service, name)
+		c.Names = []string{"/" + name}
+		return c
+	}
+	of := func(pull string, c docker.Container) docker.Container {
+		c.Labels["coolify.pullRequestId"] = pull
+		return c
+	}
 	for _, tc := range []struct {
 		app  App
 		c    docker.Container
@@ -630,6 +658,21 @@ func TestFindsTheOldApps(t *testing.T) {
 		{App{"abc123", ""}, named("abc123"), true},
 		{App{"abc123", ""}, named("abc123-web"), false},
 		{App{"abc123", ""}, named("abc1234"), false},
+		{App{"abc123", ""}, named("abc123-20270104T170412"), true},
+		{App{"abc123", ""}, named("abc123-pr-7"), false},
+		{App{"abc123", ""}, coolify("abc123", "abc123-20270104T170412"), true},
+		{App{"abc123", ""}, coolify("abc123", "shop"), true},
+		{App{"abc123", ""}, coolify("other", "shop"), false},
+		{App{"abc123", ""}, coolify("abc123-pr-7", "abc123-pr-7"), false},
+		{App{"abc123", "web"}, coolify("abc123", "abc123-20270104T170412"), false},
+		// On a swarm.
+		{App{"abc123", ""}, labels(swarmService, "abc123_abc123-20270104T170412"), true},
+		{App{"abc123", ""}, labels(swarmService, "abc123_abc123-pr-7"), false},
+		// A preview, whose Compose project was the app's own before 4.7.
+		{App{"abc123", ""}, of("7", coolify("abc123", "abc123-pr-7")), false},
+		{App{"abc123", ""}, of("7", coolify("abc123", "shop-pr-7")), false},
+		{App{"abc123", "web"}, of("7", labels(project, "abc123", service, "web")), false},
+		{App{"abc123", ""}, of("0", coolify("abc123", "abc123-20270104T170412")), true},
 	} {
 		if got := tc.app.is(tc.c); got != tc.want {
 			t.Errorf("%v is %v %v: %v", tc.app, tc.c.Names, tc.c.Labels, got)
@@ -646,7 +689,7 @@ func TestReachesAndRemembersTheOldApp(t *testing.T) {
 	}
 	d := &fakeDocker{list: []docker.Container{traefik(), db}, details: map[string]docker.ContainerDetails{
 		"db":   details(t, `{"NetworkSettings":{"Networks":{"docker_gwbridge":{"IPAddress":"172.18.0.4"},"dokploy-network":{"IPAddress":"10.0.1.9"}}}}`),
-		"mine": details(t, `{"NetworkSettings":{"Networks":{"slipway":{"IPAddress":"172.20.0.4"}}}}`),
+		"mine": details(t, `{"NetworkSettings":{"Networks":{"dokforge":{"IPAddress":"172.20.0.4"}}}}`),
 	}}
 	m := newManager(t, d)
 	app := App{Name: "shop-db"}
@@ -657,8 +700,8 @@ func TestReachesAndRemembersTheOldApp(t *testing.T) {
 	if err := m.Leave(ctx, "mine", network); err != nil {
 		t.Error(err)
 	}
-	if err := m.Leave(ctx, "mine", "slipway"); err == nil {
-		t.Error("it left Slipway's own network")
+	if err := m.Leave(ctx, "mine", "dokforge"); err == nil {
+		t.Error("it left DokForge's own network")
 	}
 	for _, there := range []bool{true, false} {
 		if !there {
@@ -680,6 +723,22 @@ func TestReachesAndRemembersTheOldApp(t *testing.T) {
 	}
 	if _, err := m.Folders(ctx, App{Name: "never-seen"}); err == nil {
 		t.Error("folders of an app nobody saw")
+	}
+	// It was stopped before DokForge first asked, and its service says where
+	// its files are.
+	var s docker.SwarmService
+	if err := json.Unmarshal([]byte(`{"ID":"s2","Spec":{"Name":"never-seen","TaskTemplate":{"ContainerSpec":{"Mounts":[
+		{"Type":"volume","Source":"never-seen-data","Target":"/data"},{"Type":"bind","Source":"/srv/x","Target":"/x"},{"Type":"tmpfs","Target":"/tmp"}]}}}}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	d.services, d.away = append(d.services, s), false
+	want := map[string]docker.Mount{"/data": {Type: "volume", Source: "never-seen-data"}, "/x": {Type: "bind", Source: "/srv/x"}}
+	if f, err := m.Folders(ctx, App{Name: "never-seen"}); err != nil || !maps.Equal(f, want) {
+		t.Errorf("folders of a service that is stopped: %v %v", f, err)
+	}
+	d.away = true
+	if _, err := m.Folders(ctx, App{Name: "never-seen"}); err == nil || !strings.Contains(err.Error(), "another server") {
+		t.Errorf("folders of a service that runs elsewhere: %v", err)
 	}
 }
 

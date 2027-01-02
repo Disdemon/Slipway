@@ -56,7 +56,7 @@ func (s *PostgresStore) NewDeployLink(ctx context.Context, project, env, name st
 		return l, err
 	}
 	if svc.Database != nil {
-		return l, kindError(ErrInvalid, fmt.Errorf("%s is a database: Slipway picks its image, so there is nothing new to deploy", svc.Label()))
+		return l, kindError(ErrInvalid, fmt.Errorf("%s is a database: DokForge picks its image, so there is nothing new to deploy", svc.Label()))
 	}
 	sealed, err := s.keys.sealString(projectScope(svc.projectID), labelDeployLink, l.Secret)
 	if err != nil {

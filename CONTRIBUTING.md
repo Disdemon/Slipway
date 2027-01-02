@@ -1,4 +1,4 @@
-# Contributing to Slipway
+# Contributing to DokForge
 
 ## Commits
 
@@ -12,7 +12,7 @@ docs(adr): record the registry decision
 ```
 
 Common types: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`.
-Scopes match the component: `slipd`, `agent`, `cli`, `web`, `api`, `state`,
+Scopes match the component: `dokd`, `agent`, `cli`, `web`, `api`, `state`,
 `build`, `proxy`, `mesh`, `data`, `observe`, `ai`, `auth`.
 
 ## Pull requests

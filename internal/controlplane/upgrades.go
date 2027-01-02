@@ -14,18 +14,18 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/version"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/version"
 )
 
-// UpgradeConfig is how slipd upgrades itself and the servers' agents. See
+// UpgradeConfig is how dokd upgrades itself and the servers' agents. See
 // docs/adr/0029-self-upgrade.md.
 type UpgradeConfig struct {
-	// Blocked says why this slipd cannot replace itself, such as not
+	// Blocked says why this dokd cannot replace itself, such as not
 	// running under systemd; empty when it can. The servers' agents can
-	// still be upgraded to slipd's own version.
+	// still be upgraded to dokd's own version.
 	Blocked string
 	// Source is where releases come from.
 	Source upgrade.Source
@@ -41,27 +41,27 @@ type UpgradeConfig struct {
 }
 
 // How long a server's agent has to come back after it is asked to upgrade,
-// and how often slipd looks. Tests shorten them.
+// and how often dokd looks. Tests shorten them.
 var (
 	AgentUpgradeTimeout = 3 * time.Minute
 	agentUpgradePoll    = time.Second
 )
 
-// AgentReconnectGrace is how long after slipd starts a rollout waits for
-// servers that are not connected: their agents lost slipd when it restarted
+// AgentReconnectGrace is how long after dokd starts a rollout waits for
+// servers that are not connected: their agents lost dokd when it restarted
 // on the new version and come back on their own within seconds. A server
 // still away after it is skipped as offline. Tests shorten it.
 var AgentReconnectGrace = 90 * time.Second
 
-// How often slipd looks how far an upgrade of itself is, and how long nothing
-// must be at work on it before slipd ends it: what carries it out starts with
-// the server, perhaps a little later than slipd. Tests shorten them.
+// How often dokd looks how far an upgrade of itself is, and how long nothing
+// must be at work on it before dokd ends it: what carries it out starts with
+// the server, perhaps a little later than dokd. Tests shorten them.
 var (
 	upgradePoll = 2 * time.Second
 	upgradeLeft = time.Minute
 )
 
-// upgrades is what slipd keeps in memory about upgrades.
+// upgrades is what dokd keeps in memory about upgrades.
 type upgrades struct {
 	cfg      UpgradeConfig
 	dataDir  string
@@ -71,9 +71,9 @@ type upgrades struct {
 	latest    *upgrade.Release
 	checkedAt *time.Time
 	checkErr  string
-	// busy is set while slipd itself is downloading or rolling out.
+	// busy is set while dokd itself is downloading or rolling out.
 	busy bool
-	// bundle is slipd's own release, for the agents.
+	// bundle is dokd's own release, for the agents.
 	bundle *upgrade.Bundle
 }
 
@@ -82,16 +82,16 @@ func newUpgrades(cfg UpgradeConfig, dataDir string) *upgrades {
 	return &upgrades{cfg: cfg, dataDir: dataDir, hostname: host}
 }
 
-// UpgradeInfo is what slipd knows of versions and upgrades.
+// UpgradeInfo is what dokd knows of versions and upgrades.
 type UpgradeInfo struct {
-	// Version is the running slipd's.
+	// Version is the running dokd's.
 	Version string `json:"version"`
-	// Latest is the newest release, when slipd has looked.
+	// Latest is the newest release, when dokd has looked.
 	Latest     *upgrade.Release `json:"latest,omitempty"`
 	Available  bool             `json:"available"`
 	CheckedAt  *time.Time       `json:"checked_at,omitempty"`
 	CheckError string           `json:"check_error,omitempty"`
-	// Blocked says why slipd cannot upgrade itself here.
+	// Blocked says why dokd cannot upgrade itself here.
 	Blocked string `json:"blocked,omitempty"`
 	// Status is the last or current upgrade.
 	Status  *upgrade.Status `json:"status,omitempty"`
@@ -128,13 +128,16 @@ func (cp *ControlPlane) Upgrade(ctx context.Context) (UpgradeInfo, error) {
 	return info, nil
 }
 
-// StartUpgrade upgrades slipd to a release, the latest when to is empty,
+// StartUpgrade upgrades dokd to a release, the latest when to is empty,
 // and then the servers' agents. It returns once the release is being
 // downloaded; the status follows the rest.
 func (cp *ControlPlane) StartUpgrade(ctx context.Context, to, by string) (*upgrade.Status, error) {
 	u := cp.upgrades
 	if u.cfg.Blocked != "" {
 		return nil, unavailableError{u.cfg.Blocked}
+	}
+	if m := cp.oldMoves.any(); m != nil {
+		return nil, fmt.Errorf("%w: %s is moving over from the other platform right now, and an upgrade would break that off; try again when it is done", ErrConflict, m.move.Services[0])
 	}
 	if to == "" {
 		rel, err := u.cfg.Source.Latest(ctx)
@@ -148,10 +151,10 @@ func (cp *ControlPlane) StartUpgrade(ctx context.Context, to, by string) (*upgra
 		return nil, fmt.Errorf("%w: %q is not a release version, such as v1.2.3", ErrInvalidArgument, to)
 	}
 	if to == version.Version {
-		return nil, fmt.Errorf("%w: slipd already runs %s", ErrInvalidArgument, to)
+		return nil, fmt.Errorf("%w: dokd already runs %s", ErrInvalidArgument, to)
 	}
 	if upgrade.ValidVersion(version.Version) && upgrade.Newer(version.Version, to) {
-		return nil, fmt.Errorf("%w: %s is older than the running %s; Slipway upgrades, it does not go back", ErrInvalidArgument, to, version.Version)
+		return nil, fmt.Errorf("%w: %s is older than the running %s; DokForge upgrades, it does not go back", ErrInvalidArgument, to, version.Version)
 	}
 	st := &upgrade.Status{ID: upgrade.NewID(), From: version.Version, To: to, StartedBy: by, StartedAt: cp.now()}
 	if err := u.claim(); err != nil {
@@ -179,20 +182,20 @@ func (cp *ControlPlane) StartUpgrade(ctx context.Context, to, by string) (*upgra
 		defer cancel()
 		if err := upgrade.Start(ctx, prep, st); err != nil {
 			cp.log.Error("upgrade", "to", to, "err", err)
-			cp.auditSystem(ctx, "slipd.upgrade_failed", "", "", "", map[string]any{"from": st.From, "to": to, "reason": err.Error()})
+			cp.auditSystem(ctx, "dokd.upgrade_failed", "", "", "", map[string]any{"from": st.From, "to": to, "reason": err.Error()})
 			return
 		}
-		cp.log.Info("upgrade started; slipd stops next", "to", to)
+		cp.log.Info("upgrade started; dokd stops next", "to", to)
 	}()
 	return st, nil
 }
 
 // UpgradeServers upgrades the agents of the servers that run another
-// version than slipd's, in waves.
+// version than dokd's, in waves.
 func (cp *ControlPlane) UpgradeServers(ctx context.Context, by string) (*upgrade.Status, error) {
 	u := cp.upgrades
 	if !upgrade.ValidVersion(version.Version) {
-		return nil, fmt.Errorf("%w: this slipd was built from source (%s), so there is no release to give the servers", ErrInvalidArgument, version.Version)
+		return nil, fmt.Errorf("%w: this dokd was built from source (%s), so there is no release to give the servers", ErrInvalidArgument, version.Version)
 	}
 	if err := u.claim(); err != nil {
 		return nil, err
@@ -209,7 +212,7 @@ func (cp *ControlPlane) UpgradeServers(ctx context.Context, by string) (*upgrade
 	return st, nil
 }
 
-// claim marks slipd busy with an upgrade, or says one is under way.
+// claim marks dokd busy with an upgrade, or says one is under way.
 func (u *upgrades) claim() error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -223,7 +226,7 @@ func (u *upgrades) claim() error {
 	return nil
 }
 
-// claimResume marks slipd busy with the upgrade it found on start, unless it
+// claimResume marks dokd busy with the upgrade it found on start, unless it
 // is busy already.
 func (u *upgrades) claimResume() bool {
 	u.mu.Lock()
@@ -327,8 +330,8 @@ func (cp *ControlPlane) tellOfRelease(ctx context.Context, rel upgrade.Release) 
 	return upgrade.WriteTold(cp.upgrades.dataDir, rel.Version)
 }
 
-// resumeUpgrade picks up an upgrade when slipd starts: it records how the
-// step that replaced slipd went, and goes on with the servers.
+// resumeUpgrade picks up an upgrade when dokd starts: it records how the
+// step that replaced dokd went, and goes on with the servers.
 func (cp *ControlPlane) resumeUpgrade(ctx context.Context) {
 	u := cp.upgrades
 	worked := cp.now()
@@ -343,7 +346,7 @@ func (cp *ControlPlane) resumeUpgrade(ctx context.Context) {
 		}
 		switch st.State {
 		case upgrade.StateUpgrading, upgrade.StateRollingBack:
-			// The step that replaces slipd started this slipd, or is putting
+			// The step that replaces dokd started this dokd, or is putting
 			// the old one back, and has not finished checking it.
 			if u.underWay(ctx) {
 				worked = cp.now()
@@ -362,13 +365,13 @@ func (cp *ControlPlane) resumeUpgrade(ctx context.Context) {
 			continue
 		case upgrade.StateDownloading:
 			if !u.isBusy() {
-				st.Finish(upgrade.StateFailed, "slipd restarted while it was downloading the release; start the upgrade again", cp.now())
+				st.Finish(upgrade.StateFailed, "dokd restarted while it was downloading the release; start the upgrade again", cp.now())
 				_ = upgrade.WriteStatus(u.dataDir, st)
 			}
 			return
 		case upgrade.StateServers:
 			if st.To != version.Version {
-				st.Finish(upgrade.StateFailed, fmt.Sprintf("slipd runs %s, not %s", version.Version, st.To), cp.now())
+				st.Finish(upgrade.StateFailed, fmt.Sprintf("dokd runs %s, not %s", version.Version, st.To), cp.now())
 				_ = upgrade.WriteStatus(u.dataDir, st)
 				return
 			}
@@ -389,14 +392,14 @@ func (cp *ControlPlane) resumeUpgrade(ctx context.Context) {
 }
 
 // settleUpgrade ends an upgrade that was cut off and that nothing takes up
-// again: slipd before v0.5.0 forgot one when the server went down. This slipd
+// again: dokd before v0.5.0 forgot one when the server went down. This dokd
 // has started, and its database is the one it needs, or it would not have.
 func (cp *ControlPlane) settleUpgrade(ctx context.Context, st *upgrade.Status) error {
 	u := cp.upgrades
 	if st.To == version.Version && st.State == upgrade.StateUpgrading {
 		st.State, st.Step = upgrade.StateServers, ""
 	} else {
-		st.Finish(upgrade.StateFailed, "the upgrade was cut off, perhaps by a restart of the server; slipd "+version.Version+" is running", cp.now())
+		st.Finish(upgrade.StateFailed, "the upgrade was cut off, perhaps by a restart of the server; dokd "+version.Version+" is running", cp.now())
 	}
 	cp.log.Warn("the upgrade was cut off", "from", st.From, "to", st.To, "running", version.Version)
 	upgrade.Forget(ctx, upgrade.Plan{DataDir: u.dataDir}, upgrade.HostSystem{Log: io.Discard})
@@ -416,19 +419,19 @@ func (u *upgrades) isBusy() bool {
 	return u.busy
 }
 
-// recordUpgrade puts the outcome of slipd's own upgrade in the audit log,
+// recordUpgrade puts the outcome of dokd's own upgrade in the audit log,
 // once.
 func (cp *ControlPlane) recordUpgrade(ctx context.Context, st *upgrade.Status) {
 	if st.Recorded || st.From == "" {
 		return
 	}
 	details := map[string]any{"from": st.From, "to": st.To, "started_by": st.StartedBy}
-	action := "slipd.upgrade"
+	action := "dokd.upgrade"
 	switch st.State {
 	case upgrade.StateRolledBack:
-		action, details["reason"] = "slipd.upgrade_rolled_back", st.Message
+		action, details["reason"] = "dokd.upgrade_rolled_back", st.Message
 	case upgrade.StateFailed:
-		action, details["reason"] = "slipd.upgrade_failed", st.Message
+		action, details["reason"] = "dokd.upgrade_failed", st.Message
 	}
 	cp.auditSystem(ctx, action, "", "", "", details)
 	st.Recorded = true
@@ -439,7 +442,7 @@ func (cp *ControlPlane) recordUpgrade(ctx context.Context, st *upgrade.Status) {
 }
 
 // rollout upgrades every connected server whose agent runs another version
-// than slipd: one server first, then the rest in waves of about a quarter,
+// than dokd: one server first, then the rest in waves of about a quarter,
 // each waiting for the one before. It stops at the first server whose new
 // agent does not come back healthy; that server goes back to its old agent.
 func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
@@ -461,7 +464,7 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 	}
 	bundle, err := cp.agentBundle(ctx)
 	if err != nil {
-		stop(upgrade.StateServersStopped, "could not get slip-agent "+version.Version+": "+err.Error())
+		stop(upgrade.StateServersStopped, "could not get dok-agent "+version.Version+": "+err.Error())
 		return
 	}
 	nodes, err := cp.ListNodes(ctx)
@@ -469,7 +472,7 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 		stop(upgrade.StateServersStopped, err.Error())
 		return
 	}
-	// The servers whose agent was being upgraded when slipd stopped.
+	// The servers whose agent was being upgraded when dokd stopped.
 	half := map[string]bool{}
 	for _, s := range st.Servers {
 		half[s.NodeID] = s.State == upgrade.ServerUpgrading
@@ -480,7 +483,7 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 		mu.Unlock()
 		save()
 		if !cp.awaitReconnect(ctx, away, cp.started.Add(AgentReconnectGrace)) {
-			stop(upgrade.StateServersStopped, "slipd stopped while it waited for the servers to connect again")
+			stop(upgrade.StateServersStopped, "dokd stopped while it waited for the servers to connect again")
 			return
 		}
 		if nodes, err = cp.ListNodes(ctx); err != nil {
@@ -514,7 +517,7 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 		if !n.Connected {
 			s.State, s.Message = upgrade.ServerSkipped, "offline; upgrade it from Settings once it is back"
 		} else if _, ok := bundle.Agent(n.Arch); !ok {
-			s.State, s.Message = upgrade.ServerSkipped, "the release has no slip-agent for "+n.Arch
+			s.State, s.Message = upgrade.ServerSkipped, "the release has no dok-agent for "+n.Arch
 		} else {
 			todo = append(todo, len(st.Servers))
 		}
@@ -589,7 +592,7 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 	stop(upgrade.StateDone, "")
 }
 
-// behindOffline returns the nodes that run another agent than slipd's and
+// behindOffline returns the nodes that run another agent than dokd's and
 // are not connected, and those half upgraded.
 func behindOffline(nodes []NodeStatus, half map[string]bool) []string {
 	var ids []string
@@ -708,7 +711,7 @@ func (cp *ControlPlane) waitAgent(ctx context.Context, nodeID string, sent time.
 		}
 		select {
 		case <-ctx.Done():
-			return "slipd stopped while it waited"
+			return "dokd stopped while it waited"
 		case <-time.After(agentUpgradePoll):
 		}
 	}
@@ -744,7 +747,7 @@ func (cp *ControlPlane) runningWorkloads(nodeID string) int {
 	return n
 }
 
-// agentBundle returns slipd's own release, fetching its agents if they are
+// agentBundle returns dokd's own release, fetching its agents if they are
 // not here yet.
 func (cp *ControlPlane) agentBundle(ctx context.Context) (*upgrade.Bundle, error) {
 	u := cp.upgrades
@@ -755,12 +758,12 @@ func (cp *ControlPlane) agentBundle(ctx context.Context) (*upgrade.Bundle, error
 		return b, nil
 	}
 	if !upgrade.ValidVersion(version.Version) {
-		return nil, errors.New("this slipd was built from source, so there is no release to give the servers")
+		return nil, errors.New("this dokd was built from source, so there is no release to give the servers")
 	}
 	dir := upgrade.ReleaseDir(u.dataDir, version.Version)
 	got, err := upgrade.Open(dir, version.Version)
 	if err != nil || len(got.Files) == 0 || !hasAgent(got) {
-		got, err = u.cfg.Source.Fetch(ctx, version.Version, dir, nil, []string{"slip-agent-linux-amd64", "slip-agent-linux-arm64"})
+		got, err = u.cfg.Source.Fetch(ctx, version.Version, dir, nil, []string{"dok-agent-linux-amd64", "dok-agent-linux-arm64"})
 		if err != nil {
 			return nil, err
 		}
@@ -777,12 +780,12 @@ func hasAgent(b upgrade.Bundle) bool {
 	return amd || arm
 }
 
-// GetAgentBinary streams slipd's own slip-agent for the node's
+// GetAgentBinary streams dokd's own dok-agent for the node's
 // architecture.
 func (s *agentService) GetAgentBinary(req *agentv1.GetAgentBinaryRequest, stream agentv1.AgentService_GetAgentBinaryServer) error {
 	ctx := stream.Context()
 	if req.GetVersion() != version.Version {
-		return status.Errorf(codes.NotFound, "slipd runs %s, not %s", version.Version, req.GetVersion())
+		return status.Errorf(codes.NotFound, "dokd runs %s, not %s", version.Version, req.GetVersion())
 	}
 	b, err := s.cp.agentBundle(ctx)
 	if err != nil {
@@ -790,11 +793,11 @@ func (s *agentService) GetAgentBinary(req *agentv1.GetAgentBinaryRequest, stream
 	}
 	f, ok := b.Agent(req.GetArch())
 	if !ok {
-		return status.Errorf(codes.NotFound, "the release has no slip-agent for %s", req.GetArch())
+		return status.Errorf(codes.NotFound, "the release has no dok-agent for %s", req.GetArch())
 	}
 	file, err := os.Open(f.Path)
 	if err != nil {
-		return status.Error(codes.Internal, "open slip-agent")
+		return status.Error(codes.Internal, "open dok-agent")
 	}
 	defer file.Close()
 	buf := make([]byte, 1<<20)
@@ -809,7 +812,7 @@ func (s *agentService) GetAgentBinary(req *agentv1.GetAgentBinaryRequest, stream
 			break
 		}
 		if err != nil {
-			return status.Error(codes.Internal, "read slip-agent")
+			return status.Error(codes.Internal, "read dok-agent")
 		}
 	}
 	s.cp.log.Info("agent binary sent", "node_id", nodeIDFrom(ctx), "version", version.Version, "arch", req.GetArch())

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/seal"
+	"github.com/Disdemon/DokForge/internal/seal"
 )
 
 func TestAuditLog(t *testing.T) {
@@ -71,7 +71,7 @@ func TestAuditLog(t *testing.T) {
 		}
 	}
 	es, _ := s.ListAudit(ctx, AuditFilter{Action: "build.push"})
-	if e := es[0]; e.ActorKind != ActorSystem || e.Actor != "slipd" || string(e.Details) != "{}" {
+	if e := es[0]; e.ActorKind != ActorSystem || e.Actor != "dokd" || string(e.Details) != "{}" {
 		t.Errorf("system entry %+v", e)
 	}
 
@@ -126,7 +126,7 @@ func TestAuditLog(t *testing.T) {
 
 	// An entry made up with another key does not pass as the next one.
 	other, _ := seal.NewKey()
-	fake := AuditEntry{Seq: 4, At: t0, ActorKind: ActorSystem, Actor: "slipd", Action: "auth.login", Details: json.RawMessage("{}")}
+	fake := AuditEntry{Seq: 4, At: t0, ActorKind: ActorSystem, Actor: "dokd", Action: "auth.login", Details: json.RawMessage("{}")}
 	fakeHash := auditDigest(seal.NewBox(other), hash3, fake)
 	if _, err := s.pool.Exec(ctx, restore, fake.Seq, fake.At, fake.ActorKind, "", fake.Actor, "", "", "", fake.Action, "", "", "", 0, "{}",
 		hash3, fakeHash); err != nil {
@@ -197,4 +197,32 @@ func TestAuditLog(t *testing.T) {
 func jsonOf(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// What a request writes in its headers or query does not keep it out of the
+// log: Postgres refuses NUL and bytes that are not UTF-8.
+func TestAuditTakesAnyText(t *testing.T) {
+	s := openStore(t)
+	var encoding string
+	if err := s.pool.QueryRow(ctx, "SHOW server_encoding").Scan(&encoding); err != nil || encoding != "UTF8" {
+		t.Fatalf("the test database is %s (%v), which takes what one in production refuses: this needs UTF8", encoding, err)
+	}
+	const odd, kept = "a\xff\x00é", "a\ufffd\ufffdé"
+	e, err := s.AppendAudit(ctx, AuditEntry{At: t0, ActorKind: ActorToken, ActorID: odd, Actor: odd, Token: odd, Address: odd, UserAgent: odd,
+		Action: "service.put", Project: odd, Environment: odd, Target: odd, Status: 200, Details: json.RawMessage(`{"a":"\u0000"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range []string{e.ActorID, e.Actor, e.Token, e.Address, e.UserAgent, e.Project, e.Environment, e.Target} {
+		if got != kept {
+			t.Errorf("kept %q, want %q", got, kept)
+		}
+	}
+	// A long one is cut between characters.
+	if e, err = s.AppendAudit(ctx, AuditEntry{At: t0, Action: "service.put", UserAgent: "x" + strings.Repeat("é", 400)}); err != nil || e.UserAgent != "x"+strings.Repeat("é", 299) {
+		t.Errorf("a long one: %q, %v", e.UserAgent, err)
+	}
+	if c, err := s.VerifyAudit(ctx); err != nil || !c.OK || c.Checked != 2 {
+		t.Errorf("verify %+v, %v", c, err)
+	}
 }

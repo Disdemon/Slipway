@@ -42,22 +42,22 @@ const keepFree = `keep=$((all / 20)); if [ $keep -lt 2097152 ]; then keep=209715
 
 // copyStart takes the source from standard input, which no list of processes
 // shows, and sees to it that one copy runs at a time: an earlier one goes on
-// when Slipway restarts. What the script says to CopySaid begins with
-// "slipway-copy: ".
-const copyStart = `umask 077; t=${TMPDIR:-/tmp}; lock=$t/slipway-copy.lock
+// when DokForge restarts. What the script says to CopySaid begins with
+// "dokforge-copy: ".
+const copyStart = `umask 077; t=${TMPDIR:-/tmp}; lock=$t/dokforge-copy.lock
 IFS= read -r H; IFS= read -r P; IFS= read -r U; IFS= read -r W; IFS= read -r D
 q() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
-say() { printf 'slipway-copy: %s\n' "$*"; }
+say() { printf 'dokforge-copy: %s\n' "$*"; }
 if ! (set -C; echo $$ > "$lock") 2>/dev/null; then
   p=$(cat "$lock" 2>/dev/null)
-  if [ -n "$p" ] && [ "$p" != $$ ] && tr '\0' ' ' 2>/dev/null < "/proc/$p/cmdline" | grep -q slipway-copy; then exit 7; fi
+  if [ -n "$p" ] && [ "$p" != $$ ] && tr '\0' ' ' 2>/dev/null < "/proc/$p/cmdline" | grep -q dokforge-copy; then exit 7; fi
   echo $$ > "$lock"
 fi 2>/dev/null
 d=
-clean() { rm -rf "$t"/slipway-copy.d.* "$t/slipway-copy" "$t/slipway-copy.from" "$t/slipway-copy.to" "$lock"; }
+clean() { rm -rf "$t"/dokforge-copy.d.* "$t/dokforge-copy" "$t/dokforge-copy.from" "$t/dokforge-copy.to" "$lock"; }
 trap clean EXIT; trap 'exit 1' HUP TERM INT
-rm -rf "$t"/slipway-copy.d.*
-d=$(mktemp -d "$t/slipway-copy.d.XXXXXX") || exit 3
+rm -rf "$t"/dokforge-copy.d.*
+d=$(mktemp -d "$t/dokforge-copy.d.XXXXXX") || exit 3
 room() {
   df -Pk "$t" "$data" 2>/dev/null | {
     read -r x; free=; all=0
@@ -68,6 +68,15 @@ room() {
     need=$(($1 / 1024)); ` + keepFree + `
     if [ $((need + keep)) -gt "$free" ]; then say room "$need" "$free" "$keep"; exit 1; fi
   }
+}
+# loading runs a load, and beside it what ends whatever holds it up, for as
+# long as this script runs.
+loading() {
+  n1=$1; shift
+  while sleep 2 && kill -0 $$; do unblock "$n1"; done >/dev/null 2>&1 &
+  w=$!; "$@"; r=$?
+  kill $w 2>/dev/null; wait $w 2>/dev/null
+  return $r
 }
 join() { o=; while IFS= read -r l; do if [ -n "$l" ]; then o="$o${o:+, }$l"; fi; done; printf '%s' "$o"; }
 left=; names=; failed=; copied=; there=; templates=
@@ -102,6 +111,11 @@ finish() {
 
 // copyPostgres copies every database but the engine's own. Each is loaded in
 // one transaction: it is there completely or as it was.
+//
+// An app that has a transaction open here would hold the load up for as long as
+// it is, and with it everything else that asks the database. pg_restore takes
+// no limit for that: it sets its own. So a session that keeps it waiting for
+// five seconds is ended, and the app signs in again.
 const copyPostgres = copyStart + `
 export PGCONNECT_TIMEOUT=20
 data=${PGDATA:-/var/lib/postgresql}; m=${D:-$POSTGRES_DB}
@@ -118,8 +132,18 @@ size() { ask "$1" 'SELECT pg_database_size(current_database())'; }
 need=$(size "$m") || exit 3
 for n in $names; do s=$(size "$n" 2>/dev/null) || s=0; need=$((need + ${s:-0})); done
 room $((need * 2)) || exit 5
-dump() { old pg_dump -d "$1" --format=custom --no-owner --no-acl --file="$d/$2"; }
-load() { new pg_restore -d "$1" --clean --if-exists --no-owner --no-acl --no-tablespaces --single-transaction "$d/$2"; }
+dump() { old pg_dump -d "$1" --format=custom --no-owner --no-acl --lock-wait-timeout=120s --file="$d/$2"; }
+unblock() { new psql -X -q -At -d "$1" -c "SELECT pg_terminate_backend(b) FROM pg_stat_activity a, unnest(pg_blocking_pids(a.pid)) b
+  WHERE a.datname = current_database() AND a.application_name = 'pg_restore' AND a.wait_event_type = 'Lock' AND now() - a.query_start > interval '5 seconds'"; }
+load() {
+  tries=0
+  while :; do
+    if loading "$1" new pg_restore -d "$1" --clean --if-exists --no-owner --no-acl --no-tablespaces --single-transaction "$d/$2" 2> "$d/said"; then return 0; fi
+    cat "$d/said" >&2; tries=$((tries + 1))
+    # It and an app waited for each other, and Postgres chose to end it.
+    if [ $tries -ge 3 ] || ! grep -q 'deadlock detected' "$d/said"; then return 1; fi
+  done
+}
 dump "$m" main || exit 3
 for n in $names; do if ! dump "$n" "db.$n"; then failed="$failed $n"; rm -f "$d/db.$n"; fi; done
 room "$need" || exit 5
@@ -147,7 +171,9 @@ finish
 `
 
 // copySQL is the same for MySQL and MariaDB. Neither loads a database at once:
-// one that was made for the copy goes again when loading it fails.
+// one that was made for the copy goes again when loading it fails. Both wait a
+// day or a year for a table that an app uses in an open transaction. What the
+// copy itself does comes through the socket, from localhost.
 func copySQL(dump, client, env, options string) string {
 	return copyStart + fmt.Sprintf(`
 data=/var/lib/mysql; m=${D:-$%[3]s_DATABASE}
@@ -157,6 +183,8 @@ conf "$U" "$W" > $d/from; conf root "$%[3]s_ROOT_PASSWORD" > $d/to
 old() { c=$1; shift; "$c" --defaults-extra-file=$d/from --host="$H" --port="$P" --protocol=tcp "$@"; }
 new() { %[2]s --defaults-extra-file=$d/to "$@"; }
 ask() { old %[2]s -N -B "$@"; }
+unblock() { new -N -B -e "SELECT CONCAT('KILL ', id, ';') FROM information_schema.processlist WHERE db = '$1' AND host <> 'localhost' AND
+  (SELECT COUNT(*) FROM information_schema.processlist w WHERE w.db = '$1' AND w.host = 'localhost' AND w.state LIKE 'Waiting for%%lock' AND w.time >= 5) > 0" | new -f; }
 all=$(ask -e "SELECT CONCAT(IF(schema_name REGEXP '^[A-Za-z0-9_][A-Za-z0-9_.-]*\$', 'db ', 'odd '), schema_name) FROM information_schema.schemata
   WHERE schema_name NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys') AND schema_name NOT LIKE '#mysql50#%%' ORDER BY schema_name") || exit 3
 sort_out
@@ -177,7 +205,8 @@ if [ -n "$m" ]; then dump "$m" main || exit 3; fi
 for n in $names; do if ! dump "$n" "db.$n"; then failed="$failed $n"; rm -f "$d/db.$n"; fi; done
 s=$(($(du -sk $d | cut -f1) * 1024)); if [ $s -gt $load ]; then load=$s; fi
 room $load || exit 5
-if [ -n "$m" ]; then new "$%[3]s_DATABASE" < $d/main || exit 4; rm -f $d/main; fi
+into() { new "$1" < "$2"; }
+if [ -n "$m" ]; then loading "$%[3]s_DATABASE" into "$%[3]s_DATABASE" $d/main || exit 4; rm -f $d/main; fi
 b=$(printf '\140')
 for n in $names; do
   [ -f "$d/db.$n" ] || continue
@@ -186,12 +215,12 @@ for n in $names; do
     made=1; letters=$(ask -e "SELECT CONCAT(default_character_set_name, ' COLLATE ', default_collation_name) FROM information_schema.schemata WHERE schema_name = '$n'")
     new -e "CREATE DATABASE $b$n$b CHARACTER SET $letters" 2>/dev/null || new -e "CREATE DATABASE $b$n$b" || { failed="$failed $n"; continue; }
   fi
-  if new "$n" < "$d/db.$n"; then copied="$copied $n"; else
+  if loading "$n" into "$n" "$d/db.$n"; then copied="$copied $n"; else
     failed="$failed $n"; if [ -n "$made" ]; then new -e "DROP DATABASE $b$n$b"; fi
   fi
   rm -f "$d/db.$n"
 done
-if users=$(ask -e "SELECT DISTINCT user FROM mysql.user WHERE user NOT IN ('', 'root', 'mysql', 'mysql.sys', 'mysql.session', 'mysql.infoschema', 'mariadb.sys', 'healthcheck') ORDER BY user" 2>/dev/null); then
+if users=$(ask -e "SELECT DISTINCT user FROM mysql.user WHERE user NOT IN ('', 'root', 'mysql', 'mysql.sys', 'mysql.session', 'mysql.infoschema', 'mariadb.sys', 'healthcheck', 'PUBLIC') ORDER BY user" 2>/dev/null); then
   users=$(printf '%%s\n' "$users" | grep -vxF -e "$%[3]s_USER" | join)
   if [ -n "$users" ]; then say users "$users"; fi
 else say blind; fi
@@ -204,8 +233,8 @@ finish
 // users. The restore leaves users out, and so does anything that reads only
 // the databases.
 const mongoLook = `
-const a = db.getSiblingDB("admin"), only = process.env.SLIPWAY_D;
-a.auth(process.env.SLIPWAY_U, process.env.SLIPWAY_W);
+const a = db.getSiblingDB("admin"), only = process.env.DOKFORGE_D;
+a.auth(process.env.DOKFORGE_U, process.env.DOKFORGE_W);
 const names = a.adminCommand({ listDatabases: 1 }).databases.map((d) => d.name).filter((n) => !["admin", "config", "local"].includes(n));
 let size = 0;
 for (const n of [...names, "admin"]) {
@@ -214,12 +243,12 @@ for (const n of [...names, "admin"]) {
   size += 2 * Number(s.dataSize) + Number(s.storageSize) + Number(s.indexSize);
 }
 print("size " + Math.ceil(size));
-const list = (kind, all) => { if (all.length) print("slipway-copy: " + kind + " " + all.map((n) => n.replace(/[\r\n]/g, " ")).join(", ")); };
+const list = (kind, all) => { if (all.length) print("dokforge-copy: " + kind + " " + all.map((n) => n.replace(/[\r\n]/g, " ")).join(", ")); };
 if (only) list("others", names.filter((n) => n !== only));
 try {
-  list("users", a.getCollection("system.users").find().toArray().filter((u) => u.db !== "admin" || u.user !== process.env.SLIPWAY_U).map((u) => u.user + " of " + u.db));
+  list("users", a.getCollection("system.users").find().toArray().filter((u) => u.db !== "admin" || u.user !== process.env.DOKFORGE_U).map((u) => u.user + " of " + u.db));
   list("roles", a.getCollection("system.roles").find().toArray().map((r) => r.role + " of " + r.db));
-} catch (e) { print("slipway-copy: blind"); }
+} catch (e) { print("dokforge-copy: blind"); }
 `
 
 var copies = map[string]string{
@@ -232,13 +261,13 @@ var copies = map[string]string{
 data=/data/db; U=${U:-$MONGO_INITDB_ROOT_USERNAME}
 conf() { printf 'password: "%s"\n' "$(q "$1")"; }
 conf "${W:-$MONGO_INITDB_ROOT_PASSWORD}" > $d/from; conf "$MONGO_INITDB_ROOT_PASSWORD" > $d/to
-SLIPWAY_U=$U SLIPWAY_W=${W:-$MONGO_INITDB_ROOT_PASSWORD} SLIPWAY_D=$D mongosh --quiet --norc --host "$H" --port "$P" --eval '` + mongoLook + `' > $d/look || { cat $d/look; exit 3; }
+DOKFORGE_U=$U DOKFORGE_W=${W:-$MONGO_INITDB_ROOT_PASSWORD} DOKFORGE_D=$D mongosh --quiet --norc --host "$H" --port "$P" --eval '` + mongoLook + `' > $d/look || { cat $d/look; exit 3; }
 need=$(sed -n 's/^size //p' $d/look)
 room "${need:-0}" || exit 5
 mongodump --config=$d/from --host="$H" --port="$P" --username="$U" --authenticationDatabase=admin ${D:+--db="$D"} --quiet --archive=$d/main || exit 3
 room $(($(wc -c < $d/main))) || exit 5
 mongorestore --config=$d/to --username="$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase=admin --quiet --drop --nsExclude='admin.system.*' --nsExclude='config.*' --archive=$d/main || exit 4
-grep '^slipway-copy: ' $d/look
+grep '^dokforge-copy: ' $d/look
 finish
 `,
 	// Redis copies itself: it follows the old one until it has everything,
@@ -282,7 +311,7 @@ done
 func CopySaid(out string) (notes []string, rest string) {
 	var said []string
 	for _, line := range strings.Split(out, "\n") {
-		note, ok := strings.CutPrefix(line, "slipway-copy: ")
+		note, ok := strings.CutPrefix(line, "dokforge-copy: ")
 		if !ok {
 			said = append(said, line)
 			continue
@@ -299,7 +328,7 @@ func CopySaid(out string) (notes []string, rest string) {
 		case "others":
 			notes = append(notes, "Only the database you named was copied. The old server has others, which stay there: "+about+".")
 		case "left":
-			notes = append(notes, "These databases are still only on the old server, as Slipway cannot copy them: "+about+". Their names have characters it does not take, or they let nobody in.")
+			notes = append(notes, "These databases are still only on the old server, as DokForge cannot copy them: "+about+". Their names have characters it does not take, or they let nobody in.")
 		case "templates":
 			notes = append(notes, "These templates for new databases did not come along: "+about+".")
 		case "failed":
@@ -313,7 +342,7 @@ func CopySaid(out string) (notes []string, rest string) {
 		case "settings":
 			notes = append(notes, "Settings that were made for a database or a user did not come along: "+about+".")
 		case "blind":
-			notes = append(notes, "Slipway could not see which other users the old server has. They do not come along.")
+			notes = append(notes, "DokForge could not see which other users the old server has. They do not come along.")
 		}
 	}
 	return notes, strings.TrimSpace(strings.Join(said, "\n"))
@@ -329,7 +358,7 @@ func noRoom(need, free, keep float64) string {
 
 // CopyRuns is a command that ends with 0 while a copy runs in a database's
 // container.
-var CopyRuns = []string{"/bin/sh", "-c", `p=$(cat "${TMPDIR:-/tmp}/slipway-copy.lock") && tr '\0' ' ' < "/proc/$p/cmdline" | grep -q slipway-copy`}
+var CopyRuns = []string{"/bin/sh", "-c", `p=$(cat "${TMPDIR:-/tmp}/dokforge-copy.lock") && tr '\0' ' ' < "/proc/$p/cmdline" | grep -q dokforge-copy`}
 
 // CopyCommand is what copies a database of an engine from src, to run in the
 // new database's container, and what goes to its standard input.

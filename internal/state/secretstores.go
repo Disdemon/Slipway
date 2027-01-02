@@ -32,11 +32,11 @@ type SecretStore struct {
 	ProjectID   string `json:"project_id"`
 	Environment string `json:"environment"`
 	Path        string `json:"path"`
-	// ClientID is that of the machine identity Slipway signs in as.
+	// ClientID is that of the machine identity DokForge signs in as.
 	ClientID string `json:"client_id"`
 }
 
-// StoreCredentials are what Slipway signs in with. They never leave slipd.
+// StoreCredentials are what DokForge signs in with. They never leave dokd.
 type StoreCredentials struct {
 	ClientSecret string `json:"client_secret"`
 }
@@ -220,7 +220,7 @@ func takeStore(found, had map[string]string, used func(string) bool) (map[string
 	take, left := map[string]string{}, []LeftOut{}
 	for _, k := range sortedKeys(found) {
 		switch {
-		case !sharedNameRe.MatchString(k) || strings.HasPrefix(k, "SLIPWAY_"):
+		case !sharedNameRe.MatchString(k) || strings.HasPrefix(k, "DOKFORGE_"):
 			left = append(left, LeftOut{k, LeftOutName})
 		case strings.ContainsRune(found[k], 0):
 			left = append(left, LeftOut{k, LeftOutValue})

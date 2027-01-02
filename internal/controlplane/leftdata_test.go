@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/cloud"
-	"github.com/Disdemon/Slipway/internal/dbcare"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/cloud"
+	"github.com/Disdemon/DokForge/internal/dbcare"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // cloudRig is a control plane that rents servers, and its clock.
@@ -153,9 +153,9 @@ func TestCloudServerWithoutAnswer(t *testing.T) {
 	}
 }
 
-// After a restart of slipd, servers are told the addresses it knew, and not
+// After a restart of dokd, servers are told the addresses it knew, and not
 // that there are none.
-func TestAddressesOutliveSlipd(t *testing.T) {
+func TestAddressesOutliveDokd(t *testing.T) {
 	g := newCareRig(t)
 	records := func() map[string]string {
 		t.Helper()
@@ -207,7 +207,7 @@ func TestPasswordChangeCutOff(t *testing.T) {
 	ctx := context.Background()
 	old := g.db().Secrets["POSTGRES_PASSWORD"]
 
-	// slipd stopped after it told the database.
+	// dokd stopped after it told the database.
 	if err := g.cp.store.PendPasswords(ctx, g.db(), map[string]string{"POSTGRES_PASSWORD": "fresh"}); err != nil {
 		t.Fatal(err)
 	}

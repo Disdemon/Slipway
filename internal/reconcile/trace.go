@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Recording what apps do for a request: OpenTelemetry's ready-made packages
@@ -38,10 +38,10 @@ const (
 	TraceSocket = "traces.sock"
 	// LabelTrace says what records a container's requests, as How returns it,
 	// and LabelTraceProblem why nothing does.
-	LabelTrace        = "slipway.trace"
-	LabelTraceProblem = "slipway.trace-problem"
+	LabelTrace        = "dokforge.trace"
+	LabelTraceProblem = "dokforge.trace-problem"
 	// traceMount is where a package is in the container.
-	traceMount = "/slipway-trace-"
+	traceMount = "/dokforge-trace-"
 )
 
 // traceRuntime is what preparing a package needs of Docker. *docker.Client
@@ -245,7 +245,7 @@ func (w *Workloads) addKits(ctx context.Context, spec workload.Spec, image strin
 // lookForLanguage says what an image's app may be written in, unless the
 // workload says it, and whether its C library is musl.
 func (w *Workloads) lookForLanguage(ctx context.Context, rt traceRuntime, spec workload.Spec, image string, env []string) (languages []string, musl bool, err error) {
-	name := "slipway-" + spec.Name + "-look"
+	name := "dokforge-" + spec.Name + "-look"
 	labels := map[string]string{LabelManaged: "true", LabelNode: w.NodeID, LabelWorkload: spec.Name}
 	left, err := w.Runtime.ListContainers(ctx, labels)
 	if err != nil {
@@ -337,7 +337,7 @@ func (w *Workloads) traceKit(ctx context.Context, rt traceRuntime, language stri
 	if err := os.Chmod(fresh, 0o755); err != nil {
 		return "", err
 	}
-	const name = "slipway-trace-package"
+	const name = "dokforge-trace-package"
 	labels := map[string]string{LabelManaged: "true", LabelNode: w.NodeID, LabelTracePackage: "true"}
 	left, err := w.Runtime.ListContainers(ctx, labels)
 	if err != nil {
@@ -373,7 +373,7 @@ func (w *Workloads) traceKit(ctx context.Context, rt traceRuntime, language stri
 }
 
 // LabelTracePackage marks the container a package is copied out of.
-const LabelTracePackage = "slipway.trace-package"
+const LabelTracePackage = "dokforge.trace-package"
 
 func cmpErr(err, or error) error {
 	if err != nil {

@@ -17,7 +17,7 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Supported reports whether this system can join the mesh.
@@ -69,7 +69,7 @@ func (r *Reconciler) checkOverlap(ctx context.Context, m *agentv1.Mesh) error {
 		if len(f) == 0 || f[0] == "default" {
 			continue
 		}
-		if i := slices.Index(f, "dev"); i >= 0 && i+1 < len(f) && strings.HasPrefix(f[i+1], "slw") {
+		if i := slices.Index(f, "dev"); i >= 0 && i+1 < len(f) && strings.HasPrefix(f[i+1], "dkf") {
 			continue // the mesh's own
 		}
 		dst := f[0]
@@ -80,7 +80,7 @@ func (r *Reconciler) checkOverlap(ctx context.Context, m *agentv1.Mesh) error {
 		if err != nil || !p.Overlaps(mesh) {
 			continue
 		}
-		return fmt.Errorf("the mesh range %s overlaps this server's route to %s; start slipd with a --mesh-cidr that no server uses", mesh, p)
+		return fmt.Errorf("the mesh range %s overlaps this server's route to %s; start dokd with a --mesh-cidr that no server uses", mesh, p)
 	}
 	return nil
 }
@@ -170,7 +170,7 @@ func (r *Reconciler) configureDevice(m *agentv1.Mesh, created bool) error {
 	return nil
 }
 
-// firewall applies Slipway's chains when they changed, and puts the jumps to
+// firewall applies DokForge's chains when they changed, and puts the jumps to
 // them first in the host's chains, where Docker's rules are not.
 func (r *Reconciler) firewall(ctx context.Context, m *agentv1.Mesh) error {
 	rules := Rules(m, r.Metadata)

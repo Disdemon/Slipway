@@ -16,7 +16,7 @@ import (
 // File is where the reference is, from the repository's root.
 const File = "internal/api/openapi.json"
 
-const about = "Everything the dashboard and slip do goes through this API. Send a token with each request, as Authorization: Bearer. Make one in Settings or with slip tokens create. " +
+const about = "Everything the dashboard and dok do goes through this API. Send a token with each request, as Authorization: Bearer. Make one in Settings or with dok tokens create. " +
 	"A token can do what the member it belongs to can, or less if it was made so. " +
 	"Bodies and answers are JSON. A field that a body does not know is an error, and the message says so when one is needed and missing. " +
 	"When something is wrong, the answer has a status of 400 or more and an error that says what."
@@ -122,9 +122,9 @@ func Build(root string) ([]byte, error) {
 	enc.SetIndent("", " ")
 	err = enc.Encode(map[string]any{
 		"openapi": "3.1.0",
-		"info": map[string]any{"title": "Slipway API", "version": "v1", "description": about,
+		"info": map[string]any{"title": "DokForge API", "version": "v1", "description": about,
 			"license": map[string]any{"name": "Apache-2.0", "identifier": "Apache-2.0"}},
-		"servers":  []any{map[string]any{"url": "{dashboard}", "variables": map[string]any{"dashboard": map[string]any{"default": "https://slip.example.com", "description": "Your dashboard's address."}}}},
+		"servers":  []any{map[string]any{"url": "{dashboard}", "variables": map[string]any{"dashboard": map[string]any{"default": "https://dok.example.com", "description": "Your dashboard's address."}}}},
 		"tags":     tags,
 		"security": []any{map[string]any{"token": []any{}}},
 		"paths":    paths,
@@ -156,7 +156,7 @@ func operationID(summary string) string {
 }
 
 // people are the names of the roles as the dashboard has them.
-var people = map[string]string{"signed in": "Viewer", "view": "Viewer", "deploy": "Developer", "admin": "Admin"}
+var people = map[string]string{"signed in": "Viewer", "view": "Viewer", "deploy": "Developer", "admin": "Admin", "owner": "Owner"}
 
 func (s *schemas) operation(r route, d described, path string) (map[string]any, error) {
 	op := map[string]any{"summary": d.Summary}

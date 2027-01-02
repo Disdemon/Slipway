@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // moveSetup has web, with a volume and a domain, deployed on n1.
@@ -482,7 +482,7 @@ func TestMoveRefusals(t *testing.T) {
 
 	// A server of its own would start it without its files.
 	_, _, err := s.PutService(ctx, "shop", "", reload(t, s, "files").Spec, ServiceOptions{PinnedNode: "n2"}, t0)
-	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "slip move files") {
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "dok move files") {
 		t.Errorf("pinned elsewhere: %v", err)
 	}
 

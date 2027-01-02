@@ -14,7 +14,7 @@ export type InboxState = { items?: InboxItem[]; unread: number; error?: string; 
 
 export function useInbox(): InboxState {
   const res = useResource(['inbox'], api.inbox)
-  // done is what was just read here, before slipd has said so.
+  // done is what was just read here, before dokd has said so.
   const [done, setDone] = useState<ReadonlySet<string>>(new Set())
   const items = res.data?.items.map((i) => (done.has(i.id) ? { ...i, read: true } : i))
   const read = (list: InboxItem[]) => {
@@ -29,7 +29,7 @@ export function useInbox(): InboxState {
   return { items, unread: items?.filter((i) => !i.read).length ?? 0, error: res.error, read }
 }
 
-export const openInbox = () => window.dispatchEvent(new Event('slipway:inbox'))
+export const openInbox = () => window.dispatchEvent(new Event('dokforge:inbox'))
 
 export function InboxButton({ unread, open, className = '' }: { unread: number; open: boolean; className?: string }) {
   return (
@@ -62,8 +62,8 @@ export function target(i: InboxItem): string {
 }
 
 export function title(i: InboxItem): string {
-  if (i.kind === 'update') return 'Slipway update'
-  if (i.kind === 'approval') return i.open ? 'A fix needs your approval' : i.auto ? 'Slipway tried a fix' : 'Proposed fix'
+  if (i.kind === 'update') return 'DokForge update'
+  if (i.kind === 'approval') return i.open ? 'A fix needs your approval' : i.auto ? 'DokForge tried a fix' : 'Proposed fix'
   if (i.rule === 'deploy_failed' && i.message.startsWith('Build ')) return 'Build failed'
   return ruleNames[i.rule ?? ''] ?? i.rule ?? 'Alert'
 }
@@ -86,17 +86,21 @@ export function InboxPanel({ box, onClose }: { box: InboxState; onClose: () => v
   const ref = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
+  const [from] = useState(() => document.activeElement as HTMLElement | null)
+  const back = () => {
+    onClose()
+    from?.focus({ preventScroll: true })
+  }
+  const leave = useRef(back)
+  leave.current = back
   useEffect(() => {
-    const from = document.activeElement as HTMLElement | null
     ref.current?.focus({ preventScroll: true })
     const out = (e: Event) => {
       const t = e.target as Element
       if (!ref.current?.contains(t) && !t.closest?.('[data-inbox-button]')) close.current()
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || overlayOpen()) return
-      close.current()
-      from?.focus?.({ preventScroll: true })
+      if (e.key === 'Escape' && !overlayOpen(ref.current)) leave.current()
     }
     document.addEventListener('pointerdown', out, true)
     document.addEventListener('keydown', key)
@@ -118,7 +122,7 @@ export function InboxPanel({ box, onClose }: { box: InboxState; onClose: () => v
         {box.unread > 0 && (
           <button type="button" onClick={() => box.read(items)} className="rounded-md px-2 py-1 text-xs text-zinc-400 hover:bg-hover hover:text-zinc-100">Mark all as read</button>
         )}
-        <button type="button" aria-label="Close" onClick={onClose} className="rounded-md p-1.5 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="x" /></button>
+        <button type="button" aria-label="Close" onClick={back} className="rounded-md p-1.5 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="x" /></button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {box.error && <div className="p-3"><ErrorNote>{box.error}</ErrorNote></div>}

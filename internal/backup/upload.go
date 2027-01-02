@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // Uploads: a small backup goes up in one request, a large one in parts. What
@@ -28,14 +28,14 @@ var partRetries = []time.Duration{2 * time.Second, 15 * time.Second, time.Minute
 // agent may be stopping, and waits for it.
 const abortTimeout = 10 * time.Second
 
-// upload puts the first size bytes of a gzipped backup where slipd says.
+// upload puts the first size bytes of a gzipped backup where dokd says.
 func (r *Runner) upload(ctx context.Context, job *agentv1.Backup, body io.ReaderAt, size int64) error {
 	var to *agentv1.GetBackupURLResponse
 	err := r.again(ctx, func() (err error) {
 		to, err = r.Upload(ctx, job.GetWorkload(), job.GetNumber(), size)
 		switch status.Code(err) {
 		case codes.OK, codes.Unknown, codes.Unavailable, codes.DeadlineExceeded:
-			return err // slipd may just be out of reach
+			return err // dokd may just be out of reach
 		}
 		return refused{err}
 	})
@@ -189,7 +189,7 @@ func (r *Runner) complete(ctx context.Context, url string, doc []byte) error {
 	return nil
 }
 
-// abort removes the parts of an upload. slipd removes what this leaves with
+// abort removes the parts of an upload. dokd removes what this leaves with
 // the service's next large backup.
 func (r *Runner) abort(url string) {
 	ctx, cancel := context.WithTimeout(context.Background(), abortTimeout)

@@ -1,13 +1,13 @@
-/* Slipway's palette on Starlight: harbour teal (docs/adr/0046-website.md), and
+/* DokForge's palette on Starlight: black, gray and white (docs/adr/0046-website.md), and
    the letters of the dashboard. */
 @import '@fontsource-variable/inter/wght.css';
 @import '@fontsource-variable/jetbrains-mono/wght.css';
 :root {
   --sl-font: 'Inter Variable';
   --sl-font-mono: 'JetBrains Mono Variable';
-  --sl-color-accent-low: #0b3b37;
-  --sl-color-accent: #14b8a6;
-  --sl-color-accent-high: #99f6e4;
+  --sl-color-accent-low: #1c1c1f;
+  --sl-color-accent: #b9b9c1;
+  --sl-color-accent-high: #f4f4f5;
   --sl-color-white: #f4f4f5;
   --sl-color-gray-1: #dcdce0;
   --sl-color-gray-2: #b9b9c1;
@@ -18,9 +18,9 @@
   --sl-color-black: #0a0a0b;
 }
 :root[data-theme='light'] {
-  --sl-color-accent-low: #ccfbf1;
-  --sl-color-accent: #0f766e;
-  --sl-color-accent-high: #134e4a;
+  --sl-color-accent-low: #e4e4e7;
+  --sl-color-accent: #131315;
+  --sl-color-accent-high: #131315;
   --sl-color-white: #131315;
   --sl-color-gray-1: #1c1c1f;
   --sl-color-gray-2: #2f2f34;

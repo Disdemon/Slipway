@@ -1,6 +1,6 @@
-// Package dbdata reads and changes what is in a database Slipway runs, for
+// Package dbdata reads and changes what is in a database DokForge runs, for
 // the dashboard's Data tab. It runs the database's own client inside its
-// container and reads the client's output, so slipd needs no way in of its
+// container and reads the client's output, so dokd needs no way in of its
 // own. See docs/adr/0061-database-data.md.
 package dbdata
 
@@ -235,7 +235,7 @@ func ChangeRow(ctx context.Context, run Run, engine string, c Change) error {
 func newMark() string {
 	var b [12]byte
 	_, _ = rand.Read(b[:])
-	return "slipway" + hex.EncodeToString(b[:])
+	return "dokforge" + hex.EncodeToString(b[:])
 }
 
 // wrapper runs the client given as $0, with its errors apart, and stops it
@@ -258,7 +258,7 @@ type output struct {
 // $2 and on. Its failure is an *Error.
 func exec(ctx context.Context, run Run, script, input string, args ...string) (output, error) {
 	mark := newMark()
-	cmd := append([]string{"/bin/sh", "-c", fmt.Sprintf(wrapper, script, maxOutput), "slipway", mark}, args...)
+	cmd := append([]string{"/bin/sh", "-c", fmt.Sprintf(wrapper, script, maxOutput), "dokforge", mark}, args...)
 	all, err := run(ctx, cmd, input)
 	if err != nil {
 		return output{}, err

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/controlplane"
 )
 
 // The cron job routes; see docs/adr/0033-cron-jobs.md.

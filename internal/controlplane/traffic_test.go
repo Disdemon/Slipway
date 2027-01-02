@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/traffic"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/traffic"
 )
 
 func requestCounts(ok, failed int, ms float64) *agentv1.RequestCounts {
@@ -94,7 +94,7 @@ func TestErrorRateAlert(t *testing.T) {
 		if err := checkAndSend(cp); err != nil {
 			t.Fatal(err)
 		}
-		list, err := cp.ListAlerts(ctx, true)
+		list, err := cp.ListAlerts(ctx, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -25,7 +25,7 @@ to.
   diagnose), and adds `change_settings`: memory, CPU, command, health check. The
   MCP server gains `get_connections`, `get_database_health` and `list_servers`
   for it.
-- **The tools call slipd's own API as the person who asks**, in process, with
+- **The tools call dokd's own API as the person who asks**, in process, with
   their cookie or token. So roles, projects, checks and the audit log apply with
   no second set of rules. A key in the request's context, which nothing from
   outside can set, makes the audit log say "AI, asked by" and the name.
@@ -64,5 +64,5 @@ to.
   already is: words in, the right thing out.
 - **Letting it act where policies allow.** Fewer clicks outside production. But
   a sentence can be misread, and the review is one click.
-- **Tools that read the database of slipd directly.** Faster, and a second place
+- **Tools that read the database of dokd directly.** Faster, and a second place
   to get who may see what wrong.

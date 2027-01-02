@@ -16,9 +16,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // fromSibling asks for domain's front page from a container on the proxy's
@@ -48,10 +48,10 @@ func fromSibling(ctx context.Context, t *testing.T, client *docker.Client, nodeI
 
 // TestDomainRulesAndMaintenanceAgainstRealDocker sends requests through a
 // real Caddy with redirects, basic auth, response headers and maintenance
-// mode. It runs when SLIPWAY_DOCKER_TESTS=1.
+// mode. It runs when DOKFORGE_DOCKER_TESTS=1.
 func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -67,7 +67,7 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
 	nodeID := "test-" + suffix
-	network := "slipway-test-" + suffix
+	network := "dokforge-test-" + suffix
 	dir := t.TempDir() // before the cleanup below, so it is removed after it
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -92,7 +92,7 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 	spec := workload.Spec{
 		Name:    app,
 		Image:   "busybox:1.37",
-		Command: []string{"sh", "-c", "mkdir -p /www/api && echo hello-slipway > /www/index.html && echo hello-api > /www/api/index.html && exec httpd -f -p 8080 -h /www"},
+		Command: []string{"sh", "-c", "mkdir -p /www/api && echo hello-dokforge > /www/index.html && echo hello-api > /www/api/index.html && exec httpd -f -p 8080 -h /www"},
 	}
 	desired := Desired{Known: true, Generation: 1, Workloads: []workload.Spec{spec}}
 	w := &Workloads{
@@ -102,7 +102,7 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 	var status *agentv1.ProxyStatus
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
-		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: dir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: httpsPort, Serving: w.Serving,
 		OnStatus: func(st *agentv1.ProxyStatus) { status = st },
 		Log:      log, PullTimeout: 2 * time.Minute,
@@ -131,8 +131,8 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 		{From: "/from/*", To: "/*", Status: 308},
 	}
 	ruledRoute.Headers = []*agentv1.HeaderRule{
-		{Action: "set", Name: "X-Slipway-Test", Value: "{env.HOSTNAME}"},
-		{Action: "add", Name: "X-Slipway-Added", Value: "yes"},
+		{Action: "set", Name: "X-Dokforge-Test", Value: "{env.HOSTNAME}"},
+		{Action: "add", Name: "X-Dokforge-Added", Value: "yes"},
 		{Action: "remove", Name: "Last-Modified"},
 	}
 	lockedRoute := route(locked)
@@ -209,11 +209,11 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 	// Headers change for the app's responses; the domain without rules
 	// shows what the app sends.
 	unruled, _ := ask(plain, "/", "", "", status200)
-	if unruled.Header.Get("Last-Modified") == "" || unruled.Header.Get("X-Slipway-Test") != "" {
+	if unruled.Header.Get("Last-Modified") == "" || unruled.Header.Get("X-Dokforge-Test") != "" {
 		t.Errorf("headers of the plain domain: %v", unruled.Header)
 	}
 	changed, _ := ask(ruled, "/", "", "", status200)
-	if h := changed.Header; h.Get("X-Slipway-Test") != "{env.HOSTNAME}" || h.Get("X-Slipway-Added") != "yes" || h.Get("Last-Modified") != "" {
+	if h := changed.Header; h.Get("X-Dokforge-Test") != "{env.HOSTNAME}" || h.Get("X-Dokforge-Added") != "yes" || h.Get("Last-Modified") != "" {
 		t.Errorf("headers = %v", h)
 	}
 
@@ -223,7 +223,7 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 		t.Errorf("Www-Authenticate = %q", resp.Header.Get("Www-Authenticate"))
 	}
 	ask(locked, "/", "ada", "wrong-password", code(http.StatusUnauthorized))
-	if _, body := ask(locked, "/", "ada", "correct-horse", status200); strings.TrimSpace(body) != "hello-slipway" {
+	if _, body := ask(locked, "/", "ada", "correct-horse", status200); strings.TrimSpace(body) != "hello-dokforge" {
 		t.Errorf("body = %q", body)
 	}
 
@@ -235,7 +235,7 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 		body   string
 	}{
 		{"/api/", 200, "hello-api"},
-		{"/cut", 200, "hello-slipway"},
+		{"/cut", 200, "hello-dokforge"},
 		{"/cut/api/", 200, "hello-api"},
 		{"/CUT/api/", 200, "hello-api"},
 		{"/gone/x", 503, "Nothing is running here yet."},
@@ -279,7 +279,7 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 	expectMaintenance()
 	// A visitor whose own address the proxy sees, here another container on
 	// its network, gets through.
-	if got := fromSibling(ctx, t, client, nodeID, network, plain); got != "hello-slipway" {
+	if got := fromSibling(ctx, t, client, nodeID, network, plain); got != "hello-dokforge" {
 		t.Errorf("an allowed visitor got %q", got)
 	}
 

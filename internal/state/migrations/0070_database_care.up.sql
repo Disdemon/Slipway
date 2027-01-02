@@ -39,7 +39,7 @@ CREATE TABLE database_upgrades (
 CREATE UNIQUE INDEX database_upgrades_active ON database_upgrades (service_id)
     WHERE status IN ('starting', 'copying', 'switching', 'undoing', 'returning');
 
--- When Slipway last changed a database's passwords, and that the data of one
+-- When DokForge last changed a database's passwords, and that the data of one
 -- restored to a time before still has the old ones.
 ALTER TABLE services ADD COLUMN password_changed_at timestamptz;
 ALTER TABLE services ADD COLUMN password_due boolean NOT NULL DEFAULT false;

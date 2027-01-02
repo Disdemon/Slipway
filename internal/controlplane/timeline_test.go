@@ -3,7 +3,7 @@ package controlplane
 import (
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func TestNameAlerts(t *testing.T) {

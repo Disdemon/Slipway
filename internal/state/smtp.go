@@ -58,7 +58,7 @@ func (s SMTPSettings) Normalized() (SMTPSettings, error) {
 	}
 	from, err := mail.ParseAddress(s.From)
 	if err != nil || strings.ContainsAny(s.From, "\r\n") {
-		return s, fmt.Errorf("the from address %q is not an email address, such as Slipway <alerts@example.com>", s.From)
+		return s, fmt.Errorf("the from address %q is not an email address, such as DokForge <alerts@example.com>", s.From)
 	}
 	s.From = from.String()
 	return s, nil
@@ -70,7 +70,7 @@ func (s *PostgresStore) SMTPSettings(ctx context.Context) (SMTPSettings, error) 
 	err := s.pool.QueryRow(ctx, `SELECT host, port, security, username, password, from_address, updated_at FROM smtp_settings`).
 		Scan(&m.Host, &m.Port, &m.Security, &m.Username, &m.Password, &m.From, &m.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return m, kindError(ErrNotFound, errors.New("no SMTP server is set; set one in Settings or with slip alerts smtp set"))
+		return m, kindError(ErrNotFound, errors.New("no SMTP server is set; set one in Settings or with dok alerts smtp set"))
 	}
 	if err != nil {
 		return m, err

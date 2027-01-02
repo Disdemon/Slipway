@@ -1,6 +1,6 @@
 # A stack deploy/test-install.sh deploys from this repository: a site built
 # from internal/build/testdata/site, a Postgres with a password, which becomes
-# a database Slipway runs, and a Redis without one, which runs as written.
+# a database DokForge runs, and a Redis without one, which runs as written.
 services:
   page:
     build: ../../build/testdata/site

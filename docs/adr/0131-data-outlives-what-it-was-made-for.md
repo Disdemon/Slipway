@@ -10,7 +10,7 @@ with them, and it has to be somebody's choice when they do. We went through ever
 ends or moves and found places where files were lost, or given to somebody else, without
 anyone having said so:
 
-- Removing a server that Slipway had made destroyed it after 15 minutes, with the databases
+- Removing a server that DokForge had made destroyed it after 15 minutes, with the databases
   that were on it. ADR-044 said services move first. Those with files never do.
 - After a move to another server, the button to go back to the old version of a database
   started that version there, on an empty folder.
@@ -19,7 +19,7 @@ anyone having said so:
 - A database made again under the name of a deleted one got its files, but not its
   passwords, and never started.
 
-Beside these, Slipway forgot things when it stopped at the wrong moment: a server it was
+Beside these, DokForge forgot things when it stopped at the wrong moment: a server it was
 renting, a password it had just set, an upgrade it was undoing, the addresses of the apps.
 
 ## Decision
@@ -38,7 +38,7 @@ files. One with files is destroyed only after somebody named them.
 
 **A volume name is used once.** A new database, and the copy of an upgrade, take a name that
 no service in the project has ever used: `db-data`, then `db-data-2`. The names used are
-kept after the service is gone. Applying `slipway.toml` or a Compose file goes the same way.
+kept after the service is gone. Applying `dokforge.toml` or a Compose file goes the same way.
 
 **A deleted database can be had back.** Its settings, its sealed passwords and the name of
 its volume are kept, and offered when a database is made. Only one that ran once is kept.
@@ -57,7 +57,7 @@ database runs elsewhere. The agent checks too.
 
 **A removed server can join again.** `install.sh` asks the control plane whether it still
 knows the server. If not, the server joins as a new one. The agent then removes the
-containers of what it was before, and never starts one on a volume that another Slipway
+containers of what it was before, and never starts one on a volume that another DokForge
 container still uses. Files are left alone.
 
 ### Written down before it is done

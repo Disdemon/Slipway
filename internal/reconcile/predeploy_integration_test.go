@@ -11,18 +11,18 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestPreDeployAgainstRealDocker runs pre-deploy commands before rollouts
 // behind a real Caddy: the old version serves while one runs, a failed or
 // overdue one leaves it serving, and one can write to the service's volume.
-// It runs when SLIPWAY_DOCKER_TESTS=1.
+// It runs when DOKFORGE_DOCKER_TESTS=1.
 func TestPreDeployAgainstRealDocker(t *testing.T) {
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -38,7 +38,7 @@ func TestPreDeployAgainstRealDocker(t *testing.T) {
 	_, _ = rand.Read(b)
 	suffix := hex.EncodeToString(b)
 	nodeID := "test-" + suffix
-	network := "slipway-test-" + suffix
+	network := "dokforge-test-" + suffix
 	volume := "predeploy-" + suffix
 	dir := t.TempDir()
 	t.Cleanup(func() {
@@ -95,7 +95,7 @@ func TestPreDeployAgainstRealDocker(t *testing.T) {
 	}
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
-		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		Dir: dir, Name: "dokforge-proxy-" + suffix, Volume: "dokforge-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: httpsPort, Serving: w.Serving,
 		Log: log, PullTimeout: 2 * time.Minute,
 	}
@@ -186,7 +186,7 @@ func TestPreDeployAgainstRealDocker(t *testing.T) {
 	}
 	expectBody(ctx, t, httpsPort, domain, "from-volume")
 
-	// Once slipd has heard, the command's container goes.
+	// Once dokd has heard, the command's container goes.
 	desired.PreDeployStep = nil
 	pass()
 	left, err := client.ListContainers(ctx, map[string]string{LabelNode: nodeID, LabelPreDeploy: "true"})

@@ -42,7 +42,7 @@ func buildDoing(log string) (doing string, step, steps int) {
 		line := strings.TrimSpace(lines[i])
 		m := buildLineRe.FindStringSubmatch(line)
 		if m == nil {
-			// Slipway's own lines, between BuildKit's.
+			// DokForge's own lines, between BuildKit's.
 			switch {
 			case strings.HasPrefix(line, "Pushing "):
 				return "Storing the image", 0, 0

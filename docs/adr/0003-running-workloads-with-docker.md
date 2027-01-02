@@ -6,7 +6,7 @@
 ## Context
 
 [ADR-002](0002-agent-enrollment-and-desired-state.md) gives every node a signed
-desired state. This record fixes how `slip-agent` turns the workloads in that
+desired state. This record fixes how `dok-agent` turns the workloads in that
 document into running containers, and how it reports back.
 
 Requirements:
@@ -36,7 +36,7 @@ workloads on the same node. Only named volumes can be mounted: no host paths,
 no privileged mode, no added capabilities.
 
 Until projects and services land (slice 3), operators set workloads on a node
-directly: `slip run`, `slip ps`, `slip rm`.
+directly: `dok run`, `dok ps`, `dok rm`.
 
 ### Ownership and identity
 
@@ -44,17 +44,17 @@ Every container the agent creates carries labels:
 
 | Label | Value |
 |-------|-------|
-| `slipway.managed` | `true` |
-| `slipway.node` | the node ID |
-| `slipway.workload` | the workload name |
-| `slipway.spec-hash` | SHA-256 of the workload spec |
+| `dokforge.managed` | `true` |
+| `dokforge.node` | the node ID |
+| `dokforge.workload` | the workload name |
+| `dokforge.spec-hash` | SHA-256 of the workload spec |
 
-The agent lists only containers with `slipway.managed=true` and its own node
+The agent lists only containers with `dokforge.managed=true` and its own node
 ID. Everything else on the host is invisible to it.
 
 The spec hash is taken over a fixed JSON encoding of the spec (map keys
 sorted), so it does not change when the agent is upgraded. The container is
-named `slipway-<workload>-<hash prefix>`.
+named `dokforge-<workload>-<hash prefix>`.
 
 ### Reconcile pass
 
@@ -85,8 +85,8 @@ them after crashes and reboots, without the agent.
 After each pass the agent reports, per workload, its state (starting, running,
 stopped or failed), container ID and last error, and the generation it
 reconciled. It sends a report only when something changed, plus once per
-connection. `slipd` keeps the latest report in memory and shows it in
-`slip ps`.
+connection. `dokd` keeps the latest report in memory and shows it in
+`dok ps`.
 
 ## Consequences
 
@@ -102,7 +102,7 @@ connection. `slipd` keeps the latest report in memory and shows it in
   tag is not picked up. Builds in slice 5 will deploy by digest.
 - Workloads with host ports have a short gap during replacement until slice 4.
 - Environment variables, including secrets, are stored in plain text in the
-  desired state, slipd's state file and the agent's cache (all readable only by
+  desired state, dokd's state file and the agent's cache (all readable only by
   their owner). Encrypted secret references replace them later.
 - Image pulls from private registries need credentials, which ADR-071 adds.
 - Anonymous volumes of replaced containers are left behind rather than risk
@@ -112,7 +112,7 @@ connection. `slipd` keeps the latest report in memory and shows it in
 
 - **Docker Go SDK:** heavy dependencies and churn for a handful of calls.
 - **containerd directly:** fewer moving parts on the node, but no Docker Compose
-  compatibility for `slip eject`, and users expect `docker ps` to show their
+  compatibility for `dok eject`, and users expect `docker ps` to show their
   apps.
 - **Docker Compose projects per workload:** an extra layer to drive and parse,
   with less control over replacement order.

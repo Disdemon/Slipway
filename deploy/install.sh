@@ -1,5 +1,5 @@
 #!/bin/sh
-# Slipway installer for Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13,
+# DokForge installer for Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13,
 # amd64 and arm64. See docs/adr/0015-install.md. It installs only releases
 # signed by this repository's release workflow (docs/adr/0055-signed-releases.md).
 #
@@ -7,24 +7,24 @@
 # signed with it, and was tested with the programs it installs.
 #
 # Control plane (the first server; it runs apps too):
-#   curl -fsSL https://github.com/Disdemon/Slipway/releases/latest/download/install.sh | sudo sh -s -- --domain slip.example.com
+#   curl -fsSL https://github.com/Disdemon/DokForge/releases/latest/download/install.sh | sudo sh -s -- --domain dok.example.com
 #
-# Another server, with the command `slip token create` prints:
-#   curl -fsSL .../install.sh | sudo sh -s -- join --server slip.example.com:7443 --token sj1....
+# Another server, with the command `dok token create` prints:
+#   curl -fsSL .../install.sh | sudo sh -s -- join --server dok.example.com:7443 --token sj1....
 #
-# Upgrade: from the dashboard, slip upgrade latest, or sudo slipd upgrade
+# Upgrade: from the dashboard, dok upgrade latest, or sudo dokd upgrade
 # (docs/adr/0029-self-upgrade.md); or run the same command again, which has
-# slipd do that. Settings and data are kept.
+# dokd do that. Settings and data are kept.
 #
 # Restore a control plane from its backup onto a new server (it asks for the
 # S3 storage and the recovery key; docs/adr/0030-control-plane-backup.md):
-#   curl -fsSL .../install.sh | sudo sh -s -- --domain slip.example.com --restore
+#   curl -fsSL .../install.sh | sudo sh -s -- --domain dok.example.com --restore
 #
 # Look first, changing nothing: add --check to the command you would run.
-# Take Slipway off a server again, keeping its data: --remove
+# Take DokForge off a server again, keeping its data: --remove
 set -eu
 
-REPO="Disdemon/Slipway"
+REPO="Disdemon/DokForge"
 VERSION="latest"
 MODE="control-plane"
 DOMAIN=""
@@ -38,13 +38,13 @@ RESTORE=""
 ADDRESS="" # the addresses the edge proxy takes 80 and 443 on; empty is all
 BESIDE=""  # dokploy or coolify, whose proxy has 80 and 443 here; none ends it
 CHECK=""       # only look
-REMOVE=""      # take Slipway off
+REMOVE=""      # take DokForge off
 DELETE_DATA="" # with REMOVE: its data too
 YES=""         # do not ask
 
 # Where releases come from. A mirror may serve them: the signature is checked
 # all the same.
-RELEASES="${SLIPWAY_RELEASES_URL:-https://github.com/$REPO/releases}"
+RELEASES="${DOKFORGE_RELEASES_URL:-https://github.com/$REPO/releases}"
 # cosign checks the signature. It is downloaded for that and removed again, so
 # it need not be installed; these are the SHA-256 sums of the release used.
 # Keep the version in step with .github/workflows/release.yml.
@@ -54,41 +54,41 @@ COSIGN_SHA256_ARM64="bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d
 
 # The same as in internal/upgrade/postgres.go, which moves servers to it.
 PG_IMAGE="postgres:17.11-trixie"
-PG_CONTAINER="slipway-postgres"
+PG_CONTAINER="dokforge-postgres"
 PG_PORT="5439"
-ETC="/etc/slipway"
-SLIPD_DATA="/var/lib/slipd"
-AGENT_DATA="/var/lib/slip-agent"
-SOCKET="$SLIPD_DATA/run/slipd.sock"
+ETC="/etc/dokforge"
+DOKD_DATA="/var/lib/dokd"
+AGENT_DATA="/var/lib/dok-agent"
+SOCKET="$DOKD_DATA/run/dokd.sock"
 BIN="/usr/local/bin"
 UNITS="/etc/systemd/system"
 # The network between apps and servers, as internal/mesh/plan.go has it: its
-# range, unless slipd is given another, and WireGuard's port.
+# range, unless dokd is given another, and WireGuard's port.
 MESH_CIDR="10.240.0.0/12"
 MESH_PORT="51820"
 MESH_PORT_ASKED="" # given with --mesh-port
-MESH_IFACE="slw-mesh"
+MESH_IFACE="dkf-mesh"
 CERTS="/etc/docker/certs.d"
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n==> %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die() {
-	printf '\nslipway install: %s\n' "$*" >&2
+	printf '\ndokforge install: %s\n' "$*" >&2
 	exit 1
 }
 
 usage() {
 	cat <<'EOF'
-Install Slipway on this server.
+Install DokForge on this server.
 
   install.sh [--domain NAME] [--email ADDRESS] [--version vX.Y.Z]
-      Install the control plane (slipd), and join this server to it so it
+      Install the control plane (dokd), and join this server to it so it
       runs apps too. The dashboard is served at https://NAME; without
       --domain, at <this server's IP>.sslip.io.
 
   install.sh join --server HOST:7443 --token TOKEN [--version vX.Y.Z]
-      Install slip-agent and join this server to a control plane.
+      Install dok-agent and join this server to a control plane.
 
   install.sh --restore [--domain NAME] [--version vX.Y.Z]
       Install the control plane from its backup, on a new server: it asks
@@ -99,8 +99,8 @@ Install Slipway on this server.
 server only, for when something else needs ports 80 and 443 on another one.
 
 --beside dokploy, or --beside coolify, shares this server with it: its proxy
-keeps ports 80 and 443 and hands Slipway its visitors. Move your apps over one
-at a time, then let Slipway take the ports. Once the other is gone, end it
+keeps ports 80 and 443 and hands DokForge its visitors. Move your apps over one
+at a time, then let DokForge take the ports. Once the other is gone, end it
 with --beside none.
 
 --mesh-port is the UDP port of the network between your servers, if something
@@ -110,15 +110,15 @@ else here has 51820. Give the same one to every server that joins.
 Give it with the other arguments you would install with.
 
 install.sh --remove [--delete-data] [--yes]
-      Take Slipway off this server and leave the rest as it was. It lists
+      Take DokForge off this server and leave the rest as it was. It lists
       what it removes and asks first; --yes does not ask. Data is kept: the
-      volumes of apps and databases, and Slipway's own folders. --delete-data
+      volumes of apps and databases, and DokForge's own folders. --delete-data
       deletes those too, for good.
 
 --binaries DIR installs from a folder instead of downloading. A release's
 files are checked (give --version); a folder you built needs --unsigned.
 
-Once installed, upgrade from the dashboard or with: sudo slipd upgrade
+Once installed, upgrade from the dashboard or with: sudo dokd upgrade
 Running this again upgrades in the same way, and replaces what is broken.
 --email is given to Let's Encrypt.
 EOF
@@ -159,9 +159,9 @@ done
 
 # ---- checks ----
 
+# The systems every change to this installer is tried on, by .github/workflows:
+# ci.yml and systems.yml.
 supported_os() { case "$1" in ubuntu:22.04 | ubuntu:24.04 | ubuntu:26.04 | debian:12 | debian:13) return 0 ;; *) return 1 ;; esac; }
-# The systems every change to this installer is tried on.
-tested_os() { case "$1" in ubuntu:22.04 | ubuntu:24.04) return 0 ;; *) return 1 ;; esac; }
 
 # arch prints the name releases use for this server's processor.
 arch() {
@@ -177,9 +177,9 @@ check_arguments() {
 	case "$MESH_PORT" in
 	"" | *[!0-9]* | ??????*) die "--mesh-port $MESH_PORT is not a port" ;;
 	esac
-	# An installed slipd keeps the one it has.
-	if [ -r "$ETC/slipd.env" ]; then
-		was="$(setting "$ETC/slipd.env" SLIPD_MESH_PORT)"
+	# An installed dokd keeps the one it has.
+	if [ -r "$ETC/dokd.env" ]; then
+		was="$(setting "$ETC/dokd.env" DOKD_MESH_PORT)"
 		[ -n "$MESH_PORT_ASKED" ] || MESH_PORT="${was:-$MESH_PORT}"
 	fi
 	case "$DOMAIN" in
@@ -207,20 +207,18 @@ preflight() {
 	OS_CODENAME="$(os_release VERSION_CODENAME)"
 	OS_NAME="$(os_release PRETTY_NAME)"
 	if ! supported_os "$OS_ID:$(os_release VERSION_ID)"; then
-		if [ -z "${SLIPWAY_ANY_OS:-}" ]; then
-			die "Slipway supports Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13; this is ${OS_NAME:-unknown}. Set SLIPWAY_ANY_OS=1 to try anyway."
+		if [ -z "${DOKFORGE_ANY_OS:-}" ]; then
+			die "DokForge supports Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13; this is ${OS_NAME:-unknown}. Set DOKFORGE_ANY_OS=1 to try anyway."
 		fi
-		warn "${OS_NAME:-this Linux} is not supported; going on because SLIPWAY_ANY_OS is set"
-	elif ! tested_os "$OS_ID:$(os_release VERSION_ID)"; then
-		say "${OS_NAME:-this Linux} should work, but is not tested by us yet. Please tell us if something does not."
+		warn "${OS_NAME:-this Linux} is not supported; going on because DOKFORGE_ANY_OS is set"
 	fi
-	ARCH="$(arch)" || die "Slipway runs on amd64 and arm64; this server is $(uname -m)"
+	ARCH="$(arch)" || die "DokForge runs on amd64 and arm64; this server is $(uname -m)"
 	check_arguments
 	if [ "$BESIDE" = none ]; then
 		other="$(other_platform)"
-		[ -z "$other" ] || die "$(title "$other")'s proxy still runs here. Let Slipway take over the ports first, on the server's page in the dashboard"
+		[ -z "$other" ] || die "$(title "$other")'s proxy still runs here. Let DokForge take over the ports first, on the server's page in the dashboard"
 	fi
-	beside_release
+	known_release
 	[ -z "$UNSIGNED" ] || [ -n "$BINARIES" ] || die "--unsigned goes with --binaries; a download is always checked"
 	if [ -n "$BINARIES" ]; then
 		if [ -f "$BINARIES/SHA256SUMS.sigstore.json" ]; then
@@ -231,10 +229,10 @@ preflight() {
 	fi
 	if [ -n "$RESTORE" ]; then
 		[ "$MODE" = "control-plane" ] || die "--restore is for the control plane, not join"
-		[ ! -f "$ETC/slipd.env" ] || die "Slipway is already installed here; restore onto a new server"
+		[ ! -f "$ETC/dokd.env" ] || die "DokForge is already installed here; restore onto a new server"
 	fi
 	if [ "$MODE" = "join" ] && [ ! -f "$AGENT_DATA/node.json" ]; then
-		[ -n "$SERVER" ] && [ -n "$TOKEN" ] || die "join needs --server and --token; run slip token create to get them"
+		[ -n "$SERVER" ] && [ -n "$TOKEN" ] || die "join needs --server and --token; run dok token create to get them"
 	fi
 }
 
@@ -309,20 +307,19 @@ other_platform() {
 # title is how a platform writes its name.
 title() { case "$1" in dokploy) echo Dokploy ;; *) echo Coolify ;; esac; }
 
-# beside_release fails for a release from before --beside: it would not know the
-# setting and go for ports 80 and 443, which the other proxy has.
-beside_release() {
-	case "$BESIDE" in dokploy | coolify) ;; *) return 0 ;; esac
+# known_release fails for a release from when DokForge was called Slipway: its
+# programs and folders have other names.
+known_release() {
 	[ -z "$BINARIES" ] || [ "$VERSION" != "latest" ] || return 0
 	command -v curl >/dev/null 2>&1 || apt_install curl ca-certificates
 	resolve_latest
 	case "$VERSION" in
-	v0.[0-4].*) die "Slipway $VERSION cannot run beside $(title "$BESIDE") yet; that came with v0.5.0. Nothing was changed." ;;
+	v0.[0-5].*) die "$VERSION is from before DokForge, when it was called Slipway, and this installer cannot install it. Nothing was changed." ;;
 	esac
 }
 
 # beside_runs fails if the platform of --beside has no proxy here that can
-# hand Slipway its visitors.
+# hand DokForge its visitors.
 beside_runs() {
 	here="$(other_platform)"
 	[ -z "$here" ] || [ "$here" = "$BESIDE" ] || die "this server has $(title "$here"), not $(title "$BESIDE"). Nothing was changed.
@@ -332,11 +329,11 @@ Start it and run this again, or leave out --beside if $(title "$BESIDE") is gone
 	if [ "$BESIDE" = coolify ]; then
 		case "$(docker container inspect --format '{{.Config.Image}}' coolify-proxy 2>/dev/null)" in
 		*traefik*) ;;
-		*) die "Coolify's proxy here is not Traefik, and Slipway can only share a server with that one. Nothing was changed.
+		*) die "Coolify's proxy here is not Traefik, and DokForge can only share a server with that one. Nothing was changed.
 Switch it to Traefik in Coolify, under the server's Proxy, and run this again." ;;
 		esac
 	fi
-	say "$(title "$BESIDE") keeps ports 80 and 443, and Slipway runs beside it."
+	say "$(title "$BESIDE") keeps ports 80 and 443, and DokForge runs beside it."
 }
 
 # ports_free fails if ports 80 or 443 are in use where the edge proxy would
@@ -348,19 +345,19 @@ ports_free() {
 	for p in 80 443; do
 		taken="$(port_taken "$p" "$ADDRESS")"
 		[ -z "$taken" ] || [ -z "$other" ] || [ -n "$ADDRESS" ] || die "port $p is in use by $taken. $(title "$other") runs here. Nothing was changed.
-Slipway can run beside it, so that you can move your apps over one at a time.
+DokForge can run beside it, so that you can move your apps over one at a time.
 Run this again and add: --beside $other"
-		[ -z "$taken" ] || die "port $p is in use by $taken. Slipway serves your apps on ports 80 and 443. Nothing was changed.
+		[ -z "$taken" ] || die "port $p is in use by $taken. DokForge serves your apps on ports 80 and 443. Nothing was changed.
 Stop that program and run this again, use another server, or, if this one has
 an address with both ports free, add: --address THAT_IP"
 	done
 }
 
-# agent_port_free fails if slipd's port for servers is in use.
+# agent_port_free fails if dokd's port for servers is in use.
 agent_port_free() {
 	command -v ss >/dev/null 2>&1 || return 0
 	taken="$(port_taken 7443 "")"
-	[ -z "$taken" ] || die "port 7443 is in use by $taken. Slipway's servers connect to it. Nothing was changed.
+	[ -z "$taken" ] || die "port 7443 is in use by $taken. DokForge's servers connect to it. Nothing was changed.
 Stop that program and run this again."
 }
 
@@ -387,7 +384,7 @@ found() {
 }
 
 # soft is a problem for --check and only a warning while installing: the
-# install works, but a part of Slipway will not.
+# install works, but a part of DokForge will not.
 soft() { if [ -n "$CHECK" ]; then found problem "$1"; else found warning "$1"; fi; }
 
 docker_answers() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }
@@ -398,7 +395,7 @@ check_docker() {
 		return 0
 	fi
 	case "$(command -v docker)" in
-	/snap/*) found problem "Docker here is the snap package, which cannot share Slipway's folders with containers. Slipway needs Docker from docker.com or from your Linux" ;;
+	/snap/*) found problem "Docker here is the snap package, which cannot share DokForge's folders with containers. DokForge needs Docker from docker.com or from your Linux" ;;
 	esac
 	if ! docker info >/dev/null 2>&1; then
 		# The installer starts a Docker that is only stopped.
@@ -406,11 +403,11 @@ check_docker() {
 		return 0
 	fi
 	case "$(docker info --format '{{.SecurityOptions}}' 2>/dev/null || true)" in
-	*rootless*) found problem "Docker runs rootless; Slipway needs Docker running as root" ;;
+	*rootless*) found problem "Docker runs rootless; DokForge needs Docker running as root" ;;
 	esac
 	# A Docker too old to say uses iptables.
 	case "$(docker info --format '{{.FirewallBackend.Driver}}' 2>/dev/null || true)" in
-	nftables*) found problem "Docker uses its nftables firewall; Slipway needs the default, iptables" ;;
+	nftables*) found problem "Docker uses its nftables firewall; DokForge needs the default, iptables" ;;
 	*) found ok "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null || true) answers" ;;
 	esac
 }
@@ -435,9 +432,9 @@ check_mesh_port() {
 	if [ -z "$taken" ]; then
 		found ok "port $MESH_PORT/udp is free"
 	elif ip link show dev "$MESH_IFACE" >/dev/null 2>&1; then
-		found ok "port $MESH_PORT/udp is Slipway's"
+		found ok "port $MESH_PORT/udp is DokForge's"
 	else
-		found problem "port $MESH_PORT/udp is in use by $taken, perhaps another WireGuard. Slipway's servers reach each other on it. Give Slipway another one: --mesh-port 51830"
+		found problem "port $MESH_PORT/udp is in use by $taken, perhaps another WireGuard. DokForge's servers reach each other on it. Give DokForge another one: --mesh-port 51830"
 	fi
 }
 
@@ -454,14 +451,14 @@ overlapping() {
 		}'
 }
 
-# networks prints the ranges this server is on, but for Slipway's own.
+# networks prints the ranges this server is on, but for DokForge's own.
 networks() {
 	ip -4 -o route show 2>/dev/null | awk '
-		$1 == "default" || / dev slw/ { next }
+		$1 == "default" || / dev dkf/ { next }
 		$1 == "blackhole" || $1 == "unreachable" || $1 == "prohibit" { print $2 " a route"; next }
 		{ print $1 " a route" }'
 	docker_answers || return 0
-	own="$(docker network ls -q --filter label=slipway.mesh 2>/dev/null || true)"
+	own="$(docker network ls -q --filter label=dokforge.mesh 2>/dev/null || true)"
 	for n in $(docker network ls -q 2>/dev/null); do
 		case "$own" in *"$n"*) continue ;; esac
 		name="$(docker network inspect --format '{{.Name}}' "$n" 2>/dev/null || true)"
@@ -474,23 +471,23 @@ networks() {
 check_addresses() {
 	command -v ip >/dev/null 2>&1 || return 0
 	range=""
-	[ ! -r "$ETC/slipd.env" ] || range="$(setting "$ETC/slipd.env" SLIPD_MESH_CIDR)"
+	[ ! -r "$ETC/dokd.env" ] || range="$(setting "$ETC/dokd.env" DOKD_MESH_CIDR)"
 	range="${range:-$MESH_CIDR}"
 	hit="$(networks | overlapping "$range")"
 	if [ -z "$hit" ]; then
-		found ok "the addresses Slipway uses between apps, $range, are not used here"
+		found ok "the addresses DokForge uses between apps, $range, are not used here"
 	else
-		soft "the addresses Slipway uses between apps, $range, overlap ${hit#* } (${hit%% *}). Give slipd another range (SLIPD_MESH_CIDR in $ETC/slipd.env) before a second server joins"
+		soft "the addresses DokForge uses between apps, $range, overlap ${hit#* } (${hit%% *}). Give dokd another range (DOKD_MESH_CIDR in $ETC/dokd.env) before a second server joins"
 	fi
 }
 
 # An old database volume without its settings would get a new password, which
 # does not open it.
 check_old_database() {
-	[ "$MODE" = control-plane ] && [ ! -f "$ETC/slipd.env" ] || return 0
+	[ "$MODE" = control-plane ] && [ ! -f "$ETC/dokd.env" ] || return 0
 	docker_answers || return 0
 	docker volume inspect "$PG_CONTAINER" >/dev/null 2>&1 || return 0
-	found problem "the volume $PG_CONTAINER of an earlier Slipway is here, but not its settings ($ETC/slipd.env), so it cannot be opened. Put the settings back, or delete that data with: install.sh --remove --delete-data"
+	found problem "the volume $PG_CONTAINER of an earlier DokForge is here, but not its settings ($ETC/dokd.env), so it cannot be opened. Put the settings back, or delete that data with: install.sh --remove --delete-data"
 }
 
 # The problems an install must not begin with.
@@ -513,9 +510,9 @@ check_system() {
 	if supported_os "$id"; then
 		found ok "$name is supported"
 	else
-		found problem "$name is not supported: Slipway supports Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13"
+		found problem "$name is not supported: DokForge supports Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13"
 	fi
-	if arch >/dev/null; then found ok "the processor is $(arch)"; else found problem "the processor is $(uname -m); Slipway runs on amd64 and arm64"; fi
+	if arch >/dev/null; then found ok "the processor is $(arch)"; else found problem "the processor is $(uname -m); DokForge runs on amd64 and arm64"; fi
 	if command -v systemctl >/dev/null 2>&1; then found ok "systemd is here"; else found problem "this server has no systemd"; fi
 }
 
@@ -534,20 +531,20 @@ check_platform() {
 		proxy="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E '^(dokploy-traefik(\..*)?|coolify-proxy)$' | head -n 1)"
 		case "$(docker container inspect --format '{{.Config.Image}}' "$proxy" 2>/dev/null || true)" in
 		*traefik*) found ok "$(title "$here") runs here, and its proxy is Traefik" ;;
-		*) found problem "$(title "$here")'s proxy is not Traefik, which Slipway needs to run beside it" ;;
+		*) found problem "$(title "$here")'s proxy is not Traefik, which DokForge needs to run beside it" ;;
 		esac
 		case "$here" in dokploy) dir="/etc/dokploy/traefik/dynamic" ;; *) dir="/data/coolify/proxy/dynamic" ;; esac
 		if [ -d "$dir" ]; then
 			found ok "its proxy's folder $dir is there"
 		else
-			found problem "its proxy's folder $dir is not there, so Slipway cannot hand it your domains"
+			found problem "its proxy's folder $dir is not there, so DokForge cannot hand it your domains"
 		fi
 		;;
 	*)
 		if [ -z "$here" ]; then
 			found ok "no Dokploy or Coolify proxy runs here"
 		elif [ -n "$ADDRESS" ]; then
-			found ok "$(title "$here") runs here; Slipway takes another address"
+			found ok "$(title "$here") runs here; DokForge takes another address"
 		else
 			found problem "$(title "$here") runs here; add --beside $here"
 		fi
@@ -564,7 +561,7 @@ check_ports() {
 		taken="$(port_taken "$p" "$ADDRESS")"
 		case "$taken:$BESIDE" in
 		:*) found ok "port $p is free" ;;
-		*slipway-proxy*) found ok "port $p is Slipway's" ;;
+		*dokforge-proxy*) found ok "port $p is DokForge's" ;;
 		*:dokploy | *:coolify) found ok "port $p stays with $taken" ;;
 		*) found problem "port $p is in use by $taken" ;;
 		esac
@@ -573,8 +570,8 @@ check_ports() {
 		taken="$(port_taken 7443 "")"
 		case "$taken" in
 		"") found ok "port 7443 is free" ;;
-		slipd,*) found ok "port 7443 is Slipway's" ;;
-		*) found problem "port 7443 is in use by $taken. Slipway's servers connect to it" ;;
+		dokd,*) found ok "port 7443 is DokForge's" ;;
+		*) found problem "port 7443 is in use by $taken. DokForge's servers connect to it" ;;
 		esac
 	fi
 	check_mesh_port
@@ -588,7 +585,7 @@ check_memory() {
 	free="$(meminfo MemAvailable)"
 	swap="$(meminfo SwapTotal)"
 	[ -n "$total" ] && [ -n "$free" ] || return 0
-	# No minimum is documented. Slipway keeps at least 256 MiB back for the
+	# No minimum is documented. DokForge keeps at least 256 MiB back for the
 	# system (ADR 0057) and brings a database and services of its own, so under
 	# 1 GiB available there is little room next to what runs already.
 	if [ "$free" -lt 1024 ]; then
@@ -600,6 +597,9 @@ check_memory() {
 	fi
 }
 
+# free_in DIR: the GB free on its disk; nothing if it is not there.
+free_in() { df -Pk "$1" 2>/dev/null | awk 'NR == 2 { printf "%d", $4 / 1048576 }'; }
+
 check_disk() {
 	dir=""
 	used=""
@@ -608,7 +608,13 @@ check_disk() {
 		used="$(docker system df --format '{{.Type}} {{.Size}}' 2>/dev/null | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
 	fi
 	[ -d "$dir" ] || dir=/var/lib
-	free="$(df -Pk "$dir" 2>/dev/null | awk 'NR == 2 { printf "%d", $4 / 1048576 }')"
+	free="$(free_in "$dir")"
+	# Docker 29 keeps images here, which may be another disk.
+	images="$(free_in /var/lib/containerd)"
+	if [ -n "$images" ] && [ "$images" -lt "${free:-0}" ]; then
+		dir=/var/lib/containerd
+		free="$images"
+	fi
 	[ -n "$free" ] || return 0
 	used="${used:+; Docker uses now: $used}"
 	# Looking for holes in images alone needs about 7 GB for a while (the guide
@@ -621,23 +627,23 @@ check_disk() {
 }
 
 check_leftovers() {
-	if { [ -f "$ETC/slipd.env" ] && [ -f "$UNITS/slipd.service" ]; } ||
-		{ [ -f "$AGENT_DATA/node.json" ] && [ -f "$UNITS/slip-agent.service" ]; }; then
-		found ok "Slipway is installed here; the installer upgrades it"
-	elif [ -f "$ETC/slipd.env" ] || [ -f "$AGENT_DATA/node.json" ]; then
-		found warning "settings and data of an earlier Slipway are here ($ETC, $AGENT_DATA); the installer uses them again"
-	elif { docker_answers && [ -n "$(docker ps -aq --filter label=slipway.managed)" ]; } ||
+	if { [ -f "$ETC/dokd.env" ] && [ -f "$UNITS/dokd.service" ]; } ||
+		{ [ -f "$AGENT_DATA/node.json" ] && [ -f "$UNITS/dok-agent.service" ]; }; then
+		found ok "DokForge is installed here; the installer upgrades it"
+	elif [ -f "$ETC/dokd.env" ] || [ -f "$AGENT_DATA/node.json" ]; then
+		found warning "settings and data of an earlier DokForge are here ($ETC, $AGENT_DATA); the installer uses them again"
+	elif { docker_answers && [ -n "$(docker ps -aq --filter label=dokforge.managed)" ]; } ||
 		ip link show dev "$MESH_IFACE" >/dev/null 2>&1; then
-		found warning "parts of an earlier Slipway are here; --remove takes them off"
+		found warning "parts of an earlier DokForge are here; --remove takes them off"
 	else
-		found ok "no earlier Slipway is here"
+		found ok "no earlier DokForge is here"
 	fi
 	check_old_database
 }
 
 check_firewall() {
 	if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-		found ok "ufw is on; the installer opens Slipway's ports in it"
+		found ok "ufw is on; the installer opens DokForge's ports in it"
 	elif [ "$(iptables -S INPUT 2>/dev/null | head -n 1)" = "-P INPUT DROP" ]; then
 		found warning "this server's firewall drops what comes in; let in 80/tcp, 443/tcp, 443/udp, 7443/tcp and $MESH_PORT/udp"
 	else
@@ -681,9 +687,8 @@ check_internet() {
 	if reaches https://registry-1.docker.io/v2/; then
 		found ok "Docker Hub can be reached"
 	else
-		found warning "Docker Hub cannot be reached, and Slipway's images come from there unless Docker uses a mirror"
+		found warning "Docker Hub cannot be reached, and DokForge's images come from there unless Docker uses a mirror"
 	fi
-	case "$BESIDE" in dokploy | coolify) ;; *) return 0 ;; esac
 	[ -z "$BINARIES" ] || [ "$VERSION" != latest ] || return 0
 	v="$VERSION"
 	if [ "$v" = latest ]; then
@@ -691,16 +696,16 @@ check_internet() {
 		v="${v##*/}"
 	fi
 	case "$v" in
-	v0.[0-4].*) found problem "Slipway $v cannot run beside $(title "$BESIDE") yet; that came with v0.5.0" ;;
+	v0.[0-5].*) found problem "$v is from before DokForge, when it was called Slipway, and this installer cannot install it" ;;
 	esac
 }
 
 run_check() {
 	check_arguments
-	# An installed Slipway keeps what it was told.
-	if [ -z "$BESIDE" ] && [ -r "$ETC/slip-agent.env" ]; then
-		BESIDE="$(setting "$ETC/slip-agent.env" SLIP_AGENT_BESIDE)"
-		# Deleted from Slipway, it is not missed.
+	# An installed DokForge keeps what it was told.
+	if [ -z "$BESIDE" ] && [ -r "$ETC/dok-agent.env" ]; then
+		BESIDE="$(setting "$ETC/dok-agent.env" DOK_AGENT_BESIDE)"
+		# Deleted from DokForge, it is not missed.
 		! grep -q '"gone":true' "$AGENT_DATA/beside.json" 2>/dev/null || BESIDE=""
 	fi
 	say "Looking at this server. Nothing is changed."
@@ -732,75 +737,75 @@ left() {
 
 has_unit() { [ -f "$UNITS/$1.service" ] || systemctl is-active --quiet "$1" 2>/dev/null; }
 
-# Slipway's containers: those with a label only it sets, and its database's.
+# DokForge's containers: those with a label only it sets, and its database's.
 our_containers() {
 	docker_answers || return 0
 	{
-		for l in slipway.managed slipway.node slipway.pre-deploy slipway.cron slipway.keeps; do
+		for l in dokforge.managed dokforge.node dokforge.pre-deploy dokforge.cron dokforge.keeps; do
 			docker ps -a --filter "label=$l" --format '{{.Names}}'
 		done
-		docker ps -a --format '{{.Names}}' | grep -xF -e "$PG_CONTAINER" -e "$PG_CONTAINER-previous" -e slipway-upgrade || true
+		docker ps -a --format '{{.Names}}' | grep -xF -e "$PG_CONTAINER" -e "$PG_CONTAINER-previous" -e dokforge-upgrade || true
 	} | sort -u
 }
 
 our_networks() {
 	docker_answers || return 0
-	docker network ls --filter label=slipway.managed --format '{{.Name}}'
+	docker network ls --filter label=dokforge.managed --format '{{.Name}}'
 }
 
-# Slipway's volumes, and no other platform's: those with its label, those with
+# DokForge's volumes, and no other platform's: those with its label, those with
 # exactly the names it gives its own, and those its apps' containers have
 # mounted, which $ETC/volumes remembers after the containers are gone. A name
-# that only starts with slipway- proves nothing.
+# that only starts with dokforge- proves nothing.
 our_volumes() {
 	docker_answers || return 0
 	{
-		docker volume ls -q --filter label=slipway.managed
-		for c in $(docker ps -aq --filter label=slipway.workload); do
+		docker volume ls -q --filter label=dokforge.managed
+		for c in $(docker ps -aq --filter label=dokforge.workload); do
 			docker container inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{println}}{{end}}{{end}}' "$c" |
-				grep '^slipway-' || true
+				grep '^dokforge-' || true
 		done
 		noted="$(cat "$ETC/volumes" 2>/dev/null || true)"
-		for v in "$PG_CONTAINER" slipway-proxy-data slipway-registry slipway-buildkit $noted; do
+		for v in "$PG_CONTAINER" dokforge-proxy-data dokforge-registry dokforge-buildkit $noted; do
 			if docker volume inspect "$v" >/dev/null 2>&1; then echo "$v"; fi
 		done
 	} | sed '/^$/d' | sort -u
 }
 
-# Volumes with a name like Slipway's that nothing shows are its.
+# Volumes with a name like DokForge's that nothing shows are its.
 strangers() {
 	docker_answers || return 0
 	mine="$(our_volumes)"
-	named="$(docker volume ls -q | grep '^slipway-' || true)"
+	named="$(docker volume ls -q | grep '^dokforge-' || true)"
 	for v in $named; do
 		printf '%s\n' "$mine" | grep -qxF -e "$v" || echo "$v"
 	done
 }
 
 our_binaries() {
-	for f in "$BIN/slipd" "$BIN/slip-agent" "$BIN/slip" "$BIN/slipd.previous" "$BIN/slipd.undo" "$BIN/slip-agent.previous"; do
+	for f in "$BIN/dokd" "$BIN/dok-agent" "$BIN/dok" "$BIN/dokd.previous" "$BIN/dokd.undo" "$BIN/dok-agent.previous"; do
 		# Go writes the module's name into the program.
-		if [ -f "$f" ] && grep -q 'github.com/Disdemon/Slipway' "$f" 2>/dev/null; then echo "$f"; fi
+		if [ -f "$f" ] && grep -q 'github.com/Disdemon/DokForge' "$f" 2>/dev/null; then echo "$f"; fi
 	done
 }
 
-# The one file Slipway writes in the other platform's proxy folder.
+# The one file DokForge writes in the other platform's proxy folder.
 our_files() {
-	for f in /etc/dokploy/traefik/dynamic/slipway.yml /data/coolify/proxy/dynamic/slipway.yml; do
-		if [ -f "$f" ] && grep -q 'Written by Slipway' "$f"; then echo "$f"; fi
+	for f in /etc/dokploy/traefik/dynamic/dokforge.yml /data/coolify/proxy/dynamic/dokforge.yml; do
+		if [ -f "$f" ] && grep -q 'Written by DokForge' "$f"; then echo "$f"; fi
 	done
 }
 
-# The registry certificates Slipway marked as its own.
+# The registry certificates DokForge marked as its own.
 our_certs() {
 	for d in "$CERTS"/*; do
-		if [ -f "$d/.slipway" ]; then echo "$d"; fi
+		if [ -f "$d/.dokforge" ]; then echo "$d"; fi
 	done
 }
 
-# Slipway's firewall chains, as table:chain-it-hangs-from:its-name; see
+# DokForge's firewall chains, as table:chain-it-hangs-from:its-name; see
 # internal/mesh/firewall.go.
-CHAINS="filter:DOCKER-USER:SLIPWAY-FWD filter:INPUT:SLIPWAY-IN nat:POSTROUTING:SLIPWAY-NAT mangle:FORWARD:SLIPWAY-MSS"
+CHAINS="filter:DOCKER-USER:DOKFORGE-FWD filter:INPUT:DOKFORGE-IN nat:POSTROUTING:DOKFORGE-NAT mangle:FORWARD:DOKFORGE-MSS"
 
 our_chains() {
 	command -v iptables >/dev/null 2>&1 || return 0
@@ -809,7 +814,7 @@ our_chains() {
 	done
 }
 
-# Whether Slipway has the ports of another platform that is still here. The
+# Whether DokForge has the ports of another platform that is still here. The
 # agent notes that in beside.json.
 must_give_back() {
 	state="$AGENT_DATA/beside.json"
@@ -818,9 +823,9 @@ must_give_back() {
 
 remove_containers() { # NAME...
 	for c in "$@"; do
-		# Nameless volumes of Slipway's own parts go with them; an app's stay.
+		# Nameless volumes of DokForge's own parts go with them; an app's stay.
 		v=""
-		for l in slipway.proxy slipway.tunnel slipway.registry slipway.buildkit; do
+		for l in dokforge.proxy dokforge.tunnel dokforge.registry dokforge.buildkit; do
 			[ -z "$(docker ps -aq --filter "name=^/$c\$" --filter "label=$l")" ] || v="-v"
 		done
 		# shellcheck disable=SC2086 # nothing, or one argument
@@ -833,8 +838,8 @@ remove_containers() { # NAME...
 # other proxy ran, and turns the platform on again if it is off.
 give_back() {
 	step "Giving ports 80 and 443 back to the other platform"
-	"$BIN/slip-agent" ports back --data-dir "$AGENT_DATA" ||
-		die "the other platform did not get its ports back, so nothing was removed. To remove Slipway all the same, run this with SLIPWAY_REMOVE_ANYWAY=1"
+	"$BIN/dok-agent" ports back --data-dir "$AGENT_DATA" ||
+		die "the other platform did not get its ports back, so nothing was removed. To remove DokForge all the same, run this with DOKFORGE_REMOVE_ANYWAY=1"
 }
 
 remove_chains() {
@@ -867,7 +872,7 @@ remove_ufw() {
 			ufw delete allow "$rule" >/dev/null || left "the ufw rule: ufw delete allow $rule"
 		fi
 	done
-	rm -f /etc/slipway/ufw-added
+	rm -f /etc/dokforge/ufw-added
 }
 
 list() { # TITLE ITEMS
@@ -879,7 +884,7 @@ list() { # TITLE ITEMS
 }
 
 our_folders() {
-	for d in "$ETC" "$SLIPD_DATA" "$AGENT_DATA"; do
+	for d in "$ETC" "$DOKD_DATA" "$AGENT_DATA"; do
 		[ ! -d "$d" ] || echo "$d"
 	done
 }
@@ -889,22 +894,22 @@ kept_summary() {
 	folders="$(our_folders)"
 	list "Kept volumes (docker volume ls):" "$kept"
 	list "Kept folders ($ETC/master.key opens the secrets in the database):" "$folders"
-	if [ -f "$ETC/slipd.env" ]; then
-		say "To have Slipway back with its projects and data, run the installer again as the first time."
+	if [ -f "$ETC/dokd.env" ]; then
+		say "To have DokForge back with its projects and data, run the installer again as the first time."
 	elif [ -f "$AGENT_DATA/node.json" ]; then
 		say "To join this server again, run: install.sh join"
 	fi
 	[ -z "$kept$folders" ] || say "To delete all of that for good: install.sh --remove --delete-data"
 }
 
-# delete_data deletes what Slipway kept: its volumes, the images it built and
+# delete_data deletes what DokForge kept: its volumes, the images it built and
 # its folders.
 delete_data() {
 	if command -v docker >/dev/null 2>&1 && ! docker_answers; then
 		left "no data was deleted: Docker does not answer"
 		return 0
 	fi
-	step "Deleting Slipway's data"
+	step "Deleting DokForge's data"
 	failed=""
 	for v in $(our_volumes); do
 		docker volume rm "$v" >/dev/null || {
@@ -913,23 +918,23 @@ delete_data() {
 		}
 	done
 	if docker_answers; then
-		for i in $(docker images --filter 'reference=slipway.local/*' --format '{{.Repository}}:{{.Tag}}'); do
+		for i in $(docker images --filter 'reference=dokforge.local/*' --format '{{.Repository}}:{{.Tag}}'); do
 			docker rmi "$i" >/dev/null || left "the image $i"
 		done
 	fi
 	if [ -n "$failed" ]; then
-		left "Slipway's folders, kept to tell its volumes apart when this runs again"
+		left "DokForge's folders, kept to tell its volumes apart when this runs again"
 		return 0
 	fi
 	# Written out, so that no empty variable can widen it.
-	rm -rf /etc/slipway /var/lib/slipd /var/lib/slip-agent || left "Slipway's folders"
+	rm -rf /etc/dokforge /var/lib/dokd /var/lib/dok-agent || left "DokForge's folders"
 }
 
 run_remove() {
 	[ "$(id -u)" = 0 ] || die "run this as root, for example with sudo"
 	command -v systemctl >/dev/null 2>&1 || die "this server has no systemd"
 	units=""
-	for u in slipd slip-agent; do
+	for u in dokd dok-agent; do
 		! has_unit "$u" || units="$units $u"
 	done
 	containers="$(our_containers)"
@@ -952,35 +957,35 @@ run_remove() {
 		left "what is in Docker, which does not answer; start it and run this again"
 	fi
 	back=""
-	[ -n "${SLIPWAY_REMOVE_ANYWAY:-}" ] || ! must_give_back || back=1
+	[ -n "${DOKFORGE_REMOVE_ANYWAY:-}" ] || ! must_give_back || back=1
 
 	if [ -z "$units$containers$networks$files$certs$chains$binaries$iface$rules$volumes$folders" ]; then
-		[ -z "$LEFT" ] || die "Docker does not answer; nothing else of Slipway is here"
-		say "Nothing of Slipway is left to remove."
+		[ -z "$LEFT" ] || die "Docker does not answer; nothing else of DokForge is here"
+		say "Nothing of DokForge is left to remove."
 		kept_summary
 		return 0
 	fi
 
-	say "This takes Slipway off this server. It removes:"
+	say "This takes DokForge off this server. It removes:"
 	[ -z "$back" ] || say "First the other platform gets ports 80 and 443 back, and runs as it did before."
 	list "Files in the other platform's proxy folder:" "$files"
 	list "Services:" "$units"
-	list "Containers, which stops the apps and databases Slipway runs here:" "$containers"
+	list "Containers, which stops the apps and databases DokForge runs here:" "$containers"
 	list "Docker networks:" "$networks"
 	list "Network interface:" "$iface"
 	list "Firewall chains:" "$chains"
 	list "Registry certificates of Docker:" "$certs"
 	list "Programs:" "$binaries"
-	list "ufw rules Slipway added, if nothing else uses the port:" "$rules"
+	list "ufw rules DokForge added, if nothing else uses the port:" "$rules"
 	if [ -n "$DELETE_DATA" ]; then
 		list "AND DELETES FOR GOOD these volumes:" "$volumes"
 		list "AND these folders, with the key to the secrets and the backups kept here:" "$folders"
 	else
 		say "Data is kept."
 	fi
-	list "Left alone, though the name looks like Slipway's:" "$(strangers)"
-	say "Domains that only Slipway serves stop answering. Docker itself and downloaded images stay."
-	[ ! -f "$ETC/slipd.env" ] || say "Other servers that joined keep their apps running, without a control plane."
+	list "Left alone, though the name looks like DokForge's:" "$(strangers)"
+	say "Domains that only DokForge serves stop answering. Docker itself and downloaded images stay."
+	[ ! -f "$ETC/dokd.env" ] || say "Other servers that joined keep their apps running, without a control plane."
 	if [ -z "$YES" ]; then
 		if ! (: </dev/tty) 2>/dev/null; then
 			say "Nothing was changed. To do this, run it again with --yes."
@@ -993,15 +998,15 @@ run_remove() {
 	fi
 
 	# An upgrade under way would start a service again.
-	systemctl stop slip-agent-upgrade-guard.timer slip-agent-upgrade-guard.service slip-agent-upgrade-boot.service slipd-upgrade.service >/dev/null 2>&1 || true
-	systemctl disable slip-agent-upgrade-boot.service slipd-upgrade.service >/dev/null 2>&1 || true
+	systemctl stop dok-agent-upgrade-guard.timer dok-agent-upgrade-guard.service dok-agent-upgrade-boot.service dokd-upgrade.service >/dev/null 2>&1 || true
+	systemctl disable dok-agent-upgrade-boot.service dokd-upgrade.service >/dev/null 2>&1 || true
 	[ -z "$back" ] || give_back
 	# The agent first: it would put back what goes.
 	case "$units" in
-	*slip-agent*)
-		step "Stopping slip-agent"
-		if ! systemctl disable --now slip-agent >/dev/null 2>&1 && systemctl is-active --quiet slip-agent; then
-			die "slip-agent does not stop, and would put back what is removed. Nothing was removed"
+	*dok-agent*)
+		step "Stopping dok-agent"
+		if ! systemctl disable --now dok-agent >/dev/null 2>&1 && systemctl is-active --quiet dok-agent; then
+			die "dok-agent does not stop, and would put back what is removed. Nothing was removed"
 		fi
 		;;
 	esac
@@ -1010,11 +1015,11 @@ run_remove() {
 	for f in $files; do
 		rm -f "${f:?}" || left "$f"
 	done
-	# The other proxy reads its folder again before Slipway's goes.
+	# The other proxy reads its folder again before DokForge's goes.
 	[ -z "$files" ] || sleep 3
 	case "$units" in
-	*slipd*)
-		systemctl disable --now slipd >/dev/null 2>&1 || ! systemctl is-active --quiet slipd || left "the service slipd, which does not stop"
+	*dokd*)
+		systemctl disable --now dokd >/dev/null 2>&1 || ! systemctl is-active --quiet dokd || left "the service dokd, which does not stop"
 		;;
 	esac
 
@@ -1036,24 +1041,24 @@ run_remove() {
 	for n in $(our_networks); do
 		docker network rm "$n" >/dev/null || left "the Docker network $n (is another container on it?)"
 	done
-	systemctl stop slipway.slice >/dev/null 2>&1 || true
-	systemctl revert slipway.slice >/dev/null 2>&1 || true
+	systemctl stop dokforge.slice >/dev/null 2>&1 || true
+	systemctl revert dokforge.slice >/dev/null 2>&1 || true
 	! command -v iptables >/dev/null 2>&1 || remove_chains
 	if [ -n "$iface" ]; then
 		ip link del "$MESH_IFACE" || left "the network interface $MESH_IFACE"
 	fi
 	# Only the files the agent writes there; a folder with more in it stays.
 	for d in $certs; do
-		rm -f "${d:?}/ca.crt" "${d:?}/client.cert" "${d:?}/client.key" "${d:?}/.slipway"
+		rm -f "${d:?}/ca.crt" "${d:?}/client.cert" "${d:?}/client.key" "${d:?}/.dokforge"
 		rmdir "$d" || left "$d"
 	done
 	remove_ufw
-	rm -f /etc/systemd/system/slipd.service /etc/systemd/system/multi-user.target.wants/slipd.service \
-		/etc/systemd/system/slip-agent.service /etc/systemd/system/multi-user.target.wants/slip-agent.service \
-		/etc/systemd/system/slipd-upgrade.service /etc/systemd/system/slip-agent-upgrade-boot.service ||
+	rm -f /etc/systemd/system/dokd.service /etc/systemd/system/multi-user.target.wants/dokd.service \
+		/etc/systemd/system/dok-agent.service /etc/systemd/system/multi-user.target.wants/dok-agent.service \
+		/etc/systemd/system/dokd-upgrade.service /etc/systemd/system/dok-agent-upgrade-boot.service ||
 		left "the service files"
 	systemctl daemon-reload || true
-	systemctl reset-failed slipd slip-agent >/dev/null 2>&1 || true
+	systemctl reset-failed dokd dok-agent >/dev/null 2>&1 || true
 	for f in $binaries; do
 		rm -f "${f:?}" || left "$f"
 	done
@@ -1065,7 +1070,7 @@ run_remove() {
 		say "Not everything could be removed:$LEFT"
 		exit 1
 	fi
-	say "Slipway is off this server."
+	say "DokForge is off this server."
 }
 
 # ---- Docker ----
@@ -1088,7 +1093,7 @@ install_docker() {
 	docker info >/dev/null 2>&1 || die "Docker was installed but does not answer; see: journalctl -u docker"
 }
 
-# ---- Slipway's binaries ----
+# ---- DokForge's binaries ----
 
 TMP=""
 cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; }
@@ -1099,10 +1104,10 @@ trap cleanup EXIT
 resolve_latest() {
 	if [ "$VERSION" = "latest" ]; then
 		url="$(curl -fsSL -o /dev/null -w '%{url_effective}' "$RELEASES/latest")" ||
-			die "could not look up the latest release at $RELEASES/latest. Has Slipway been released?"
+			die "could not look up the latest release at $RELEASES/latest. Has DokForge been released?"
 		case "$url" in
 		*/tag/v*) VERSION="${url##*/tag/}" ;;
-		*) die "there is no release at $RELEASES/latest. Has Slipway been released?" ;;
+		*) die "there is no release at $RELEASES/latest. Has DokForge been released?" ;;
 		esac
 	fi
 	case "$VERSION" in
@@ -1177,7 +1182,7 @@ fetch() {
 	command -v curl >/dev/null 2>&1 || apt_install curl ca-certificates
 	room
 	# Not /tmp, which newer systems keep in memory.
-	TMP="$(mktemp -d "${TMPDIR:-/var/tmp}/slipway.XXXXXX")"
+	TMP="$(mktemp -d "${TMPDIR:-/var/tmp}/dokforge.XXXXXX")"
 	if [ -n "$BINARIES" ]; then
 		step "Getting $* from $BINARIES"
 		if [ -f "$BINARIES/SHA256SUMS.sigstore.json" ]; then
@@ -1190,7 +1195,7 @@ fetch() {
 		base="$RELEASES/download/$VERSION"
 		step "Downloading $* ($VERSION, linux/$ARCH)"
 		curl -fsSL -o "$TMP/SHA256SUMS" "$base/SHA256SUMS" ||
-			die "could not download $base/SHA256SUMS. Has Slipway $VERSION been released?"
+			die "could not download $base/SHA256SUMS. Has DokForge $VERSION been released?"
 		curl -fsSL -o "$TMP/SHA256SUMS.sigstore.json" "$base/SHA256SUMS.sigstore.json" ||
 			die "release $VERSION has no signature ($base/SHA256SUMS.sigstore.json); not installing it"
 		verify_sums
@@ -1216,7 +1221,7 @@ put() {
 	say "Installed $(version_of "$BIN/$1")."
 }
 
-# version_of prints what a program says it is: slipd v1.2.3 (commit ...).
+# version_of prints what a program says it is: dokd v1.2.3 (commit ...).
 version_of() { "$1" -version 2>/dev/null || "$1" version 2>/dev/null || echo "$1"; }
 second() { awk 'NR == 1 { print $2 }'; }
 
@@ -1234,57 +1239,57 @@ older() {
 	[ "$(printf '%s\n%s\n' "$a" "$b" | sort -V | head -n 1)" = "$a" ]
 }
 
-# running_slipd prints the version of the slipd that runs here.
-running_slipd() {
-	systemctl is-active --quiet slipd || return 0
+# running_dokd prints the version of the dokd that runs here.
+running_dokd() {
+	systemctl is-active --quiet dokd || return 0
 	curl -fsS -m 10 http://127.0.0.1:7070/api/v1/version 2>/dev/null | sed -n 's/^{"version": *"\([^"]*\)".*/\1/p'
 }
 
-# hand_over has the slipd that runs upgrade itself and then the servers: it
+# hand_over has the dokd that runs upgrade itself and then the servers: it
 # saves its database first, and comes back if the new one does not work. It
-# fails if that is not needed, or slipd does not run to do it.
+# fails if that is not needed, or dokd does not run to do it.
 hand_over() {
-	was="$(running_slipd)"
-	new="$(version_of "$TMP/slipd-linux-$ARCH" | second)"
+	was="$(running_dokd)"
+	new="$(version_of "$TMP/dokd-linux-$ARCH" | second)"
 	[ -n "$was" ] && [ "$was" != "$new" ] || return 1
-	step "Upgrading slipd $was to $new"
-	# slipd gives the other servers their agents from there.
+	step "Upgrading dokd $was to $new"
+	# dokd gives the other servers their agents from there.
 	for a in amd64 arm64; do
-		[ -n "$SIGNED" ] || [ -f "$BINARIES/slip-agent-linux-$a" ] || continue
-		get "slip-agent-linux-$a" || die "could not get slip-agent-linux-$a. Nothing was upgraded"
+		[ -n "$SIGNED" ] || [ -f "$BINARIES/dok-agent-linux-$a" ] || continue
+		get "dok-agent-linux-$a" || die "could not get dok-agent-linux-$a. Nothing was upgraded"
 	done
 	if [ -n "$SIGNED" ]; then
 		set -- --binaries "$TMP" --version "$VERSION"
 	else
-		(cd "$TMP" && sha256sum -- slip*-linux-* >SHA256SUMS) || die "could not write to $TMP. Nothing was upgraded"
+		(cd "$TMP" && sha256sum -- dok*-linux-* >SHA256SUMS) || die "could not write to $TMP. Nothing was upgraded"
 		set -- --binaries "$TMP" --unsigned
 	fi
-	if "$BIN/slipd" upgrade "$@"; then
+	if "$BIN/dokd" upgrade "$@"; then
 		# One that is too old to upgrade itself was left as it is.
-		[ "$(version_of "$BIN/slip-agent" | second)" = "$new" ] || put slip-agent
+		[ "$(version_of "$BIN/dok-agent" | second)" = "$new" ] || put dok-agent
 		return 0
 	fi
-	[ "$(running_slipd)" = "$new" ] || die "slipd was not upgraded to $new; it says why above. To see where it is: sudo slipd upgrade status"
-	warn "slipd runs $new now, but not every server could follow. It says above why"
+	[ "$(running_dokd)" = "$new" ] || die "dokd was not upgraded to $new; it says why above. To see where it is: sudo dokd upgrade status"
+	warn "dokd runs $new now, but not every server could follow. It says above why"
 }
 
-# keep_release leaves a verified release's agents where slipd looks for them,
-# with SHA256SUMS and its signature, so slipd can give them to the servers
+# keep_release leaves a verified release's agents where dokd looks for them,
+# with SHA256SUMS and its signature, so dokd can give them to the servers
 # without reaching GitHub or Sigstore. Without them it downloads them then.
 keep_release() {
 	[ -n "$SIGNED" ] || return 0
 	for a in amd64 arm64; do
-		get "slip-agent-linux-$a" || {
-			warn "slipd will download the agents when a server needs one"
+		get "dok-agent-linux-$a" || {
+			warn "dokd will download the agents when a server needs one"
 			return 0
 		}
 	done
-	dir="$SLIPD_DATA/releases/$VERSION"
+	dir="$DOKD_DATA/releases/$VERSION"
 	(
 		umask 077
 		mkdir -p "$dir"
-		cp "$TMP/SHA256SUMS" "$TMP/SHA256SUMS.sigstore.json" "$TMP/slip-agent-linux-amd64" "$TMP/slip-agent-linux-arm64" "$dir/"
-		chmod 0755 "$dir/slip-agent-linux-amd64" "$dir/slip-agent-linux-arm64"
+		cp "$TMP/SHA256SUMS" "$TMP/SHA256SUMS.sigstore.json" "$TMP/dok-agent-linux-amd64" "$TMP/dok-agent-linux-arm64" "$dir/"
+		chmod 0755 "$dir/dok-agent-linux-amd64" "$dir/dok-agent-linux-arm64"
 	)
 }
 
@@ -1317,27 +1322,27 @@ write_settings() {
 	mkdir -p "$ETC"
 	pg_password="$(secret)"
 	cat >"$ETC/postgres.env" <<EOF
-POSTGRES_USER=slipway
-POSTGRES_DB=slipway
+POSTGRES_USER=dokforge
+POSTGRES_DB=dokforge
 POSTGRES_PASSWORD=$pg_password
 EOF
-	cat >"$ETC/slipd.env" <<EOF
-# slipd's settings (slipd -help lists them). After a change: systemctl restart slipd
-SLIPD_DATABASE_URL=postgres://slipway:$pg_password@127.0.0.1:$PG_PORT/slipway?sslmode=disable
-SLIPD_DATA_DIR=$SLIPD_DATA
-SLIPD_ADDR=127.0.0.1:7070
-SLIPD_SOCKET=$SOCKET
-SLIPD_AGENT_ADDR=:7443
-SLIPD_ADVERTISE=$DOMAIN,localhost,127.0.0.1
-SLIPD_PUBLIC_URL=https://$DOMAIN
-SLIPD_ACME_EMAIL=$EMAIL
-SLIPD_MASTER_KEY_FILE=$ETC/master.key
-SLIPD_MESH_PORT=$MESH_PORT
+	cat >"$ETC/dokd.env" <<EOF
+# dokd's settings (dokd -help lists them). After a change: systemctl restart dokd
+DOKD_DATABASE_URL=postgres://dokforge:$pg_password@127.0.0.1:$PG_PORT/dokforge?sslmode=disable
+DOKD_DATA_DIR=$DOKD_DATA
+DOKD_ADDR=127.0.0.1:7070
+DOKD_SOCKET=$SOCKET
+DOKD_AGENT_ADDR=:7443
+DOKD_ADVERTISE=$DOMAIN,localhost,127.0.0.1
+DOKD_PUBLIC_URL=https://$DOMAIN
+DOKD_ACME_EMAIL=$EMAIL
+DOKD_MASTER_KEY_FILE=$ETC/master.key
+DOKD_MESH_PORT=$MESH_PORT
 EOF
-	cat >"$ETC/slip-agent.env" <<EOF
-# slip-agent's settings on the control plane's server. After a change: systemctl restart slip-agent
-SLIP_AGENT_DASHBOARD_DOMAIN=$DOMAIN
-SLIP_AGENT_DASHBOARD_SOCKET=$SOCKET
+	cat >"$ETC/dok-agent.env" <<EOF
+# dok-agent's settings on the control plane's server. After a change: systemctl restart dok-agent
+DOK_AGENT_DASHBOARD_DOMAIN=$DOMAIN
+DOK_AGENT_DASHBOARD_SOCKET=$SOCKET
 EOF
 	umask 022
 }
@@ -1350,9 +1355,9 @@ setting() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
 keep_address() {
 	[ -n "$ADDRESS" ] || return 0
 	mkdir -p "$ETC"
-	touch "$ETC/slip-agent.env"
-	sed -i '/^SLIP_AGENT_EDGE_ADDRESS=/d' "$ETC/slip-agent.env"
-	printf 'SLIP_AGENT_EDGE_ADDRESS=%s\n' "$ADDRESS" >>"$ETC/slip-agent.env"
+	touch "$ETC/dok-agent.env"
+	sed -i '/^DOK_AGENT_EDGE_ADDRESS=/d' "$ETC/dok-agent.env"
+	printf 'DOK_AGENT_EDGE_ADDRESS=%s\n' "$ADDRESS" >>"$ETC/dok-agent.env"
 }
 
 # keep_beside saves --beside in the agent's settings; without it, they stay as
@@ -1360,9 +1365,9 @@ keep_address() {
 keep_beside() {
 	[ -n "$BESIDE" ] || return 0
 	mkdir -p "$ETC"
-	touch "$ETC/slip-agent.env"
-	sed -i '/^SLIP_AGENT_BESIDE=/d' "$ETC/slip-agent.env"
-	[ "$BESIDE" = none ] || printf 'SLIP_AGENT_BESIDE=%s\n' "$BESIDE" >>"$ETC/slip-agent.env"
+	touch "$ETC/dok-agent.env"
+	sed -i '/^DOK_AGENT_BESIDE=/d' "$ETC/dok-agent.env"
+	[ "$BESIDE" = none ] || printf 'DOK_AGENT_BESIDE=%s\n' "$BESIDE" >>"$ETC/dok-agent.env"
 }
 
 # ---- services ----
@@ -1371,17 +1376,17 @@ start_postgres() {
 	if docker container inspect "$PG_CONTAINER" >/dev/null 2>&1; then
 		docker start "$PG_CONTAINER" >/dev/null
 	else
-		step "Starting Postgres for slipd"
+		step "Starting Postgres for dokd"
 		docker run -d --name "$PG_CONTAINER" --restart unless-stopped \
 			--log-driver json-file --log-opt max-size=10m --log-opt max-file=3 --oom-score-adj -500 \
 			--env-file "$ETC/postgres.env" \
-			-v slipway-postgres:/var/lib/postgresql/data \
+			-v dokforge-postgres:/var/lib/postgresql/data \
 			-p "127.0.0.1:$PG_PORT:5432" \
 			"$PG_IMAGE" >/dev/null
 	fi
 	i=0
 	# Over TCP: during its first start Postgres listens only on its socket.
-	until docker exec "$PG_CONTAINER" pg_isready -q -h 127.0.0.1 -U slipway -d slipway >/dev/null 2>&1; do
+	until docker exec "$PG_CONTAINER" pg_isready -q -h 127.0.0.1 -U dokforge -d dokforge >/dev/null 2>&1; do
 		i=$((i + 1))
 		[ "$i" -lt 90 ] || die "Postgres did not start; see: docker logs $PG_CONTAINER"
 		sleep 1
@@ -1390,16 +1395,16 @@ start_postgres() {
 
 write_units() {
 	if [ "$MODE" = "control-plane" ]; then
-		cat >"$UNITS/slipd.service" <<EOF
+		cat >"$UNITS/dokd.service" <<EOF
 [Unit]
-Description=Slipway control plane (slipd)
+Description=DokForge control plane (dokd)
 Documentation=https://github.com/$REPO
 After=network-online.target docker.service
 Wants=network-online.target docker.service
 
 [Service]
-EnvironmentFile=$ETC/slipd.env
-ExecStart=$BIN/slipd
+EnvironmentFile=$ETC/dokd.env
+ExecStart=$BIN/dokd
 Restart=always
 RestartSec=3
 OOMScoreAdjust=-500
@@ -1409,16 +1414,16 @@ LimitNOFILE=65536
 WantedBy=multi-user.target
 EOF
 	fi
-	cat >"$UNITS/slip-agent.service" <<EOF
+	cat >"$UNITS/dok-agent.service" <<EOF
 [Unit]
-Description=Slipway node agent (slip-agent)
+Description=DokForge node agent (dok-agent)
 Documentation=https://github.com/$REPO
 After=network-online.target docker.service
 Wants=network-online.target docker.service
 
 [Service]
-EnvironmentFile=-$ETC/slip-agent.env
-ExecStart=$BIN/slip-agent run --data-dir $AGENT_DATA
+EnvironmentFile=-$ETC/dok-agent.env
+ExecStart=$BIN/dok-agent run --data-dir $AGENT_DATA
 Restart=always
 RestartSec=3
 OOMScoreAdjust=-500
@@ -1435,11 +1440,11 @@ start() {
 	systemctl restart "$1"
 }
 
-wait_slipd() {
+wait_dokd() {
 	i=0
 	until curl -fsS -o /dev/null http://127.0.0.1:7070/healthz 2>/dev/null; do
 		i=$((i + 1))
-		[ "$i" -lt 60 ] || die "slipd did not start; see: journalctl -u slipd"
+		[ "$i" -lt 60 ] || die "dokd did not start; see: journalctl -u dokd"
 		sleep 1
 	done
 }
@@ -1448,9 +1453,9 @@ join_local() {
 	[ ! -f "$AGENT_DATA/node.json" ] || return 0
 	step "Joining this server to the control plane"
 	# shellcheck disable=SC1091
-	token="$(set -a && . "$ETC/slipd.env" && set +a && "$BIN/slipd" admin join-token)" ||
-		die "could not make a join token; see: journalctl -u slipd"
-	"$BIN/slip-agent" join --server 127.0.0.1:7443 --token "$token" --data-dir "$AGENT_DATA" >/dev/null
+	token="$(set -a && . "$ETC/dokd.env" && set +a && "$BIN/dokd" admin join-token)" ||
+		die "could not make a join token; see: journalctl -u dokd"
+	"$BIN/dok-agent" join --server 127.0.0.1:7443 --token "$token" --data-dir "$AGENT_DATA" >/dev/null
 }
 
 open_firewall() {
@@ -1472,7 +1477,7 @@ open_firewall() {
 wait_dashboard() {
 	insecure=""
 	case "$DOMAIN" in *.localhost) insecure="-k" ;; esac
-	at="$(setting "$ETC/slip-agent.env" SLIP_AGENT_EDGE_ADDRESS)"
+	at="$(setting "$ETC/dok-agent.env" DOK_AGENT_EDGE_ADDRESS)"
 	at="${at%%,*}"
 	case "$at" in "") at="127.0.0.1" ;; *:*) at="[$at]" ;; esac
 	i=0
@@ -1480,11 +1485,11 @@ wait_dashboard() {
 	until curl -fsS $insecure -o /dev/null --resolve "$DOMAIN:443:$at" "https://$DOMAIN/healthz" 2>/dev/null; do
 		i=$((i + 1))
 		if [ "$i" -ge 120 ]; then
-			if [ -n "$(setting "$ETC/slip-agent.env" SLIP_AGENT_BESIDE)" ]; then
-				warn "https://$DOMAIN does not answer yet. Check that its DNS points at this server: the other platform's proxy gets its certificate. Then see: journalctl -u slip-agent"
+			if [ -n "$(setting "$ETC/dok-agent.env" DOK_AGENT_BESIDE)" ]; then
+				warn "https://$DOMAIN does not answer yet. Check that its DNS points at this server: the other platform's proxy gets its certificate. Then see: journalctl -u dok-agent"
 				return 0
 			fi
-			warn "https://$DOMAIN does not answer yet. Check that its DNS points at this server and ports 80 and 443 are open, then see: journalctl -u slip-agent"
+			warn "https://$DOMAIN does not answer yet. Check that its DNS points at this server and ports 80 and 443 are open, then see: journalctl -u dok-agent"
 			return 0
 		fi
 		sleep 1
@@ -1495,103 +1500,103 @@ wait_dashboard() {
 
 install_control_plane() {
 	upgrade=""
-	[ ! -f "$ETC/slipd.env" ] || upgrade=1
+	[ ! -f "$ETC/dokd.env" ] || upgrade=1
 	# Also after --remove, which keeps the settings: the ports may be taken now.
-	if [ -z "$upgrade" ] || [ ! -f "$UNITS/slipd.service" ]; then
+	if [ -z "$upgrade" ] || [ ! -f "$UNITS/dokd.service" ]; then
 		ports_free
 		agent_port_free
 		install_gate
 	fi
 	install_docker
-	fetch slipd slip-agent slip
-	if [ -n "$upgrade" ] && [ -x "$BIN/slipd" ]; then
-		new="$(version_of "$TMP/slipd-linux-$ARCH" | second)"
-		was="$(version_of "$BIN/slipd" | second)"
-		! older "$new" "$was" || die "$new is older than the slipd here, $was, and could not read its database. Nothing was changed. To go back to the version before the last upgrade: sudo slipd upgrade undo"
+	fetch dokd dok-agent dok
+	if [ -n "$upgrade" ] && [ -x "$BIN/dokd" ]; then
+		new="$(version_of "$TMP/dokd-linux-$ARCH" | second)"
+		was="$(version_of "$BIN/dokd" | second)"
+		! older "$new" "$was" || die "$new is older than the dokd here, $was, and could not read its database. Nothing was changed. To go back to the version before the last upgrade: sudo dokd upgrade undo"
 	fi
 	if [ -z "$upgrade" ]; then
 		pick_domain
 		write_settings
 	else
-		DOMAIN="$(setting "$ETC/slip-agent.env" SLIP_AGENT_DASHBOARD_DOMAIN)"
+		DOMAIN="$(setting "$ETC/dok-agent.env" DOK_AGENT_DASHBOARD_DOMAIN)"
 		say "Upgrading; keeping the settings in $ETC."
-		# Installs from before secrets were sealed: slipd makes the key here.
-		[ -z "$MESH_PORT_ASKED" ] || printf 'SLIPD_MESH_PORT=%s\n' "$MESH_PORT" >>"$ETC/slipd.env"
-		[ -n "$(setting "$ETC/slipd.env" SLIPD_MASTER_KEY_FILE)" ] ||
-			printf 'SLIPD_MASTER_KEY_FILE=%s\n' "$ETC/master.key" >>"$ETC/slipd.env"
+		# Installs from before secrets were sealed: dokd makes the key here.
+		[ -z "$MESH_PORT_ASKED" ] || printf 'DOKD_MESH_PORT=%s\n' "$MESH_PORT" >>"$ETC/dokd.env"
+		[ -n "$(setting "$ETC/dokd.env" DOKD_MASTER_KEY_FILE)" ] ||
+			printf 'DOKD_MASTER_KEY_FILE=%s\n' "$ETC/master.key" >>"$ETC/dokd.env"
 	fi
 	keep_address
 	keep_beside
 	start_postgres
 	if [ -n "$upgrade" ] && hand_over; then
-		put slip
+		put dok
 	else
-		put slipd slip-agent slip
+		put dokd dok-agent dok
 	fi
 	write_units
 	if [ -n "$RESTORE" ]; then
 		step "Restoring the control plane from its backup"
 		# shellcheck disable=SC1091
-		(set -a && . "$ETC/slipd.env" && set +a && "$BIN/slipd" restore) ||
-			die "the restore did not finish. Fix what it says, run: sudo slipd restore, then run this installer again without --restore"
+		(set -a && . "$ETC/dokd.env" && set +a && "$BIN/dokd" restore) ||
+			die "the restore did not finish. Fix what it says, run: sudo dokd restore, then run this installer again without --restore"
 	fi
-	step "Starting slipd"
-	start slipd
-	wait_slipd
+	step "Starting dokd"
+	start dokd
+	wait_dokd
 	keep_release
 	join_local
-	start slip-agent
+	start dok-agent
 	open_firewall 80/tcp 443/tcp 443/udp 7443/tcp "$MESH_PORT/udp"
 	step "Waiting for https://$DOMAIN (the first certificate can take a minute)"
 	wait_dashboard
 
-	step "Slipway is running"
+	step "DokForge is running"
 	say "Dashboard:  https://$DOMAIN"
 	case "$BESIDE" in
 	dokploy | coolify) say "Move apps:  open Move in there, and choose $(title "$BESIDE") on this server." ;;
 	esac
-	if [ -s "$SLIPD_DATA/setup-code" ]; then
-		say "Setup code: $(cat "$SLIPD_DATA/setup-code")"
+	if [ -s "$DOKD_DATA/setup-code" ]; then
+		say "Setup code: $(cat "$DOKD_DATA/setup-code")"
 		say ""
 		say "Open the dashboard and enter the setup code to make the owner account."
 	fi
-	if [ -s "$SLIPD_DATA/restore-notes.txt" ]; then
-		cat "$SLIPD_DATA/restore-notes.txt"
-		rm -f "$SLIPD_DATA/restore-notes.txt"
+	if [ -s "$DOKD_DATA/restore-notes.txt" ]; then
+		cat "$DOKD_DATA/restore-notes.txt"
+		rm -f "$DOKD_DATA/restore-notes.txt"
 	else
-		say "Turn on Settings → Backups → Backup of Slipway itself: if this server is lost, install.sh --restore rebuilds it from the backup."
+		say "Turn on Settings → Backups → Backup of DokForge itself: if this server is lost, install.sh --restore rebuilds it from the backup."
 		say "Until then, keep a copy of $ETC/master.key: the secrets in the database cannot be read without it."
 	fi
-	say "From your computer:  slip --server https://$DOMAIN login"
-	say "Add a server:        slip token create, then run what it prints there."
+	say "From your computer:  dok --server https://$DOMAIN login"
+	say "Add a server:        dok token create, then run what it prints there."
 }
 
 install_node() {
-	if [ ! -f "$AGENT_DATA/node.json" ] || [ ! -f "$UNITS/slip-agent.service" ]; then
+	if [ ! -f "$AGENT_DATA/node.json" ] || [ ! -f "$UNITS/dok-agent.service" ]; then
 		ports_free
 		install_gate
 	fi
 	install_docker
-	fetch slip-agent
-	put slip-agent
+	fetch dok-agent
+	put dok-agent
 	keep_address
 	keep_beside
 	write_units
-	# One that was removed from Slipway joins anew; any other goes on as it is.
+	# One that was removed from DokForge joins anew; any other goes on as it is.
 	# Older releases do not know how.
 	again=""
-	! "$BIN/slip-agent" join -h 2>&1 | grep -q take-over || again=--take-over
+	! "$BIN/dok-agent" join -h 2>&1 | grep -q take-over || again=--take-over
 	if [ -n "$again" ] || [ ! -f "$AGENT_DATA/node.json" ]; then
 		step "Joining $SERVER"
 		# shellcheck disable=SC2086 # empty is no argument
-		"$BIN/slip-agent" join $again --server "$SERVER" --token "$TOKEN" --data-dir "$AGENT_DATA"
+		"$BIN/dok-agent" join $again --server "$SERVER" --token "$TOKEN" --data-dir "$AGENT_DATA"
 	else
-		say "Already joined; upgrading slip-agent."
+		say "Already joined; upgrading dok-agent."
 	fi
-	start slip-agent
+	start dok-agent
 	open_firewall 80/tcp 443/tcp 443/udp "$MESH_PORT/udp"
 	step "This server is part of the cluster"
-	say "It shows on the dashboard's Servers page, or with: slip nodes"
+	say "It shows on the dashboard's Servers page, or with: dok nodes"
 }
 
 if [ -n "$REMOVE" ]; then

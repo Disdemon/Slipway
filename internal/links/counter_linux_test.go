@@ -11,8 +11,8 @@ import (
 // TestCounterInTheKernel counts connections over the loopback interface,
 // where every address of 127.0.0.0/8 works. It needs root.
 func TestCounterInTheKernel(t *testing.T) {
-	if os.Getenv("SLIPWAY_ROOT_TESTS") != "1" {
-		t.Skip("set SLIPWAY_ROOT_TESTS=1, as root, to run")
+	if os.Getenv("DOKFORGE_ROOT_TESTS") != "1" {
+		t.Skip("set DOKFORGE_ROOT_TESTS=1, as root, to run")
 	}
 	c, err := NewCounter(netip.MustParsePrefix("127.66.0.0/16"))
 	if err != nil {

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // Kinds of inbox items.
@@ -58,7 +58,7 @@ type Inbox struct {
 }
 
 // Inbox returns a member's inbox: the alerts of what they can reach, the
-// fixes they may approve, and for admins a newer Slipway.
+// fixes they may approve, and for admins a newer DokForge.
 func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) {
 	read, err := cp.store.InboxRead(ctx, u.ID)
 	if err != nil {
@@ -69,29 +69,25 @@ func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) 
 		it.Read = isRead || read.Items[it.ID]
 		items = append(items, it)
 	}
-	alerts, err := cp.store.ListAlerts(ctx, false, 500)
+	alerts, err := cp.store.ListAlerts(ctx, false, u.OnlyProjects(), 500)
 	if err != nil {
 		return Inbox{}, err
 	}
 	for _, a := range alerts {
-		// One about a server has no project, and is for everyone.
-		if a.Project != "" && !u.CanReach(a.Project) {
-			continue
-		}
 		add(InboxItem{ID: "alert:" + strconv.FormatInt(a.ID, 10), Kind: InboxAlert, Rule: a.Rule, Subject: a.Subject, Project: a.Project,
 			Environment: a.Environment, Service: a.Service, Message: a.Message, Open: a.Firing, At: a.StartedAt, EndedAt: a.ResolvedAt},
 			!a.StartedAt.After(read.To))
 	}
 	if state.RoleRank(u.Role) >= state.RoleRank(state.RoleDeveloper) {
-		plans, err := cp.store.ListPlans(ctx, state.PlanFilter{Limit: 100, Statuses: []state.PlanStatus{state.PlanProposed, state.PlanRunning,
+		plans, err := cp.store.ListPlans(ctx, state.PlanFilter{Limit: 100, Projects: u.OnlyProjects(), Statuses: []state.PlanStatus{state.PlanProposed, state.PlanRunning,
 			state.PlanSucceeded, state.PlanFailed, state.PlanDenied, state.PlanUndoing, state.PlanUndone}})
 		if err != nil {
 			return Inbox{}, err
 		}
 		for _, p := range plans {
 			// One a policy approved never waited for anyone. It is news only
-			// if Slipway started it, about an alert.
-			if !u.CanReach(p.Project) || p.Auto && p.AlertID == 0 {
+			// if DokForge started it, about an alert.
+			if p.Auto && p.AlertID == 0 {
 				continue
 			}
 			add(InboxItem{ID: "plan:" + strconv.FormatInt(p.ID, 10), Kind: InboxApproval, Subject: state.Service{Project: p.Project, Environment: p.Environment, Name: p.Service}.Label(),
@@ -105,9 +101,9 @@ func (cp *ControlPlane) Inbox(ctx context.Context, u state.User) (Inbox, error) 
 			return Inbox{}, err
 		}
 		if up.Available {
-			// Slipway hears of a release some time after it came out, so the
+			// DokForge hears of a release some time after it came out, so the
 			// time everything was read says nothing about it.
-			msg := fmt.Sprintf("Slipway %s is out. This is %s.", up.Latest.Version, up.Version)
+			msg := fmt.Sprintf("DokForge %s is out. This is %s.", up.Latest.Version, up.Version)
 			if up.Latest.Security {
 				msg += " It fixes a security problem."
 			}

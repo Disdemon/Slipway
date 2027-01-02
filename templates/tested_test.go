@@ -23,7 +23,7 @@ func wikiAt(tag string) string {
 }
 
 func wikiFS(meta, tag string) fstest.MapFS {
-	return fstest.MapFS{"wiki/template.toml": {Data: []byte(meta)}, "wiki/slipway.toml": {Data: []byte(wikiAt(tag))}}
+	return fstest.MapFS{"wiki/template.toml": {Data: []byte(meta)}, "wiki/dokforge.toml": {Data: []byte(wikiAt(tag))}}
 }
 
 // images lists what a list of templates runs, by name.
@@ -53,7 +53,7 @@ func TestNewest(t *testing.T) {
 	}{
 		{"an update since the release", []Template{at("1.0")}, v2},
 		{"the same", []Template{at("2.0")}, v2},
-		{"Slipway was upgraded and the fetched one is older", []Template{at("3.0")}, v3},
+		{"DokForge was upgraded and the fetched one is older", []Template{at("3.0")}, v3},
 		{"an app this release does not have", nil, v2},
 	} {
 		got := Newest(tc.builtin, []Template{published})
@@ -112,8 +112,8 @@ func TestPublishTested(t *testing.T) {
 	}
 }
 
-// A template that needs a newer Slipway waits for the upgrade: one that says
-// so, and one with a setting this Slipway does not know.
+// A template that needs a newer DokForge waits for the upgrade: one that says
+// so, and one with a setting this DokForge does not know.
 func TestLoadTestedNeedsNewer(t *testing.T) {
 	for _, tc := range []struct {
 		needs, version string
@@ -135,7 +135,7 @@ func TestLoadTestedNeedsNewer(t *testing.T) {
 		t.Error("needs = 0.6 is taken")
 	}
 	fsys := wikiFS(wikiMeta, "1.0")
-	fsys["wiki/slipway.toml"].Data = append(fsys["wiki/slipway.toml"].Data, "tomorrow = true\n"...)
+	fsys["wiki/dokforge.toml"].Data = append(fsys["wiki/dokforge.toml"].Data, "tomorrow = true\n"...)
 	index, err := BuildIndex(fsys, "Tested", "")
 	if err != nil {
 		t.Fatal(err)

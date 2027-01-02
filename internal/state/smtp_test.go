@@ -27,8 +27,8 @@ func TestSMTPSettings(t *testing.T) {
 	}
 
 	m, err := s.SaveSMTPSettings(ctx, SMTPSettings{Host: " smtp.example.com ", Username: "apikey", Password: "s3cret",
-		From: "Slipway <alerts@example.com>"}, t0)
-	if err != nil || m.Port != 587 || m.Security != SMTPStartTLS || m.From != `"Slipway" <alerts@example.com>` || m.Host != "smtp.example.com" {
+		From: "DokForge <alerts@example.com>"}, t0)
+	if err != nil || m.Port != 587 || m.Security != SMTPStartTLS || m.From != `"DokForge" <alerts@example.com>` || m.Host != "smtp.example.com" {
 		t.Fatalf("saved %+v %v", m, err)
 	}
 	// An empty password keeps the stored one for the same user, not for

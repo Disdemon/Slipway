@@ -5,7 +5,7 @@ website = "https://www.grovs.io"
 tags = ["analytics", "developer-tools"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 show = ["grovs-web.BOOTSTRAP_ADMIN_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://dashboard.{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://dashboard.{{domain}} once it is running."
 
 [generate]
   [generate.grovs-clickhouse]

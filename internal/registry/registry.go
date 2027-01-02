@@ -24,29 +24,30 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/fileutil"
-	"github.com/Disdemon/Slipway/internal/mesh"
-	"github.com/Disdemon/Slipway/internal/pki"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/fileutil"
+	"github.com/Disdemon/DokForge/internal/mesh"
+	"github.com/Disdemon/DokForge/internal/pki"
 )
 
 const (
-	// Image is the registry Slipway runs, pinned.
+	// Image is the registry DokForge runs, pinned.
 	Image = "registry:3.1.5"
 	// ContainerName and Volume hold a builder's registry and its images.
 	// PushContainerName is the side the builder writes to.
-	ContainerName     = "slipway-registry"
-	PushContainerName = "slipway-registry-push"
-	Volume            = "slipway-registry"
+	ContainerName     = "dokforge-registry"
+	PushContainerName = "dokforge-registry-push"
+	Volume            = "dokforge-registry"
 	// LabelRegistry marks the registry container, with the node ID.
-	LabelRegistry = "slipway.registry"
+	LabelRegistry = "dokforge.registry"
 	// labelSide tells the two containers apart.
-	labelSide     = "slipway.registry-side"
-	labelManaged  = "slipway.managed"
-	labelSpecHash = "slipway.spec-hash"
+	labelSide     = "dokforge.registry-side"
+	labelManaged  = "dokforge.managed"
+	labelSpecHash = "dokforge.spec-hash"
 	// Keep is how many images per service a registry keeps, newest builds
 	// first, besides the images services use.
 	Keep = 10
@@ -54,8 +55,8 @@ const (
 	renewBefore = 30 * 24 * time.Hour
 	// gcEvery is how often unused images are deleted, at most.
 	gcEvery = time.Hour
-	// marker marks the folders in certs.d that Slipway wrote.
-	marker = ".slipway"
+	// marker marks the folders in certs.d that DokForge wrote.
+	marker = ".dokforge"
 )
 
 // Docker is what the registry needs of Docker. *docker.Client implements
@@ -94,7 +95,9 @@ type Registry struct {
 	mu      sync.Mutex
 	address string // host:port to push to while the registry serves
 	lastGC  time.Time
-	pushing sync.Mutex // held by a push, and by the clean-up
+	busy    chan struct{} // see turn
+	pushes  atomic.Int32  // builds that wait for the clean-up
+	unfreed bool          // images are deleted whose space is not freed; the clean-up's own
 }
 
 // Address is the host:port this node's builds push to while its registry
@@ -139,16 +142,8 @@ func (r *Registry) Reconcile(ctx context.Context) error {
 		return errors.Join(errs...)
 	}
 	r.setAddress(own)
-	if len(ds.GetBuilds()) == 0 && r.now().Sub(r.lastGC) >= gcEvery && r.pushing.TryLock() {
-		// Tried again in an hour, failed or not.
-		r.lastGC = r.now()
-		collectCtx, cancel := context.WithTimeout(ctx, collectTimeout)
-		err := r.collect(collectCtx, own, ds.GetBuilder().GetKeepImages())
-		cancel()
-		r.pushing.Unlock()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("registry retention: %w", err))
-		}
+	if len(ds.GetBuilds()) == 0 {
+		r.cleanUp(ctx, own, ds.GetBuilder())
 	}
 	return errors.Join(errs...)
 }
@@ -188,7 +183,7 @@ func sources(ds *agentv1.DesiredState, own string, ready bool) []string {
 }
 
 // trust writes, for each registry, the cluster CA and the node's client
-// certificate where Docker looks for them, and removes what Slipway wrote
+// certificate where Docker looks for them, and removes what DokForge wrote
 // for registries no longer used.
 func (r *Registry) trust(addresses []string) error {
 	var ca, cert, key []byte

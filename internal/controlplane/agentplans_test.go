@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/ai"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/ai"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // Agents (over MCP) propose plans directly; the policies decide as for the
@@ -130,5 +132,48 @@ func TestAgentPlans(t *testing.T) {
 	}
 	if _, err := cp.ProposePlan(ctx, "shop", ProposeRequest{Steps: []ai.Step{{Tool: ai.ToolSettings, Service: "web"}}}); err == nil {
 		t.Fatal("a plan changed settings")
+	}
+}
+
+// An agent that proposes many changes at once gets no more of them past a
+// person than one that takes its time.
+func TestAgentPlansAtOnce(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	cp := newControlPlane(t, func() time.Time { return now })
+	cp.planPollEvery = 10 * time.Millisecond
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.CreateEnvironment(ctx, "shop", "staging", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.PutService(ctx, "shop", "staging", workload.Spec{Name: "web", Image: "web:1"}, state.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	go finishDeploys(ctx, cp, "shop", "staging", state.DeploySucceeded)
+	var wg sync.WaitGroup
+	var waiting atomic.Int32
+	begin := make(chan struct{})
+	for range 3 * AutoPlansPerHour {
+		wg.Go(func() {
+			<-begin
+			p, err := cp.ProposePlan(ctx, "shop", ProposeRequest{Environment: "staging", By: "dev@example.test",
+				Steps: []ai.Step{{Tool: ai.ToolRestart, Service: "web"}}})
+			if err != nil {
+				t.Error(err)
+			}
+			if p.Status == state.PlanProposed && strings.Contains(p.Message, "waits for a person") {
+				waiting.Add(1)
+			}
+		})
+	}
+	close(begin)
+	wg.Wait()
+	cp.statusWG.Wait()
+	n, err := cp.store.CountAutoPlans(ctx, "shop", "staging", now.Add(-time.Hour))
+	if err != nil || n != AutoPlansPerHour || waiting.Load() != 2*AutoPlansPerHour {
+		t.Errorf("%d ran on their own and %d wait, %v; want %d and %d", n, waiting.Load(), err, AutoPlansPerHour, 2*AutoPlansPerHour)
 	}
 }

@@ -219,7 +219,7 @@ func named(ip string) http.Header { return http.Header{"Cf-Connecting-Ip": {ip}}
 func TestWhoAVisitorIsBehindCloudflare(t *testing.T) {
 	main := servers(t, Options{},
 		Route{Domain: "proxied.example.com", Upstream: "a:80", Proxied: true, Paths: []Path{{Path: "/api", To: Route{Upstream: "b:80"}}}},
-		Route{Domain: "direct.example.com", Upstream: "a:80"})["slipway"].(map[string]any)
+		Route{Domain: "direct.example.com", Upstream: "a:80"})["dokforge"].(map[string]any)
 	for name, tc := range map[string]struct {
 		v    visit
 		want string
@@ -256,17 +256,17 @@ func TestAnAllowlistIsNotOpenedByAHeader(t *testing.T) {
 		v      visit
 		in     bool
 	}{
-		"the friend, directly":              {"slipway", visit{from: friend, host: "a.example.com"}, true},
-		"a Worker that says it is them":     {"slipway", visit{from: cloudflare, host: "a.example.com", header: named(friend)}, false},
-		"a visitor that says so":            {"slipway", visit{from: visitor, host: "a.example.com", header: named(friend)}, false},
-		"a gateway that says so":            {"slipway", visit{from: "172.18.0.1", host: "a.example.com", header: named(friend)}, false},
+		"the friend, directly":              {"dokforge", visit{from: friend, host: "a.example.com"}, true},
+		"a Worker that says it is them":     {"dokforge", visit{from: cloudflare, host: "a.example.com", header: named(friend)}, false},
+		"a visitor that says so":            {"dokforge", visit{from: visitor, host: "a.example.com", header: named(friend)}, false},
+		"a gateway that says so":            {"dokforge", visit{from: "172.18.0.1", host: "a.example.com", header: named(friend)}, false},
 		"the friend, through the tunnel":    {tunnelServer, visit{from: "172.30.0.3", host: "a.example.com", header: named(friend)}, true},
 		"another, through the tunnel":       {tunnelServer, visit{from: "172.30.0.3", host: "a.example.com", header: named(visitor)}, false},
 		"nobody named, through the tunnel":  {tunnelServer, visit{from: "172.30.0.3", host: "a.example.com"}, false},
 		"an app on the server, on its port": {tunnelServer, visit{from: "172.18.0.9", host: "a.example.com", header: named(friend)}, false},
 		"a path, through the tunnel":        {tunnelServer, visit{from: "172.30.0.3", host: "b.example.com", path: "/api", header: named(friend)}, true},
 		"a path, another":                   {tunnelServer, visit{from: "172.30.0.3", host: "b.example.com", path: "/api", header: named(visitor)}, false},
-		"a path, a Worker":                  {"slipway", visit{from: cloudflare, host: "b.example.com", path: "/api", header: named(friend)}, false},
+		"a path, a Worker":                  {"dokforge", visit{from: cloudflare, host: "b.example.com", path: "/api", header: named(friend)}, false},
 	} {
 		if got := serve(t, all[tc.server].(map[string]any), tc.v); (got.status == 200) != tc.in {
 			t.Errorf("%s: status %d", name, got.status)
@@ -283,10 +283,10 @@ func TestAnAllowlistIsNotOpenedByAHeader(t *testing.T) {
 func TestTheTunnelsPort(t *testing.T) {
 	routes := []Route{
 		{Domain: "a.example.com", Upstream: "a:80", Protected: true, Users: []User{{Name: "ada", Hash: "h"}}},
-		{Domain: "slip.example.com", Upstream: "unix//run/slipd/api.sock", NoAccessLog: true},
+		{Domain: "dok.example.com", Upstream: "unix//run/dokd/api.sock", NoAccessLog: true},
 		{Domain: "a.localhost", Upstream: "a:80"},
 	}
-	opts := Options{Tunnel: []string{"172.30.0.0/16"}, NoCertificates: []string{"A.example.com"}, AccessLog: "/run/slipway/access.log", ACMEEmail: "ops@example.com"}
+	opts := Options{Tunnel: []string{"172.30.0.0/16"}, NoCertificates: []string{"A.example.com"}, AccessLog: "/run/dokforge/access.log", ACMEEmail: "ops@example.com"}
 	raw, err := Config(routes, opts)
 	if err != nil {
 		t.Fatal(err)
@@ -296,7 +296,7 @@ func TestTheTunnelsPort(t *testing.T) {
 	if asJSON(t, s["listen"]) != `[":8088"]` || asJSON(t, s["automatic_https"]) != `{"disable":true}` {
 		t.Errorf("server = %s", asJSON(t, s))
 	}
-	if got := asJSON(t, path(t, s, "logs", "logger_names")); got != `{"a.example.com":["slipway"],"a.localhost":["slipway"]}` {
+	if got := asJSON(t, path(t, s, "logs", "logger_names")); got != `{"a.example.com":["dokforge"],"a.localhost":["dokforge"]}` {
 		t.Errorf("logged = %s", got)
 	}
 	through := func(host string, h http.Header) answer {
@@ -307,8 +307,8 @@ func TestTheTunnelsPort(t *testing.T) {
 	if got := through("a.example.com", h); got.upstream != "a:80" || got.told.Get("X-Forwarded-For") != visitor || got.told.Get("X-Forwarded-Proto") != "https" {
 		t.Errorf("a visitor: %+v", got)
 	}
-	// slipd counts sign-ins by the same address.
-	if got := through("slip.example.com", h); got.told.Get("X-Forwarded-For") != visitor {
+	// dokd counts sign-ins by the same address.
+	if got := through("dok.example.com", h); got.told.Get("X-Forwarded-For") != visitor {
 		t.Errorf("the dashboard: %+v", got)
 	}
 	h.Set("X-Forwarded-Proto", "http")
@@ -321,10 +321,10 @@ func TestTheTunnelsPort(t *testing.T) {
 		}
 	}
 	// The domain only the tunnel serves gets no certificate; the other does.
-	if got := asJSON(t, path(t, conf, "apps", "http", "servers", "slipway", "automatic_https")); got != `{"skip_certificates":["a.example.com"]}` {
+	if got := asJSON(t, path(t, conf, "apps", "http", "servers", "dokforge", "automatic_https")); got != `{"skip_certificates":["a.example.com"]}` {
 		t.Errorf("automatic_https = %s", got)
 	}
-	if got := asJSON(t, path(t, conf, "apps", "tls", "automation", "policies", 0, "subjects")); got != `["slip.example.com"]` {
+	if got := asJSON(t, path(t, conf, "apps", "tls", "automation", "policies", 0, "subjects")); got != `["dok.example.com"]` {
 		t.Errorf("certificates for %s", got)
 	}
 	// Without a tunnel there is no such port.
@@ -336,7 +336,7 @@ func TestTheTunnelsPort(t *testing.T) {
 
 func TestADomainCloudflareStoresNothingOf(t *testing.T) {
 	s := servers(t, Options{}, Route{Domain: "a.example.com", Upstream: "a:80", NoCache: true, Paths: []Path{{Path: "/api", To: Route{Upstream: "b:80"}}}},
-		Route{Domain: "b.example.com", Upstream: "a:80"})["slipway"].(map[string]any)
+		Route{Domain: "b.example.com", Upstream: "a:80"})["dokforge"].(map[string]any)
 	for host, want := range map[string]bool{"a.example.com": true, "b.example.com": false} {
 		for _, p := range []string{"/", "/api"} {
 			if got := serve(t, s, visit{from: visitor, host: host, path: p}); got.noCache != want {
@@ -350,6 +350,14 @@ func TestCloudflareRangesAreRanges(t *testing.T) {
 	for _, r := range CloudflareRanges {
 		if p, err := netip.ParsePrefix(r); err != nil || p.Masked() != p {
 			t.Errorf("%s: %v", r, err)
+		}
+	}
+}
+
+func TestFromCloudflare(t *testing.T) {
+	for a, want := range map[string]bool{"104.16.0.1": true, "::ffff:104.16.0.1": true, "2606:4700::1": true, "203.0.113.1": false, "2001:db8::1": false} {
+		if got := FromCloudflare(netip.MustParseAddr(a)); got != want {
+			t.Errorf("%s: %v", a, got)
 		}
 	}
 }

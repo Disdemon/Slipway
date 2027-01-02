@@ -83,8 +83,8 @@ export function DuplicateHost() {
   const [s, setS] = useState<Service | null>(null)
   useEffect(() => {
     const on = (e: Event) => setS((e as CustomEvent<Service>).detail)
-    window.addEventListener('slipway:duplicate', on)
-    return () => window.removeEventListener('slipway:duplicate', on)
+    window.addEventListener('dokforge:duplicate', on)
+    return () => window.removeEventListener('dokforge:duplicate', on)
   }, [])
   return s && <Duplicate s={s} onClose={() => setS(null)} />
 }

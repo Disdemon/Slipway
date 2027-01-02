@@ -1,4 +1,4 @@
-// Package version holds build information for every Slipway binary.
+// Package version holds build information for every DokForge binary.
 // Release builds set these values with -ldflags "-X ...".
 package version
 

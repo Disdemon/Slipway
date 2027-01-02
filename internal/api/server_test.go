@@ -14,15 +14,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/cpbackup"
-	"github.com/Disdemon/Slipway/internal/dbdata"
-	"github.com/Disdemon/Slipway/internal/files"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/upgrade"
-	"github.com/Disdemon/Slipway/internal/uptime"
-	"github.com/Disdemon/Slipway/internal/version"
-	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/cpbackup"
+	"github.com/Disdemon/DokForge/internal/dbdata"
+	"github.com/Disdemon/DokForge/internal/files"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/upgrade"
+	"github.com/Disdemon/DokForge/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/version"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 type fakeControlPlane struct {
@@ -30,6 +30,8 @@ type fakeControlPlane struct {
 	stackContent string
 	noHooks      bool
 	hooking      sync.Mutex // deliveries come at the same time
+	// statusDomains are the status pages' domains, in place of the usual one.
+	statusDomains func(context.Context) ([]string, error)
 
 	failovers    [][]string
 	cared        []string
@@ -53,6 +55,7 @@ type fakeControlPlane struct {
 
 	deletedServices int
 	prov            provisioningFake
+	address         addressFake
 	planFilter      state.PlanFilter
 	proposed        controlplane.ProposeRequest
 	proposedWith    string
@@ -71,6 +74,8 @@ type fakeControlPlane struct {
 	cronDeleted   string
 	scaledTo      int
 	watched       []string
+	source        state.GitSource
+	sourceToken   *string
 	ciWait        *bool
 	ciTimeout     time.Duration
 	canceledBuild int
@@ -123,6 +128,7 @@ type fakeControlPlane struct {
 	logQuery       controlplane.LogQuery
 	metricsOf      string
 	firingOnly     bool
+	alertsOf       []string
 	ruleSet        string
 	channelAdded   controlplane.ChannelRequest
 	channelRules   []string
@@ -267,7 +273,7 @@ func (f *fakeControlPlane) CreateJoinToken(_ context.Context, ttl time.Duration,
 	if uses > controlplane.MaxTokenUses {
 		return controlplane.IssuedToken{}, controlplane.ErrInvalidArgument
 	}
-	return controlplane.IssuedToken{Token: "sj1.x", Uses: uses, JoinCommand: "slip-agent join"}, nil
+	return controlplane.IssuedToken{Token: "sj1.x", Uses: uses, JoinCommand: "dok-agent join"}, nil
 }
 
 func (f *fakeControlPlane) ListNodes(context.Context) ([]controlplane.NodeStatus, error) {
@@ -605,7 +611,7 @@ func (f *fakeControlPlane) ControlPlaneBackup(context.Context) (controlplane.Con
 
 func (f *fakeControlPlane) EnableControlPlaneBackup(_ context.Context, by string) (string, error) {
 	f.cpBackupOn, f.upgradedBy = true, by
-	return "SWRK1-TEST", nil
+	return "DFRK1-TEST", nil
 }
 
 func (f *fakeControlPlane) DisableControlPlaneBackup(context.Context) error {

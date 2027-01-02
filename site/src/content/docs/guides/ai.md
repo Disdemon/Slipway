@@ -4,15 +4,15 @@ description: Ask Claude in the search box, find out why a deploy failed, approve
 sidebar: { order: 16 }
 ---
 
-Slipway can ask Claude why something failed, using your own Anthropic API key. It can also propose a fix, answer questions in the search box, and AI agents can deploy and inspect through an MCP server. In the Control Center, a service has a **Logs** tab, a failed deploy has a **Diagnose** button, and the sidebar has an **Approvals** inbox.
+DokForge can ask Claude why something failed, using your own Anthropic API key. It can also propose a fix, answer questions in the search box, and AI agents can deploy and inspect through an MCP server. In the Control Center, a service has a **Logs** tab, a failed deploy has a **Diagnose** button, and the sidebar has an **Approvals** inbox.
 
 ## Set it up
 
 ```sh
-echo $ANTHROPIC_API_KEY | slip ai set          # once; or Settings → AI
-slip ai set --model <model> --keep-key         # change the model, keep the key
-slip ai                                        # show the provider
-slip ai rm                                     # forget it and its key
+echo $ANTHROPIC_API_KEY | dok ai set          # once; or Settings → AI
+dok ai set --model <model> --keep-key         # change the model, keep the key
+dok ai                                        # show the provider
+dok ai rm                                     # forget it and its key
 ```
 
 The key is read from standard input and never shown again.
@@ -43,10 +43,10 @@ Developers and above can ask. It sees and changes only what the person who asks 
 ## Diagnose
 
 ```sh
-slip diagnose --project shop web               # why did the last deploy or build fail?
-slip diagnose --project shop --deploy 12 web   # a specific deploy; --build N for a build
-slip diagnose --project shop --now web         # the service as it is
-slip diagnose --show 3 --prompt web            # an earlier diagnosis, and what was sent
+dok diagnose --project shop web               # why did the last deploy or build fail?
+dok diagnose --project shop --deploy 12 web   # a specific deploy; --build N for a build
+dok diagnose --project shop --now web         # the service as it is
+dok diagnose --show 3 --prompt web            # an earlier diagnosis, and what was sent
 ```
 
 ### What it reads
@@ -68,7 +68,7 @@ Redaction can miss a secret that looks like none of those. So each diagnosis kee
 
 ## Proposed fixes
 
-After a diagnosis, Slipway asks the model for the smallest plan that fixes the problem: **at most five steps**, each one undoable.
+After a diagnosis, DokForge asks the model for the smallest plan that fixes the problem: **at most five steps**, each one undoable.
 
 | Step | Undone by |
 |---|---|
@@ -78,7 +78,7 @@ After a diagnosis, Slipway asks the model for the smallest plan that fixes the p
 | set a plain variable | setting the old value, or removing it |
 | remove a plain variable | setting the old value |
 
-These steps never delete anything, open a shell, or touch secrets or `SLIPWAY_` variables. Steps that fail a check, such as scaling a database, are dropped and the plan says why. A plan proposed but not approved expires after 24 hours.
+These steps never delete anything, open a shell, or touch secrets or `DOKFORGE_` variables. Steps that fail a check, such as scaling a database, are dropped and the plan says why. A plan proposed but not approved expires after 24 hours.
 
 ### Fixes of your code
 
@@ -87,26 +87,26 @@ Some failures have their cause in the app's code. When a service is built from a
 1. Claude reads the newest commit of the branch the service deploys, and changes a copy of it. You see what it is looking at, can stop it, and find the files it read listed with the change. It takes up to 12 minutes.
 2. The change waits like any other fix, under the diagnosis and under **Approvals**. Read it there, line by line.
 3. **Open pull request** pushes it to a branch of its own and opens a pull request (a merge request on GitLab). Tests you run on pull requests run there as for any other.
-4. You merge it, or not. Slipway deploys it when you do, if the service deploys on push.
+4. You merge it, or not. DokForge deploys it when you do, if the service deploys on push.
 
 ```sh
-slip ai fix --project shop worker      # from the newest diagnosis; shows the change
-slip ai approve --project shop 13      # opens the pull request
-slip ai undo --project shop 13         # closes it, and deletes its branch
+dok ai fix --project shop worker      # from the newest diagnosis; shows the change
+dok ai approve --project shop 13      # opens the pull request
+dok ai undo --project shop 13         # closes it, and deletes its branch
 ```
 
-**Slipway does not run or test the code** the AI wrote. The only checks are on which files change: at most 10, no CI files, no lock files, no files that hold secrets such as `.env`, and nothing outside the repository.
+**DokForge does not run or test the code** the AI wrote. The only checks are on which files change: at most 10, no CI files, no lock files, no files that hold secrets such as `.env`, and nothing outside the repository.
 
 - Nobody but a person can approve it, in any environment and whatever the [policies](#policies) allow. A policy with `--mode off --tools open_pull_request` turns it off.
 - Developers and above can ask for a fix. An unapproved one expires after 24 hours.
 - The files Claude opens are sent to Anthropic, with secrets taken out as [described above](#what-is-redacted). A fix uses more of your API credit than a diagnosis, as it reads many files.
 - The pull request names no member and does not link to your dashboard, as the repository may be public. Its description is Claude's, so read that before you approve too.
 
-**Slipway needs to be allowed to push.** The dashboard says so when something is missing:
+**DokForge needs to be allowed to push.** The dashboard says so when something is missing:
 
 | Connection | What it needs |
 |---|---|
-| GitHub App | the repository permission **Contents: Read and write**. Tick **Let Slipway open pull requests** when you create the app. For one you have, change it on GitHub, then accept the change where the app is installed |
+| GitHub App | the repository permission **Contents: Read and write**. Tick **Let DokForge open pull requests** when you create the app. For one you have, change it on GitHub, then accept the change where the app is installed |
 | GitHub, a service's own token | write access to contents and pull requests |
 | GitLab | a token with the `api` scope, of someone who may push |
 | Gitea, Forgejo | a token that can write to repositories |
@@ -119,11 +119,11 @@ slip ai undo --project shop 13         # closes it, and deletes its branch
 - At most 6 plans may run without approval per environment per hour.
 
 ```sh
-slip ai plans                       # waiting for approval; --all for recent ones
-slip ai show --project shop 12      # the steps, what policies decided, how it went
-slip ai approve --project shop 12   # let the AI take the steps, as you
-slip ai deny --project shop 12
-slip ai undo --project shop 12      # put back what the plan changed
+dok ai plans                       # waiting for approval; --all for recent ones
+dok ai show --project shop 12      # the steps, what policies decided, how it went
+dok ai approve --project shop 12   # let the AI take the steps, as you
+dok ai deny --project shop 12
+dok ai undo --project shop 12      # put back what the plan changed
 ```
 
 Developers and above can approve, deny and undo on their projects. Every step is written to the audit log as the AI's (`ai:<who approved>` or `ai:policy #N`), checked against the deploy it made, and can be undone.
@@ -133,21 +133,21 @@ Developers and above can approve, deny and undo on their projects. Every step is
 Admins decide what the AI may do without approval:
 
 ```sh
-slip ai policies add --environment production --tools restart_service \
+dok ai policies add --environment production --tools restart_service \
   --mode auto --days mon-fri --from 09:00 --to 18:00 --time-zone Europe/Berlin
-slip ai policies                    # list them
-slip ai policies rm 3
+dok ai policies                    # list them
+dok ai policies rm 3
 ```
 
 `--mode` is `auto`, `approve` or `off`. A policy can be narrowed to a project, an environment, some tools, days and a time window. When several match, the most specific wins, and of equal ones, the strictest. Policies are checked again when a plan is approved and when it starts.
 
 ### Investigations on alerts
 
-When an alert about a service fires and an AI provider is set, Slipway starts a diagnosis at once. The alert says the AI is investigating and links to it. At most 10 investigations start per hour.
+When an alert about a service fires and an AI provider is set, DokForge starts a diagnosis at once. The alert says the AI is investigating and links to it. At most 10 investigations start per hour.
 
 ## MCP server
 
-Agents such as Claude Code, Cursor or the Claude app can work through Slipway's MCP server. It offers tools to list services, projects and servers, read logs, metrics, [followed requests](/guides/following-requests/), traffic between apps, the health of a database, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
+Agents such as Claude Code, Cursor or the Claude app can work through DokForge's MCP server. It offers tools to list services, projects and servers, read logs, metrics, [followed requests](/guides/following-requests/), traffic between apps, the health of a database, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
 
 No tool deletes anything, restores a backup, or reads secret values.
 
@@ -156,15 +156,15 @@ No tool deletes anything, restores a backup, or reads secret values.
 Open **Settings → AI tools** and follow the steps for your tool. All of them come down to one address, `https://<your dashboard>/mcp`. For Claude Code that is:
 
 ```sh
-claude mcp add --transport http slipway https://<your dashboard>/mcp
+claude mcp add --transport http dokforge https://<your dashboard>/mcp
 ```
 
-Then type `/mcp` in Claude Code, choose **slipway** and sign in. Your browser opens the dashboard, which asks what the tool may do:
+Then type `/mcp` in Claude Code, choose **dokforge** and sign in. Your browser opens the dashboard, which asks what the tool may do:
 
 - **Look, and make changes**, or **only look**. Changes to an app that is there follow the policies above: they wait for approval in production. Adding an app from a template and starting a backup do not wait.
 - In **every project** you can open, or in one.
 
-There is no key to copy. The tool gets access that lasts an hour and renews it by itself. That access works only for the MCP server, not for the rest of Slipway's API.
+There is no key to copy. The tool gets access that lasts an hour and renews it by itself. That access works only for the MCP server, not for the rest of DokForge's API.
 
 The tools you connected are listed in **Settings → AI tools**, where **Disconnect** ends one's access at once. A tool nobody used for 30 days is disconnected by itself, and so are all of yours when you change your password.
 
@@ -177,19 +177,19 @@ Allow a tool only if you just connected it yourself. The page says whether a sit
 
 ### Without signing in
 
-A tool that starts a program on your computer can use the CLI, with your `slip login`:
+A tool that starts a program on your computer can use the CLI, with your `dok login`:
 
 ```sh
-claude mcp add slipway -- slip mcp
+claude mcp add dokforge -- dok mcp
 ```
 
-A script, or a tool that cannot sign in, takes an API token: `slip tokens create claude --project shop --expires 30d`. Give it to `slip mcp` as `SLIP_TOKEN`, or send it to `/mcp` as `Authorization: Bearer <token>`.
+A script, or a tool that cannot sign in, takes an API token: `dok tokens create claude --project shop --expires 30d`. Give it to `dok mcp` as `DOK_TOKEN`, or send it to `/mcp` as `Authorization: Bearer <token>`.
 
 ### Scoped tokens
 
 Give an agent a token no wider than it needs. See [Teams and access](/guides/teams-and-access/) for the flags: `--read-only` acts as at most a Viewer, `--project` limits the projects (and acts as at most a Developer), and `--expires` stops it working after a time. When the token cannot write, the tools that change things are left out.
 
-Every tool is a call to Slipway's own API with the token, so the member's role, the token's scope and the audit log all apply.
+Every tool is a call to DokForge's own API with the token, so the member's role, the token's scope and the audit log all apply.
 
 ## Learn more
 

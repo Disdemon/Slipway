@@ -1,5 +1,5 @@
-// Package upgrade upgrades slipd and the agents to a new release: it finds
-// and checks releases, and runs the steps that replace slipd and undo the
+// Package upgrade upgrades dokd and the agents to a new release: it finds
+// and checks releases, and runs the steps that replace dokd and undo the
 // change if the new one is not healthy. See docs/adr/0029-self-upgrade.md
 // and, for how releases are signed, docs/adr/0055-signed-releases.md.
 package upgrade
@@ -26,7 +26,7 @@ import (
 
 // Where releases come from by default.
 const (
-	DefaultRepo = "Disdemon/Slipway"
+	DefaultRepo = "Disdemon/DokForge"
 	DefaultAPI  = "https://api.github.com"
 	DefaultWeb  = "https://github.com"
 )
@@ -43,7 +43,7 @@ const SumsSignature = SumsFile + ".sigstore.json"
 // and returns the tag. signing.Verifier.Verify is one.
 type VerifyFunc func(ctx context.Context, sums, bundle []byte, version string) (string, error)
 
-// Release is a published Slipway release.
+// Release is a published DokForge release.
 type Release struct {
 	Version   string    `json:"version"`
 	URL       string    `json:"url,omitempty"`
@@ -283,9 +283,9 @@ type Bundle struct {
 	Files   map[string]File
 }
 
-// Agent returns the slip-agent binary for an architecture, as Go names it.
+// Agent returns the dok-agent binary for an architecture, as Go names it.
 func (b Bundle) Agent(arch string) (File, bool) {
-	f, ok := b.Files["slip-agent-linux-"+arch]
+	f, ok := b.Files["dok-agent-linux-"+arch]
 	return f, ok
 }
 
@@ -458,7 +458,7 @@ func parseSums(data []byte) map[string]string {
 	return out
 }
 
-// BinaryVersion runs a slipd or slip-agent binary to ask its version: a
+// BinaryVersion runs a dokd or dok-agent binary to ask its version: a
 // check that it runs on this server at all.
 func BinaryVersion(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -467,7 +467,7 @@ func BinaryVersion(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the new binary does not run on this server: %w", err)
 	}
-	// "slipd v1.2.3 (commit abc, built ...)"
+	// "dokd v1.2.3 (commit abc, built ...)"
 	fields := strings.Fields(string(out))
 	if len(fields) < 2 {
 		return "", fmt.Errorf("the new binary printed %q for its version", strings.TrimSpace(string(out)))

@@ -6,15 +6,16 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // inbox is an HTTP transport that keeps every alert sent through it.
@@ -57,7 +58,7 @@ func observeSetup(t *testing.T, now *time.Time) (*ControlPlane, *inbox) {
 	cp := newControlPlane(t, func() time.Time { return *now })
 	box := &inbox{}
 	cp.alertHTTP = &http.Client{Transport: box}
-	cp.publicURL = "https://slip.example.com"
+	cp.publicURL = "https://dok.example.com"
 	ctx := context.Background()
 	if err := cp.store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: *now,
 		ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
@@ -133,7 +134,7 @@ func TestAlerts(t *testing.T) {
 	if err != nil || disc.URLHint != "https://discord.com/…" || disc.Secret != "" {
 		t.Fatalf("discord = %+v %v", disc, err)
 	}
-	hook, err := cp.AddAlertChannel(ctx, ChannelRequest{Kind: state.ChannelWebhook, URL: "https://ops.example.com/slipway"})
+	hook, err := cp.AddAlertChannel(ctx, ChannelRequest{Kind: state.ChannelWebhook, URL: "https://ops.example.com/dokforge"})
 	if err != nil || !strings.HasPrefix(hook.Secret, "whsec_") || hook.Name != "webhook" {
 		t.Fatalf("webhook = %+v %v", hook, err)
 	}
@@ -149,7 +150,7 @@ func TestAlerts(t *testing.T) {
 	}
 	firing := func() []string {
 		t.Helper()
-		list, err := cp.ListAlerts(ctx, true)
+		list, err := cp.ListAlerts(ctx, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -183,12 +184,12 @@ func TestAlerts(t *testing.T) {
 			}
 			if err := json.Unmarshal(d.body, &msg); err != nil || len(msg.Embeds) != 1 ||
 				msg.Embeds[0].Title != "🔴 Service down: shop/web" || !strings.Contains(msg.Embeds[0].Description, "exited with 1") ||
-				msg.Embeds[0].URL != "https://slip.example.com/projects/shop/production/services/web" {
+				msg.Embeds[0].URL != "https://dok.example.com/projects/shop/production/services/web" {
 				t.Fatalf("discord body %s", d.body)
 			}
 		case "ops.example.com":
-			ts := d.header.Get("X-Slipway-Timestamp")
-			if d.header.Get("X-Slipway-Signature") != "v1="+SignWebhook(hook.Secret, ts, d.body) || d.header.Get("X-Slipway-Event") != "alert.firing" {
+			ts := d.header.Get("X-Dokforge-Timestamp")
+			if d.header.Get("X-Dokforge-Signature") != "v1="+SignWebhook(hook.Secret, ts, d.body) || d.header.Get("X-Dokforge-Event") != "alert.firing" {
 				t.Fatalf("webhook headers %v", d.header)
 			}
 			var ev WebhookEvent
@@ -269,7 +270,7 @@ func TestAlerts(t *testing.T) {
 	if err := cp.TestAlertChannel(ctx, hook.ID); err != nil {
 		t.Fatal(err)
 	}
-	if d := box.take(); len(d) != 1 || d[0].header.Get("X-Slipway-Event") != "alert.test" {
+	if d := box.take(); len(d) != 1 || d[0].header.Get("X-Dokforge-Event") != "alert.test" {
 		t.Fatalf("test = %v", d)
 	}
 	box.status = http.StatusNotFound
@@ -292,5 +293,62 @@ func TestBytesText(t *testing.T) {
 		if got := bytesText(n); got != want {
 			t.Errorf("bytesText(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+// A rule that cannot be looked at keeps its alerts, and the others go on.
+func TestAlertsWithoutOneRule(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	cp, _ := observeSetup(t, &now)
+	ctx := t.Context()
+	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true, true, true)
+	away := errors.New("canceling statement due to statement timeout")
+	broken := true
+	cp.store = brokenStore{cp.store, func(what string) error {
+		if broken && (what == "secret stores" || what == "cron alerts") {
+			return away
+		}
+		return nil
+	}}
+	if _, _, err := cp.store.FireAlert(ctx, state.Alert{Rule: RuleCronFailed, Key: "job", Subject: "shop/web cron nightly", Project: "shop"}, now); err != nil {
+		t.Fatal(err)
+	}
+	firing := func() (out []string) {
+		t.Helper()
+		list, err := cp.ListAlerts(ctx, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range list {
+			out = append(out, a.Rule)
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	reportWeb(cp, agentv1.WorkloadState_WORKLOAD_STATE_FAILED, now)
+	for range 2 {
+		if err := cp.CheckAlerts(ctx); !errors.Is(err, away) {
+			t.Errorf("what went wrong is not told: %v", err)
+		}
+		now = now.Add(AlertGrace)
+	}
+	if got := firing(); !slices.Equal(got, []string{RuleCronFailed, RuleServiceDown}) {
+		t.Errorf("firing without two of the rules: %v", got)
+	}
+	broken = false
+	if err := cp.CheckAlerts(ctx); err != nil {
+		t.Error(err)
+	}
+	if got := firing(); !slices.Equal(got, []string{RuleServiceDown}) {
+		t.Errorf("firing once they are back: %v", got)
+	}
+
+	// How long a condition has held is not forgotten either.
+	var s alertState
+	s.held(now, map[string]bool{}, "uptime_down|check|1", time.Hour)
+	s.forgetOthers(map[string]bool{}, map[string]bool{RuleUptimeDown: true})
+	if !s.held(now.Add(time.Hour), map[string]bool{}, "uptime_down|check|1", time.Hour) {
+		t.Error("a round without the rule starts its wait again")
 	}
 }

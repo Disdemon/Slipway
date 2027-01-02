@@ -13,11 +13,11 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/pki"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/pki"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 const (
@@ -47,7 +47,7 @@ func TestMeshState(t *testing.T) {
 	ctx := context.Background()
 	enrollTestNode(t, cp, "node-a")
 	enrollTestNode(t, cp, "node-b")
-	// node-a is on slipd's server; node-b dials in from its own address.
+	// node-a is on dokd's server; node-b dials in from its own address.
 	cp.meshInfo(fromAddr("127.0.0.1"), "node-a", &agentv1.NodeInfo{MeshPublicKey: keyA})
 	cp.meshInfo(fromAddr("203.0.113.2"), "node-b", &agentv1.NodeInfo{MeshPublicKey: keyB})
 
@@ -89,21 +89,21 @@ func TestMeshState(t *testing.T) {
 		t.Fatalf("peers %v", p)
 	}
 	n := m.GetNetworks()
-	if len(n) != 1 || n[0].GetName() != "slipway-default" || n[0].GetSubnet() != "10.240.0.64/26" || n[0].GetBridge() != "slw1" ||
+	if len(n) != 1 || n[0].GetName() != "dokforge-default" || n[0].GetSubnet() != "10.240.0.64/26" || n[0].GetBridge() != "dkf1" ||
 		n[0].GetDomain() != "default.internal" || !slices.Equal(n[0].GetPeerSubnets(), []string{"10.240.16.64/26"}) {
 		t.Fatalf("networks %v", n)
 	}
 	if r := n[0].GetRecords(); len(r) != 1 || r[0].GetName() != "db" || r[0].GetAddress() != "10.240.16.66" {
 		t.Fatalf("records %v", r)
 	}
-	if w := doc.GetWorkloads(); len(w) != 1 || w[0].GetService() != "web" || w[0].GetDomain() != "default.internal" || w[0].GetNetwork() != "slipway-default" {
+	if w := doc.GetWorkloads(); len(w) != 1 || w[0].GetService() != "web" || w[0].GetDomain() != "default.internal" || w[0].GetNetwork() != "dokforge-default" {
 		t.Fatalf("workloads %v", w)
 	}
-	if env := doc.GetWorkloads()[0].GetEnv(); env["SLIPWAY_PRIVATE_HOST"] != "web.default.internal" {
-		t.Fatalf("private host %q", env["SLIPWAY_PRIVATE_HOST"])
+	if env := doc.GetWorkloads()[0].GetEnv(); env["DOKFORGE_PRIVATE_HOST"] != "web.default.internal" {
+		t.Fatalf("private host %q", env["DOKFORGE_PRIVATE_HOST"])
 	}
 
-	// node-b's view: node-a is reached where agents reach slipd.
+	// node-b's view: node-a is reached where agents reach dokd.
 	if p := docFor("node-b").GetMesh().GetPeers(); len(p) != 1 || p[0].GetEndpoint() != "panel.example.com:51820" {
 		t.Fatalf("node-b peers %v", p)
 	}
@@ -196,6 +196,10 @@ func TestRegistryState(t *testing.T) {
 	// node-a's registry keeps it.
 	if keep := docFor("node-a").GetBuilder().GetKeepImages(); !slices.Equal(keep, []string{b.Image}) {
 		t.Fatalf("keep %v", keep)
+	}
+	// And is told whose images may stay at all.
+	if names := docFor("node-a").GetBuilder().GetExisting().GetNames(); !slices.Equal(names, []string{"default-site"}) {
+		t.Fatalf("existing %v", names)
 	}
 
 	// Only a builder gets a registry certificate, for its mesh address.

@@ -12,9 +12,9 @@ const (
 	TraceField = "trace"
 
 	traceHeader = "Traceparent"
-	traceServer = "slipway-traces"
+	traceServer = "dokforge-traces"
 	// traceFrom tells the agent which container sent what it recorded.
-	traceFrom    = "X-Slipway-From"
+	traceFrom    = "X-Dokforge-From"
 	traceMaxBody = 4 << 20
 )
 

@@ -12,10 +12,10 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/s3"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/s3"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // EventBackup is published when a backup or restore changes.
@@ -62,7 +62,7 @@ func (cp *ControlPlane) BackupStorage(ctx context.Context) (BackupStorageView, e
 	return BackupStorageView{Configured: true, BackupStorage: &b, SecretKeySet: b.SecretKey != ""}, nil
 }
 
-// SetBackupStorage checks that slipd can write to the bucket, then saves
+// SetBackupStorage checks that dokd can write to the bucket, then saves
 // it. An empty secret key keeps the stored one.
 func (cp *ControlPlane) SetBackupStorage(ctx context.Context, b state.BackupStorage) (BackupStorageView, error) {
 	if b.SecretKey == "" {
@@ -76,7 +76,7 @@ func (cp *ControlPlane) SetBackupStorage(ctx context.Context, b state.BackupStor
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	if err := cp.bucket(b).Check(checkCtx, b.Prefix+".slipway-check"); err != nil {
+	if err := cp.bucket(b).Check(checkCtx, b.Prefix+".dokforge-check"); err != nil {
 		return BackupStorageView{}, &invalidArgError{fmt.Errorf("could not write to the bucket: %w", err)}
 	}
 	if _, err := cp.store.SaveBackupStorage(ctx, b, cp.now()); err != nil {
@@ -308,14 +308,14 @@ func (cp *ControlPlane) settleBackups(ctx context.Context, nodeID string, prev m
 		}
 		if backup.Kind == state.KindBackup && backup.Trigger == state.BackupSchedule {
 			cp.statusWG.Add(1)
-			go func() {
+			go cp.pass(func() {
 				defer cp.statusWG.Done()
 				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 				defer cancel()
 				if err := cp.expireBackups(ctx, svc); err != nil {
 					cp.log.Warn("remove old backups", "service", svc.Label(), "err", err)
 				}
-			}()
+			})
 		}
 	}
 	return errors.Join(errs...)

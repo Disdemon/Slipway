@@ -1,4 +1,4 @@
-// Package gitsource talks to git hosts for slipd: it resolves a branch to its
+// Package gitsource talks to git hosts for dokd: it resolves a branch to its
 // commit over git's smart HTTP protocol, checks GitHub webhook signatures and
 // reads their events, sets GitHub commit statuses and keeps a pull request
 // comment up to date. See docs/adr/0007-builds-from-git.md and
@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/netguard"
+	"github.com/Disdemon/DokForge/internal/netguard"
 )
 
 // ErrAccess is returned when a repository does not exist or needs a token
@@ -31,7 +31,7 @@ import (
 var ErrAccess = errors.New("the repository does not exist, or it is private and needs a token with read access")
 
 // DefaultClient is used when a nil client is given. A Developer names the
-// repository, and its answers are shown, so it reaches nothing on slipd's own
+// repository, and its answers are shown, so it reaches nothing on dokd's own
 // machine.
 var DefaultClient = &http.Client{Timeout: 30 * time.Second, Transport: netguard.Transport(netguard.NoLocal), CheckRedirect: netguard.StayHTTPS}
 
@@ -98,7 +98,7 @@ func readRefsOnce(ctx context.Context, hc *http.Client, repo, token string) (ref
 	if err != nil {
 		return nil, "", err
 	}
-	req.Header.Set("User-Agent", "git/slipway")
+	req.Header.Set("User-Agent", "git/dokforge")
 	if token != "" {
 		req.SetBasicAuth(GitUser(repo), token)
 	}
@@ -201,7 +201,7 @@ func VerifySignature(secret string, body []byte, header string) bool {
 	return hmac.Equal(got, mac.Sum(nil))
 }
 
-// PushEvent is the part of a GitHub push event Slipway reads.
+// PushEvent is the part of a GitHub push event DokForge reads.
 type PushEvent struct {
 	Repository struct {
 		FullName string `json:"full_name"`
@@ -230,7 +230,7 @@ func (e PushEvent) Title() string {
 	return strings.TrimSpace(title)
 }
 
-// PullRequestEvent is the part of a GitHub pull_request event Slipway reads.
+// PullRequestEvent is the part of a GitHub pull_request event DokForge reads.
 type PullRequestEvent struct {
 	Action      string `json:"action"`
 	Number      int    `json:"number"`

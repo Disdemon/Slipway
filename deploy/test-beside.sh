@@ -1,7 +1,7 @@
 #!/bin/sh
-# End-to-end test of Slipway beside Dokploy on one server (docs/adr/0120), run
+# End-to-end test of DokForge beside Dokploy on one server (docs/adr/0120), run
 # by CI on a fresh Ubuntu runner. Dokploy itself is not installed: this sets
-# up what Slipway meets of it, which is its Traefik with its settings and
+# up what DokForge meets of it, which is its Traefik with its settings and
 # folder, its swarm network, an app and a database as swarm services, and the
 # answers of its API. Then: install beside it, move the app and the database
 # in, copy their data, switch the domain and back while visitors come, take
@@ -10,7 +10,7 @@
 # Usage: sudo deploy/test-beside.sh DIST
 set -eu
 dist="$(realpath "${1:?usage: test-beside.sh DIST}")"
-domain="slipway.localhost"
+domain="dokforge.localhost"
 work="$(mktemp -d)"
 jar="$work/jar"
 trap 'kill "$(cat "$work/api.pid" 2>/dev/null)" "$(cat "$work/visits.pid" 2>/dev/null)" 2>/dev/null || true; rm -rf "$work"' EXIT
@@ -22,14 +22,14 @@ fail() {
 	done
 	docker logs --tail 40 dokploy-traefik >&2 || true
 	docker ps -a >&2 || true
-	journalctl -u slipd -u slip-agent --no-pager -n 120 >&2 || true
+	journalctl -u dokd -u dok-agent --no-pager -n 120 >&2 || true
 	exit 1
 }
 at() { curl -sS -k --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1${2:-/}"; }
 # api METHOD PATH [BODY]: a request to the dashboard, through whoever has 443.
 api() {
 	curl --fail-with-body -sS -k --resolve "$domain:443:127.0.0.1" -b "$jar" -c "$jar" \
-		-H "X-Slipway-Request: 1" -H "Content-Type: application/json" \
+		-H "X-Dokforge-Request: 1" -H "Content-Type: application/json" \
 		-X "$1" "https://$domain$2" ${3:+--data "$3"}
 }
 retry() { # TRIES DESCRIPTION COMMAND...
@@ -158,18 +158,18 @@ echo $! >"$work/api.pid"
 echo "--- the installer says what to do, and changes nothing"
 if out="$(sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" 2>&1)"; then fail "it installed over Dokploy's proxy"; fi
 echo "$out" | grep -q -- "--beside dokploy" || fail "no word of --beside: $out"
-[ ! -e /usr/local/bin/slipd ] || fail "it installed something"
+[ ! -e /usr/local/bin/dokd ] || fail "it installed something"
 if out="$(sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" --beside coolify 2>&1)"; then fail "it runs beside a Coolify that is not there"; fi
 
 echo "--- install beside it"
 sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" --beside dokploy
 if [ -n "$address" ]; then
-	echo "SLIP_AGENT_EDGE_ADDRESS=$address" >>/etc/slipway/slip-agent.env
-	systemctl restart slip-agent
+	echo "DOK_AGENT_EDGE_ADDRESS=$address" >>/etc/dokforge/dok-agent.env
+	systemctl restart dok-agent
 fi
 retry 60 "the dashboard does not answer through Dokploy's proxy" at "$domain" /healthz
 serves web.localhost "first of the old one" || fail "the old app stopped answering"
-code="$(cat /var/lib/slipd/setup-code)"
+code="$(cat /var/lib/dokd/setup-code)"
 api POST /api/v1/auth/setup "{\"code\":\"$code\",\"email\":\"ci@example.com\",\"password\":\"correct-horse-battery\"}" >/dev/null || fail "setup"
 retry 60 "the server does not say it is shared" beside '.title == "Dokploy" and .ports == false and (.others | index("web.localhost"))'
 # Not for good: a browser would remember it after the domain went back.
@@ -191,7 +191,7 @@ for s in main-db web; do
 	api POST "/api/v1/projects/shop/services/$s/copy-old" >/dev/null || fail "copy $s"
 	retry 180 "the data of $s never came over: $(api GET "/api/v1/projects/shop/services/$s/copy-from")" copied "$s"
 done
-db="$(docker ps --format '{{.ID}} {{.Names}} {{.Image}}' | awk '/slipway/ && /main-db/ && /postgres/ { print $1; exit }')"
+db="$(docker ps --format '{{.ID}} {{.Names}} {{.Image}}' | awk '/dokforge/ && /main-db/ && /postgres/ { print $1; exit }')"
 [ -n "$db" ] || fail "no container of the new database"
 [ "$(docker exec "$db" psql -h 127.0.0.1 -U shop -d shop -tAc 'SELECT count(*) FROM orders')" = 42 ] || fail "the orders did not come over"
 docker inspect "$db" --format '{{json .NetworkSettings.Networks}}' | grep -q dokploy-network && fail "the new database stayed on Dokploy's network"
@@ -238,11 +238,11 @@ retry 120 "the ports never went back" beside '(.ports | not) and (.moving | not)
 retry 60 "the switched app does not answer" serves web.localhost "first of the old one"
 
 echo "--- an older Traefik reads the file too"
-docker run -d --name traefik2 -v "$dir/dynamic/slipway.yml:/dynamic/slipway.yml:ro" traefik:v2.11 --api.insecure --ping --log.level=ERROR \
+docker run -d --name traefik2 -v "$dir/dynamic/dokforge.yml:/dynamic/dokforge.yml:ro" traefik:v2.11 --api.insecure --ping --log.level=ERROR \
 	--providers.file.directory=/dynamic --entrypoints.web.address=:80 --entrypoints.websecure.address=:443 \
 	--certificatesresolvers.letsencrypt.acme.storage=/acme.json --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web >/dev/null
 routers() { docker exec traefik2 wget -qO- http://127.0.0.1:8080/api/http/routers; }
-retry 30 "it knows no router" sh -c "docker exec traefik2 wget -qO- http://127.0.0.1:8080/api/http/routers | grep -q slipway-web-localhost"
+retry 30 "it knows no router" sh -c "docker exec traefik2 wget -qO- http://127.0.0.1:8080/api/http/routers | grep -q dokforge-web-localhost"
 routers | jq -e '[.[] | select(.provider == "file")] | length > 0 and all(.[]; .status == "enabled")' >/dev/null || fail "Traefik 2.11: $(routers)"
 docker rm -f traefik2 >/dev/null
 
@@ -252,8 +252,8 @@ api POST "/api/v1/nodes/$node/beside/ports" '{"take":true}' >/dev/null || fail "
 retry 120 "the ports never changed hands again" beside '.ports and (.moving | not) and (.failed | not)'
 docker rm -f dokploy-traefik >/dev/null
 sh deploy/install.sh --binaries "$dist" --unsigned --beside none
-grep -q BESIDE /etc/slipway/slip-agent.env && fail "the setting stayed"
+grep -q BESIDE /etc/dokforge/dok-agent.env && fail "the setting stayed"
 alone() { api GET /api/v1/nodes | jq -e '.nodes[0] | .connected and .beside == null'; }
 retry 60 "the server still says it is shared" alone
 retry 60 "the app does not answer" serves web.localhost "first of the old one"
-echo "Slipway ran beside Dokploy, and then without it."
+echo "DokForge ran beside Dokploy, and then without it."

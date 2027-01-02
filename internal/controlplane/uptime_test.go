@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/uptime"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/jointoken"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func TestCheckCheck(t *testing.T) {
@@ -149,8 +149,14 @@ func TestUptimeFlow(t *testing.T) {
 	if err != nil || !strings.HasPrefix(probe.Token, ProbeTokenPrefix) {
 		t.Fatalf("probe: %+v %v", probe, err)
 	}
-	if _, err := cp.ProbeExchange(ctx, "slpp_wrong", "", nil); !errors.Is(err, ErrUnauthenticated) {
-		t.Fatalf("wrong token: %v", err)
+	for _, token := range []string{"", "dokp_wrong", strings.TrimPrefix(probe.Token, ProbeTokenPrefix)} {
+		if _, err := cp.ProbeByToken(ctx, token); !errors.Is(err, ErrUnauthenticated) {
+			t.Fatalf("wrong token %q: %v", token, err)
+		}
+	}
+	fra, err := cp.ProbeByToken(ctx, probe.Token)
+	if err != nil || fra.ID != probe.ID {
+		t.Fatalf("its token: %+v %v", fra, err)
 	}
 	fail := func(at time.Time) []uptime.Result {
 		return []uptime.Result{{CheckID: auto.ID, At: at, OK: false, Error: "connection refused"}, {CheckID: custom.ID, At: at, OK: true, LatencyMS: 9}}
@@ -167,7 +173,7 @@ func TestUptimeFlow(t *testing.T) {
 		if err != nil || len(resp.GetChecks()) != 2 {
 			t.Fatalf("n2 exchange: %+v %v", resp, err)
 		}
-		if _, err := cp.ProbeExchange(ctx, probe.Token, "203.0.113.7", results); err != nil {
+		if _, err := cp.ProbeExchange(ctx, fra, "203.0.113.7", results); err != nil {
 			t.Fatal(err)
 		}
 	}

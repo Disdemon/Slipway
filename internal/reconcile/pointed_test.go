@@ -70,8 +70,8 @@ func TestCaddyStartsOverWhenADomainPointsHere(t *testing.T) {
 func TestProxyStartsOverOnce(t *testing.T) {
 	h := newProxyHarness(t)
 	h.route("shop.example.com", "*.example.com", "tunnel.example.com")
-	h.desired.NoCertificates = []string{"tunnel.example.com"}
-	h.desired.StatusDomains = []string{"status.example.com"}
+	h.desired.NoCertificates = []string{"tunnel.example.com", "pages.example.com"}
+	h.desired.StatusDomains = []string{"status.example.com", "pages.example.com"}
 	pass := func(reloads int) {
 		t.Helper()
 		if err := h.p.Reconcile(t.Context()); err != nil {

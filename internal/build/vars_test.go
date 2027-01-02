@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 func tokenOnly(context.Context, string, uint64) (*agentv1.GetBuildSecretsResponse, error) {
@@ -45,9 +45,9 @@ func builds(h *harness) (cmds []string, envs [][]string) {
 }
 
 var wantEnv = []string{
-	"SLIPWAY_BUILD_VAR_0=https://api.example.com/?a=1,b=2 c",
-	"SLIPWAY_BUILD_VAR_1=" + pemKey,
-	"SLIPWAY_BUILD_VAR_2=" + npmToken,
+	"DOKFORGE_BUILD_VAR_0=https://api.example.com/?a=1,b=2 c",
+	"DOKFORGE_BUILD_VAR_1=" + pemKey,
+	"DOKFORGE_BUILD_VAR_2=" + npmToken,
 }
 
 // A build that echoes its secrets, in pieces, as BuildKit's progress may.
@@ -69,7 +69,7 @@ func TestDockerfileBuildGetsItsVariables(t *testing.T) {
 	h.runner.Pass(context.Background())
 
 	st := h.status(t, 1)
-	// slipd deploys a build with variables only when told it had them.
+	// dokd deploys a build with variables only when told it had them.
 	if st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || !st.GetVariables() {
 		t.Fatalf("status %v %q, variables %v", st.GetState(), st.GetMessage(), st.GetVariables())
 	}
@@ -81,9 +81,9 @@ func TestDockerfileBuildGetsItsVariables(t *testing.T) {
 	// in buildctl's environment.
 	for _, want := range []string{
 		"--opt build-arg:API_URL=https://api.example.com/?a=1,b=2 c",
-		"--secret id=KEY,env=SLIPWAY_BUILD_VAR_1",
-		"--secret id=NPM_TOKEN,env=SLIPWAY_BUILD_VAR_2",
-		"--opt add-hosts=slipway-secretkey.invalid=127.0.0.1",
+		"--secret id=KEY,env=DOKFORGE_BUILD_VAR_1",
+		"--secret id=NPM_TOKEN,env=DOKFORGE_BUILD_VAR_2",
+		"--opt add-hosts=dokforge-secretkey.invalid=127.0.0.1",
 	} {
 		if !strings.Contains(cmds[0], want) {
 			t.Errorf("command lacks %q: %s", want, cmds[0])
@@ -147,7 +147,7 @@ func TestRailpackTakesEveryVariableAsASecret(t *testing.T) {
 	if len(cmds) != 2 {
 		t.Fatalf("builds %q", cmds)
 	}
-	secrets := " --secret id=API_URL,env=SLIPWAY_BUILD_VAR_0 --secret id=KEY,env=SLIPWAY_BUILD_VAR_1 --secret id=NPM_TOKEN,env=SLIPWAY_BUILD_VAR_2"
+	secrets := " --secret id=API_URL,env=DOKFORGE_BUILD_VAR_0 --secret id=KEY,env=DOKFORGE_BUILD_VAR_1 --secret id=NPM_TOKEN,env=DOKFORGE_BUILD_VAR_2"
 	for i, c := range cmds {
 		if !strings.HasSuffix(c, secrets) || strings.Contains(c, "api.example.com") || strings.Contains(c, "npm_s3cret") {
 			t.Errorf("build %d: %s", i, c)
@@ -156,7 +156,7 @@ func TestRailpackTakesEveryVariableAsASecret(t *testing.T) {
 			t.Errorf("build %d env %q", i, envs[i])
 		}
 	}
-	if !strings.Contains(cmds[0], "--opt build-arg:SLIPWAY_VARIABLES=allkey") || !strings.Contains(cmds[1], "--opt build-arg:secrets-hash=allkey") {
+	if !strings.Contains(cmds[0], "--opt build-arg:DOKFORGE_VARIABLES=allkey") || !strings.Contains(cmds[1], "--opt build-arg:secrets-hash=allkey") {
 		t.Errorf("the variables are not in the cache key: %q", cmds)
 	}
 }

@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // TestBuildSecretsAgainstRealDocker builds with a variable and a secret, with
@@ -29,9 +29,9 @@ import (
 // changing it runs the steps again. It runs as TestBuildKitAgainstRealDocker
 // does, and needs the docker command to look inside the images.
 func TestBuildSecretsAgainstRealDocker(t *testing.T) {
-	repo, commit := os.Getenv("SLIPWAY_BUILD_TEST_REPO"), os.Getenv("SLIPWAY_BUILD_TEST_COMMIT")
-	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" || repo == "" || commit == "" {
-		t.Skip("set SLIPWAY_DOCKER_TESTS=1, SLIPWAY_BUILD_TEST_REPO and SLIPWAY_BUILD_TEST_COMMIT to build with real BuildKit")
+	repo, commit := os.Getenv("DOKFORGE_BUILD_TEST_REPO"), os.Getenv("DOKFORGE_BUILD_TEST_COMMIT")
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" || repo == "" || commit == "" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1, DOKFORGE_BUILD_TEST_REPO and DOKFORGE_BUILD_TEST_COMMIT to build with real BuildKit")
 	}
 	client, err := docker.NewFromEnv()
 	if err != nil {
@@ -49,7 +49,7 @@ func TestBuildSecretsAgainstRealDocker(t *testing.T) {
 		return hex.EncodeToString(b)
 	}
 	suffix := random()
-	nodeID, name := "test-"+suffix, "slipway-secrets-test-"+suffix
+	nodeID, name := "test-"+suffix, "dokforge-secrets-test-"+suffix
 	var images []string
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -84,7 +84,7 @@ func TestBuildSecretsAgainstRealDocker(t *testing.T) {
 		ConfigDir: t.TempDir(), hubMirror: "mirror.gcr.io",
 		Current: func() *agentv1.DesiredState { return desired },
 		Changed: func() <-chan struct{} { return never },
-		// Stands in for slipd: the keys change with the values, as its do.
+		// Stands in for dokd: the keys change with the values, as its do.
 		Secrets: func(context.Context, string, uint64) (*agentv1.GetBuildSecretsResponse, error) {
 			return &agentv1.GetBuildSecretsResponse{
 				Variables: []*agentv1.BuildVariable{
@@ -199,7 +199,7 @@ func imageFile(t *testing.T, ctx context.Context, client *docker.Client, image, 
 	t.Helper()
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	id, err := client.CreateContainer(ctx, "slipway-secrets-read-"+hex.EncodeToString(b), docker.ContainerConfig{Image: image})
+	id, err := client.CreateContainer(ctx, "dokforge-secrets-read-"+hex.EncodeToString(b), docker.ContainerConfig{Image: image})
 	if err != nil {
 		t.Fatalf("create a container of %s: %v", image, err)
 	}

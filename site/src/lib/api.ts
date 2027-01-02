@@ -91,9 +91,9 @@ export function curl(r: Route): string {
     .replace('sso/{provider}', 'sso/google')
     .replace(/\{([a-z]+)\}/g, (_, k) => samples[k] ?? k)
   const query = (r.parameters ?? []).filter((p) => p.in === 'query' && p.required).map((p) => `${p.name}=${samples[p.name] ?? '...'}`).join('&')
-  const url = `https://slip.example.com${path}${query && `?${query}`}`
+  const url = `https://dok.example.com${path}${query && `?${query}`}`
   const parts = [`curl ${r.method === 'get' ? '' : `-X ${r.method.toUpperCase()} `}${query ? `"${url}"` : url}`]
-  if (r['x-role']) parts.push('-H "Authorization: Bearer $SLIP_TOKEN"')
+  if (r['x-role']) parts.push('-H "Authorization: Bearer $DOK_TOKEN"')
   const json = r.requestBody?.content['application/json']
   if (json?.example) parts.push(`-d '${JSON.stringify(json.example)}'`)
   else if (r.requestBody?.required) parts.push(json ? '-d @body.json' : '--data-binary @file')

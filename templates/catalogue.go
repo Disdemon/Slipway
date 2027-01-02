@@ -14,12 +14,12 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/manifest"
+	"github.com/Disdemon/DokForge/internal/manifest"
 )
 
 // Community catalogues: see docs/adr/0038-community-templates.md.
 
-// IndexVersion is the version of a catalogue's index.json Slipway reads.
+// IndexVersion is the version of a catalogue's index.json DokForge reads.
 const IndexVersion = 1
 
 // MaxIndexSize bounds a catalogue's index.json.
@@ -37,7 +37,7 @@ type Index struct {
 	// checks.json, relative to the index's own.
 	Checks string `json:"checks,omitempty"`
 	// Templates are by folder name, each with its template.toml and
-	// slipway.toml.
+	// dokforge.toml.
 	Templates []IndexEntry `json:"templates"`
 }
 
@@ -46,7 +46,7 @@ type IndexEntry struct {
 	Name  string            `json:"name"`
 	Files map[string]string `json:"files"`
 	// Logo is its picture, as a data: address. It is not one of Files,
-	// since a Slipway from before the marketplace refuses a template with a
+	// since a DokForge from before the marketplace refuses a template with a
 	// file it does not know.
 	Logo string `json:"logo,omitempty"`
 	// Replaces are the digests of what the template was before, for the tested
@@ -149,7 +149,7 @@ func LoadTrials(raw []byte) (Trials, error) {
 		return Trials{}, fmt.Errorf("it is not a checks.json: %w", err)
 	}
 	if out.Version != 1 {
-		return Trials{}, fmt.Errorf("it is version %d; this Slipway reads version 1", out.Version)
+		return Trials{}, fmt.Errorf("it is version %d; this DokForge reads version 1", out.Version)
 	}
 	return out, nil
 }
@@ -198,7 +198,7 @@ func loadIndex(index []byte, tier, catalogue string) (CatalogueResult, error) {
 	}
 	switch {
 	case ix.Version != IndexVersion:
-		return CatalogueResult{}, fmt.Errorf("the catalogue is version %d; this Slipway reads version %d", ix.Version, IndexVersion)
+		return CatalogueResult{}, fmt.Errorf("the catalogue is version %d; this DokForge reads version %d", ix.Version, IndexVersion)
 	case len(ix.Templates) > MaxCatalogueTemplates:
 		return CatalogueResult{}, fmt.Errorf("the catalogue lists %d templates, more than %d", len(ix.Templates), MaxCatalogueTemplates)
 	}

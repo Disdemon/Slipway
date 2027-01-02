@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/auth"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/auth"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // auditActions names what each audited route does (ADR-028). Every route
@@ -65,6 +65,8 @@ var auditActions = map[string]string{
 	"POST /api/v1/nodes/{id}/beside/domains":                                   "node.beside.domain",
 	"POST /api/v1/nodes/{id}/beside/ports":                                     "node.beside.ports",
 	"POST /api/v1/nodes/{id}/beside/platform":                                  "node.beside.platform",
+	"POST /api/v1/nodes/{id}/beside/apps":                                      "node.beside.move",
+	"POST /api/v1/nodes/{id}/beside/apps/back":                                 "node.beside.move_back",
 	"POST /api/v1/projects/{project}/services/{name}/copy-old":                 "service.copy_old",
 	"POST /api/v1/projects/{project}/domains/{host}/clear-cache":               "domain.cache.clear",
 	"POST /api/v1/nodes/{id}/prune":                                            "node.prune",
@@ -123,6 +125,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/projects/{project}/services/{name}/move":                     "service.move",
 	"POST /api/v1/projects/{project}/services/{name}/move/cancel":              "service.move_cancel",
 	"POST /api/v1/projects/{project}/services/{name}/move/cleanup":             "service.move_cleanup",
+	"PUT /api/v1/projects/{project}/services/{name}/source":                    "service.source",
 	"PUT /api/v1/projects/{project}/services/{name}/watch":                     "service.watch",
 	"PUT /api/v1/projects/{project}/services/{name}/wait-for-ci":               "service.wait_for_ci",
 	"PUT /api/v1/projects/{project}/services/{name}/build-limit":               "service.build_limit",
@@ -170,8 +173,12 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/cloud/providers/{provider}/token":                          "cloud.token.delete",
 	"POST /api/v1/cloud/servers":                                               "cloud.server.create",
 	"DELETE /api/v1/cloud/servers/{id}":                                        "cloud.server.destroy",
+	"PUT /api/v1/addresses/{domain}":                                           "address.add",
+	"DELETE /api/v1/addresses/{domain}":                                        "address.remove",
+	"POST /api/v1/addresses/{domain}/main":                                     "address.main",
 	"PUT /api/v1/dns":                                                          "dns.token.set",
 	"DELETE /api/v1/dns":                                                       "dns.token.delete",
+	"POST /api/v1/dns/check":                                                   "dns.check",
 	"POST /api/v1/certificates":                                                "certificate.add",
 	"PUT /api/v1/projects/{project}/domains/{host}":                            "domain.set",
 	"PUT /api/v1/projects/{project}/domains/{host}/rules":                      "domain.rules",
@@ -245,8 +252,18 @@ var auditActions = map[string]string{
 
 // secretKey matches the names of JSON fields whose values are left out of
 // audit details. A field of an object, such as a service's secrets, keeps
-// its name.
-var secretKey = regexp.MustCompile(`(?i)pass|secret|token|key|code|private|credential|pem|cert|url|header|compose|content|manifest|toml|variables`)
+// its name. So do a template's inputs: which are secret is the template's to
+// say, and their names do not tell.
+var secretKey = regexp.MustCompile(`(?i)pass|secret|token|key|code|private|credential|pem|cert|url|header|compose|content|manifest|toml|variables|inputs`)
+
+// privateBody are the actions whose requests hold people's rows, SQL or files,
+// under names that do not say so. Only their handlers put any of it in the
+// log, once they know what it is; one refused or not understood leaves its
+// size.
+var privateBody = map[string]bool{
+	"service.data.view": true, "service.data.query": true, "service.data.change": true,
+	"service.file.save": true, "service.file.upload": true,
+}
 
 // redact returns v with secret values replaced and long strings cut.
 func redact(v any, secret bool) any {
@@ -371,9 +388,14 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 		if !signedIn && r.Body != nil {
 			r.Body = http.MaxBytesReader(w, r.Body, strangerBody)
 		}
-		body := auditBody(r)
-		if !signedIn {
-			body = strangerDetails(body)
+		var body any
+		switch {
+		case privateBody[action]:
+			body = map[string]any{"bytes": r.ContentLength}
+		case signedIn:
+			body = auditBody(r)
+		default:
+			body = strangerDetails(auditBody(r))
 		}
 		// A member is named by email, looked up before a removal.
 		member := ""
@@ -434,6 +456,12 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 			case "project", "environment":
 			case "name", "id", "rule":
 				e.Target = r.PathValue(name)
+			case "domain":
+				if strings.HasPrefix(action, "address.") {
+					e.Target = r.PathValue(name)
+				} else {
+					details[name] = r.PathValue(name)
+				}
 			default:
 				details[name] = r.PathValue(name)
 			}
@@ -626,7 +654,7 @@ func (s *server) exportAudit(w http.ResponseWriter, r *http.Request) {
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
-	name := "slipway-audit-" + time.Now().UTC().Format("2006-01-02") + "." + format
+	name := "dokforge-audit-" + time.Now().UTC().Format("2006-01-02") + "." + format
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	if format == "json" {
 		if out == nil {

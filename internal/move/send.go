@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/backup"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/mesh"
-	"github.com/Disdemon/Slipway/internal/pki"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/backup"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/mesh"
+	"github.com/Disdemon/DokForge/internal/pki"
 )
 
 // HelperImage is what the helper containers are made of, the one volume
@@ -31,9 +31,9 @@ const Port = mesh.MovePort
 
 // The trailers that end a complete copy.
 const (
-	trailerDigest = "X-Slipway-Digest"
-	trailerFiles  = "X-Slipway-Files"
-	trailerBytes  = "X-Slipway-Bytes"
+	trailerDigest = "X-Dokforge-Digest"
+	trailerFiles  = "X-Dokforge-Files"
+	trailerBytes  = "X-Dokforge-Bytes"
 )
 
 // serve listens at addr, or nowhere if it is empty.

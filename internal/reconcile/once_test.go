@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 func setup(retries int) workload.Spec {
@@ -49,7 +49,7 @@ func TestRunsOncePerDeploy(t *testing.T) {
 		t.Fatalf("waiting: %v", st)
 	}
 	st = h.ask(t, setup(0), 1, "", false)
-	assertCalls(t, h.rt.takeCalls(), "create c01 slipway-setup-run-1", "start c01")
+	assertCalls(t, h.rt.takeCalls(), "create c01 dokforge-setup-run-1", "start c01")
 	if st.GetState() != starting || st.GetFinishedDeploy() != 0 || h.rt.containers["c01"].cfg.HostConfig.RestartPolicy.Name != "no" {
 		t.Fatalf("started: %v", st)
 	}
@@ -57,7 +57,7 @@ func TestRunsOncePerDeploy(t *testing.T) {
 	assertCalls(t, h.rt.takeCalls())
 
 	h.exits("c01", 0)
-	for _, done := range []bool{false, true} { // slipd has not heard, then has
+	for _, done := range []bool{false, true} { // dokd has not heard, then has
 		if st = h.ask(t, setup(0), 1, "", done); st.GetState() != finished || st.GetFinishedDeploy() != 1 || st.GetTrouble() != nil {
 			t.Fatalf("finished: %v", st)
 		}
@@ -72,10 +72,10 @@ func TestRunsOncePerDeploy(t *testing.T) {
 	assertCalls(t, h.rt.takeCalls())
 
 	h.ask(t, setup(0), 2, "", false)
-	assertCalls(t, h.rt.takeCalls(), "create c02 slipway-setup-run-2", "start c02")
+	assertCalls(t, h.rt.takeCalls(), "create c02 dokforge-setup-run-2", "start c02")
 	// A newer deploy stops the run of an older one first.
 	h.ask(t, setup(0), 3, "", false)
-	assertCalls(t, h.rt.takeCalls(), "stop c02", "remove c02", "create c03 slipway-setup-run-3", "start c03")
+	assertCalls(t, h.rt.takeCalls(), "stop c02", "remove c02", "create c03 dokforge-setup-run-3", "start c03")
 }
 
 func TestRunsOnceAndFails(t *testing.T) {
@@ -114,7 +114,7 @@ func TestRunsOnceAndFails(t *testing.T) {
 		}
 	}
 	if st := h.ask(t, setup(0), 3, "", true); st.GetState() != broken {
-		t.Fatalf("cannot start, and slipd knows: %v", st)
+		t.Fatalf("cannot start, and dokd knows: %v", st)
 	}
 }
 

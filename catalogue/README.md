@@ -1,13 +1,13 @@
 # Community templates
 
-Slipway's community catalogue. Unlike the verified templates in
-[`templates/`](../templates), which are built into slipd and
-deploy-tested in CI, these have not been tested by Slipway, and the
-dashboard says so before it deploys one. slipd fetches
+DokForge's community catalogue. Unlike the verified templates in
+[`templates/`](../templates), which are built into dokd and
+deploy-tested in CI, these have not been tested by DokForge, and the
+dashboard says so before it deploys one. dokd fetches
 [`index.json`](index.json) from this repository every hour. See
 [ADR-038](../docs/adr/0038-community-templates.md).
 
-Each folder holds a `template.toml` and a `slipway.toml`, in the same
+Each folder holds a `template.toml` and a `dokforge.toml`, in the same
 format as a verified template, and a `logo.svg` or `logo.png` of at most
 24 KiB if there is one.
 
@@ -45,9 +45,9 @@ format as a verified template, and a `logo.svg` or `logo.png` of at most
 Most of these templates are converted from
 [Coolify's templates](https://github.com/coollabsio/coolify/tree/main/templates/compose)
 by `catalogue/cmd/import-coolify`. They are changed from the originals:
-- Coolify's variables become Slipway inputs, generated secrets and
+- Coolify's variables become DokForge inputs, generated secrets and
   references.
-- Databases become ones Slipway manages.
+- Databases become ones DokForge manages.
 - Services and volumes are renamed after the app.
 
 The others are converted from

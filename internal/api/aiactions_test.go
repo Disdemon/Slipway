@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) AITools(_ context.Context, project, env string) ([]controlplane.ToolView, error) {
@@ -23,7 +24,8 @@ func (f *fakeControlPlane) AITools(_ context.Context, project, env string) ([]co
 
 func (f *fakeControlPlane) ListPlans(_ context.Context, pf state.PlanFilter) ([]state.Plan, error) {
 	f.planFilter = pf
-	return []state.Plan{{ID: 1, Project: "default", Status: state.PlanProposed}, {ID: 2, Project: "shop", Status: state.PlanProposed}}, nil
+	plans := []state.Plan{{ID: 1, Project: "default", Status: state.PlanProposed}, {ID: 2, Project: "shop", Status: state.PlanProposed}}
+	return slices.DeleteFunc(plans, func(p state.Plan) bool { return pf.Projects != nil && !slices.Contains(pf.Projects, p.Project) }), nil
 }
 
 func (f *fakeControlPlane) GetPlan(_ context.Context, project string, id int64) (state.Plan, error) {

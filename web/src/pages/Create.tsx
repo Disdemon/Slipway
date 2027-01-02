@@ -1,15 +1,17 @@
 import { Fragment, useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, type Engine, type Found, type FoundImage, type FoundRepository, type GitHubRepository, type Service, type Template } from '../api'
+import { draftsUnder, dropDraft, useDraft } from '../drafts'
 import { useResource } from '../live'
 import { ServiceTile } from '../logos'
-import { Icon, Modal, Pill, Time, type IconName } from '../ui'
+import { projectPath } from '../router'
+import { Icon, Modal, Pill, Time, toastNote, type IconName } from '../ui'
 import { createChoices, type CreateKind } from './Canvas'
-import { engines } from './Database'
+import { engines } from '../engines'
 import { AppLogo, isOwn, isTested, score, useTemplates } from './Marketplace'
 
 // The Create box: one search over everything a project can run. Databases,
 // apps and your own repositories are found here; GitHub and Docker Hub are
-// searched through slipd. See docs/adr/0064-create-search.md.
+// searched through dokd. See docs/adr/0064-create-search.md.
 
 // Creating is what is being made, and what the search already knows of it.
 export type Creating = {
@@ -21,9 +23,36 @@ export type Creating = {
   branch?: string
   // path is a Compose file's in the repository.
   path?: string
+  // query is what was searched for, to go back to. Without it there is no way
+  // back: it was not found in the Create box.
+  query?: string
   // foreign is a repository found on GitHub that is not yours, or an image
   // that is not an official one.
   foreign?: boolean
+}
+
+// Unfinished is a form of the Create box that was closed with something typed.
+// It is kept as any other draft, and offered when the box opens again.
+export type Unfinished = { creating: Creating; source: string }
+const unfinishedKey = (project: string, env: string) => `create ${project}/${env} `
+
+// useUnfinished is the state of such a form. done forgets it; the close it
+// gives says that it is kept.
+export function useUnfinished<T extends Unfinished>(project: string, env: string, start: () => T, typed: (v: T) => boolean, onClose: () => void) {
+  const [key] = useState(() => {
+    const { kind, source = '' } = start().creating
+    return `${unfinishedKey(project, env)}${kind} ${source}`
+  })
+  const [value, set] = useDraft(key, { at: projectPath(project, env), what: 'the service you were adding', typed }, start)
+  return {
+    value,
+    put: (next: Partial<T> | ((v: T) => Partial<T>)) => set((v) => ({ ...v, ...(typeof next === 'function' ? next(v) : next) })),
+    done: () => dropDraft(key),
+    close: () => {
+      if (typed(value)) toastNote('What you typed is kept. Open Create to go on.')
+      onClose()
+    },
+  }
 }
 
 type Option = { id: string; group: string; tile: ReactNode; title: ReactNode; text?: string; meta?: ReactNode; pick: () => void }
@@ -74,8 +103,9 @@ async function ownRepositories(): Promise<GitHubRepository[]> {
   return lists.flat()
 }
 
-export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, onClose }: {
+export function CreateBox({ env, query: start = '', onPick: picked, onNewEnv, onExport, onSave, project, onClose }: {
   env: string
+  query?: string
   onPick: (c: Creating) => void
   onNewEnv: () => void
   onExport: () => void
@@ -83,7 +113,9 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, on
   project: string
   onClose: () => void
 }) {
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(start)
+  const onPick = (c: Creating) => picked({ ...c, query })
+  const [unfinished] = useState(() => draftsUnder<Unfinished>(unfinishedKey(project, env)))
   const [at, setAt] = useState(0)
   const id = useId()
   const templates = useTemplates().list
@@ -101,7 +133,11 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, on
     const words = low.split(/\s+/)
     const has = (text: string) => words.every((w) => text.toLowerCase().includes(w))
     if (!q) {
-      return createChoices.map((c) => ({ id: c.kind, group: '', tile: plain(c.icon), title: c.title, text: c.text, pick: () => onPick({ kind: c.kind }) }))
+      return [
+        ...createChoices.flatMap((c) => unfinished.filter(({ creating }) => creating.kind === c.kind).map(({ creating, source }) => ({
+          id: `draft ${c.kind} ${creating.source}`, group: 'Not finished', tile: plain(c.icon), title: source.replace(/^https:\/\//, '') || c.title, text: 'Go on with what you typed', pick: () => onPick(creating) }))),
+        ...createChoices.map((c) => ({ id: c.kind, group: unfinished.length ? 'New' : '', tile: plain(c.icon), title: c.title, text: c.text, pick: () => onPick({ kind: c.kind }) })),
+      ]
     }
     const own = (mine ?? []).filter((r) => has(r.full_name)).slice(0, 5)
     // By name, or if none is called that, by what they are for.
@@ -116,7 +152,7 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, on
       ...engines.filter((e) => has(`${e.label} ${e.id} database ${also[e.id] ?? ''}`)).map((e) => ({ id: `db ${e.id}`, group: 'Databases and file storage', tile: tileOf({ database: { engine: e.id } }),
         title: e.label, text: e.blurb, pick: () => onPick({ kind: 'database', engine: e.id }) })),
       ...apps.map((t) => ({ id: `app ${t.catalogue ?? ''}/${t.name}`, group: 'Apps, ready to use', tile: <AppLogo t={t} size="sm" />, title: t.title, text: t.description,
-        meta: isOwn(t) ? 'Yours' : isTested(t) || t.tried?.ok ? undefined : <span title={t.tried ? 'It did not start on a test server' : 'From a template catalogue, not tested by Slipway'}><Pill tone="warn">{t.tried ? 'Did not start' : 'Community'}</Pill></span>, pick: () => onPick({ kind: 'template', template: t }) })),
+        meta: isOwn(t) ? 'Yours' : isTested(t) || t.tried?.ok ? undefined : <span title={t.tried ? 'It did not start on a test server' : 'From a template catalogue, not tested by DokForge'}><Pill tone="warn">{t.tried ? 'Did not start' : 'Community'}</Pill></span>, pick: () => onPick({ kind: 'template', template: t }) })),
       ...own.map((r) => ({ id: `own ${r.url}`, group: 'Your repositories', tile: tileOf({ git: { repository: r.url } }),
         title: <>{r.full_name}{r.private && <Icon name="lock" className="ml-1.5 inline size-3 text-zinc-500" />}</>, meta: r.pushed_at && <Time iso={r.pushed_at} />,
         pick: () => onPick({ kind: 'git', source: r.url, branch: r.default_branch || 'main' }) })),
@@ -192,7 +228,7 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, on
 
 // ImageVersions offers the versions of an image on Docker Hub, so that
 // nobody runs whatever "latest" becomes.
-// engineOf is the database an image is of, if Slipway runs that one itself.
+// engineOf is the database an image is of, if DokForge runs that one itself.
 export function engineOf(image: string) {
   const name = image.trim().replace(/^(docker\.io\/)?(library\/)?/, '').replace(/[:@].*$/, '')
   return engines.find((e) => e.id === name || e.name === name)

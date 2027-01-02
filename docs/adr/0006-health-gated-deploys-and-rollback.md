@@ -25,7 +25,7 @@ shows what changed and a rollback has something to return to.
 
 - Changing only a service's domains or pin is not a deploy, because the
   container stays the same. (ADR-010 narrows this: a new first domain
-  changes `SLIPWAY_PUBLIC_URL`, so it is a deploy.) The pin decides where the service runs.
+  changes `DOKFORGE_PUBLIC_URL`, so it is a deploy.) The pin decides where the service runs.
 - Running a service again with the same spec makes a new deploy only if the
   last one failed. That is how a failed deploy is retried, for example after
   the missing image tag has been pushed.
@@ -51,7 +51,7 @@ send. Each workload's report now carries two things:
 
 ### Automatic rollback
 
-When a deploy fails and an earlier deploy of the service succeeded, slipd sets
+When a deploy fails and an earlier deploy of the service succeeded, dokd sets
 the service back to the spec of the most recent such deploy. It records this
 as a new deploy, marked as an automatic rollback of the failed one. The
 previous version never stopped serving, so this new deploy succeeds at once.
@@ -60,7 +60,7 @@ The service's spec in the control plane then matches what runs again.
 The first deploy of a service has nothing to roll back to. It stays failed
 until the spec changes or the service is run again.
 
-`slip rollback SERVICE [--to N]` goes back by hand. Without `--to`, it goes to
+`dok rollback SERVICE [--to N]` goes back by hand. Without `--to`, it goes to
 the newest succeeded deploy older than the current one. It is a deploy like
 any other, and health-checked too. Its image is usually still on the node, so
 it completes in seconds.
@@ -73,7 +73,7 @@ images by digest.
 
 A service can set a health check: `--health-path /healthz`, `--health-port`,
 and `--health-timeout` (60 s by default). The agent probes the new container
-from the host, at its address on the `slipway` network, once a second until
+from the host, at its address on the `dokforge` network, once a second until
 the probe passes or the timeout runs out. The container must also still be
 running when the probe passes.
 
@@ -118,7 +118,7 @@ open the same data directory.
 3. If it passes, remove the old container. If it fails, remove the new one and
    start the old one again.
 
-This has a short outage, which `slip run` mentions. Domains with no host ports
+This has a short outage, which `dok run` mentions. Domains with no host ports
 avoid it.
 
 To make the gate real, **Caddy now dials a container by its name**, not by the
@@ -137,11 +137,11 @@ renders that container into the route.
 
 ### Interface
 
-- `slip run` waits for the deploy and prints the outcome: succeeded, or failed
+- `dok run` waits for the deploy and prints the outcome: succeeded, or failed
   with the reason and what it rolled back to. `--detach` returns at once.
-- `slip deploys SERVICE` lists the history.
-- `slip rollback SERVICE [--to N]` rolls back.
-- `slip ps` shows a deploy that is still in progress.
+- `dok deploys SERVICE` lists the history.
+- `dok rollback SERVICE [--to N]` rolls back.
+- `dok ps` shows a deploy that is still in progress.
 - The API adds `GET .../services/{name}/deploys` and
   `POST .../services/{name}/rollback`. Each service view carries its latest
   deploy.

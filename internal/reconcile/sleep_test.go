@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/proxy"
-	"github.com/Disdemon/Slipway/internal/uptime"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/proxy"
+	"github.com/Disdemon/DokForge/internal/uptime"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // sleepBox is a container whose app is a real web server on this machine.
@@ -183,7 +183,7 @@ func TestSleepAndWake(t *testing.T) {
 	}
 	s.Check(t.Context())
 
-	// Slipway's own checks are answered for it.
+	// DokForge's own checks are answered for it.
 	resp, _ := visit(t, front, "/", "User-Agent", uptime.AgentPrefix+"v1")
 	if resp.StatusCode != http.StatusOK || resp.Header.Get(uptime.AsleepHeader) == "" || !asleep(s) {
 		t.Fatalf("a check got %s, asleep %v", resp.Status, asleep(s))
@@ -377,7 +377,7 @@ func TestSleepHold(t *testing.T) {
 // sleepHarness is a harness whose app may sleep, served at web.test.
 func sleepHarness(t *testing.T) (*harness, *clock, func()) {
 	h, c := newHarness(), newClock()
-	h.w.Network = "slipway"
+	h.w.Network = "dokforge"
 	file := filepath.Join(t.TempDir(), "asleep.json")
 	restart := func() {
 		h.w.Sleep = &Sleeper{Runtime: h.rt, Log: h.w.Log, Now: c.now, File: file,
@@ -505,7 +505,7 @@ func TestDeployWakesSleepingApp(t *testing.T) {
 
 func TestProxySendsSleepersThroughAgent(t *testing.T) {
 	h := newProxyHarness(t)
-	h.workload("web", "slipway", "10.0.0.9")
+	h.workload("web", "dokforge", "10.0.0.9")
 	h.route("web.example.com")
 	h.p.Sleep = &Sleeper{Runtime: h.rt, Log: h.p.Log}
 	h.desired.Sleep = map[string]time.Duration{"default-web": idleFor}
@@ -514,7 +514,7 @@ func TestProxySendsSleepersThroughAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := h.loader.last()
-	for _, want := range []string{`"dial": "unix//run/slipway/sleep.sock"`, `"dial": "default-web:8080"`, `"policy": "first"`} {
+	for _, want := range []string{`"dial": "unix//run/dokforge/sleep.sock"`, `"dial": "default-web:8080"`, `"policy": "first"`} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("no %s in %s", want, cfg)
 		}
@@ -524,7 +524,7 @@ func TestProxySendsSleepersThroughAgent(t *testing.T) {
 	}
 	// Another container takes over without a reload, and so does sleep.
 	loads := h.loader.loads()
-	h.workload("web2", "slipway", "10.0.0.10")
+	h.workload("web2", "dokforge", "10.0.0.10")
 	h.p.Serving = func(string) string { return "web2" }
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)

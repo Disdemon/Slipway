@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 // The AI action routes; see docs/adr/0039-ai-actions.md.
@@ -50,12 +50,15 @@ func (s *server) listPlans(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "environment goes with a project")
 		return
 	}
+	// Asked for, not left out after: the plans of other projects would take
+	// up the limit.
+	f.Projects = principalFrom(r.Context()).User.OnlyProjects()
 	plans, err := s.cp.ListPlans(r.Context(), f)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"plans": reachable(r, plans, func(p state.Plan) string { return p.Project })})
+	writeJSON(w, http.StatusOK, map[string]any{"plans": plans})
 }
 
 func planID(w http.ResponseWriter, r *http.Request) (int64, bool) {

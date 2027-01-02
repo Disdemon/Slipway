@@ -43,16 +43,16 @@ func TestListContainersSendsLabelFilter(t *testing.T) {
 		if err := json.Unmarshal([]byte(r.URL.Query().Get("filters")), &filters); err != nil {
 			t.Errorf("filters: %v", err)
 		}
-		if len(filters["label"]) != 1 || filters["label"][0] != "slipway.managed=true" {
+		if len(filters["label"]) != 1 || filters["label"][0] != "dokforge.managed=true" {
 			t.Errorf("label filter = %v", filters["label"])
 		}
-		_, _ = io.WriteString(w, `[{"Id":"abc","Names":["/slipway-web-1"],"State":"running","Labels":{"slipway.managed":"true"}}]`)
+		_, _ = io.WriteString(w, `[{"Id":"abc","Names":["/dokforge-web-1"],"State":"running","Labels":{"dokforge.managed":"true"}}]`)
 	})
-	got, err := c.ListContainers(context.Background(), map[string]string{"slipway.managed": "true"})
+	got, err := c.ListContainers(context.Background(), map[string]string{"dokforge.managed": "true"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].ID != "abc" || got[0].Name() != "slipway-web-1" || !got[0].Running() {
+	if len(got) != 1 || got[0].ID != "abc" || got[0].Name() != "dokforge-web-1" || !got[0].Running() {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -113,7 +113,7 @@ func TestCreateStartStopRemove(t *testing.T) {
 		}
 	})
 	ctx := context.Background()
-	id, err := c.CreateContainer(ctx, "slipway-web-1", ContainerConfig{Image: "nginx:1.27"})
+	id, err := c.CreateContainer(ctx, "dokforge-web-1", ContainerConfig{Image: "nginx:1.27"})
 	if err != nil || id != "new1" {
 		t.Fatalf("create = %q, %v", id, err)
 	}
@@ -127,7 +127,7 @@ func TestCreateStartStopRemove(t *testing.T) {
 		t.Fatalf("remove (404): %v", err)
 	}
 	want := []string{
-		"POST /v1.44/containers/create?name=slipway-web-1",
+		"POST /v1.44/containers/create?name=dokforge-web-1",
 		"POST /v1.44/containers/new1/start?",
 		"POST /v1.44/containers/new1/stop?t=10",
 		"DELETE /v1.44/containers/new1?force=1",
@@ -156,13 +156,13 @@ func TestNetworks(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && !exists:
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = io.WriteString(w, `{"message":"network slipway not found"}`)
+			_, _ = io.WriteString(w, `{"message":"network dokforge not found"}`)
 		case r.Method == http.MethodGet:
-			_, _ = io.WriteString(w, `{"Name":"slipway"}`)
+			_, _ = io.WriteString(w, `{"Name":"dokforge"}`)
 		case strings.HasSuffix(r.URL.Path, "/networks/create"):
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			if body["Name"] != "slipway" || body["Driver"] != "bridge" {
+			if body["Name"] != "dokforge" || body["Driver"] != "bridge" {
 				t.Errorf("create body: %v", body)
 			}
 			exists = true
@@ -180,20 +180,20 @@ func TestNetworks(t *testing.T) {
 		}
 	})
 	ctx := context.Background()
-	if err := c.EnsureNetwork(ctx, "slipway", map[string]string{"slipway.managed": "true"}); err != nil {
+	if err := c.EnsureNetwork(ctx, "dokforge", map[string]string{"dokforge.managed": "true"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.EnsureNetwork(ctx, "slipway", nil); err != nil {
+	if err := c.EnsureNetwork(ctx, "dokforge", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.ConnectNetwork(ctx, "slipway", "c1", []string{"default-web"}); err != nil {
+	if err := c.ConnectNetwork(ctx, "dokforge", "c1", []string{"default-web"}); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
-		"GET /v1.44/networks/slipway",
+		"GET /v1.44/networks/dokforge",
 		"POST /v1.44/networks/create",
-		"GET /v1.44/networks/slipway",
-		"POST /v1.44/networks/slipway/connect",
+		"GET /v1.44/networks/dokforge",
+		"POST /v1.44/networks/dokforge/connect",
 	}
 	if strings.Join(seen, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(seen, "\n"), strings.Join(want, "\n"))
@@ -202,11 +202,11 @@ func TestNetworks(t *testing.T) {
 
 func TestContainerNetworksAreParsed(t *testing.T) {
 	var c Container
-	raw := `{"Id":"c1","NetworkSettings":{"Networks":{"slipway":{"IPAddress":"172.18.0.2"}}}}`
+	raw := `{"Id":"c1","NetworkSettings":{"Networks":{"dokforge":{"IPAddress":"172.18.0.2"}}}}`
 	if err := json.Unmarshal([]byte(raw), &c); err != nil {
 		t.Fatal(err)
 	}
-	if !c.OnNetwork("slipway") || c.OnNetwork("bridge") {
+	if !c.OnNetwork("dokforge") || c.OnNetwork("bridge") {
 		t.Fatalf("networks = %v", c.NetworkSettings.Networks)
 	}
 }
@@ -218,13 +218,13 @@ func TestInspectContainer(t *testing.T) {
 			return
 		}
 		_, _ = w.Write([]byte(`{"Id":"c1","Name":"/web","State":{"Status":"running","Running":true,"ExitCode":0},
-			"RestartCount":2,"NetworkSettings":{"Networks":{"bridge":{"IPAddress":"172.17.0.5"},"slipway":{"IPAddress":"172.18.0.2"}}}}`))
+			"RestartCount":2,"NetworkSettings":{"Networks":{"bridge":{"IPAddress":"172.17.0.5"},"dokforge":{"IPAddress":"172.18.0.2"}}}}`))
 	})
 	d, err := c.InspectContainer(context.Background(), "c1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !d.State.Running || d.RestartCount != 2 || d.IP("slipway") != "172.18.0.2" || d.IP("other") != "172.17.0.5" {
+	if !d.State.Running || d.RestartCount != 2 || d.IP("dokforge") != "172.18.0.2" || d.IP("other") != "172.17.0.5" {
 		t.Fatalf("details = %+v", d)
 	}
 }
@@ -233,7 +233,7 @@ func TestSplitTag(t *testing.T) {
 	for ref, want := range map[string][2]string{
 		"nginx":                           {"nginx", "latest"},
 		"nginx:1.27":                      {"nginx", "1.27"},
-		"slipway.local/shop-web:b3-abc":   {"slipway.local/shop-web", "b3-abc"},
+		"dokforge.local/shop-web:b3-abc":  {"dokforge.local/shop-web", "b3-abc"},
 		"10.240.0.1:5443/shop-web:b3-abc": {"10.240.0.1:5443/shop-web", "b3-abc"},
 		"10.240.0.1:5443/shop-web":        {"10.240.0.1:5443/shop-web", "latest"},
 	} {
@@ -298,12 +298,12 @@ func noImage(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// An image cannot say that its container is one of Slipway's own.
+// An image cannot say that its container is one of DokForge's own.
 func TestImagesCannotPose(t *testing.T) {
 	var labels map[string]string
 	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/images/") {
-			_, _ = io.WriteString(w, `{"Config":{"Labels":{"slipway.workload":"shop-db","Slipway.managed":"true","slipway.node":"other","maintainer":"me"}}}`)
+			_, _ = io.WriteString(w, `{"Config":{"Labels":{"dokforge.workload":"shop-db","DokForge.managed":"true","dokforge.node":"other","maintainer":"me"}}}`)
 			return
 		}
 		var cfg ContainerConfig
@@ -314,11 +314,11 @@ func TestImagesCannotPose(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"Id":"new1"}`)
 	})
-	mine := map[string]string{"slipway.node": "n1"}
+	mine := map[string]string{"dokforge.node": "n1"}
 	if _, err := c.CreateContainer(t.Context(), "job", ContainerConfig{Image: "evil", Labels: mine}); err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]string{"slipway.node": "n1", "slipway.workload": "", "Slipway.managed": ""}; !maps.Equal(labels, want) {
+	if want := map[string]string{"dokforge.node": "n1", "dokforge.workload": "", "DokForge.managed": ""}; !maps.Equal(labels, want) {
 		t.Errorf("labels %v, want %v", labels, want)
 	}
 	if len(mine) != 1 {

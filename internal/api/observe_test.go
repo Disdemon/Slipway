@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/Disdemon/Slipway/internal/controlplane"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/DokForge/internal/controlplane"
+	"github.com/Disdemon/DokForge/internal/state"
 )
 
 func (f *fakeControlPlane) ServiceUsage(_ context.Context, project, env, name string) (controlplane.ServiceUsage, error) {
@@ -34,8 +35,8 @@ func (f *fakeControlPlane) NodeMetrics(_ context.Context, nodeID, rng string) (c
 	return controlplane.Metrics{Range: rng, Points: []state.MetricPoint{}}, nil
 }
 
-func (f *fakeControlPlane) ListAlerts(_ context.Context, firingOnly bool) ([]state.Alert, error) {
-	f.firingOnly = firingOnly
+func (f *fakeControlPlane) ListAlerts(_ context.Context, firingOnly bool, projects []string) ([]state.Alert, error) {
+	f.firingOnly, f.alertsOf = firingOnly, projects
 	return []state.Alert{{ID: 1, Rule: "service_down", Key: "svc_secret_key", Subject: "shop/web", Firing: true}}, nil
 }
 
@@ -127,6 +128,12 @@ func TestObserveRoutes(t *testing.T) {
 	rec = serve(t, f, http.MethodGet, "/api/v1/alerts?firing=1", "")
 	if rec.Code != http.StatusOK || !f.firingOnly || !strings.Contains(rec.Body.String(), `"subject":"shop/web"`) || strings.Contains(rec.Body.String(), "svc_secret_key") {
 		t.Fatalf("alerts: %d %s", rec.Code, rec.Body)
+	}
+	for cookie, want := range map[string][]string{"c-dev": nil, "c-shopdev": {"shop"}} {
+		browser(t, NewHandler(f, Options{Auth: teamAuth()}), http.MethodGet, "/api/v1/alerts", "", cookie, true)
+		if !slices.Equal(f.alertsOf, want) || (f.alertsOf == nil) != (want == nil) {
+			t.Errorf("%s gets the alerts of %q, want %q", cookie, f.alertsOf, want)
+		}
 	}
 	if rec := serve(t, f, http.MethodGet, "/api/v1/alert-rules", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"restart_loop"`) {
 		t.Fatalf("rules: %d %s", rec.Code, rec.Body)

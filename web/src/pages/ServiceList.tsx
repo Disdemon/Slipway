@@ -126,7 +126,7 @@ export function ServiceViews({ as, services, nodes, visitors, selected, picked, 
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17.500rem),1fr))] gap-4">
             {rows.map(({ s }) => (
               <li key={s.id} className="group/card relative">
-                <Link to={servicePath(s.project, s.environment, s.name)} keepScroll className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                <Link to={servicePath(s.project, s.environment, s.name)} keepScroll service={s.name} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                   <ServiceCard service={s} nodes={nodes} selected={selected === s.name || picked.ids.has(s.id)} visitors={visitors[s.id]} menu={deploy} />
                 </Link>
                 {deploy && <span className={`absolute -left-2 -top-2 flex ${picked.ids.size ? '' : 'opacity-0 focus-within:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100'}`}><Check label={`Select ${s.name}`} checked={picked.ids.has(s.id)} onChange={pick(s.id)} className="bg-panel" /></span>}
@@ -158,7 +158,7 @@ export function ServiceViews({ as, services, nodes, visitors, selected, picked, 
                       <span className="flex items-center gap-3">
                         <ServiceTile service={s} size="sm" />
                         <span className="min-w-0">
-                          <Link to={servicePath(s.project, s.environment, s.name)} keepScroll className="block truncate font-medium text-zinc-100 focus-visible:underline focus-visible:outline-none">{s.name}</Link>
+                          <Link to={servicePath(s.project, s.environment, s.name)} keepScroll service={s.name} className="block truncate font-medium text-zinc-100 focus-visible:underline focus-visible:outline-none">{s.name}</Link>
                           <span className="block truncate text-xs text-zinc-500">{several ? `${s.project}${s.environment === PRODUCTION ? '' : ` / ${s.environment}`}` : publicAddress(s) ?? (s.git ? s.git.repository.replace(/^https:\/\/(github\.com\/)?/, '').replace(/\.git$/, '') : s.spec.image || 'No image yet')}</span>
                         </span>
                       </span>
@@ -225,7 +225,7 @@ export function Together({ services, picked, onDone, place = 'absolute inset-x-3
   )
 }
 
-// inLeavingOrder puts those that others refer to last: slipd keeps them until
+// inLeavingOrder puts those that others refer to last: dokd keeps them until
 // nothing needs them.
 function inLeavingOrder(list: Service[]): Service[] {
   const left = [...list], out: Service[] = []

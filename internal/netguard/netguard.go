@@ -1,5 +1,5 @@
-// Package netguard keeps the requests Slipway makes for people away from
-// where they have no business. slipd and the agents run on servers, next to
+// Package netguard keeps the requests DokForge makes for people away from
+// where they have no business. dokd and the agents run on servers, next to
 // what only answers the server itself: other programs on loopback, and the
 // address where a cloud hands out a server's credentials. An address somebody
 // types, or one it redirects to, must not lead there. See
@@ -21,7 +21,7 @@ import (
 )
 
 // ErrRefused is why a request was not made.
-var ErrRefused = errors.New("Slipway makes no requests to that address")
+var ErrRefused = errors.New("DokForge makes no requests to that address")
 
 // metadata is where clouds tell a server about itself, besides the link-local
 // addresses: Alibaba Cloud, Azure, Oracle, Amazon and Google over IPv6.

@@ -14,9 +14,9 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Disdemon/Slipway/internal/manifest"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/templates"
+	"github.com/Disdemon/DokForge/internal/manifest"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/templates"
 )
 
 // Templates people save from their projects: see
@@ -112,7 +112,7 @@ var (
 )
 
 // howToMake says how to make a value like v, or nothing when v has a form
-// Slipway cannot make.
+// DokForge cannot make.
 func howToMake(v string) string {
 	switch {
 	case uuidRe.MatchString(v):
@@ -148,7 +148,7 @@ func drafted(services []state.Service, shared state.Service) (*ownTemplate, erro
 	volumes := map[string]string{}
 	for _, s := range services {
 		if s.Git != nil && s.Git.Uploaded() {
-			return nil, invalidArg("%s was uploaded with slip up, and a template needs an image or a Git repository: connect %s to its repository first", s.Name, s.Name)
+			return nil, invalidArg("%s was uploaded with dok up, and a template needs an image or a Git repository: connect %s to its repository first", s.Name, s.Name)
 		}
 		for _, v := range s.Spec.Volumes {
 			if _, ok := volumes[v.Name]; ok {
@@ -613,7 +613,7 @@ func ownTemplateView(saved state.OwnTemplate) (templates.Template, error) {
 	return t, nil
 }
 
-// ownTemplates are all of them; one a newer Slipway does not read is left out.
+// ownTemplates are all of them; one a newer DokForge does not read is left out.
 func (cp *ControlPlane) ownTemplates(ctx context.Context) ([]templates.Template, error) {
 	saved, err := cp.store.OwnTemplates(ctx)
 	if err != nil {

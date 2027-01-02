@@ -26,7 +26,7 @@ const tabs = {
 }
 const screens = [
   '/', '/move-in', '/marketplace', '/marketplace/n8n', '/everything', '/everything/domains', '/everything/deployments', '/everything/deployments?status=failed', '/everything/backups', '/everything/backups?show=history', '/servers', '/servers/fra-1', '/servers/fra-2', '/servers/nbg-1', '/projects/statistics/production/services/umami-db/database', '/uptime', '/alerts', '/approvals', '/connect', '/settings/audit',
-  ...['account', 'appearance', 'devices', 'tools', 'tokens', 'team', 'git', 'registries', 'servers', 'scanning', 'templates', 'backups', 'notifications', 'logs', 'ai', 'updates'].map((s) => `/settings#${s}`),
+  ...['account', 'appearance', 'devices', 'tools', 'tokens', 'team', 'git', 'registries', 'servers', 'scanning', 'templates', 'backups', 'notifications', 'address', 'logs', 'ai', 'updates'].map((s) => `/settings#${s}`),
   ...['', '/logs', '/logs?show=history&range=24h&level=error', '/traces', '/traces?sort=slowest&failed=true&range=24h', '/metrics', '/activity', '/settings'].map((t) => shop + t), '/projects/storefront/staging', '/projects/storefront/staging/traces', '/projects/storefront/pr-42', '/projects/blog', '/projects/statistics',
   ...Object.entries(tabs).flatMap(([s, list]) => list.map((t) => `${shop}/services/${s}${t && `/${t}`}`)),
   '/projects/storefront/staging/services/web', '/projects/blog/production/services/ghost', '/projects/blog/production/services/ghost/backups', '/projects/blog/production/services/ghost-db', '/projects/blog/production/services/ghost-db/data', '/projects/statistics/production/services/umami-db', '/projects/statistics/production/services/umami/settings',
@@ -95,9 +95,10 @@ async function walk(size, where, list) {
     const moved = await page.waitForFunction((old) => document.querySelector('main')?.innerText !== old, before, { timeout: 8000 }).catch(() => false)
     await settled(page)
     const wrong = await page.evaluate(() => [
-      ...[...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim()).filter((t) => t && /demo|slipd|undefined|NaN|cannot|there is no/i.test(t) && t !== 'This browser cannot use passkeys.'),
+      ...[...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim()).filter((t) => t && /demo|dokd|undefined|NaN|cannot|there is no/i.test(t) && t !== 'This browser cannot use passkeys.'),
       ...(/There is no such page|\bundefined\b|\bNaN\b|Invalid Date/.exec(document.body.innerText) ?? []),
-      ...(document.documentElement.scrollWidth > innerWidth + 1 ? ['wider than the window'] : []),
+      // <main> scrolls by itself, so the document does not grow with what is in it.
+      ...([document.documentElement, document.querySelector('main')].some((e) => e && e.scrollWidth > e.clientWidth + 1) ? ['wider than the window'] : []),
       ...(document.querySelector('main')?.innerText.trim() ? [] : ['empty']),
       ...(document.querySelectorAll('h1').length === 1 ? [] : [`has ${document.querySelectorAll('h1').length} main headings`]),
     ])
@@ -209,18 +210,31 @@ const tries = {
     await look(page, 'try-beside-copy')
     await page.getByRole('dialog').getByRole('button', { name: 'Copy files' }).click()
     await page.getByRole('button', { name: 'Copy again: uptime-kuma' }).waitFor({ timeout: 15_000 })
-    await page.getByRole('button', { name: 'Switch here: status.example.com' }).click()
-    await page.getByText('copy once more first').waitFor()
-    await look(page, 'try-beside-switch')
-    await page.getByRole('dialog').getByRole('button', { name: 'Switch here' }).click()
-    await page.getByRole('button', { name: 'Switch back: status.example.com' }).and(page.locator(':enabled')).waitFor({ timeout: 15_000 })
-    await look(page, 'try-beside-switched')
+    await page.getByRole('button', { name: 'Move over: uptime-kuma' }).click()
+    await page.getByText('the old one starts again by itself').waitFor()
+    await look(page, 'try-beside-move')
+    await page.getByRole('dialog').getByRole('button', { name: 'Move over' }).click()
+    await page.getByText('Copying what was saved since').first().waitFor({ timeout: 10_000 })
+    await look(page, 'try-beside-moving')
+    await page.getByRole('button', { name: 'Go back: uptime-kuma' }).waitFor({ timeout: 20_000 })
+    await look(page, 'try-beside-moved')
     await page.getByRole('button', { name: 'Copy again: uptime-kuma' }).click()
     await page.getByText('is lost').waitFor()
     await look(page, 'try-beside-late')
     await page.keyboard.press('Escape')
     await go(page, '/servers/fra-1')
+    await page.getByRole('button', { name: 'Go back: uptime-kuma' }).waitFor()
     await look(page, 'try-beside-server')
+    await page.getByRole('button', { name: 'Go back: uptime-kuma' }).click()
+    await look(page, 'try-beside-back')
+    await page.getByRole('dialog').getByRole('button', { name: 'Go back' }).click()
+    await page.getByRole('button', { name: 'Move over: uptime-kuma' }).waitFor({ timeout: 15_000 })
+    await page.getByText('Switch single domains yourself').click()
+    await page.getByRole('button', { name: 'Switch here: status.example.com' }).click()
+    await page.getByText('Then copy once more, and switch.').waitFor()
+    await look(page, 'try-beside-switch')
+    await page.getByRole('dialog').getByRole('button', { name: 'Switch here' }).click()
+    await page.getByRole('button', { name: 'Switch back: status.example.com' }).and(page.locator(':enabled')).waitFor({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Take over ports 80 and 443' }).click()
     await look(page, 'try-beside-take')
     await page.getByLabel(/Go on without that data/).check()
@@ -312,6 +326,15 @@ const tries = {
     await page.getByRole('button', { name: 'web: Running' }).focus()
     await page.keyboard.press('Enter')
     await title('web · storefront')
+    // The keyboard goes into what opened, and back to where it was.
+    const at = (name) => page.waitForFunction((name) => (document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent) === name, name)
+    await at('Service web')
+    await page.keyboard.press('Escape')
+    await at('web: Running')
+    await page.keyboard.press('c')
+    await at('Search for something to add')
+    await page.keyboard.press('Escape')
+    await at('web: Running')
     await go(page, `${shop}/services/worker/logs`)
     await title('worker: Keeps crashing · Logs')
     await page.keyboard.press('Control+k')

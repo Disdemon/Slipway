@@ -17,9 +17,9 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 func TestVerdict(t *testing.T) {
@@ -105,7 +105,7 @@ func (d *fakeDrillDocker) ListContainers(_ context.Context, labels map[string]st
 	switch {
 	case labels[LabelDrill] != "":
 		return []docker.Container{{ID: "leftover", State: "exited"}}, nil
-	case labels["slipway.workload"] == "shop-db":
+	case labels["dokforge.workload"] == "shop-db":
 		return []docker.Container{{ID: "live", State: "running"}}, nil
 	}
 	return nil, nil
@@ -208,9 +208,9 @@ func TestDrill(t *testing.T) {
 	check := "0"
 	d.answers = func(cmd string) (int, string) {
 		switch {
-		case strings.Contains(cmd, "SLIPWAY_SQL"):
+		case strings.Contains(cmd, "DOKFORGE_SQL"):
 			return 0, "3 118\n"
-		case strings.Contains(cmd, "SLIPWAY_CHECK"):
+		case strings.Contains(cmd, "DOKFORGE_CHECK"):
 			return 0, check + "\n"
 		}
 		return 0, ""
@@ -248,7 +248,7 @@ func TestDrill(t *testing.T) {
 	}
 	// It waited for the copy, restored into it, counted it and ran the check
 	// with the check in its environment; the live database was not touched.
-	if string(d.copies["copy:/tmp/slipway-restore.dump"]) != "PGDMP data" {
+	if string(d.copies["copy:/tmp/dokforge-restore.dump"]) != "PGDMP data" {
 		t.Fatalf("copies %v", d.copies)
 	}
 	var restored, checked bool
@@ -257,8 +257,8 @@ func TestDrill(t *testing.T) {
 			t.Fatalf("exec in the live database: %s", e)
 		}
 		restored = restored || strings.Contains(e, "pg_restore")
-		if strings.Contains(e, "SLIPWAY_CHECK") {
-			checked = slices.Contains(d.envs[e], "SLIPWAY_CHECK=SELECT count(*) FROM orders")
+		if strings.Contains(e, "DOKFORGE_CHECK") {
+			checked = slices.Contains(d.envs[e], "DOKFORGE_CHECK=SELECT count(*) FROM orders")
 		}
 	}
 	if !restored || !checked || !strings.Contains(d.execs[0], "SELECT 1") || !strings.Contains(d.execs[2], "SELECT 1") {
@@ -372,7 +372,7 @@ func TestPITRFill(t *testing.T) {
 	if st.GetState() != agentv1.BackupState_BACKUP_STATE_SUCCEEDED {
 		t.Fatalf("fill %v", st)
 	}
-	if string(d.copies["copy:/tmp/slipway-base.tar.gz"]) != string(gz("base tar")) ||
+	if string(d.copies["copy:/tmp/dokforge-base.tar.gz"]) != string(gz("base tar")) ||
 		string(d.copies["copy:/tmp/000000010000000000000002"]) != "segment 2" || string(d.copies["copy:/tmp/00000002.history"]) != "history" {
 		t.Fatalf("copies %v", d.copies)
 	}
@@ -414,7 +414,7 @@ func TestShipper(t *testing.T) {
 			return 0, spool[strings.TrimPrefix(cmd, "live: cat "+Spool+"/")]
 		case strings.HasPrefix(cmd, "live: rm -f "):
 			if len(calls) != 2 {
-				t.Errorf("removed before slipd had written it down")
+				t.Errorf("removed before dokd had written it down")
 			}
 			for _, name := range strings.Fields(strings.TrimPrefix(cmd, "live: rm -f ")) {
 				delete(spool, strings.TrimPrefix(name, Spool+"/"))

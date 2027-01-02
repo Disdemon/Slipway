@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
-const base = (process.env.BASE ?? '/Slipway').replace(/\/$/, '')
+const base = (process.env.BASE ?? '/DokForge').replace(/\/$/, '')
 
 const pages = []
 const walk = (dir) => {

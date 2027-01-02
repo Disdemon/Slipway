@@ -4,7 +4,7 @@ category = "Productivity"
 website = "https://openhabittracker.net"
 tags = ["productivity", "notes", "tasks", "habits", "self-hosted"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+notes = "A community template converted from Dokploy's templates; DokForge has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.openhabittracker]

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// PostgresImage is the Postgres that Slipway keeps its own data in. Upgrades
+// PostgresImage is the Postgres that DokForge keeps its own data in. Upgrades
 // move a server's to it; deploy/install.sh starts new ones from it. Only the
 // minor version may change here: another major version, or another Debian,
 // needs the data written anew.
@@ -19,12 +19,12 @@ const PostgresImage = "postgres:17.11-trixie"
 
 // How deploy/install.sh runs it.
 const (
-	postgresContainer = "slipway-postgres"
-	postgresEnv       = "/etc/slipway/postgres.env"
-	postgresAsMade    = `["postgres"] slipway-postgres:/var/lib/postgresql/data {"5432/tcp":[{"HostIp":"127.0.0.1","HostPort":"5439"}]}`
+	postgresContainer = "dokforge-postgres"
+	postgresEnv       = "/etc/dokforge/postgres.env"
+	postgresAsMade    = `["postgres"] dokforge-postgres:/var/lib/postgresql/data {"5432/tcp":[{"HostIp":"127.0.0.1","HostPort":"5439"}]}`
 )
 
-// RunningPostgres is the image Slipway's own Postgres runs from on this server,
+// RunningPostgres is the image DokForge's own Postgres runs from on this server,
 // which has pg_dump too and need not be downloaded.
 func RunningPostgres(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -36,7 +36,7 @@ func RunningPostgres(ctx context.Context) string {
 	return PostgresImage
 }
 
-// postgresOf asks a new slipd for its PostgresImage. One from before there was
+// postgresOf asks a new dokd for its PostgresImage. One from before there was
 // such a thing has none. Tests replace it.
 var postgresOf = func(ctx context.Context, binary string) string {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -62,7 +62,7 @@ func (a *applier) haveImages(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return err
 		}
-		fmt.Fprintln(a.log, "Slipway's Postgres stays on its version:", err)
+		fmt.Fprintln(a.log, "DokForge's Postgres stays on its version:", err)
 		a.p.Postgres = ""
 	}
 	return nil
@@ -92,13 +92,13 @@ func (a *applier) postgres(ctx context.Context) bool {
 	if a.cutOff(ctx) {
 		return true
 	}
-	// slipd is still the old one, and keeps trying to reach its database.
+	// dokd is still the old one, and keeps trying to reach its database.
 	_ = a.start(ctx)
 	a.finish(ctx, StateFailed, err.Error())
 	return true
 }
 
-// movePostgres moves Slipway's own Postgres to the image the release names, if
+// movePostgres moves DokForge's own Postgres to the image the release names, if
 // that only fixes what runs: the same major version on the same Debian, whose
 // files both can read. The old container is kept until the new one answers.
 // It returns an error only if Postgres is down after it.
@@ -114,11 +114,11 @@ func (a *applier) movePostgres(ctx context.Context) error {
 	}
 	if why := a.keepPostgres(ctx); why != "" {
 		if why != "-" {
-			fmt.Fprintln(a.log, "Slipway's Postgres stays as it is:", why)
+			fmt.Fprintln(a.log, "DokForge's Postgres stays as it is:", why)
 		}
 		return nil
 	}
-	a.say("Moving Slipway's own Postgres to " + a.p.Postgres)
+	a.say("Moving DokForge's own Postgres to " + a.p.Postgres)
 	err := a.sys.Run(ctx, nil, "docker", "stop", "--time", "60", postgresContainer)
 	if err == nil {
 		err = a.sys.Run(ctx, nil, "docker", "rename", postgresContainer, old)
@@ -126,7 +126,7 @@ func (a *applier) movePostgres(ctx context.Context) error {
 	if err == nil {
 		err = a.sys.Run(ctx, nil, "docker", "run", "-d", "--name", postgresContainer, "--restart", "unless-stopped",
 			"--log-driver", "json-file", "--log-opt", "max-size=10m", "--log-opt", "max-file=3", "--oom-score-adj", "-500",
-			"--env-file", postgresEnv, "-v", "slipway-postgres:/var/lib/postgresql/data", "-p", "127.0.0.1:5439:5432", a.p.Postgres)
+			"--env-file", postgresEnv, "-v", "dokforge-postgres:/var/lib/postgresql/data", "-p", "127.0.0.1:5439:5432", a.p.Postgres)
 	}
 	if err == nil {
 		err = a.postgresAnswers(ctx)
@@ -196,11 +196,11 @@ func (a *applier) oldPostgres(ctx context.Context, old string) error {
 		if a.exists(ctx, postgresContainer) {
 			_ = a.sys.Run(ctx, nil, "docker", "stop", "--time", "60", postgresContainer)
 			if err := a.sys.Run(ctx, nil, "docker", "rm", "-f", postgresContainer); err != nil {
-				return fmt.Errorf("could not bring Slipway's Postgres back: %w", err)
+				return fmt.Errorf("could not bring DokForge's Postgres back: %w", err)
 			}
 		}
 		if err := a.sys.Run(ctx, nil, "docker", "rename", old, postgresContainer); err != nil {
-			return fmt.Errorf("could not bring Slipway's Postgres back: %w. Its container is %s", err, old)
+			return fmt.Errorf("could not bring DokForge's Postgres back: %w. Its container is %s", err, old)
 		}
 	}
 	err := a.sys.Run(ctx, nil, "docker", "start", postgresContainer)
@@ -208,7 +208,7 @@ func (a *applier) oldPostgres(ctx context.Context, old string) error {
 		err = a.postgresAnswers(ctx)
 	}
 	if err != nil {
-		return fmt.Errorf("Slipway's Postgres does not start again: %w; see docker logs %s", err, postgresContainer)
+		return fmt.Errorf("DokForge's Postgres does not start again: %w; see docker logs %s", err, postgresContainer)
 	}
 	return nil
 }

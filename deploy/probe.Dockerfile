@@ -1,10 +1,10 @@
-# The uptime probe: slip probe in a small image, built by the release
-# workflow from the release's slip binaries (docs/adr/0041-uptime.md).
-#   docker run -d --restart unless-stopped -e SLIP_PROBE_TOKEN=slpp_... \
-#     ghcr.io/disdemon/slip-probe --server https://slipway.example.com probe
+# The uptime probe: dok probe in a small image, built by the release
+# workflow from the release's dok binaries (docs/adr/0041-uptime.md).
+#   docker run -d --restart unless-stopped -e DOK_PROBE_TOKEN=dokp_... \
+#     ghcr.io/disdemon/dok-probe --server https://dok.example.com probe
 FROM gcr.io/distroless/static-debian12:nonroot
 ARG TARGETARCH
 # The workflow gets dist/ from an artifact, which keeps no executable bit.
-COPY --chmod=0755 dist/slip-linux-${TARGETARCH} /slip
+COPY --chmod=0755 dist/dok-linux-${TARGETARCH} /dok
 USER nonroot
-ENTRYPOINT ["/slip"]
+ENTRYPOINT ["/dok"]

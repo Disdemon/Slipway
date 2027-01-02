@@ -13,11 +13,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/gitsource"
-	"github.com/Disdemon/Slipway/internal/pathfilter"
-	"github.com/Disdemon/Slipway/internal/state"
-	"github.com/Disdemon/Slipway/internal/workload"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/gitsource"
+	"github.com/Disdemon/DokForge/internal/pathfilter"
+	"github.com/Disdemon/DokForge/internal/state"
+	"github.com/Disdemon/DokForge/internal/workload"
 )
 
 // maxBuildsListed bounds one build history listing.
@@ -111,18 +111,18 @@ func (cp *ControlPlane) prepareUpload(existing *state.Service, git state.GitSour
 	wasUploaded := existing != nil && existing.Git != nil && existing.Git.Uploaded()
 	switch {
 	case digest == "" && !wasUploaded:
-		return "", invalidArg("%s is built from uploaded source: run slip up where its slipway.toml is", name)
+		return "", invalidArg("%s is built from uploaded source: run dok up where its dokforge.toml is", name)
 	case digest == "" && !needsBuild(existing, git):
 		return "", nil
 	case digest == "":
 		if digest = existing.Build.Commit; !state.ValidDigest(digest) {
-			return "", invalidArg("%s has no uploaded source to build: run slip up where its slipway.toml is", name)
+			return "", invalidArg("%s has no uploaded source to build: run dok up where its dokforge.toml is", name)
 		}
 	case !state.ValidDigest(digest):
 		return "", invalidArg("upload %q is not the SHA-256 of an uploaded source", digest)
 	}
 	if !cp.sources.Has(digest) {
-		return "", invalidArg("the source %s was not uploaded, or is gone: run slip up again", digest[:12])
+		return "", invalidArg("the source %s was not uploaded, or is gone: run dok up again", digest[:12])
 	}
 	if wasUploaded && existing.Build.Commit == digest && !needsBuild(existing, git) {
 		return "", nil
@@ -133,7 +133,8 @@ func (cp *ControlPlane) prepareUpload(existing *state.Service, git state.GitSour
 // queueBuild queues a build and tells the node and the commit.
 func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req state.BuildRequest) (state.Build, error) {
 	// The same push can arrive twice, through a repository webhook and the
-	// GitHub App: a build of the commit under way is enough.
+	// GitHub App: a build of the commit under way is enough. The deliveries
+	// take turns, so the service is as the first left it.
 	if svc.Build.Status.Active() && svc.Build.Commit == req.Commit && req.Trigger == state.TriggerPush {
 		return state.Build{BuildSummary: svc.Build}, nil
 	}
@@ -151,13 +152,34 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 	return b, nil
 }
 
+// buildEnded tells of a build whose place something else took.
+func (cp *ControlPlane) buildEnded(svc state.Service, b state.Build) {
+	svc = asBuilt(svc, b)
+	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
+	cp.log.Info("build ended", "service", svc.Label(), "build", b.Number, "commit", b.Commit, "reason", b.Message)
+	desc := fmt.Sprintf("Build #%d was not finished: %s", b.Number, b.Message)
+	cp.commitStatus(svc, b.Commit, gitsource.StatusSuccess, desc)
+	cp.reportBuild(svc, b, gitsource.DeployInactive, desc)
+}
+
+// asBuilt is a service with the source a build of it was made from: that is
+// where what became of the commit is reported, though the service is built
+// from another repository by now.
+func asBuilt(svc state.Service, b state.Build) state.Service {
+	if b.Source.Repository != "" {
+		source := b.Source
+		svc.Git = &source
+	}
+	return svc
+}
+
 // buildQueued announces a build that was queued.
 func (cp *ControlPlane) buildQueued(svc state.Service, number int, commit, trigger string) {
 	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
 	cp.log.Info("build queued", "service", svc.Label(), "build", number,
 		"commit", commit, "trigger", trigger, "node_id", svc.NodeID)
 	cp.commitStatus(svc, commit, gitsource.StatusPending, fmt.Sprintf("Building as build #%d", number))
-	cp.githubDeployment(svc, number, 0, commit, gitsource.DeploymentStatus{
+	cp.githubDeployment(svc, number, commit, true, gitsource.DeploymentStatus{
 		State: gitsource.DeployInProgress, Description: fmt.Sprintf("Building as build #%d", number)})
 }
 
@@ -173,7 +195,7 @@ func (cp *ControlPlane) Build(ctx context.Context, project, env, name, commit st
 
 func (cp *ControlPlane) build(ctx context.Context, svc state.Service, commit, trigger string) (state.Build, error) {
 	if svc.Git == nil {
-		return state.Build{}, invalidArg("%s is not built from git; give it a repository with slip run --git", svc.Label())
+		return state.Build{}, invalidArg("%s is not built from git; give it a repository with dok run --git", svc.Label())
 	}
 	if svc.Git.Uploaded() {
 		// Built again from the source uploaded last.
@@ -181,11 +203,14 @@ func (cp *ControlPlane) build(ctx context.Context, svc state.Service, commit, tr
 			commit = svc.Build.Commit
 		}
 		if !state.ValidDigest(commit) || !cp.sources.Has(commit) {
-			return state.Build{}, invalidArg("%s is built from uploaded source, and that source is gone: run slip up again", svc.Label())
+			return state.Build{}, invalidArg("%s is built from uploaded source, and that source is gone: run dok up again", svc.Label())
 		}
 		return cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: trigger})
 	}
 	if commit == "" {
+		turn, done := cp.inTurn(ctx, svc.Git.Repository, turnWait)
+		defer done()
+		ctx = turn
 		token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
 		if err != nil {
 			return state.Build{}, err
@@ -211,7 +236,7 @@ func (cp *ControlPlane) GetBuild(ctx context.Context, project, env, name string,
 
 // WebhookInfo is what an operator adds to a repository's webhooks.
 type WebhookInfo struct {
-	// URL is empty when slipd has no public URL configured; Path is then
+	// URL is empty when dokd has no public URL configured; Path is then
 	// what goes after it.
 	URL         string   `json:"url,omitempty"`
 	Path        string   `json:"path"`
@@ -227,11 +252,11 @@ type WebhookInfo struct {
 	// owner: pushes and pull requests arrive without this webhook, and the
 	// app reports commit statuses.
 	ViaApp bool `json:"via_app"`
-	// Provider is the repository's host, when Slipway knows it: github,
+	// Provider is the repository's host, when DokForge knows it: github,
 	// gitlab, gitea or bitbucket.
 	Provider string `json:"provider,omitempty"`
 	// Connection is the address of the git connection that covers the
-	// repository, and ViaConnection is true once Slipway added its webhook
+	// repository, and ViaConnection is true once DokForge added its webhook
 	// to the repository: then this one is not needed.
 	Connection    string `json:"connection,omitempty"`
 	ViaConnection bool   `json:"via_connection"`
@@ -277,8 +302,8 @@ func (cp *ControlPlane) Webhook(ctx context.Context, project, env, name string) 
 	}
 	info := WebhookInfo{Path: GitHooksPath + id, Secret: secret, ContentType: "application/json", Events: events,
 		Repository: svc.Git.Repository, Branch: svc.Git.Branch, TokenSet: svc.GitTokenSet}
-	if cp.publicURL != "" {
-		info.URL = cp.publicURL + info.Path
+	if cp.PublicURL() != "" {
+		info.URL = cp.PublicURL() + info.Path
 	}
 	if owner, _, ok := svc.Git.GitHubRepo(); ok {
 		info.Provider = gitsource.GitHub
@@ -508,7 +533,7 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 			continue
 		}
 		cp.notify(out.Change)
-		svc, build := out.Service, out.Build
+		svc, build := asBuilt(out.Service, out.Build), out.Build
 		cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
 		switch {
 		// Not st: a build from an agent too old for its variables is failed
@@ -560,10 +585,25 @@ func (cp *ControlPlane) deployCommitStatus(ctx context.Context, svc state.Servic
 	if svc.Git == nil {
 		return
 	}
+	// Deploys it took the place of never came to an end of their own, and
+	// neither would what their commits say.
+	over, err := cp.store.SupersededBuilds(ctx, svc.ID, number)
+	if err != nil {
+		cp.log.Warn("look up superseded builds", "service", svc.Label(), "err", err)
+	}
+	for _, b := range over {
+		st, on, desc := gitsource.StatusSuccess, gitsource.DeployInactive, fmt.Sprintf("Deploy #%d was superseded by deploy #%d", b.Deploy, number)
+		if b.Image == svc.Spec.Image && status == state.DeploySucceeded {
+			on, desc = gitsource.DeploySuccess, fmt.Sprintf("Deployed as deploy #%d", number)
+		}
+		cp.commitStatus(asBuilt(svc, b), b.Commit, st, desc)
+		cp.reportBuild(asBuilt(svc, b), b, on, desc)
+	}
 	b, err := cp.store.BuildForDeploy(ctx, svc.ID, number)
 	if err != nil {
 		return // not a build's deploy, such as a rollback
 	}
+	svc = asBuilt(svc, b)
 	if status == state.DeploySucceeded {
 		desc := fmt.Sprintf("Deployed as deploy #%d", number)
 		cp.commitStatus(svc, b.Commit, gitsource.StatusSuccess, desc)
@@ -580,25 +620,23 @@ func (cp *ControlPlane) deployCommitStatus(ctx context.Context, svc state.Servic
 
 // reportBuild sets the state of a build's GitHub deployment, if it has one.
 func (cp *ControlPlane) reportBuild(svc state.Service, b state.Build, st, description string) {
-	if b.GitHubDeployment == 0 {
-		return
-	}
 	ds := gitsource.DeploymentStatus{State: st, Description: description}
 	if st == gitsource.DeploySuccess {
 		ds.EnvironmentURL, ds.AutoInactive = serviceURL(svc), true
 	}
-	cp.githubDeployment(svc, b.Number, b.GitHubDeployment, b.Commit, ds)
+	cp.githubDeployment(svc, b.Number, b.Commit, false, ds)
 }
 
 // commitStatus sets a commit status in the background, for a service built
-// from a repository Slipway has a token for: on GitHub, its own or the GitHub
-// App's; elsewhere, its own or its git connection's.
+// from a repository DokForge has a token for: on GitHub, its own or the GitHub
+// App's; elsewhere, its own or its git connection's. Those of one commit
+// arrive in order.
 func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description string) {
 	if svc.Git == nil || svc.Git.Repository == state.UploadRepository {
 		return
 	}
 	cp.statusWG.Add(1)
-	go func() {
+	cp.tell("commit "+svc.ID+" "+commit, func() {
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -618,5 +656,5 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		if err != nil {
 			cp.log.Warn("set commit status", "service", svc.Label(), "commit", commit, "err", err)
 		}
-	}()
+	})
 }

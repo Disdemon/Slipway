@@ -1,4 +1,4 @@
-module github.com/Disdemon/Slipway
+module github.com/Disdemon/DokForge
 
 go 1.26.0
 

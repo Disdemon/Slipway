@@ -126,7 +126,7 @@ export function trace(list: Service[], id: string): FollowedRequest {
   return { ...sum, steps, shares, finding: finding(sum, steps, shares) }
 }
 
-// finding says what slipd would.
+// finding says what dokd would.
 function finding(t: TraceSummary, steps: TraceStep[], shares: TraceShare[]): FollowedRequest['finding'] {
   const bad = steps.filter((s) => s.failed && !steps.some((c) => c.parent === s.id && c.failed))[0]
   if (bad) return { text: `${bad.service} failed when it asked ${bad.target}: ${bad.message}.`, step: bad.id }

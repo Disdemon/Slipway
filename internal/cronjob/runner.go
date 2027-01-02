@@ -16,10 +16,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/cron"
-	"github.com/Disdemon/Slipway/internal/docker"
-	"github.com/Disdemon/Slipway/internal/reconcile"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
+	"github.com/Disdemon/DokForge/internal/cron"
+	"github.com/Disdemon/DokForge/internal/docker"
+	"github.com/Disdemon/DokForge/internal/reconcile"
 )
 
 // Docker is what the runner needs from the Docker daemon. *docker.Client
@@ -61,11 +61,11 @@ type Runner struct {
 	// StopTimeout is how long a run's container gets to stop when it times
 	// out or is cancelled; 10s by default.
 	StopTimeout time.Duration
-	// Now is slipd's clock, by which it says when a run may start and is
+	// Now is dokd's clock, by which it says when a run may start and is
 	// told when one did; time.Now by default.
 	Now func() time.Time
 	// ResultsFile, if set, is where the results of finished runs are kept
-	// until slipd has them, so that an agent that restarts does not run their
+	// until dokd has them, so that an agent that restarts does not run their
 	// commands again.
 	ResultsFile string
 

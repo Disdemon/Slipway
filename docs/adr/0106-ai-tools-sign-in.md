@@ -13,7 +13,7 @@ the tool who to ask, and the tool sends the person's browser there.
 
 ## Decision
 
-**slipd signs people in to its own MCP server.** It is both the resource and the
+**dokd signs people in to its own MCP server.** It is both the resource and the
 authorization server, at the address the tool used. `/mcp` answers 401 with where to
 read about it, `/.well-known/oauth-protected-resource/mcp` names the server, and
 `/.well-known/oauth-authorization-server` says how it works.
@@ -39,7 +39,7 @@ turn changes to an app into plans, so an AI tool cannot go around the rules for 
 may do without asking (ADR-039). A pasted API token can, as before.
 
 **Two ways to be known, neither stored.** A tool may be named by the address of a page
-that describes it, which its domain vouches for. slipd reads that page only for somebody
+that describes it, which its domain vouches for. dokd reads that page only for somebody
 signed in, only from public addresses, follows no redirects, and keeps it for an hour.
 A tool without one registers, and gets an ID that holds its name and addresses. Anyone
 may register, so a table of registrations would only be something to fill.
@@ -56,7 +56,7 @@ nothing.
 
 - Connecting is an address and a click. No key is copied, and none lasts for months.
 - The dashboard needs HTTPS, and for tools that run on the internet a public address.
-- Codes, pages and the last minute's renewals are kept in memory. After a restart of slipd
+- Codes, pages and the last minute's renewals are kept in memory. After a restart of dokd
   a sign-in in progress has to start over.
 - A name without a page behind it is only what the tool says. The page says so.
 

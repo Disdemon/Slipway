@@ -139,7 +139,7 @@ func matchSegments(pattern, file []string) bool {
 
 // skipMarkers skip a deploy when the pushed commit's message has one: the
 // first three are about deploys, the others are what CI systems use.
-var skipMarkers = []string{"[skip deploy]", "[deploy skip]", "[skip slipway]", "[skip ci]", "[ci skip]", "[no ci]"}
+var skipMarkers = []string{"[skip deploy]", "[deploy skip]", "[skip dokforge]", "[skip ci]", "[ci skip]", "[no ci]"}
 
 // SkipMarker returns the marker in a commit message that skips the deploy, or
 // "". Case does not matter.

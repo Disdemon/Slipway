@@ -18,32 +18,32 @@ change.
 **A server never holds the storage's keys.** For the length of one job the
 agent serves restic's REST protocol on a unix socket in a directory of its own
 (0700), and mounts only that into the restic container, which has no network.
-For each object the agent asks slipd over its mTLS connection (`BackupObject`).
-slipd answers a read or an upload with a presigned URL for that one object, good
+For each object the agent asks dokd over its mTLS connection (`BackupObject`).
+dokd answers a read or an upload with a presigned URL for that one object, good
 for 15 minutes, so the data goes between the server and the bucket. It looks,
 lists and deletes itself, and on every request checks:
 
 - the server has that job and it is queued or running;
 - the type is one of a repository's, and the name is 64 hex digits (config has
-  none). slipd builds the key, so it cannot leave the service's repository;
+  none). dokd builds the key, so it cannot leave the service's repository;
 - what is there is never written over;
-- locks can be removed by any job; data and indexes only by a backup slipd
+- locks can be removed by any job; data and indexes only by a backup dokd
   gave snapshots to forget; a snapshot only if it is one of those, or one the
   job made itself. A restore writes and removes nothing but locks, and a
   download only reads.
 
 **Layout.** restic's own S3 layout under `<prefix>restic/<service id>-<random>/`,
 so `restic -r s3:…` with the bucket's keys and the password opens it without
-Slipway. The random part is new with each password.
+DokForge. The random part is new with each password.
 
-**Password.** 32 random bytes, made by slipd with the first backup, sealed in
+**Password.** 32 random bytes, made by dokd with the first backup, sealed in
 Postgres with the settings key (ADR-027), so key rotation and the control-plane
 backup cover it. Its row is not tied to the service: deleting a service or an
 environment keeps the objects, as it keeps archives, and they stay openable.
 It reaches a server only in answer to a call about its own job, and restic only
 in the environment of each command run in the container, not in the container's
 settings. Admins can see it (audited). When a repository is new
-and the control-plane backup is on, slipd backs itself up right after the first
+and the control-plane backup is on, dokd backs itself up right after the first
 volume backup, not the next night. When it is off, the Backups tab says that only
 the password opens the backups.
 
@@ -62,7 +62,7 @@ runs `forget --prune` after it succeeds. A record goes when its snapshot is
 gone. A failed prune is noted and tried again.
 
 **Download.** The server makes a `.tar.gz` with `restic dump` and streams it
-through slipd (`SendDump`) to whoever asked.
+through dokd (`SendDump`) to whoever asked.
 
 **Older agents** say nothing about restic when they connect, and keep making
 whole archives. A restic backup cannot be restored on them.
@@ -74,28 +74,28 @@ whole archives. A restic backup cannot be restored on them.
   restic reads only what differs from the files already there.
 - The server keeps a restic cache per service in its data directory, removed
   when the service has left.
-- Losing slipd's database and its backup loses the password, unless an admin
+- Losing dokd's database and its backup loses the password, unless an admin
   kept a copy.
 - After the control plane is restored from a backup older than a service's
-  first restic backup, slipd does not know that repository. It starts another
+  first restic backup, dokd does not know that repository. It starts another
   beside it, and the old one stays until someone deletes it.
 - A restore writes into the live volumes. One that is cut off leaves them partly
   restored, and says so; the safety backup made just before is what undoes it.
 - A job that is cut off can leave a snapshot no record names. Retention does not
-  remove it, as slipd only forgets what it knows.
+  remove it, as dokd only forgets what it knows.
 - A download needs the service's server to be connected.
-- Every object is one call to slipd. A very large repository is listed in one
+- Every object is one call to dokd. A very large repository is listed in one
   answer, limited to 64 MiB (about 700,000 objects).
 - A compromised server can reach the repositories of the backups it is running
   at that moment, and, in one that forgets, delete that repository's data.
-- Slipway removes restic's locks when a job starts, as it runs one job of a
+- DokForge removes restic's locks when a job starts, as it runs one job of a
   service at a time. Do not prune a repository by hand while it may run.
 
 ## Alternatives considered
 
 - **Giving the server the storage's keys**, or keys of its own: one server
   would hold every service's backups.
-- **Sending the data through slipd**: slipd's server would carry every backup.
+- **Sending the data through dokd**: dokd's server would carry every backup.
 - **Running restic's rest-server**: one more service, which would need the keys.
 - **One repository for all services**: more deduplication, but one password and
   one prune lock for everything.

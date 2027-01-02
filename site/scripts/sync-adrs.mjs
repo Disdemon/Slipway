@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const from = join(here, '..', '..', 'docs', 'adr')
 const to = join(here, '..', 'src', 'content', 'docs', 'adr')
-const repo = 'https://github.com/Disdemon/Slipway/blob/main/'
+const repo = 'https://github.com/Disdemon/DokForge/blob/main/'
 
 rmSync(to, { recursive: true, force: true })
 mkdirSync(to, { recursive: true })

@@ -85,7 +85,7 @@ func VerifyPassword(hash, password string) (bool, error) {
 }
 
 // TokenPrefix starts every API token, so one is easy to spot in a leak.
-const TokenPrefix = "slp_"
+const TokenPrefix = "dok_"
 
 // newSecret returns 32 random bytes, base64url-encoded.
 func newSecret() (string, error) {

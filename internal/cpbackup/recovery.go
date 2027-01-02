@@ -1,4 +1,4 @@
-// Package cpbackup backs up the control plane itself: slipd's database, the
+// Package cpbackup backs up the control plane itself: dokd's database, the
 // master key, the cluster CA and the state signing key, in one bundle
 // encrypted to a recovery key, uploaded to the backup storage every night;
 // and restores it onto a new server. See docs/adr/0030-control-plane-backup.md.
@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-// RecoveryKey opens control-plane backups. slipd keeps only its public
+// RecoveryKey opens control-plane backups. dokd keeps only its public
 // half, so it can make backups but not read them; the person who turned
 // backups on keeps the key.
 type RecoveryKey struct {
@@ -27,20 +27,20 @@ func NewRecoveryKey() (RecoveryKey, error) {
 	return RecoveryKey{priv: k}, err
 }
 
-// Public is the half slipd keeps, which backups are encrypted to.
+// Public is the half dokd keeps, which backups are encrypted to.
 func (k RecoveryKey) Public() []byte { return k.priv.PublicKey().Bytes() }
 
 // keyPrefix starts a recovery key as people see it.
-const keyPrefix = "SWRK1"
+const keyPrefix = "DFRK1"
 
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 func keyCheck(raw []byte) []byte {
-	sum := sha256.Sum256(append([]byte("slipway recovery key\x00"), raw...))
+	sum := sha256.Sum256(append([]byte("dokforge recovery key\x00"), raw...))
 	return sum[:3]
 }
 
-// String is the key as people write it down: SWRK1- and 14 groups of four
+// String is the key as people write it down: DFRK1- and 14 groups of four
 // letters and digits; the last few are a check against typing mistakes.
 func (k RecoveryKey) String() string {
 	raw := k.priv.Bytes()
@@ -55,7 +55,7 @@ func (k RecoveryKey) String() string {
 }
 
 // ErrBadRecoveryKey is a recovery key that is mistyped or not one.
-var ErrBadRecoveryKey = errors.New("that is not a Slipway recovery key, or it is mistyped: it starts SWRK1- and has 14 groups of four after that")
+var ErrBadRecoveryKey = errors.New("that is not a DokForge recovery key, or it is mistyped: it starts DFRK1- and has 14 groups of four after that")
 
 // ParseRecoveryKey reads a key String wrote. Case, spaces and dashes do
 // not matter, and 0, 1 and 8 are read as O, I and B.
@@ -80,7 +80,7 @@ func ParseRecoveryKey(s string) (RecoveryKey, error) {
 // KeyID names a recovery key by its public half, so a backup can say which
 // key opens it without giving anything away.
 func KeyID(public []byte) string {
-	sum := sha256.Sum256(append([]byte("slipway recovery key id\x00"), public...))
+	sum := sha256.Sum256(append([]byte("dokforge recovery key id\x00"), public...))
 	return hex.EncodeToString(sum[:8])
 }
 

@@ -12,11 +12,11 @@ import (
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	agentv1 "github.com/Disdemon/DokForge/gen/go/dokforge/agent/v1"
 )
 
 // fakeHost answers commands like a fresh server: no mesh interface, no
-// Slipway chains.
+// DokForge chains.
 type fakeHost struct {
 	routes   string
 	link     bool
@@ -70,12 +70,12 @@ func TestHostSetUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"ip link add dev slw-mesh type wireguard",
-		"ip link set dev slw-mesh mtu 1420 up",
-		"ip -4 addr add 10.240.0.1/32 dev slw-mesh",
-		"ip -4 route replace 10.240.0.0/12 dev slw-mesh",
-		"iptables -w -t filter -I DOCKER-USER 1 -j SLIPWAY-FWD",
-		"iptables -w -t nat -I POSTROUTING 1 -j SLIPWAY-NAT",
+		"ip link add dev dkf-mesh type wireguard",
+		"ip link set dev dkf-mesh mtu 1420 up",
+		"ip -4 addr add 10.240.0.1/32 dev dkf-mesh",
+		"ip -4 route replace 10.240.0.0/12 dev dkf-mesh",
+		"iptables -w -t filter -I DOCKER-USER 1 -j DOKFORGE-FWD",
+		"iptables -w -t nat -I POSTROUTING 1 -j DOKFORGE-NAT",
 	} {
 		if !slices.Contains(h.calls, want) {
 			t.Errorf("no %q in %q", want, h.calls)
@@ -98,11 +98,11 @@ func TestHostSetUp(t *testing.T) {
 	}
 
 	// A jump went missing, as after iptables was reset: all is applied again.
-	h.jumps["SLIPWAY-IN"] = false
+	h.jumps["DOKFORGE-IN"] = false
 	if err := r.host(context.Background(), m); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.restored) != 2 || !h.jumps["SLIPWAY-IN"] {
+	if len(h.restored) != 2 || !h.jumps["DOKFORGE-IN"] {
 		t.Fatalf("not reapplied: %d restores", len(h.restored))
 	}
 }
@@ -115,7 +115,7 @@ func TestHostRefusesOverlap(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	// The mesh's own routes are fine.
-	h.routes = "10.240.0.0/12 dev slw-mesh scope link\n10.240.0.64/26 dev slw1 proto kernel\n"
+	h.routes = "10.240.0.0/12 dev dkf-mesh scope link\n10.240.0.64/26 dev dkf1 proto kernel\n"
 	r.Configure = func(string, wgtypes.Config) error { return nil }
 	if err := r.host(context.Background(), testMesh()); err != nil {
 		t.Fatal(err)
