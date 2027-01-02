@@ -94,7 +94,8 @@ type watchFixture struct {
 	now   time.Time
 	// head is where the host says every branch is: where the last push that
 	// was delivered put it, unless a test says otherwise.
-	head string
+	head     string
+	handling sync.RWMutex // read while a webhook is handled
 }
 
 func newWatchFixture(t *testing.T) *watchFixture {
@@ -206,7 +207,13 @@ func (f *watchFixture) send(project, provider, event, body string) HookResult {
 		h.Set("X-Event-Key", event)
 		h.Set("X-Hub-Signature", "sha256="+sig)
 	}
+	f.handling.RLock()
 	res := f.cp.GitHook(ctx, strings.TrimPrefix(wh.Path, GitHooksPath), h, []byte(body))
+	f.handling.RUnlock()
+	// Only once no other one is being handled: that one may still add to what is
+	// waited for here.
+	f.handling.Lock()
+	defer f.handling.Unlock()
 	f.cp.statusWG.Wait()
 	return res
 }
