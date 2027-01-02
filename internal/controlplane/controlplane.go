@@ -689,6 +689,13 @@ func (cp *ControlPlane) NodeRemoval(ctx context.Context, id string) (NodeRemoval
 }
 
 func (cp *ControlPlane) removeNode(ctx context.Context, id string, losing []string, keep bool) error {
+	// Halfway, an old app would stay stopped. A server that is gone for good
+	// can go here too.
+	if cp.connected(id) {
+		if err := cp.oldMoves.busy(id); err != nil {
+			return err
+		}
+	}
 	server, moving, err := cp.beforeRemoveNode(ctx, id)
 	if err != nil {
 		return err

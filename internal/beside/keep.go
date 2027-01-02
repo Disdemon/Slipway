@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -97,9 +98,16 @@ func (k *Keeper) Secure(ctx context.Context) error {
 	}
 	want := map[string]bool{}
 	if k.Theirs != nil {
+		volumes, err := k.Docker.ListVolumes(ctx, nil)
+		if err != nil {
+			return err
+		}
 		images, theirs := k.Theirs()
 		for _, v := range theirs {
-			want[v] = true
+			// Docker would make one that is gone again, but empty.
+			if slices.ContainsFunc(volumes, func(x docker.Volume) bool { return x.Name == v }) {
+				want[v] = true
+			}
 		}
 		for _, i := range images {
 			want[keepsImage+i] = true

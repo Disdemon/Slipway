@@ -39,6 +39,7 @@ type fakeDocker struct {
 	err      error
 	away     bool
 	gone     []string // volumes that were deleted
+	changes  []string // files that containers have outside their volumes
 
 	// Apart from mu, which those who call it may hold.
 	callMu sync.Mutex
@@ -92,6 +93,9 @@ func (f *fakeDocker) StopContainer(_ context.Context, id string, _ time.Duration
 	f.call("stop " + id)
 	f.set(id, "exited")
 	return nil
+}
+func (f *fakeDocker) ContainerChanges(context.Context, string) ([]string, error) {
+	return f.changes, nil
 }
 func (f *fakeDocker) SetRestartPolicy(_ context.Context, id string, p docker.RestartPolicy) error {
 	f.call("restart " + id + " " + p.Name)
@@ -634,6 +638,10 @@ func TestFindsTheOldApps(t *testing.T) {
 		c.Names = []string{"/" + name}
 		return c
 	}
+	of := func(pull string, c docker.Container) docker.Container {
+		c.Labels["coolify.pullRequestId"] = pull
+		return c
+	}
 	for _, tc := range []struct {
 		app  App
 		c    docker.Container
@@ -656,6 +664,14 @@ func TestFindsTheOldApps(t *testing.T) {
 		{App{"abc123", ""}, coolify("other", "shop"), false},
 		{App{"abc123", ""}, coolify("abc123-pr-7", "abc123-pr-7"), false},
 		{App{"abc123", "web"}, coolify("abc123", "abc123-20270104T170412"), false},
+		// On a swarm.
+		{App{"abc123", ""}, labels(swarmService, "abc123_abc123-20270104T170412"), true},
+		{App{"abc123", ""}, labels(swarmService, "abc123_abc123-pr-7"), false},
+		// A preview, whose Compose project was the app's own before 4.7.
+		{App{"abc123", ""}, of("7", coolify("abc123", "abc123-pr-7")), false},
+		{App{"abc123", ""}, of("7", coolify("abc123", "shop-pr-7")), false},
+		{App{"abc123", "web"}, of("7", labels(project, "abc123", service, "web")), false},
+		{App{"abc123", ""}, of("0", coolify("abc123", "abc123-20270104T170412")), true},
 	} {
 		if got := tc.app.is(tc.c); got != tc.want {
 			t.Errorf("%v is %v %v: %v", tc.app, tc.c.Names, tc.c.Labels, got)

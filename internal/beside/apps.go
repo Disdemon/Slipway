@@ -42,9 +42,14 @@ func (a App) key() string { return a.Name + "/" + a.Part }
 
 // is reports whether a container is the app's.
 func (a App) is(c docker.Container) bool {
+	if preview(c) {
+		return false
+	}
 	if service := c.Labels[swarmService]; service != "" {
 		if a.Part == "" {
-			return service == a.Name
+			// On a swarm, Coolify makes a stack for each app, with one service.
+			one, ok := strings.CutPrefix(service, a.Name+"_")
+			return service == a.Name || ok && a.started(one)
 		}
 		part, ok := strings.CutPrefix(service, a.Name+"_")
 		return ok && partName(part) == partName(a.Part)
@@ -55,20 +60,67 @@ func (a App) is(c docker.Container) bool {
 	if alone(c) {
 		return c.Labels[composeProject] == a.Name
 	}
-	rest, ok := strings.CutPrefix(c.Name(), a.Name)
+	return a.started(c.Name())
+}
+
+// started reports whether a name is what Coolify calls an app once it started.
+func (a App) started(name string) bool {
+	rest, ok := strings.CutPrefix(name, a.Name)
 	return ok && startedRe.MatchString(rest)
 }
 
 // startedRe is what Coolify adds to an app's name: when it started it, as
-// 170412093015 or, since 4.7, as 20270104T170412.
+// 170412093015 or, since 4.4, as 20270104T170412.
 var startedRe = regexp.MustCompile(`^(-[0-9-]+(T[0-9]+)?)?$`)
+
+// preview reports whether a container is of a pull request's preview at
+// Coolify. Before 4.7 it was in the same Compose project as the app itself.
+func preview(c docker.Container) bool {
+	n := c.Labels["coolify.pullRequestId"]
+	return n != "" && n != "0"
+}
+
+// unknown is something that runs and may well be the app, although it does not
+// have the names DokForge knows the app by; empty if nothing does.
+func (a App) unknown(list []docker.Container) string {
+	if a.Part == "" {
+		for _, c := range list {
+			stack := strings.HasPrefix(c.Labels[swarmService], a.Name+"_")
+			if c.Running() && !preview(c) && (stack || c.Labels["coolify.managed"] != "" &&
+				(strings.Contains(c.Name(), a.Name) || c.Labels[composeProject] == a.Name || c.Labels["coolify.name"] == a.Name)) {
+				return c.Name()
+			}
+		}
+		return ""
+	}
+	// Dokploy can add the same to the name of each service of a Compose file.
+	found, added := "", ""
+	var parts []string
+	for _, c := range list {
+		part, ok := strings.CutPrefix(c.Labels[swarmService], a.Name+"_")
+		if c.Labels[swarmService] == "" {
+			part, ok = c.Labels[composeService], c.Labels[composeProject] == a.Name
+		}
+		if !ok || preview(c) {
+			continue
+		}
+		parts = append(parts, partName(part))
+		if more, ok := strings.CutPrefix(partName(part), partName(a.Part)+"-"); ok && c.Running() {
+			found, added = c.Name(), "-"+more
+		}
+	}
+	if slices.ContainsFunc(parts, func(p string) bool { return !strings.HasSuffix(p, added) }) {
+		return "" // it is another service, such as web-worker beside web
+	}
+	return found
+}
 
 // alone reports whether a container is all there is of an app or database of
 // Coolify's. It writes a Compose file for each, named after the app, with one
 // service that is called what the container is: that can be a name its owner
 // chose.
 func alone(c docker.Container) bool {
-	return c.Labels["coolify.managed"] != "" && c.Labels[composeService] != "" && c.Labels[composeService] == c.Name() &&
+	return c.Labels["coolify.managed"] != "" && !preview(c) && c.Labels[composeService] != "" && c.Labels[composeService] == c.Name() &&
 		(c.Labels["coolify.name"] != "" || c.Labels[composeService] == c.Labels[composeProject])
 }
 

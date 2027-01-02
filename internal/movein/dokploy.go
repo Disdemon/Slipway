@@ -154,11 +154,13 @@ type dokployApp struct {
 	Update *struct {
 		Order string `json:"Order"`
 	} `json:"updateConfigSwarm"`
-	// Compose files:
+	// Compose files. With Randomize, each name in one has the suffix behind
+	// it, unless it is isolated: then it has a network of its own instead.
 	ComposeFile string `json:"composeFile"`
 	ComposePath string `json:"composePath"`
 	Suffix      string `json:"suffix"`
 	Randomize   bool   `json:"randomize"`
+	Isolated    bool   `json:"isolatedDeployment"`
 	// Databases:
 	Backups []struct {
 		Enabled *bool `json:"enabled"`
@@ -614,6 +616,13 @@ func (a *dokployApp) compose(it *Item, vars func(string) []variable) {
 	it.Variables = len(env)
 	c := &Compose{Variables: varMap(env)}
 	it.Compose = c
+	if a.Randomize && !a.Isolated && a.Suffix != "" {
+		it.PartSuffix = "-" + a.Suffix
+		if _, ok := c.Variables["COMPOSE_PREFIX"]; !ok {
+			c.Variables["COMPOSE_PREFIX"] = a.Suffix
+		}
+		it.note("Dokploy adds %q to the names of its services. Here they have the names in the file, so change what names one of them with that.", it.PartSuffix)
+	}
 	if a.SourceType == "raw" {
 		it.What = "Compose file"
 		files := map[string]string{}

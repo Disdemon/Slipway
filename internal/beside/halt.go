@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +22,10 @@ import (
 
 // watchEvery is how often the leases are looked at.
 const watchEvery = 15 * time.Second
+
+// haltMost is the longest that a container may take to stop, if it asks for
+// that.
+const haltMost = 2 * time.Minute
 
 // haltWait is how long an app may take to stop, and to start.
 var haltWait = time.Minute
@@ -66,13 +73,70 @@ func (m *Manager) haltedAt(a App) int {
 	return slices.IndexFunc(m.state.Halted, func(h halted) bool { return h.App.key() == a.key() })
 }
 
+// surelyOff is an error if something runs that may well be an app of which
+// nothing was found. Nothing would stop it, and what it saves would be lost.
+func (m *Manager) surelyOff(ctx context.Context, a App) error {
+	list, err := m.Docker.ListAllContainers(ctx)
+	if err != nil {
+		return err
+	}
+	if name := a.unknown(slices.DeleteFunc(list, ours)); name != "" {
+		return fmt.Errorf("DokForge does not find %s at %s. %s runs there and looks like it, but has another name. Stop it there yourself, copy its data, and switch its domains one by one", a, m.Title(), name)
+	}
+	return nil
+}
+
+// databaseFile is what SQLite calls its files, more or less.
+var databaseFile = regexp.MustCompile(`\.(db|sqlite|sqlite3)$`)
+
+// scratch are folders whose files nobody misses.
+var scratch = regexp.MustCompile(`^/(tmp|proc|sys|dev|run|var/(cache|lib/dpkg|lib/apt|tmp|run))/|/(\.cache|\.npm|node_modules|__pycache__)/`)
+
+// wouldGo is an error if an app that the swarm runs has files that go when it
+// stops. A swarm deletes the container of what does not run, with all that is
+// in it and with the volumes that have no name: there would be no way back.
+func (m *Manager) wouldGo(ctx context.Context, a App, services []docker.SwarmService, c docker.Container) error {
+	var at []string
+	i := slices.IndexFunc(services, func(s docker.SwarmService) bool { return s.Spec.Name == c.Labels[swarmService] })
+	for _, x := range c.Mounts {
+		if x.Type != "volume" || i >= 0 && slices.ContainsFunc(services[i].Spec.TaskTemplate.ContainerSpec.Mounts, func(s docker.SwarmMount) bool {
+			return s.Type == "volume" && s.Source == x.Name
+		}) {
+			continue
+		}
+		if files, err := os.ReadDir(m.path(x.Source)); err == nil && len(files) == 0 || errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		at = append(at, x.Destination)
+	}
+	changed, err := m.Docker.ContainerChanges(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	for _, p := range changed {
+		if databaseFile.MatchString(p) && !scratch.MatchString(p) {
+			at = append(at, p)
+		}
+	}
+	if len(at) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s keeps %s in its container at %s, and no volume there is for it, so that would be deleted as soon as the app stops. Copy what you need of it, switch its domains one by one, and stop it there yourself", a, strings.Join(distinct(at), ", "), m.Title())
+}
+
 // Halt stops an app of the other platform's, and returns once nothing of it
-// runs. It starts again after lease, unless Hold says otherwise before.
-func (m *Manager) Halt(ctx context.Context, a App, lease time.Duration) error {
+// runs. It starts again after lease, unless Hold says otherwise before. It says
+// whether there was anything to stop.
+func (m *Manager) Halt(ctx context.Context, a App, lease time.Duration) (ran bool, err error) {
 	defer m.turn(a)()
 	services, list, err := m.parts(ctx, a)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if len(services)+len(list) == 0 {
+		if err := m.surelyOff(ctx, a); err != nil {
+			return false, err
+		}
 	}
 	now := halted{App: a, Until: m.Now().Add(lease)}
 	var stop []func() error
@@ -98,15 +162,22 @@ func (m *Manager) Halt(ctx context.Context, a App, lease time.Duration) error {
 		}
 		now.Images = append(now.Images, c.ImageID)
 		if c.Labels[swarmService] != "" {
+			if err := m.wouldGo(ctx, a, services, c); err != nil {
+				return false, err
+			}
 			continue
 		}
 		d, err := m.Docker.InspectContainer(ctx, c.ID)
 		if err != nil {
-			return err
+			return false, err
 		}
 		spec, err := m.Docker.ContainerSpec(ctx, c.ID)
 		if err != nil {
-			return err
+			return false, err
+		}
+		patience := stopTimeout
+		if own := d.Config.StopTimeout; own != nil {
+			patience = min(max(patience, time.Duration(*own)*time.Second), haltMost)
 		}
 		now.Ran = append(now.Ran, stopped{Container: c.Name(), Restart: d.HostConfig.RestartPolicy.Name, Spec: spec})
 		for _, x := range c.Mounts {
@@ -118,7 +189,7 @@ func (m *Manager) Halt(ctx context.Context, a App, lease time.Duration) error {
 			if err := m.Docker.SetRestartPolicy(ctx, c.ID, docker.RestartPolicy{Name: "no"}); err != nil {
 				return err
 			}
-			return m.Docker.StopContainer(ctx, c.ID, stopTimeout)
+			return m.Docker.StopContainer(ctx, c.ID, patience)
 		})
 	}
 	// Written down before anything stops, so that it can always be undone.
@@ -130,13 +201,8 @@ func (m *Manager) Halt(ctx context.Context, a App, lease time.Duration) error {
 		err = errors.New(m.Title() + " is gone")
 	default:
 		if i := m.haltedAt(a); i >= 0 {
-			// Once more, after it failed: what ran before the first time counts.
 			was := m.state.Halted[i]
-			for _, s := range was.Ran {
-				if !slices.ContainsFunc(now.Ran, func(n stopped) bool { return n.Service == s.Service && n.Container == s.Container }) {
-					now.Ran = append(now.Ran, s)
-				}
-			}
+			now.Ran = also(now.Ran, was.Ran)
 			now.Images, now.Volumes = append(now.Images, was.Images...), append(now.Volumes, was.Volumes...)
 			m.state.Halted = slices.Delete(m.state.Halted, i, i+1)
 		}
@@ -146,13 +212,13 @@ func (m *Manager) Halt(ctx context.Context, a App, lease time.Duration) error {
 	}
 	m.mu.Unlock()
 	if err != nil {
-		return err
+		return false, err
 	}
 	// The other platform may clean up at any moment, and would delete the
 	// volumes of what does not run.
 	if m.Secure != nil {
 		if err := m.Secure(ctx); err != nil {
-			return fmt.Errorf("the data of %s cannot be protected from a clean-up of %s, so it was not stopped: %w", a, m.Title(), err)
+			return false, fmt.Errorf("the data of %s cannot be protected from a clean-up of %s, so it was not stopped: %w", a, m.Title(), err)
 		}
 	}
 	var wg sync.WaitGroup
@@ -162,13 +228,33 @@ func (m *Manager) Halt(ctx context.Context, a App, lease time.Duration) error {
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
-		return fmt.Errorf("%s does not stop at %s: %w", a, m.Title(), err)
+		return false, fmt.Errorf("%s does not stop at %s: %w", a, m.Title(), err)
 	}
 	m.Log.Info("an app of the other platform stopped to move here", "app", a.String(), "until", now.Until)
-	return m.waitFor(ctx, func(ctx context.Context) (bool, error) {
+	return len(now.Ran) > 0, m.waitFor(ctx, func(ctx context.Context) (bool, error) {
 		runs, err := m.runs(ctx, a)
 		return !runs, err
 	}, fmt.Errorf("%s still runs at %s a minute after it was stopped", a, m.Title()))
+}
+
+// also adds to what runs now what ran before an earlier stop that failed
+// halfway: it counts too. If something new runs, the platform deployed the app
+// again since, and that is all there is of it.
+func also(now, was []stopped) []stopped {
+	same := func(n stopped) func(stopped) bool {
+		return func(s stopped) bool { return n.Service == s.Service && n.Container == s.Container }
+	}
+	redeployed := slices.ContainsFunc(now, func(n stopped) bool { return n.Container != "" && !slices.ContainsFunc(was, same(n)) })
+	for _, s := range was {
+		i := slices.IndexFunc(now, same(s))
+		switch {
+		case i < 0 && (s.Service != "" || !redeployed):
+			now = append(now, s)
+		case i >= 0 && now[i].Restart == "no":
+			now[i].Restart = s.Restart // as the stop before set it to that
+		}
+	}
+	return now
 }
 
 func distinct(list []string) []string {
@@ -205,8 +291,10 @@ func (m *Manager) runs(ctx context.Context, a App) (bool, error) {
 }
 
 // Hold begins the lease of a halted app anew, or ends it with lease 0: the app
-// then stays stopped. It is an error if the app runs again.
+// then stays stopped, whatever an earlier request still says. It is an error if
+// the app runs again.
 func (m *Manager) Hold(ctx context.Context, a App, lease time.Duration) error {
+	defer m.turn(a)()
 	runs, err := m.runs(ctx, a)
 	if err != nil {
 		return err
@@ -219,6 +307,8 @@ func (m *Manager) Hold(ctx context.Context, a App, lease time.Duration) error {
 		return fmt.Errorf("something started %s at %s again meanwhile, such as a push with Auto Deploy on", a, m.Title())
 	case i < 0 || m.state.Halted[i].starts:
 		return fmt.Errorf("%s was started at %s again, as DokForge said nothing for a while", a, m.Title())
+	case m.state.Halted[i].Until.IsZero():
+		return nil
 	case lease == 0:
 		m.state.Halted[i].Until = time.Time{}
 	default:
@@ -273,7 +363,15 @@ func (m *Manager) unhalt(ctx context.Context, a App, due bool) error {
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("%s does not start at %s: %w", a, m.Title(), err)
 	}
+	// The platform may have deployed the app again meanwhile. What ran before
+	// would be a second one beside that.
+	redeployed := slices.ContainsFunc(list, func(c docker.Container) bool {
+		return c.Running() && c.Labels[swarmService] == "" && !slices.ContainsFunc(was.Ran, func(r stopped) bool { return r.Container == c.Name() })
+	})
 	for _, r := range was.Ran {
+		if r.Service == "" && redeployed {
+			continue
+		}
 		if r.Service != "" {
 			at := slices.IndexFunc(services, func(s docker.SwarmService) bool { return s.Spec.Name == r.Service })
 			if at < 0 {

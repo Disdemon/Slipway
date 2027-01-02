@@ -22,12 +22,8 @@ type SwarmService struct {
 		Labels       map[string]string `json:"Labels"`
 		TaskTemplate struct {
 			ContainerSpec struct {
-				Image  string `json:"Image"`
-				Mounts []struct {
-					Type   string `json:"Type"`
-					Source string `json:"Source"`
-					Target string `json:"Target"`
-				} `json:"Mounts"`
+				Image  string       `json:"Image"`
+				Mounts []SwarmMount `json:"Mounts"`
 			} `json:"ContainerSpec"`
 			Networks []struct {
 				Target string `json:"Target"`
@@ -40,6 +36,13 @@ type SwarmService struct {
 			} `json:"Replicated"`
 		} `json:"Mode"`
 	} `json:"Spec"`
+}
+
+// SwarmMount is a volume or folder that a service of the swarm has.
+type SwarmMount struct {
+	Type   string `json:"Type"`
+	Source string `json:"Source"`
+	Target string `json:"Target"`
 }
 
 // SwarmServices lists the swarm's services; none on a server that is not one

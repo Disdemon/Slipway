@@ -35,17 +35,20 @@ DokForge can run beside Dokploy or Coolify, take over from it, and then remove i
 
 ### Moving an app over
 
-Apps that use the same database, or each other, move together with it. DokForge sees that in their variables, domains and Compose files, and names them all before it begins. If one that uses the same database is missing, do not press it: none of its variables names the database. Switch all of them together [by hand](#by-hand) then.
+Apps that use the same database, or each other, move together with it. DokForge sees that in their variables, config files, commands, domains and Compose files, and names them all before it begins. It also names databases that no app seems to use. If one that belongs there is missing, its address is somewhere DokForge does not look. Choose the database under **Wait for other apps** in that app's settings, and they move together.
 
 1. If its data was never copied, it is copied first and tried here, while the old app runs.
-2. The old apps stop, but not their databases. **From here on visitors meet an error.**
+2. The old apps stop, but not their databases. **From here on visitors meet an error.** DokForge looks whether they really do: if something else there still answers, it stops the move and says so.
 3. The data is copied once more, and replaces what is here. What you saved while trying is gone.
 4. The apps here start with it.
 5. Their domains come here, and DokForge looks whether they answer as well as before.
+6. The server confirms that the old apps stay stopped. Only then is it done.
 
 An app that saves nothing is switched first and stopped after, so its visitors notice nothing.
 
 **If anything fails, the old apps start again by themselves** and keep their domains, and DokForge says why. That is also so if you press **Stop**, or if DokForge restarts in the middle. Even a server that loses its connection to DokForge starts them again after ten minutes.
+
+**An app that keeps files outside its volumes is not stopped.** Dokploy deletes the container of a stopped app, and with it an SQLite file inside it or a folder that the image asked a volume for and Dokploy has none for. DokForge names them instead of losing them. Copy what you need, and switch that app [by hand](#by-hand).
 
 **Go back** works after the move too, until DokForge has the ports. What people saved here in the meantime stays here, and the old app will not have it. Once people use the new app, do not copy again: that replaces what they saved.
 
@@ -70,6 +73,7 @@ Open **Switch single domains yourself** on the server's page to have only a doma
 - DokForge sends every visitor to HTTPS. If a domain had none before and is behind Cloudflare, set the SSL mode there to **Full** before DokForge takes the ports. With **Flexible**, its visitors go round in circles.
 - Coolify has to use Traefik as its proxy, which is what it installs. With Caddy it does not work.
 - While a database is copied, an app here that has it open in the middle of something is signed out of it after five seconds, as it would hold up the copy. It signs in again by itself.
+- With **Randomize** on, Dokploy adds letters to the names of a Compose file's services. Here they have the names in the file. If a variable names a service with those letters, change it.
 - A database that an app runs by itself, from an image DokForge has no databases for, is copied as files. **Move over** stops it first. DokForge does not copy such files while they change.
 - Backups that Dokploy or Coolify made on this server are in its folder. Copy them elsewhere before you delete it.
 - If you removed the old platform yourself, run the installer once more with `--beside none`.

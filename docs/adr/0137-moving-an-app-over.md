@@ -29,15 +29,23 @@ dashboard names the whole group before it begins. One group moves at a time on e
 1. Look at each domain as a visitor would, and keep what it answers.
 2. If data was never copied, copy it while the old app runs, and start the new one with it. Most of
    what can go wrong goes wrong here, where nobody notices.
-3. Stop the old apps. Their databases go on, as they are copied from.
+3. Stop the old apps. Their databases go on, as they are copied from. Then look at the domains again:
+   if one still answers well, something runs there that DokForge did not find, and the move ends.
 4. Copy everything once more.
 5. Deploy the apps here again, so that what they do at their start, such as changing tables, is done
    to the new data too. Wait until all run.
 6. Ask the server whether an old app runs again. If one does, it may have saved something since.
 7. Switch the domains, and wait until they arrive here and answer no worse than before.
 8. Turn on the cron jobs, if wanted.
+9. Tell the server that the old apps stay stopped for good, until it says that it heard that.
 
 A group without data is switched first and stopped after, so nobody waits.
+
+**After the switch there is no way back into the middle.** Visitors are here and save things, so from
+step 8 on neither Stop nor a restart of dokd undoes the move: it is finished instead. Step 9 repeats
+until the server answers, however long that takes. Otherwise the server would start the old app again
+after ten minutes, next to the new one, in a move that says it is done. An app that runs again by then
+is stopped once more.
 
 **Any error, Stop, and a restart of dokd undo it.** The old apps start first and then get their
 domains back. dokd keeps each move in `old_moves` before it acts. One that it finds unfinished when
@@ -63,13 +71,29 @@ would seem to have lost everything. The containers and the network of a
 Compose app it does not hold: it writes down what they were made with, and makes them again if they
 are gone when the app starts.
 
+**What the platform would delete with the app keeps it from stopping.** A swarm, which Dokploy uses,
+deletes the container of an app that does not run: with the files in it and with its volumes that have
+no name. Neither the copy nor the way back would have them. So the agent looks for such volumes that
+are not empty and for SQLite files, and refuses to stop the app.
+
+**Not finding an app is not the same as it being stopped.** If nothing is found, the agent looks
+for what runs there with a name like it, and refuses if there is something. If there is nothing, the
+app did not run, and the move says so in a note. Dokploy's Randomize, a swarm of Coolify's and the
+previews of pull requests at Coolify each have their own names, which DokForge knows.
+
+**A newer deploy wins.** If the old platform deployed the app again while it was stopped, going back
+does not make the old container again next to the new one.
+
+**A copy has one owner.** If an earlier copy of the same files still runs, the next one is refused. It
+used to get the earlier one's result, which was from before the old app stopped.
+
 **What starts only after another is tried again.** A container in another one's network, such as an app
 behind a VPN, is refused by Docker until that one runs. So old apps that did not start are asked again
 for as long as others do.
 
 **Go back is there after a move as well**, until DokForge has the ports. It starts the old apps and
 then sends the domains there. What was saved here since stays here, and the dashboard says so. If an
-old app does not start any more, its domains stay here. A domain of a moved app cannot go back by
+old app does not start any more, its domains stay here, and the others of its group stop again. A domain of a moved app cannot go back by
 itself, as its old app is stopped.
 
 ## Consequences
@@ -82,8 +106,9 @@ itself, as its old app is stopped.
 - The other platform does not know that DokForge stopped an app, and may still show it as running. A
   push to a repository with Auto Deploy on there starts it again. During the move that ends the
   move; afterwards nothing looks for it.
-- An app that names its database in none of its variables is not seen to use it, and moves without
-  it. The dashboard shows who moves together, and the guide says what to do if one is missing.
+- An app that names its database in none of its variables, files and commands is not seen to use it,
+  and moves without it. So the dashboard shows who moves together and which databases nobody seems to
+  use. Waiting for a database in the app's settings puts the two together.
 
 ## Alternatives considered
 

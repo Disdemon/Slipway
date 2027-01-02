@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -230,7 +231,15 @@ func (o *oldApps) app(ctx context.Context, r *agentv1.OldAppRequest) (*agentv1.O
 			return nil, errors.New("a stop needs a time after which the app starts again")
 		}
 		// Also when dokd hangs up meanwhile: halfway helps nobody.
-		return &agentv1.OldAppReply{State: "stopped"}, o.manager.Halt(context.WithoutCancel(ctx), app, time.Duration(r.GetLeaseSeconds())*time.Second)
+		ran, err := o.manager.Halt(context.WithoutCancel(ctx), app, time.Duration(r.GetLeaseSeconds())*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		out := &agentv1.OldAppReply{State: "stopped"}
+		if !ran {
+			out.Message = fmt.Sprintf("%s did not run at %s, so nothing there was stopped", app, o.manager.Title())
+		}
+		return out, nil
 	case agentv1.OldAppRequest_ACTION_HOLD:
 		return &agentv1.OldAppReply{State: "stopped"}, o.manager.Hold(ctx, app, time.Duration(max(0, r.GetLeaseSeconds()))*time.Second)
 	case agentv1.OldAppRequest_ACTION_START:
@@ -251,11 +260,11 @@ func (o *oldApps) app(ctx context.Context, r *agentv1.OldAppRequest) (*agentv1.O
 	return &agentv1.OldAppReply{State: c.State, Message: c.Message}, nil
 }
 
-// runs reports whether a container uses one of the folders now.
-func (o *oldApps) runs(ctx context.Context, folders []backup.OldFolder) (bool, error) {
+// user is a container that runs and uses one of the folders, or "".
+func (o *oldApps) user(ctx context.Context, folders []backup.OldFolder) (string, error) {
 	list, err := o.manager.Docker.ListAllContainers(ctx)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	for _, c := range list {
 		if c.Labels[reconcile.LabelManaged] != "" || c.Labels[docker.LabelKeeps] != "" || !c.Running() {
@@ -265,11 +274,11 @@ func (o *oldApps) runs(ctx context.Context, folders []backup.OldFolder) (bool, e
 			if slices.ContainsFunc(folders, func(f backup.OldFolder) bool {
 				return m.Type == f.From.Type && f.From.Source != "" && (m.Type == "volume" && m.Name == f.From.Source || m.Type == "bind" && m.Source == f.From.Source)
 			}) {
-				return true, nil
+				return cmp.Or(c.Name(), c.ID), nil
 			}
 		}
 	}
-	return false, nil
+	return "", nil
 }
 
 // databaseFolder is one of the folders that a database keeps its files in, or
@@ -342,23 +351,24 @@ func (o *oldApps) copyFiles(ctx context.Context, app beside.App, r *agentv1.OldA
 	// A database writes to several files at once, which a copy would catch at
 	// different moments.
 	if at := databaseFolder(r.GetFolders()); at != "" {
-		if on, err := o.runs(ctx, folders); err != nil {
+		if on, err := o.user(ctx, folders); err != nil {
 			return nil, err
-		} else if on {
+		} else if on != "" {
 			return nil, fmt.Errorf("%s is a database that runs, and %s holds its files. Copied now they would be damaged. Stop it at %s, copy its files, and start it there again if its visitors still need it", app, at, o.manager.Title())
 		}
 	}
-	if on, err := o.runs(ctx, folders); err != nil {
+	if on, err := o.user(ctx, folders); err != nil {
 		return nil, err
-	} else if on {
-		notes = append(notes, "The old app was running meanwhile, so what it wrote last may be missing or incomplete here. To be sure, stop it there and copy once more.")
+	} else if on != "" {
+		notes = append(notes, fmt.Sprintf("%s was running meanwhile and uses the same files, so what it wrote last may be missing or incomplete here. To be sure, stop it there and copy once more.", on))
 	}
 	done := &agentv1.OldAppReply{State: "succeeded", Message: strings.Join(notes, " ")}
 	running := &agentv1.OldAppReply{State: "running"}
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	// What it copied so far is from before whoever asks stopped the old app.
 	if o.copies[r.GetWorkload()].GetState() == "running" {
-		return running, nil
+		return nil, errors.New("an earlier copy of its files still goes on. Wait until that is done, then try again")
 	}
 	if o.copies == nil {
 		o.copies = map[string]*agentv1.OldAppReply{}

@@ -660,7 +660,7 @@ func (cp *ControlPlane) moveInStack(ctx context.Context, m *moving, places map[s
 	m.res.Status = MoveInMade
 	for _, name := range view.Services {
 		m.services[name] = name
-		cp.besideOrigin(ctx, m, name, name)
+		cp.besideOrigin(ctx, m, name, name+it.PartSuffix)
 	}
 	if len(view.Services) > 0 {
 		m.res.Service = view.Services[0]

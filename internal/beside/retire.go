@@ -159,6 +159,9 @@ func (m *Manager) look(ctx context.Context) ([]Thing, []string, error) {
 		}
 		if part, ok := strings.CutPrefix(s.Spec.Name, stack+"_"); ok && stack != "" {
 			t.App = App{Name: stack, Part: part}
+			if one := (App{Name: stack}); one.started(part) {
+				t.App = one
+			}
 		}
 		for _, x := range s.Spec.TaskTemplate.ContainerSpec.Mounts {
 			t.mounts(x.Type, x.Source, x.Source)

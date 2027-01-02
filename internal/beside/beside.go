@@ -99,6 +99,7 @@ type Docker interface {
 	InspectContainer(ctx context.Context, id string) (docker.ContainerDetails, error)
 	StartContainer(ctx context.Context, id string) error
 	StopContainer(ctx context.Context, id string, timeout time.Duration) error
+	ContainerChanges(ctx context.Context, id string) ([]string, error)
 	SetRestartPolicy(ctx context.Context, id string, p docker.RestartPolicy) error
 	ContainerSpec(ctx context.Context, id string) (json.RawMessage, error)
 	Recreate(ctx context.Context, spec json.RawMessage) (string, error)

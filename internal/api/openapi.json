@@ -7392,7 +7392,7 @@
       "type": "string"
      },
      "step": {
-      "description": "What it does now, or did when it failed: check, try, stop, copy, start or switch.",
+      "description": "What it does now, or did when it failed: check, try, stop, copy, start, switch or end.",
       "type": "string"
      },
      "stopped_at": {

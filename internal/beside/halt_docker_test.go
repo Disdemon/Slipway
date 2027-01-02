@@ -99,7 +99,7 @@ func TestAnAppStartsAgainAfterACleanUp(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
 		for _, p := range parts {
-			if err := m.Halt(ctx, p, time.Minute); err != nil {
+			if _, err := m.Halt(ctx, p, time.Minute); err != nil {
 				t.Fatal(when, err)
 			}
 		}

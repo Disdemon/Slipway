@@ -33,7 +33,7 @@ type OldMove struct {
 	// Status is running, undoing, done, failed or undone.
 	Status string `json:"status"`
 	// Step is what it does now, or did when it failed: check, try, stop, copy,
-	// start or switch.
+	// start, switch or end.
 	Step string `json:"step,omitempty"`
 	// Services are those that move, by name.
 	Services []string `json:"services"`

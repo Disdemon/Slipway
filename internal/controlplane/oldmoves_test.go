@@ -37,12 +37,16 @@ type oldServer struct {
 	behind map[string]string
 	// slow holds a copy up until it is closed.
 	slow chan struct{}
+	// other is that something else goes on to answer for the stopped apps.
+	other bool
+	// mute is what the server does not answer, as if its line were cut.
+	mute string
 }
 
 func newOldServer(t *testing.T) *oldServer {
 	t.Helper()
-	poll, ready, settle, arrive, copied := oldPoll, oldReady, oldSettle, oldArrive, copyPoll
-	oldPoll, oldReady, oldSettle, oldArrive, copyPoll = 5*time.Millisecond, 10*time.Second, 300*time.Millisecond, 300*time.Millisecond, 5*time.Millisecond
+	poll, halt, ready, settle, arrive, silent, copied := oldPoll, oldStop, oldReady, oldSettle, oldArrive, oldSilent, copyPoll
+	oldPoll, oldStop, oldReady, oldSettle, oldArrive, oldSilent, copyPoll = 5*time.Millisecond, 2*time.Second, 10*time.Second, 300*time.Millisecond, 300*time.Millisecond, 100*time.Millisecond, 5*time.Millisecond
 	now := time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
 	began := time.Now()
 	cp := newControlPlane(t, func() time.Time { return now.Add(time.Since(began)) })
@@ -115,7 +119,7 @@ func newOldServer(t *testing.T) *oldServer {
 		}
 		stop()
 		<-s.done
-		oldPoll, oldReady, oldSettle, oldArrive, copyPoll = poll, ready, settle, arrive, copied
+		oldPoll, oldStop, oldReady, oldSettle, oldArrive, oldSilent, copyPoll = poll, halt, ready, settle, arrive, silent, copied
 	})
 	return s
 }
@@ -154,6 +158,12 @@ func (s *oldServer) answer(req *agentv1.WatchRequestsResponse) {
 	rep := &agentv1.ReplyRequest{Id: req.GetId()}
 	switch r := req.GetOldApp(); {
 	case r != nil:
+		s.mu.Lock()
+		cut := s.mute != "" && s.mute == strings.ToLower(strings.TrimPrefix(r.GetAction().String(), "ACTION_"))+" "+r.GetName()
+		s.mu.Unlock()
+		if cut {
+			return
+		}
 		out := s.old(r)
 		if out.err != "" {
 			rep.Error = out.err
@@ -208,8 +218,11 @@ func (s *oldServer) old(r *agentv1.OldAppRequest) oldAnswer {
 		out := &agentv1.OldAppReply{State: "asked"}
 		for _, h := range r.GetHosts() {
 			one := &agentv1.OldHost{Host: h, Status: 200, Arrives: slices.Contains(node.Switched, h)}
-			if one.Arrives {
+			switch {
+			case one.Arrives:
 				one.Status = s.status
+			case s.stopped[map[string]string{"shop.example.com": "shop-web-x2", "blog.example.com": "blog-x4"}[h]] && !s.other:
+				one.Status = 502
 			}
 			out.Hosts = append(out.Hosts, one)
 		}
@@ -300,6 +313,20 @@ func (s *oldServer) ends(service string) state.OldMove {
 		return m != nil && m.FinishedAt != nil && s.cp.oldMoves.get("n1") == nil
 	})
 	return *s.group(service).Move
+}
+
+// copiedAll notes that the first copies are there, so that a move is quick.
+func (s *oldServer) copiedAll() {
+	s.t.Helper()
+	for _, name := range []string{"web", "db"} {
+		svc, err := s.cp.store.GetService(s.ctx, "shop", "production", name)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		if err := s.cp.store.SetCopied(s.ctx, svc.ID, "", s.cp.now()); err != nil {
+			s.t.Fatal(err)
+		}
+	}
 }
 
 func (s *oldServer) switched() []string {
@@ -464,24 +491,17 @@ func TestMoveOldAppWithoutData(t *testing.T) {
 func TestMoveOldAppFails(t *testing.T) {
 	s := newOldServer(t)
 	s.ready("web")
-	// The first copies are there, so that what follows is quick.
-	for _, name := range []string{"web", "db"} {
-		svc, err := s.cp.store.GetService(s.ctx, "shop", "production", name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := s.cp.store.SetCopied(s.ctx, svc.ID, "", s.cp.now()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	s.copiedAll()
 	for name, c := range map[string]struct {
 		what, say string
 		broken    string
 		status    int32
+		other     bool
 		step      string
 		want      string
 	}{
 		"an old agent":         {what: "ask", say: "old agent", step: oldStepCheck, want: "too old"},
+		"another one answers":  {other: true, step: oldStepStop, want: "shop.example.com still answers there. Something else runs it"},
 		"it does not stop":     {what: "stop shop-worker-x3", say: "Docker does not answer", step: oldStepStop, want: "Docker does not answer"},
 		"it is not copied":     {what: "copy shop-web-x2", say: "no space left", step: oldStepCopy, want: "the data of web was not copied: Nothing here changed: no space left"},
 		"it does not run here": {broken: "worker", step: oldStepStart, want: "worker does not start with the copied data"},
@@ -489,7 +509,7 @@ func TestMoveOldAppFails(t *testing.T) {
 		"it answers badly":     {status: 502, step: oldStepSwitch, want: "shop.example.com answers with the error 502 here, and worked before"},
 	} {
 		s.mu.Lock()
-		s.say, s.broken, s.status = map[string]string{c.what: c.say}, c.broken, 200
+		s.say, s.broken, s.status, s.other = map[string]string{c.what: c.say}, c.broken, 200, c.other
 		if c.status != 0 {
 			s.status = c.status
 		}
@@ -511,15 +531,7 @@ func TestMoveOldAppBrokenOff(t *testing.T) {
 	s.mu.Lock()
 	s.slow = slow
 	s.mu.Unlock()
-	for _, name := range []string{"web", "db"} {
-		svc, err := s.cp.store.GetService(s.ctx, "shop", "production", name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := s.cp.store.SetCopied(s.ctx, svc.ID, "", s.cp.now()); err != nil {
-			t.Fatal(err)
-		}
-	}
+	s.copiedAll()
 	s.moves("web", true)
 	waitFor(t, func() bool { return s.group("web").Move.Step == oldStepCopy })
 	if s.runs() {
@@ -588,5 +600,194 @@ func TestMoveOldAppBrokenOff(t *testing.T) {
 	}
 	if m := s.ends("web"); m.Status != state.OldMoveDone || !strings.Contains(m.Message, "It stays here, as the old one does not start: its container is gone") || len(s.switched()) != 1 {
 		t.Errorf("%+v, switched %v", m, s.switched())
+	}
+}
+
+// The old app would start again by itself if the server never heard that it
+// stays stopped. So a move is not done before that, and nothing undoes it
+// meanwhile: visitors are here already.
+func TestMoveOldAppIsDoneOnceTheServerKnows(t *testing.T) {
+	s := newOldServer(t)
+	s.ready("blog")
+	s.mu.Lock()
+	s.mute = "hold blog-x4"
+	s.mu.Unlock()
+	s.moves("blog", false)
+	waitFor(t, func() bool { return s.group("blog").Move.Step == oldStepEnd })
+	time.Sleep(50 * time.Millisecond)
+	if m := s.group("blog").Move; m.Status != state.OldMoveRunning || m.FinishedAt != nil {
+		t.Errorf("done before the server answered: %+v", m)
+	}
+	if _, err := s.cp.BackOld(s.ctx, "n1", "shop", "", "blog"); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "came over already") {
+		t.Errorf("stopped too late: %v", err)
+	}
+	s.mu.Lock()
+	s.mute = ""
+	s.mu.Unlock()
+	if m := s.ends("blog"); m.Status != state.OldMoveDone || len(m.Notes) != 0 || !slices.Equal(s.switched(), []string{"blog.example.com"}) {
+		t.Errorf("%+v, switched %v", m, s.switched())
+	}
+}
+
+// dokd restarts when an app came over, and the old one runs again meanwhile.
+func TestMoveOldAppIsFinishedAfterARestart(t *testing.T) {
+	s := newOldServer(t)
+	s.ready("web")
+	now := s.cp.now()
+	m, err := s.cp.store.AddOldMove(s.ctx, state.OldMove{NodeID: "n1", Project: "shop", Environment: "production", Status: state.OldMoveRunning, Step: oldStepSwitch, Services: []string{"web", "worker", "db"},
+		Apps: []state.OldMoveApp{{Service: "web", Name: "shop-web-x2"}, {Service: "worker", Name: "shop-worker-x3"}}, Hosts: []string{"shop.example.com"}, StartedAt: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.StoppedAt, m.Step, m.Jobs = &now, oldStepEnd, []string{"web/nightly"}
+	if err := s.cp.store.SaveOldMove(s.ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.cp.store.SwitchDomain(s.ctx, "n1", "shop.example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.stopped["shop-worker-x3"] = true // and the other one runs
+	s.mu.Unlock()
+	go s.cp.resumeOldMoves(s.ctx)
+	if m := s.ends("web"); m.Status != state.OldMoveDone || len(m.Notes) != 0 || !s.job() || !slices.Equal(s.switched(), []string{"shop.example.com"}) {
+		t.Errorf("%+v, cron job %v, switched %v", m, s.job(), s.switched())
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.stopped["shop-web-x2"] || !s.stopped["shop-worker-x3"] {
+		t.Errorf("stopped %v", s.stopped)
+	}
+}
+
+// If one of two does not start any more, the other must not run there beside
+// the one here.
+func TestGoBackHalfwayStaysHere(t *testing.T) {
+	s := newOldServer(t)
+	s.ready("web")
+	s.copiedAll()
+	s.moves("web", false)
+	if m := s.ends("web"); m.Status != state.OldMoveDone {
+		t.Fatalf("%+v", m)
+	}
+	s.fails("start shop-web-x2", "its container is gone")
+	s.asked()
+	if _, err := s.cp.BackOld(s.ctx, "n1", "shop", "", "web"); err != nil {
+		t.Fatal(err)
+	}
+	if m := s.ends("web"); m.Status != state.OldMoveDone || !strings.HasSuffix(m.Message, "its container is gone") || !slices.Equal(s.switched(), []string{"shop.example.com"}) {
+		t.Errorf("%+v, switched %v", m, s.switched())
+	}
+	if !s.holding("start shop-worker-x3") {
+		t.Error("the other one was not even started")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.stopped["shop-web-x2"] || !s.stopped["shop-worker-x3"] {
+		t.Errorf("stopped %v", s.stopped)
+	}
+}
+
+// A server cannot go while an app is between two places.
+func TestNoServerIsRemovedDuringAMove(t *testing.T) {
+	s := newOldServer(t)
+	s.ready("web")
+	slow := make(chan struct{})
+	s.mu.Lock()
+	s.slow = slow
+	s.mu.Unlock()
+	s.moves("web", false)
+	if err := s.cp.RemoveNode(s.ctx, "n1", nil); !errors.Is(err, ErrConflict) {
+		t.Errorf("%v", err)
+	}
+	close(slow)
+	s.ends("web")
+}
+
+func TestWhichServicesNeedOneAnother(t *testing.T) {
+	db := state.Service{Name: "db", Project: "shop", Environment: "production"}
+	host := db.PrivateHost()
+	shared := map[string]string{"DATABASE_URL": "postgres://u:p@" + host + "/shop", "INNER": "${{db.DATABASE_URL}}", "OUTER": "${{ shared.INNER }}", "TITLE": "db"}
+	for _, c := range []struct {
+		k, v string
+		want bool
+	}{
+		{"DATABASE_URL", "postgres://u:p@" + host + ":5432/shop", true},
+		{"DATABASE_URL", "postgres://u:p@db/shop", true},
+		{"DB_HOST", host, true},
+		{"DB_HOST", "${{db.DOKFORGE_PRIVATE_HOST}}", true},
+		{"DSN", "u:p@tcp(" + host + ":3306)/shop?parseTime=true", true},         // Go, MySQL
+		{"ConnectionStrings__Default", "Host=db;Port=5432;Database=shop", true}, // .NET
+		{"ConnectionStrings__Default", "Server=tcp:" + host + ",1433;Database=shop;Uid=u", true},
+		{"ConnectionStrings__Default", "Data Source=db; Database=shop", true},
+		{"DATABASE_DSN", "user=u host=" + host + " dbname=shop", true}, // libpq
+		{"DB_DSN", "mysql:host=db;dbname=shop", true},                  // PHP PDO
+		{"SETTINGS", `{"cache": {"host": "db"}}`, true},
+		{"FILE_APP_YML", "database:\n  host: db\n  name: shop", true},
+		{"FILE_NGINX_CONF", "location / { proxy_pass http://db; }", true},
+		{"MEMCACHED", "a:11211 db:11211", true},
+		{"REDIS", "db", true},
+		{"KAFKA_BROKERS", "db", true},
+		{"DB", "db", true},
+		{"DATABASE_URL", "${{shared.DATABASE_URL}}", true},
+		{"DATABASE_URL", "${{ shared.OUTER }}", true},
+
+		{"DB_NAME", "db", false},
+		{"THEME", "db", false},
+		{"THEME", "${{shared.TITLE}}", false},
+		{"DATABASE_URL", "postgres://u:p@my-db:5432/db", false},
+		{"DATABASE_URL", "postgres://u:p@10.0.0.4/db", false},
+		{"DATABASE_URL", "${{shared.MISSING}}", false},
+		{"DSN", "host=pg dbname=db", false},
+		{"ABOUT", "how my db works", false},
+		{"IMAGE", "/files/db/x", false},
+	} {
+		app := state.Service{Name: "web", Project: "shop", Environment: "production"}
+		app.Spec.Env = map[string]string{c.k: c.v}
+		if got := needs(app, db, shared); got != c.want {
+			t.Errorf("%s=%s: %v", c.k, c.v, got)
+		}
+		app.Spec.Env, app.Secrets = nil, map[string]string{c.k: c.v}
+		if got := needs(app, db, shared); got != c.want {
+			t.Errorf("the secret %s=%s: %v", c.k, c.v, got)
+		}
+	}
+	for command, want := range map[string]bool{"serve --redis db:6379": true, "psql -h db shop": true, "wait --host=db": true, "db": false, "run db": false, "db migrate": false} {
+		app := state.Service{Name: "web"}
+		app.Spec.Command = strings.Fields(command)
+		if got := needs(app, db, nil); got != want {
+			t.Errorf("command %q: %v", command, got)
+		}
+		app.Spec.Command, app.Spec.PreDeploy = nil, &workload.PreDeploy{Command: command}
+		if got := needs(app, db, nil); got != want {
+			t.Errorf("before a deploy, %q: %v", command, got)
+		}
+	}
+}
+
+// Nobody can see that an app uses a database it asks somebody else for.
+func TestADatabaseThatNobodyNames(t *testing.T) {
+	s := newOldServer(t)
+	_, err := s.cp.PutService(s.ctx, "shop", "", workload.Spec{Name: "ledger"}, state.ServiceOptions{Database: &state.Database{Engine: state.EnginePostgres}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := s.cp.store.GetService(s.ctx, "shop", "production", "ledger")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.cp.store.SetOrigin(s.ctx, svc.ID, state.Origin{NodeID: "n1", Platform: "dokploy", Name: "ledger-x5"}, s.cp.now()); err != nil {
+		t.Fatal(err)
+	}
+	if w := s.group("blog").Warnings; len(w) != 1 || !strings.Contains(w[0], "No app here seems to use ledger, so that data does not come along. If blog does") {
+		t.Errorf("%q", w)
+	}
+	// Said with the words of a driver for it.
+	dsn := "shop:secret@tcp(" + svc.PrivateHost() + ":3306)/shop"
+	if _, err := s.cp.SetEnv(s.ctx, "shop", "", "blog", state.EnvChange{ChangeEnv: map[string]*string{"DSN": &dsn}}); err != nil {
+		t.Fatal(err)
+	}
+	if g := s.group("blog"); names(g) != "blog ledger" || len(g.Warnings) != 0 {
+		t.Errorf("%s: %q", names(g), g.Warnings)
 	}
 }

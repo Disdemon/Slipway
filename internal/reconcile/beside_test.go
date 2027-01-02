@@ -34,7 +34,8 @@ func (f besideDocker) SwarmServiceAway(context.Context, string) (bool, error) {
 	return false, nil
 }
 
-func (f besideDocker) ScaleSwarmService(context.Context, string, uint64) error { return nil }
+func (f besideDocker) ScaleSwarmService(context.Context, string, uint64) error    { return nil }
+func (f besideDocker) ContainerChanges(context.Context, string) ([]string, error) { return nil, nil }
 func (f besideDocker) ContainerSpec(context.Context, string) (json.RawMessage, error) {
 	return json.RawMessage(`{"name":"dokploy-traefik"}`), nil
 }

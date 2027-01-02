@@ -58,6 +58,7 @@ var oldSteps = map[string]string{
 	"copy":   "Copying what was saved since",
 	"start":  "Starting it here with that data",
 	"switch": "Switching its domains",
+	"end":    "It is here. Making sure that the old one stays stopped",
 	"back":   "Starting the old one again",
 }
 

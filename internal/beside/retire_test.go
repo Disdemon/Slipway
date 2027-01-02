@@ -19,7 +19,9 @@ type retiring struct {
 	nets    []docker.Network
 	servers int
 	stuck   string // a container that does not stop
-	forgets bool   // the swarm leaves a stopped container of each service
+	// patience is how long the last one had to stop.
+	patience time.Duration
+	forgets  bool // the swarm leaves a stopped container of each service
 }
 
 func (r *retiring) ListNetworks(context.Context, map[string]string) ([]docker.Network, error) {
@@ -32,6 +34,7 @@ func (r *retiring) StopContainer(ctx context.Context, id string, d time.Duration
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.call("stop " + id)
+	r.patience = d
 	for i := range r.list {
 		if r.list[i].ID == id {
 			r.list[i].State = "exited"

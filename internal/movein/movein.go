@@ -115,10 +115,12 @@ type Item struct {
 	// that is.
 	Server   string `json:"-"`
 	ServerIP string `json:"-"`
-	// Hosts are the names the other items reach it by.
-	Hosts     []string  `json:"-"`
-	Addresses []Address `json:"-"`
-	Jobs      []Job     `json:"-"`
+	// Hosts are the names the other items reach it by, and PartSuffix what the
+	// old platform adds to the names of a Compose file's services.
+	Hosts      []string  `json:"-"`
+	PartSuffix string    `json:"-"`
+	Addresses  []Address `json:"-"`
+	Jobs       []Job     `json:"-"`
 	// Public is set for one that only had an address of the platform's own,
 	// which stays there, and PublicPort is where it answers.
 	Public     bool `json:"-"`

@@ -34,12 +34,13 @@ const steps: Record<string, (there: string) => string> = {
   copy: () => 'Copying what was saved since',
   start: () => 'Starting it here with that data',
   switch: () => 'Switching its domains',
+  end: () => 'It is here. Making sure that the old one stays stopped',
   back: (there) => `Starting the one at ${there} again`,
 }
 
 // Doing says what a move does now, and since when nobody is served.
 export function Doing({ m, there }: { m: OldMove; there: string }) {
-  const away = m.stopped_at && m.step !== 'back' && m.step !== 'switch' && m.status === 'running'
+  const away = m.stopped_at && !['back', 'switch', 'end'].includes(m.step ?? '') && m.status === 'running'
   return (
     <span role="status" className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-300">
       <StatusDot tone="busy" />{m.status === 'undoing' ? steps.back(there) : steps[m.step ?? '']?.(there) ?? 'Moving'}…
@@ -68,7 +69,7 @@ export function MoveOver({ node, g, name = g.services[0].name }: { node: Node; g
   const [stopping, setStopping] = useState(false)
   const there = node.beside!.title, m = g.move
   const at = { project: g.project, environment: g.environment, service: name }
-  if (goesOn(m)) return m!.status === 'undoing' ? null : (
+  if (goesOn(m)) return m!.status === 'undoing' || m!.step === 'end' ? null : (
     <Button size="sm" busy={stopping} aria-label={`Stop moving ${name}`} title={`The one at ${there} starts again`} onClick={async () => {
       setStopping(true)
       try { await api.backOld(node.id, at) } catch (e) { toastError(e) } finally { setStopping(false) }

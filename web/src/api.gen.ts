@@ -7277,7 +7277,7 @@ export interface components {
             started_at: string;
             /** @description Running, undoing, done, failed or undone. */
             status: string;
-            /** @description What it does now, or did when it failed: check, try, stop, copy, start or switch. */
+            /** @description What it does now, or did when it failed: check, try, stop, copy, start, switch or end. */
             step?: string;
             /**
              * Format: date-time

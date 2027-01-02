@@ -83,3 +83,15 @@ func TestVolumesAreKept(t *testing.T) {
 	needed = false
 	pass()
 }
+
+// What was deleted would come back empty, and seem to be all there is.
+func TestSecureDoesNotMakeWhatIsGone(t *testing.T) {
+	d := &keeperDocker{volumes: []docker.Volume{{Name: "wiki_data"}}}
+	k := &Keeper{Docker: d, Theirs: func() ([]string, []string) { return nil, []string{"wiki_data", "shop_data"} }, Log: slog.New(slog.DiscardHandler)}
+	if err := k.Secure(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.held(); !slices.Equal(got, []string{"wiki_data"}) {
+		t.Errorf("held %v", got)
+	}
+}

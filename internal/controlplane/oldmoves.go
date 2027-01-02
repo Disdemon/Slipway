@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -30,6 +31,7 @@ const (
 	oldStepCopy   = "copy"
 	oldStepStart  = "start"
 	oldStepSwitch = "switch"
+	oldStepEnd    = "end"  // it came over, and only the old one has to hear it
 	oldStepBack   = "back" // after it was done
 )
 
@@ -38,9 +40,7 @@ const (
 	// nothing more, and oldHold how often it does.
 	oldLease = 10 * time.Minute
 	oldHold  = time.Minute
-	// oldStop is how long a server may take to stop or start an app, and
-	// oldLook how long to look at its domains.
-	oldStop = 3 * time.Minute
+	// oldLook is how long a server may take to look at domains.
 	oldLook = 2 * time.Minute
 	// oldTries is how often starting an old app is tried while its server
 	// says that it does not work.
@@ -51,12 +51,16 @@ const (
 var (
 	// oldPoll is how often it is looked whether the next step can begin.
 	oldPoll = 2 * time.Second
+	// oldStop is how long a server may take to stop or start an app.
+	oldStop = 3 * time.Minute
 	// oldReady is how long the apps here may take to start with the new data,
 	// and oldSettle how long to run well once they did.
 	oldReady  = 15 * time.Minute
 	oldSettle = 3 * time.Minute
-	// oldArrive is how long the domains may take to lead here.
+	// oldArrive is how long the domains may take to lead here, and oldSilent
+	// how long the old platform may go on to answer them for a stopped app.
 	oldArrive = 90 * time.Second
+	oldSilent = 30 * time.Second
 )
 
 // OldGroup is apps and databases that share something, so that they move over
@@ -92,6 +96,8 @@ type oldGroup struct {
 	OldGroup
 	services []state.Service
 	origins  map[string]state.Origin // by the service's ID
+	// split are hosts of which another old app answers some paths.
+	split []string
 }
 
 // data are the services whose data is copied, of them only the new ones if new
@@ -120,7 +126,10 @@ type oldMoves struct {
 
 type oldMoving struct {
 	move state.OldMove // as it began, without its ID if it is new
+	ctx  context.Context
 	stop context.CancelCauseFunc
+	// over is that the app came over, and nothing undoes that any more.
+	over bool
 }
 
 func (m *oldMoving) busy() error {
@@ -151,8 +160,43 @@ func (o *oldMoves) begin(ctx context.Context, m state.OldMove) (context.Context,
 		o.on = map[string]*oldMoving{}
 	}
 	ctx, stop := context.WithCancelCause(context.WithoutCancel(ctx))
-	o.on[m.NodeID] = &oldMoving{move: m, stop: stop}
+	o.on[m.NodeID] = &oldMoving{move: m, ctx: ctx, stop: stop}
 	return ctx, nil
+}
+
+// settle has the move on a server not be undone any more, unless somebody
+// stopped it: that is the error then.
+func (o *oldMoves) settle(node string) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	on := o.on[node]
+	if on == nil {
+		return nil
+	}
+	if err := context.Cause(on.ctx); err != nil {
+		return err
+	}
+	on.over = true
+	return nil
+}
+
+// stopped stops the move on a server, unless it is too late for that.
+func (o *oldMoves) stopped(node string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	on := o.on[node]
+	if on == nil || on.over {
+		return false
+	}
+	on.stop(errStopped)
+	return true
+}
+
+// over reports whether the move on a server cannot be undone any more.
+func (o *oldMoves) over(node string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.on[node] != nil && o.on[node].over
 }
 
 func (o *oldMoves) end(node string) {
@@ -182,18 +226,35 @@ func (o *oldMoves) busy(node string) error {
 	return nil
 }
 
-// privateName finds a service's name where a variable has an address: after @,
-// // or a comma, or alone, and with a port or nothing behind it.
+// privateName finds a service's name where a text has an address. Too much
+// found only has more move over together; too little would leave a database
+// behind. So it is one
+//   - with a port behind it: u:p@tcp(db:3306)/shop
+//   - at the beginning, or after a comma, @ or //: a,db or http://db/
+//   - after a word for it: Host=db;Database=x, "host": "db" or --host db
 func privateName(name string) *regexp.Regexp {
-	return regexp.MustCompile(`(?:^|@|//|,)` + regexp.QuoteMeta(name) + `(?:\.[a-z0-9-]+)*(?::\d|[/?,]|$)`)
+	host := regexp.QuoteMeta(name) + `(?:\.[a-z0-9-]+)*`
+	return regexp.MustCompile(`(?:^|[^\w.-])` + host + `:\d` +
+		`|(?:^|,\s*)` + host + `(?:[/?,]|$)` +
+		`|(?:@|//)` + host + `(?:[^\w.-]|$)` +
+		`|(?:(?i:host|hostaddr|hostname|servers?|source|address|addr|endpoints?|url|uri|brokers?|nodes?)|(?:^|\s)-h)["']?(?:\s*[:=]\s*|\s+)["']?(?:tcp:)?` + host + `(?:[^\w.-]|$)`)
 }
 
-// saysHost is a variable whose value may be nothing but the name of a service.
-var saysHost = regexp.MustCompile(`(?i)host|server|addr|url|uri|endpoint|dsn`)
+// A variable may be nothing but the name of a service, which others are called
+// too: DB_HOST=db, KAFKA_BROKERS=kafka or REDIS=redis, but not DB_NAME=db.
+var (
+	hostVar    = regexp.MustCompile(`(?i)host|server|addr|url|uri|endpoint|dsn`)
+	serviceVar = regexp.MustCompile(`(?i)broker|node|upstream|backend|proxy|service|cache|queue|database|redis|valkey|memcache|kafka|rabbit|amqp|nats|mongo|postgres|mysql|maria|clickhouse|elastic|opensearch|meili|typesense|qdrant|minio|smtp|mail|(?:^|_)(?:db|pg|s3)(?:_|$)`)
+	nameVar    = regexp.MustCompile(`(?i)(?:name|user|pass|password|driver|connection|client|type|engine|dialect|prefix)$`)
+)
+
+func saysHost(variable string) bool {
+	return hostVar.MatchString(variable) || serviceVar.MatchString(variable) && !nameVar.MatchString(variable)
+}
 
 // needs reports whether a service uses another one over the private network, or
-// leads visitors to it.
-func needs(s, other state.Service) bool {
+// leads visitors to it. shared are the variables of its environment.
+func needs(s, other state.Service, shared map[string]string) bool {
 	if slices.Contains(s.Spec.WaitFor, other.Name) {
 		return true
 	}
@@ -202,15 +263,42 @@ func needs(s, other state.Service) bool {
 			return true
 		}
 	}
-	ref, at := "${{"+other.Name+".", privateName(other.Name)
+	ref, at := "${{"+other.Name+".", sync.OnceValue(func() *regexp.Regexp { return privateName(other.Name) })
+	says := func(text string) bool {
+		return strings.Contains(text, other.Name) && (strings.Contains(strings.ReplaceAll(text, " ", ""), ref) || at().MatchString(text))
+	}
 	for _, vars := range []map[string]string{s.Spec.Env, s.Secrets} {
 		for k, v := range vars {
-			if strings.Contains(strings.ReplaceAll(v, " ", ""), ref) || (v != other.Name || saysHost.MatchString(k)) && at.MatchString(v) {
+			// One of the shared may have another in it.
+			for range 3 {
+				v = sharedRe.ReplaceAllStringFunc(v, func(ref string) string { return cmp.Or(shared[sharedRe.FindStringSubmatch(ref)[1]], ref) })
+			}
+			if v == other.Name && !saysHost(k) {
+				continue
+			}
+			if says(v) {
 				return true
 			}
 		}
 	}
-	return false
+	// A word at the beginning of these is no address: it is what runs.
+	texts := []string{strings.Join(slices.Concat(s.Spec.Entrypoint, s.Spec.Command), " ")}
+	if s.Spec.PreDeploy != nil {
+		texts = append(texts, s.Spec.PreDeploy.Command)
+	}
+	return slices.ContainsFunc(texts, func(t string) bool { return says(" " + t) })
+}
+
+// sharedVars are the shared variables of an environment, with the secret ones.
+func (cp *ControlPlane) sharedVars(ctx context.Context, project, env string) (map[string]string, error) {
+	svc, err := cp.store.SharedService(ctx, project, env)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	maps.Copy(out, svc.Spec.Env)
+	maps.Copy(out, svc.Secrets)
+	return out, nil
 }
 
 // OldGroups are what moved in on a shared server, by what moves over together.
@@ -244,6 +332,16 @@ func (cp *ControlPlane) oldGroups(ctx context.Context, nodeID string) ([]oldGrou
 		return nil, err
 	}
 	all = slices.DeleteFunc(all, func(s state.Service) bool { _, ok := origins[s.ID]; return !ok })
+	type place struct{ project, env string }
+	shared := map[place]map[string]string{}
+	for _, s := range all {
+		at := place{s.Project, s.Environment}
+		if shared[at] == nil {
+			if shared[at], err = cp.sharedVars(ctx, s.Project, s.Environment); err != nil {
+				return nil, err
+			}
+		}
+	}
 	// Each begins alone, and joins those it shares something with.
 	in := make([]int, len(all))
 	for i := range in {
@@ -253,7 +351,7 @@ func (cp *ControlPlane) oldGroups(ctx context.Context, nodeID string) ([]oldGrou
 		for j, b := range all {
 			x, y := origins[a.ID], origins[b.ID]
 			if i == j || in[i] == in[j] || a.Project != b.Project || a.Environment != b.Environment ||
-				!needs(a, b) && (x.Part == "" || x.Name != y.Name) {
+				!needs(a, b, shared[place{a.Project, a.Environment}]) && (x.Part == "" || x.Name != y.Name) {
 				continue
 			}
 			from, to := in[j], in[i]
@@ -273,13 +371,27 @@ func (cp *ControlPlane) oldGroups(ctx context.Context, nodeID string) ([]oldGrou
 		}
 		g.services = append(g.services, s)
 	}
+	// A database that no app here uses has nothing to move with. Or one does, in
+	// a way that nobody can see from here.
+	unused := map[place][]string{}
+	for _, g := range byGroup {
+		if len(g.apps()) == 0 {
+			for _, s := range g.services {
+				unused[place{s.Project, s.Environment}] = append(unused[place{s.Project, s.Environment}], s.Name)
+			}
+		}
+	}
 	out := []oldGroup{}
 	for _, g := range byGroup {
 		if len(g.apps()) == 0 {
-			continue // a database that no app here uses has nothing to move with
+			continue
 		}
 		if err := cp.fillOldGroup(ctx, st, g, moves); err != nil {
 			return nil, err
+		}
+		if dbs := unused[place{g.Project, g.Environment}]; len(dbs) > 0 && !g.Here {
+			slices.Sort(dbs)
+			g.Warnings = append(g.Warnings, fmt.Sprintf("No app here seems to use %s, so that data does not come along. If %s does, choose it in the app's settings under \"Wait for other apps\" first.", strings.Join(dbs, ", "), g.Services[0].Name))
 		}
 		out = append(out, *g)
 	}
@@ -349,6 +461,7 @@ func (cp *ControlPlane) fillOldGroup(ctx context.Context, st NodeStatus, g *oldG
 	slices.Sort(g.Hosts)
 	for _, p := range st.Beside.LostPaths {
 		if host, _, _ := strings.Cut(p, "/"); slices.Contains(g.Hosts, host) {
+			g.split = append(g.split, host)
 			g.Warnings = append(g.Warnings, fmt.Sprintf("Another app at %s answers %s. The whole domain comes here, so nobody reaches that app any more.", title, p))
 		}
 	}
@@ -518,7 +631,9 @@ func (cp *ControlPlane) BackOld(ctx context.Context, nodeID, project, env, servi
 	on := cp.oldMoves.get(nodeID)
 	switch {
 	case on != nil && on.of(g.Project, g.Environment, service):
-		on.stop(errStopped)
+		if !cp.oldMoves.stopped(nodeID) {
+			return OldGroup{}, &conflictMessage{service + " came over already, and only its old one still has to stay stopped. Go back once that is so"}
+		}
 		return g.OldGroup, nil
 	case on != nil:
 		return OldGroup{}, on.busy()
@@ -562,6 +677,12 @@ func (cp *ControlPlane) runOldMove(ctx context.Context, m state.OldMove, do func
 			if err == nil {
 				return
 			}
+			if cp.oldMoves.over(m.NodeID) {
+				// Its visitors are here, and may have saved something: resumeOldMoves
+				// comes back to it.
+				cp.log.Error("an app moved over, and that could not be finished", "node_id", m.NodeID, "services", m.Services, "err", err)
+				return
+			}
 			m.Message = ""
 			if !errors.Is(err, errStopped) {
 				m.Message = cmp.Or(cleanMessage(err.Error()), "it did not work")
@@ -580,8 +701,17 @@ func (cp *ControlPlane) saveOldMove(ctx context.Context, m *state.OldMove) error
 	return err
 }
 
+// keepOldMove keeps how a move goes, whatever it takes.
+func (cp *ControlPlane) keepOldMove(ctx context.Context, m *state.OldMove) {
+	for err := cp.saveOldMove(ctx, m); err != nil && !errors.Is(err, state.ErrNotFound); err = cp.saveOldMove(ctx, m) {
+		cp.log.Warn("how a move goes is not kept", "services", m.Services, "err", err)
+		time.Sleep(oldPoll)
+	}
+}
+
 // resumeOldMoves undoes the moves that an earlier dokd did not finish. What a
-// copy did that nobody saw end cannot be trusted.
+// copy did that nobody saw end cannot be trusted. Only one that came over
+// already is finished.
 func (cp *ControlPlane) resumeOldMoves(ctx context.Context) {
 	cp.every(ctx, oldHold, func() {
 		moves, err := cp.store.OldMoves(ctx, "")
@@ -595,6 +725,22 @@ func (cp *ControlPlane) resumeOldMoves(ctx context.Context) {
 			run, err := cp.oldMoves.begin(ctx, m)
 			if err != nil {
 				continue // it is seen to, or comes next
+			}
+			// It may have ended since it was read.
+			moves, err := cp.store.OldMoves(ctx, "")
+			i := slices.IndexFunc(moves, func(now state.OldMove) bool { return now.ID == m.ID })
+			if err != nil || i < 0 {
+				cp.oldMoves.end(m.NodeID)
+				continue
+			}
+			m = moves[i]
+			if m.Status == state.OldMoveRunning && m.Step == oldStepEnd {
+				_ = cp.oldMoves.settle(m.NodeID)
+				cp.runOldMove(run, m, func(ctx context.Context, m *state.OldMove) error {
+					cp.finishOldMove(context.WithoutCancel(ctx), m)
+					return nil
+				})
+				continue
 			}
 			if m.Status == state.OldMoveRunning {
 				m.Message = "DokForge restarted in the middle of it. Nothing was lost: move it again"
@@ -649,6 +795,9 @@ func (cp *ControlPlane) moveOver(ctx context.Context, g oldGroup, m *state.OldMo
 		}
 		// From here on, the old ones start again by themselves if dokd is gone.
 		ctx, release = cp.holdOld(ctx, m)
+		if err := cp.silent(ctx, g, m, before); err != nil {
+			return err
+		}
 		if err := step(oldStepCopy); err != nil {
 			return err
 		}
@@ -664,7 +813,7 @@ func (cp *ControlPlane) moveOver(ctx context.Context, g oldGroup, m *state.OldMo
 			return err
 		}
 		// None of them may have run meanwhile, or what it saved would be lost.
-		if err := cp.eachOld(ctx, m, agentv1.OldAppRequest_ACTION_HOLD, oldLease); err != nil {
+		if _, err := cp.eachOld(ctx, m, agentv1.OldAppRequest_ACTION_HOLD, oldLease); err != nil {
 			return err
 		}
 	}
@@ -691,35 +840,67 @@ func (cp *ControlPlane) moveOver(ctx context.Context, g oldGroup, m *state.OldMo
 	if err := context.Cause(ctx); err != nil {
 		return err
 	}
+	if err := cp.oldMoves.settle(m.NodeID); err != nil {
+		return err
+	}
 	// It is done: nothing undoes it from here, or visitors would lose what they
-	// saved.
+	// saved. Should dokd stop now, the next one goes on from here.
 	ctx = context.WithoutCancel(ctx)
 	release()
-	now := cp.now()
-	if len(g.Jobs) > 0 {
-		// Written down first: should dokd stop now, the next one turns them off.
-		m.Jobs = slices.Clone(g.Jobs)
-		if err := cp.saveOldMove(ctx, m); err != nil {
-			return err
-		}
-	}
-	for _, j := range g.Jobs {
+	m.Step, m.Jobs = oldStepEnd, slices.Clone(g.Jobs)
+	cp.keepOldMove(ctx, m)
+	cp.finishOldMove(ctx, m)
+	return nil
+}
+
+// finishOldMove does what is left once an app came over: its cron jobs run here,
+// and the old one stays stopped for good. It returns once the server said that
+// it does.
+func (cp *ControlPlane) finishOldMove(ctx context.Context, m *state.OldMove) {
+	for _, j := range slices.Clone(m.Jobs) {
 		if err := cp.turnJob(ctx, m, j, true); err != nil {
 			m.Notes = append(m.Notes, fmt.Sprintf("The cron job %s could not be turned on: %v.", j, err))
 			m.Jobs = slices.DeleteFunc(m.Jobs, func(x string) bool { return x == j })
 		}
 	}
-	if err := cp.eachOld(ctx, m, agentv1.OldAppRequest_ACTION_HOLD, 0); err != nil {
+	if err := cp.stopForGood(ctx, m); err != nil {
 		m.Notes = append(m.Notes, "Look whether the old one is stopped: "+cleanMessage(err.Error())+".")
 	}
+	now := cp.now()
 	m.Status, m.Step, m.FinishedAt = state.OldMoveDone, "", &now
-	if err := cp.saveOldMove(ctx, m); err != nil {
-		cp.log.Error("that an app moved over is not kept", "services", m.Services, "err", err)
-		return err
-	}
+	cp.keepOldMove(ctx, m)
 	cp.auditSystem(ctx, "node.beside.moved", m.Project, m.Environment, m.Services[0], map[string]any{"services": m.Services, "domains": m.Hosts})
 	cp.log.Info("an app moved over from the other platform", "node_id", m.NodeID, "services", m.Services)
-	return nil
+}
+
+// stopForGood has the old apps of a move stay stopped, however long the server
+// takes to answer: unless it hears that, it starts them again. One that runs,
+// as the server waited too long or somebody deployed it, is stopped once more.
+func (cp *ControlPlane) stopForGood(ctx context.Context, m *state.OldMove) error {
+	for tries, wait := 0, oldPoll; ; wait = min(2*wait, 30*time.Second) {
+		_, err := cp.eachOld(ctx, m, agentv1.OldAppRequest_ACTION_HOLD, 0)
+		if err == nil {
+			return nil
+		}
+		var said *oldSaid
+		if errors.As(err, &said) {
+			if tries++; tries >= oldTries {
+				return err
+			}
+			if _, err := cp.eachOld(ctx, m, agentv1.OldAppRequest_ACTION_STOP, oldLease); err == nil {
+				continue
+			}
+		}
+		if cp.nodeGone(ctx, m.NodeID) {
+			return errors.New("its server was removed")
+		}
+		time.Sleep(wait)
+	}
+}
+
+func (cp *ControlPlane) nodeGone(ctx context.Context, id string) bool {
+	_, err := cp.store.GetNode(ctx, id)
+	return errors.Is(err, state.ErrNotFound)
 }
 
 // undoOldMove has everything be as before a move: the old apps run first, and
@@ -728,13 +909,7 @@ func (cp *ControlPlane) moveOver(ctx context.Context, g oldGroup, m *state.OldMo
 func (cp *ControlPlane) undoOldMove(ctx context.Context, m *state.OldMove) {
 	back := m.Step == oldStepBack
 	m.Status = state.OldMoveUndoing
-	save := func() {
-		for err := cp.saveOldMove(ctx, m); err != nil && !errors.Is(err, state.ErrNotFound); err = cp.saveOldMove(ctx, m) {
-			cp.log.Warn("how a move goes is not kept", "services", m.Services, "err", err)
-			time.Sleep(oldPoll)
-		}
-	}
-	save()
+	cp.keepOldMove(ctx, m)
 	var wrong []string
 	if m.StoppedAt != nil {
 		// One may start only once another does, such as an app behind a VPN. So
@@ -754,12 +929,16 @@ func (cp *ControlPlane) undoOldMove(ctx context.Context, m *state.OldMove) {
 			left = still
 		}
 	}
-	now := cp.now()
 	if back && len(wrong) > 0 {
-		// Better here than nowhere.
+		// Better here than nowhere. Those that did start would do the same work
+		// as the ones here.
+		if err := cp.stopForGood(ctx, m); err != nil {
+			wrong = append(wrong, "Part of it may run there now, so stop it there: "+cleanMessage(err.Error()))
+		}
+		now := cp.now()
 		m.Status, m.Step, m.FinishedAt = state.OldMoveDone, "", &now
 		m.Message = "It stays here, as the old one does not start: " + strings.Join(wrong, ". ")
-		save()
+		cp.keepOldMove(ctx, m)
 		return
 	}
 	for err := cp.switchHosts(ctx, m.NodeID, m.Hosts, false); err != nil && !errors.Is(err, state.ErrNotFound); err = cp.switchHosts(ctx, m.NodeID, m.Hosts, false) {
@@ -771,6 +950,7 @@ func (cp *ControlPlane) undoOldMove(ctx context.Context, m *state.OldMove) {
 			wrong = append(wrong, fmt.Sprintf("the cron job %s is still on here: %v", j, err))
 		}
 	}
+	now := cp.now()
 	m.Jobs, m.FinishedAt = nil, &now
 	m.Status = state.OldMoveUndone
 	if m.Message != "" {
@@ -781,7 +961,7 @@ func (cp *ControlPlane) undoOldMove(ctx context.Context, m *state.OldMove) {
 		m.Message = strings.TrimSpace(strings.TrimSuffix(m.Message, ".") + ". Look at the old one: " + strings.Join(wrong, ". "))
 		m.Message = strings.TrimPrefix(m.Message, ". ")
 	}
-	save()
+	cp.keepOldMove(ctx, m)
 	cp.auditSystem(ctx, "node.beside.move_undone", m.Project, m.Environment, m.Services[0], map[string]any{"services": m.Services, "message": m.Message})
 }
 
@@ -809,7 +989,7 @@ func (cp *ControlPlane) startOld(ctx context.Context, m *state.OldMove, a state.
 		if err == nil {
 			return nil
 		}
-		if _, gone := cp.store.GetNode(ctx, m.NodeID); errors.Is(gone, state.ErrNotFound) {
+		if cp.nodeGone(ctx, m.NodeID) {
 			return errors.New("its server was removed")
 		}
 		time.Sleep(wait)
@@ -819,9 +999,9 @@ func (cp *ControlPlane) startOld(ctx context.Context, m *state.OldMove, a state.
 var errOldAgent = &oldSaid{"the server's agent is too old to do this; upgrade it"}
 
 // eachOld asks a server to do something to all old apps of a move, and returns
-// once it did.
-func (cp *ControlPlane) eachOld(ctx context.Context, m *state.OldMove, do agentv1.OldAppRequest_Action, lease time.Duration) error {
-	errs := make([]error, len(m.Apps))
+// once it did, with what it said about it.
+func (cp *ControlPlane) eachOld(ctx context.Context, m *state.OldMove, do agentv1.OldAppRequest_Action, lease time.Duration) (notes []string, err error) {
+	errs, says := make([]error, len(m.Apps)), make([]string, len(m.Apps))
 	var wg sync.WaitGroup
 	for i, a := range m.Apps {
 		wg.Go(func() {
@@ -829,7 +1009,7 @@ func (cp *ControlPlane) eachOld(ctx context.Context, m *state.OldMove, do agentv
 			if err == nil && rep.GetState() != "stopped" {
 				err = errOldAgent
 			}
-			errs[i] = err
+			errs[i], says[i] = err, cleanMessage(rep.GetMessage())
 		})
 	}
 	wg.Wait()
@@ -837,10 +1017,10 @@ func (cp *ControlPlane) eachOld(ctx context.Context, m *state.OldMove, do agentv
 	for _, err := range errs {
 		var said *oldSaid
 		if errors.As(err, &said) {
-			return err
+			return nil, err
 		}
 	}
-	return errors.Join(errs...)
+	return slices.DeleteFunc(says, func(s string) bool { return s == "" }), errors.Join(errs...)
 }
 
 func (cp *ControlPlane) haltOld(ctx context.Context, m *state.OldMove) error {
@@ -850,7 +1030,11 @@ func (cp *ControlPlane) haltOld(ctx context.Context, m *state.OldMove) error {
 	if err := cp.saveOldMove(ctx, m); err != nil {
 		return err
 	}
-	return cp.eachOld(ctx, m, agentv1.OldAppRequest_ACTION_STOP, oldLease)
+	notes, err := cp.eachOld(ctx, m, agentv1.OldAppRequest_ACTION_STOP, oldLease)
+	for _, n := range notes {
+		m.Notes = append(m.Notes, strings.TrimSuffix(n, ".")+".")
+	}
+	return err
 }
 
 // holdOld tells the server again and again that the move goes on. The context
@@ -869,7 +1053,7 @@ func (cp *ControlPlane) holdOld(ctx context.Context, m *state.OldMove) (context.
 				return
 			case <-t.C:
 			}
-			err := cp.eachOld(ctx, &apps, agentv1.OldAppRequest_ACTION_HOLD, oldLease)
+			_, err := cp.eachOld(ctx, &apps, agentv1.OldAppRequest_ACTION_HOLD, oldLease)
 			var said *oldSaid
 			if errors.As(err, &said) {
 				cancel(err)
@@ -897,6 +1081,32 @@ func (cp *ControlPlane) lookOld(ctx context.Context, m *state.OldMove) (map[stri
 		return nil, errOldAgent
 	}
 	return out, nil
+}
+
+// silent waits until nobody answers any more for the domains of apps that were
+// stopped. If somebody does, something runs there that DokForge did not find, and
+// what it saves from now on would be lost.
+func (cp *ControlPlane) silent(ctx context.Context, g oldGroup, m *state.OldMove, before map[string]*agentv1.OldHost) error {
+	well := func(h *agentv1.OldHost) bool { return h.GetStatus() >= 200 && h.GetStatus() < 300 && !h.GetArrives() }
+	for end := time.Now().Add(oldSilent); ; {
+		now, err := cp.lookOld(ctx, m)
+		if err == nil {
+			// A page for an error, a login or a redirect may be the proxy's own.
+			i := slices.IndexFunc(m.Hosts, func(h string) bool {
+				return well(before[h]) && well(now[h]) && !slices.Contains(g.split, h) && !strings.HasPrefix(h, "*")
+			})
+			if i < 0 {
+				return nil
+			}
+			err = fmt.Errorf("the old one was stopped, and %s still answers there. Something else runs it, so it was not copied. Stop that there first", m.Hosts[i])
+		}
+		if time.Now().After(end) {
+			return err
+		}
+		if err := cp.restOld(ctx); err != nil {
+			return err
+		}
+	}
 }
 
 // arrived waits until the domains lead here and answer as well as they did

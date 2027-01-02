@@ -133,6 +133,32 @@ func TestASingleFileIsToldOf(t *testing.T) {
 	}
 }
 
+// What an earlier copy took is from before the app was stopped. A move that
+// took it for its own would lose what was saved since.
+func TestAnEarlierCopyIsNotTakenForTheNewOne(t *testing.T) {
+	shop := func(service, state string) docker.Container {
+		c := docker.Container{ID: service, Names: []string{"/shop-" + service + "-1"}, State: state, Labels: map[string]string{"com.docker.compose.project": "shop", "com.docker.compose.service": service}}
+		if err := json.Unmarshal([]byte(`[{"Type":"volume","Name":"uploads","Destination":"/uploads"}]`), &c.Mounts); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	d := &listedDocker{list: []docker.Container{shop("web", "exited"), shop("worker", "running")}}
+	m, err := beside.New("dokploy", d, "n1", filepath.Join(t.TempDir(), "beside.json"), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &oldApps{manager: m, backups: &backup.Runner{TempDir: t.TempDir()}, copies: map[string]*agentv1.OldAppReply{"w": {State: "running"}}}
+	rep, err := o.copyFiles(t.Context(), beside.App{Name: "shop", Part: "web"}, &agentv1.OldAppRequest{Workload: "w", Folders: []*agentv1.OldFolder{{Path: "/uploads", Volume: "v"}}})
+	if err == nil || !strings.Contains(err.Error(), "an earlier copy") {
+		t.Errorf("%v %v", rep, err)
+	}
+	// Another app that runs has the same files, and is named.
+	if on, err := o.user(t.Context(), []backup.OldFolder{{From: docker.Mount{Type: "volume", Source: "uploads"}}}); err != nil || on != "shop-worker-1" {
+		t.Errorf("%q %v", on, err)
+	}
+}
+
 // listedDocker has containers.
 type listedDocker struct {
 	beside.Docker
@@ -140,5 +166,5 @@ type listedDocker struct {
 }
 
 func (d *listedDocker) ListAllContainers(context.Context) ([]docker.Container, error) {
-	return d.list, nil
+	return slices.Clone(d.list), nil
 }

@@ -452,6 +452,8 @@ type ContainerDetails struct {
 	RestartCount int `json:"RestartCount"`
 	Config       struct {
 		Labels map[string]string `json:"Labels"`
+		// StopTimeout is how many seconds it asks for to stop in, if it does.
+		StopTimeout *int `json:"StopTimeout"`
 	} `json:"Config"`
 	HostConfig struct {
 		RestartPolicy RestartPolicy `json:"RestartPolicy"`
@@ -492,6 +494,25 @@ func (c *Client) InspectContainer(ctx context.Context, id string) (ContainerDeta
 // StartContainer starts a container. Starting a running one is not an error.
 func (c *Client) StartContainer(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/start", nil, nil, nil)
+}
+
+// ContainerChanges are the files and folders that a container made or changed
+// outside its volumes.
+func (c *Client) ContainerChanges(ctx context.Context, id string) ([]string, error) {
+	var changes []struct {
+		Path string `json:"Path"`
+		Kind int    `json:"Kind"` // 0 changed, 1 added, 2 deleted
+	}
+	if err := c.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/changes", nil, nil, &changes); err != nil {
+		return nil, fmt.Errorf("read what container %s changed: %w", short(id), err)
+	}
+	var out []string
+	for _, x := range changes {
+		if x.Kind != 2 {
+			out = append(out, x.Path)
+		}
+	}
+	return out, nil
 }
 
 // StopContainer stops a container, killing it after timeout. Stopping a

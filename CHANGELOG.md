@@ -77,6 +77,8 @@ that somebody typed into one.
   that use the same database go together. If anything fails, the old app runs again by itself, and
   **Go back** undoes a move that is done. It is on the server's page, and in
   `dok nodes beside --move`.
+- **It rather stops than loses something.** An app that keeps files where Dokploy would delete them,
+  or that still answers after it was stopped, is not moved, and DokForge says why.
 - **An app's own folders on the server become volumes**, in Compose files too. They were left out
   before, and what people saved there was lost at the next deploy. **Copy files** brings them over.
   Apps you have already stay as they are.

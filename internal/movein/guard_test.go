@@ -107,4 +107,13 @@ func TestWhatStaysBehindIsNamed(t *testing.T) {
 	if s := strings.Join(it.Notes, "\n"); strings.Contains(s, "docker.sock") || strings.Contains(s, "/conf") || strings.Contains(s, "named") {
 		t.Errorf("notes of what comes along:\n%s", s)
 	}
+
+	// Randomize gives its services other names there, unless it is isolated.
+	for more, want := range map[string]string{`"randomize": true`: "-ab12", `"randomize": true, "isolatedDeployment": true`: "", `"randomize": false`: ""} {
+		it = &Item{Name: "stack"}
+		read(`{"sourceType": "raw", "composeFile": "services:\n  a:\n    image: a\n", "suffix": "ab12", `+more+`}`).compose(it, vars)
+		if it.PartSuffix != want || (it.Compose.Variables["COMPOSE_PREFIX"] == "ab12") != (want != "") || (len(it.Notes) > 0) != (want != "") {
+			t.Errorf("%s: %q, %v, %q", more, it.PartSuffix, it.Compose.Variables, it.Notes)
+		}
+	}
 }
