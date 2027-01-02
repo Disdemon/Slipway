@@ -54,17 +54,21 @@ func (a *Agent) StartShell(ctx context.Context, req *agentv1.StartShellRequest, 
 
 	// dokd's side: input, resizes, end of input. When it goes away, so
 	// does the command's terminal.
+	gone := make(chan struct{})
 	go func() {
+		defer close(gone)
 		defer proc.Close()
+		reads := true
 		for {
 			msg, err := stream.Recv()
 			if err != nil {
 				return
 			}
-			if len(msg.GetInput()) > 0 {
-				if _, err := proc.Write(msg.GetInput()); err != nil {
-					return
-				}
+			if reads && len(msg.GetInput()) > 0 {
+				// A command that ended early takes no more. What it said of
+				// why is still to come, so nothing is closed here.
+				_, err := proc.Write(msg.GetInput())
+				reads = err == nil
 			}
 			if msg.GetRows() > 0 && msg.GetCols() > 0 {
 				_ = proc.Resize(sctx, uint(msg.GetRows()), uint(msg.GetCols()))
@@ -100,6 +104,11 @@ func (a *Agent) StartShell(ctx context.Context, req *agentv1.StartShellRequest, 
 				_ = stream.Send(end)
 				_ = stream.CloseSend()
 				a.log.Info("shell ended", "session", req.GetSession(), "exit_code", end.ExitCode)
+				_ = proc.Close()
+				// What was sent may still be on its way, and a stream that is
+				// cancelled drops it: dokd would take a command that ended
+				// for a lost connection. So it is dokd that hangs up.
+				<-gone
 				return
 			}
 		}

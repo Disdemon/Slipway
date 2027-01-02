@@ -120,6 +120,8 @@ that somebody typed into one.
 - One alert rule that cannot be checked, such as when the database is slow, no longer keeps
   all others from being checked. Nobody was told about an app that was down.
 - A mistake in DokForge's own work on one app no longer stops it for all apps.
+- A copy, a database's console or `dok shell` no longer says now and then that the connection to the
+  server was lost when it had just ended well. And a command that quits early gets to say why.
 - A slow database no longer holds up the dashboard request by request.
 - File storage starts on a server that has IPv6 turned off.
 - Members limited to some projects see all alerts and AI changes of theirs. Those of other
