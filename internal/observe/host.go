@@ -31,9 +31,10 @@ type HostCounters struct {
 type Host struct {
 	// Proc is the proc file system; empty means /proc.
 	Proc string
-	// Disk is the directory whose file system counts as the node's disk:
-	// Docker's data directory. Empty means /.
-	Disk string
+	// Disks are the directories whose file system counts as the node's disk:
+	// Docker's data directory, and where its images are. The fullest counts if
+	// they are on different ones. None means /.
+	Disks []string
 }
 
 // Read returns the counters now.
@@ -58,12 +59,23 @@ func (h Host) Read() (HostCounters, error) {
 	if dev, err := os.ReadFile(filepath.Join(proc, "net", "dev")); err == nil {
 		c.NetRx, c.NetTx = parseNetDev(dev)
 	}
-	disk := h.Disk
-	if disk == "" {
-		disk = "/"
+	disks := h.Disks
+	if len(disks) == 0 {
+		disks = []string{"/"}
 	}
-	c.DiskUsed, c.DiskTotal = diskUsage(disk)
+	c.DiskUsed, c.DiskTotal = fullest(diskUsage, disks)
 	return c, nil
+}
+
+// fullest returns what usage says of the disk with the smallest part free.
+func fullest(usage func(string) (used, total uint64), disks []string) (used, total uint64) {
+	for _, d := range disks {
+		u, t := usage(d)
+		if t > 0 && (total == 0 || float64(u)/float64(t) > float64(used)/float64(total)) {
+			used, total = u, t
+		}
+	}
+	return used, total
 }
 
 // parseStat reads the total cpu line of /proc/stat: user nice system idle

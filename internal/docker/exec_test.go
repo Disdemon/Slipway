@@ -124,6 +124,21 @@ func TestInfo(t *testing.T) {
 	}
 }
 
+func TestImagesDir(t *testing.T) {
+	for name, c := range map[string]struct{ body, want string }{
+		"Docker's own store": {`{"DockerRootDir":"/mnt/docker","DriverStatus":[["Backing Filesystem","extfs"]],"Containerd":{"Address":"/run/containerd/containerd.sock"}}`, "/mnt/docker"},
+		"containerd's store": {`{"DockerRootDir":"/mnt/docker","DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]],"Containerd":{"Address":"/run/containerd/containerd.sock"}}`, "/var/lib/containerd"},
+		"its own containerd": {`{"DockerRootDir":"/mnt/docker","DriverStatus":[["driver-type","io.containerd.snapshotter.v1"]],"Containerd":{"Address":"/var/run/docker/containerd/containerd.sock"}}`, "/mnt/docker"},
+		"nothing said of it": {`{"DockerRootDir":"/mnt/docker","DriverStatus":null}`, "/mnt/docker"},
+	} {
+		d := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, c.body) })
+		info, err := d.Info(context.Background())
+		if got := info.ImagesDir(); err != nil || got != c.want {
+			t.Errorf("%s: images are in %q, want %q (%v)", name, got, c.want, err)
+		}
+	}
+}
+
 func TestListAndRemoveVolumes(t *testing.T) {
 	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {

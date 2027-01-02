@@ -40,7 +40,7 @@ docker0: 50 1 0 0 0 0 0 0 50 1 0 0 0 0 0 0
 vethab12: 70 1 0 0 0 0 0 0 70 1 0 0 0 0 0 0
   ens4: 10 1 0 0 0 0 0 0 20 1 0 0 0 0 0 0
 `)
-	c, err := Host{Proc: proc, Disk: proc}.Read()
+	c, err := Host{Proc: proc, Disks: []string{proc}}.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +55,25 @@ vethab12: 70 1 0 0 0 0 0 0 70 1 0 0 0 0 0 0
 	}
 	if _, err := (Host{Proc: t.TempDir()}).Read(); err == nil {
 		t.Fatal("a missing /proc/stat is an error")
+	}
+}
+
+func TestTheFullestDiskCounts(t *testing.T) {
+	usage := func(path string) (uint64, uint64) {
+		switch path {
+		case "/var/lib/docker":
+			return 500, 1000
+		case "/var/lib/containerd":
+			return 19, 20
+		}
+		return 0, 0 // cannot be read
+	}
+	for _, disks := range [][]string{
+		{"/var/lib/docker", "/var/lib/containerd"}, {"/var/lib/containerd", "/gone", "/var/lib/docker"},
+	} {
+		if used, total := fullest(usage, disks); used != 19 || total != 20 {
+			t.Errorf("%v: %d of %d", disks, used, total)
+		}
 	}
 }
 

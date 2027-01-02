@@ -22,12 +22,31 @@ import (
 type Info struct {
 	NCPU     int   `json:"NCPU"`
 	MemTotal int64 `json:"MemTotal"`
-	// DockerRootDir is where Docker keeps images, containers and volumes.
+	// DockerRootDir is where Docker keeps containers and volumes, and images
+	// unless containerd does: see ImagesDir.
 	DockerRootDir string `json:"DockerRootDir"`
+	// DriverStatus is what the storage driver says of itself, as pairs.
+	DriverStatus [][2]string `json:"DriverStatus"`
+	Containerd   struct {
+		Address string `json:"Address"`
+	} `json:"Containerd"`
 	// LoggingDriver is the log driver of containers that name none.
 	LoggingDriver string `json:"LoggingDriver"`
 	CgroupDriver  string `json:"CgroupDriver"`  // "systemd" or "cgroupfs"
 	CgroupVersion string `json:"CgroupVersion"` // "1" or "2"
+}
+
+// ImagesDir is where images and the files of containers are. A new install of
+// Docker 29 leaves them to containerd, which has a folder of its own unless
+// Docker started it.
+func (i Info) ImagesDir() string {
+	for _, s := range i.DriverStatus {
+		if s[0] == "driver-type" && strings.HasPrefix(s[1], "io.containerd.snapshotter.") &&
+			strings.HasSuffix(i.Containerd.Address, "/run/containerd/containerd.sock") {
+			return "/var/lib/containerd"
+		}
+	}
+	return i.DockerRootDir
 }
 
 // Info returns the daemon's view of the machine.

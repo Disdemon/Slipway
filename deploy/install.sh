@@ -599,6 +599,9 @@ check_memory() {
 	fi
 }
 
+# free_in DIR: the GB free on its disk; nothing if it is not there.
+free_in() { df -Pk "$1" 2>/dev/null | awk 'NR == 2 { printf "%d", $4 / 1048576 }'; }
+
 check_disk() {
 	dir=""
 	used=""
@@ -607,7 +610,13 @@ check_disk() {
 		used="$(docker system df --format '{{.Type}} {{.Size}}' 2>/dev/null | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
 	fi
 	[ -d "$dir" ] || dir=/var/lib
-	free="$(df -Pk "$dir" 2>/dev/null | awk 'NR == 2 { printf "%d", $4 / 1048576 }')"
+	free="$(free_in "$dir")"
+	# Docker 29 keeps images here, which may be another disk.
+	images="$(free_in /var/lib/containerd)"
+	if [ -n "$images" ] && [ "$images" -lt "${free:-0}" ]; then
+		dir=/var/lib/containerd
+		free="$images"
+	fi
 	[ -n "$free" ] || return 0
 	used="${used:+; Docker uses now: $used}"
 	# Looking for holes in images alone needs about 7 GB for a while (the guide

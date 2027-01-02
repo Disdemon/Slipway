@@ -346,18 +346,14 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		PullTimeout: 15 * time.Minute,
 	}
 	// Old images go daily, when the disk passes 80%, and when a user asks.
-	dataRoot := ""
-	if info, err := dockerClient.Info(ctx); err == nil {
-		dataRoot = info.DockerRootDir
-	}
-	diskPath := dataRoot
-	if diskPath == "" {
-		diskPath = "/"
+	diskPath, imagesPath := "/", "/"
+	if info, err := dockerClient.Info(ctx); err == nil && info.DockerRootDir != "" {
+		diskPath, imagesPath = info.DockerRootDir, info.ImagesDir()
 	}
 	pruner := &prune.Pruner{
 		Docker:   dockerClient,
 		Settings: func() *agentv1.ImageSettings { return a.Current().GetImages() },
-		Disk:     func() (uint64, uint64) { return observe.DiskUsage(diskPath) },
+		Disk:     func() (uint64, uint64) { return observe.DiskUsage(imagesPath) },
 		OnReport: status.setPrune,
 		File:     filepath.Join(*dataDir, "last-prune.json"),
 		Log:      logger,
@@ -697,7 +693,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	// Resource use, averaged over each minute.
 	sampler := &observe.Sampler{
 		Docker: dockerClient,
-		Host:   observe.Host{Disk: dataRoot},
+		Host:   observe.Host{Disks: []string{diskPath, imagesPath}},
 		Workloads: func() map[string]string {
 			out := map[string]string{}
 			for _, spec := range desired().Workloads {

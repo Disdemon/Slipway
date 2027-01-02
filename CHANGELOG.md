@@ -122,6 +122,8 @@ that somebody typed into one.
 - One of several copies of an app that keeps crashing now says so, instead of "starting".
 - Logs no longer show pieces of color codes such as `[31m`.
 - The dashboard's own domain uses a wildcard certificate that covers it.
+- On a server where Docker has a disk of its own, the disk with the images is watched and cleaned too.
+  Docker 29 keeps them elsewhere.
 
 ## v0.5.0
 
