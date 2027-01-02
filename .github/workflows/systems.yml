@@ -17,9 +17,11 @@ on:
 permissions:
   contents: read
 
+# A push does not stop what runs: with one now and then, it would never end.
+# The next run waits for it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   install:

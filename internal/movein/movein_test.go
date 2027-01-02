@@ -396,6 +396,52 @@ func TestWhatDokployDoesBesides(t *testing.T) {
 	}
 }
 
+// Coolify says "exited" of what was stopped or never deployed, with its health
+// or without. What is unhealthy or unknown may well run.
+func TestWhatIsStoppedAtCoolify(t *testing.T) {
+	s, err := Read(context.Background(), Coolify, old(t, Coolify, func(m map[string]json.RawMessage) {
+		put := func(at, id, status string) {
+			var list []map[string]any
+			one := json.Unmarshal(m[at], &list) != nil
+			if one {
+				list = []map[string]any{{}}
+				if err := json.Unmarshal(m[at], &list[0]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, it := range list {
+				if it["uuid"] == id {
+					it["status"] = status
+				}
+			}
+			var out any = list
+			if one {
+				out = list[0]
+			}
+			m[at], _ = json.Marshal(out)
+		}
+		put("/api/v1/applications", "appimage00uuid", "exited:unhealthy")
+		put("/api/v1/applications", "appnixpk00uuid", "running:unhealthy")
+		put("/api/v1/applications", "appdocker0uuid", "degraded:unhealthy")
+		put("/api/v1/services", "svcdemo00uuid", "exited")
+		put("/api/v1/services/svcdemo00uuid", "svcdemo00uuid", "exited")
+		put("/api/v1/databases", "rddemo000uuid", "unknown:unknown:excluded")
+	}).URL, "the-key", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := s.Projects[0].Environments[0].Items
+	if len(items) != 6 {
+		t.Fatalf("%d items", len(items))
+	}
+	for _, it := range items {
+		want := it.Service == "uptime" || it.Service == "plausible"
+		if it.Stopped != want || want != strings.Contains(strings.Join(it.Notes, " "), "does not run there") {
+			t.Errorf("%s stopped: %v, %q", it.Service, it.Stopped, it.Notes)
+		}
+	}
+}
+
 func TestNewer(t *testing.T) {
 	for v, want := range map[string]bool{"v0.32.0": true, "0.32.2": true, "v1.0.0": true, "v0.31.13": false, "canary": false, "": false, "v0": false} {
 		if got := newer(v, 0, 32); got != want {

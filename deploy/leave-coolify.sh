@@ -13,6 +13,7 @@ stays="SSH key"
 answers() { curl -fsS --max-time 5 "http://$ip:8000/api/health"; }
 report() {
 	on sh -c 'docker logs --tail 40 coolify; docker exec coolify sh -c "tail -n 60 storage/logs/laravel*.log"; ls -la /data/coolify /data/coolify/*'
+	[ -z "${root:-}" ] || for list in applications services databases; do curl -sS --max-time 20 -H "Authorization: Bearer $root" "http://$ip:8000/api/v1/$list" | jq -r '.[] | "\(.name) \(.status)"'; done
 	[ -z "$key" ] || curl -sS --max-time 20 -H "Authorization: Bearer $root" "http://$ip:8000/api/v1/deployments/applications/$(name_of web)?take=1" | jq -r '.. | .logs? // empty | fromjson? | .[].output' | tail -n 60
 }
 start_platform() {
@@ -41,6 +42,12 @@ app() { # NAME [DOMAIN]: an nginx with its files in a volume
 	cool POST "applications/$id/storages" "{\"type\":\"persistent\",\"name\":\"$1-files\",\"mount_path\":\"/usr/share/nginx/html\"}" >/dev/null
 	[ "$1" = rest ] || cool POST "deploy?uuid=$id" >/dev/null
 }
+# all_seen is that Coolify knows that all but the one that was never deployed
+# run. It looks about once a minute.
+all_seen() {
+	for list in applications services databases; do cool GET "$list"; done |
+		jq -es 'add | length == 7 and all(.[]; .name == "rest" or (.status | startswith("running")))'
+}
 # make_apps makes what moves later, and the key that may read it.
 make_apps() {
 	on docker exec coolify php artisan tinker --execute="App\\Models\\InstanceSettings::find(0)->update(['is_api_enabled' => true]);"
@@ -59,6 +66,7 @@ make_apps() {
 	cool POST databases/postgresql "{$(here_json),\"name\":\"main-db\",\"image\":\"postgres:17\",\"postgres_user\":\"shop\",\"postgres_password\":\"fakeoldpass\",\"postgres_db\":\"shop\",\"instant_deploy\":true}" | jq -r .uuid >"$work/uuid-main-db"
 	file="$(printf 'services:\n  wiki:\n    image: nginx:1.27-alpine\n    volumes:\n      - wiki-files:/usr/share/nginx/html\n      - ./notes:/notes\nvolumes:\n  wiki-files: {}\n' | base64 -w0)"
 	cool POST services "{$(here_json),\"name\":\"wiki\",\"docker_compose_raw\":\"$file\",\"urls\":[{\"name\":\"wiki\",\"url\":\"https://wiki.localhost\"}],\"instant_deploy\":true}" | jq -r .uuid >"$work/uuid-wiki"
+	retry 240 "Coolify never saw all of them run" all_seen
 }
 
 # old is the container of an app, name_of what the server's list calls it, and

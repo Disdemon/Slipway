@@ -86,8 +86,9 @@ that somebody typed into one.
   seconds that app is signed out, and signs in again by itself.
 - **Database files are not copied while the database runs**, which damaged them. Nothing is
   replaced either when the old folder is empty or its volume is gone.
-- **You see what is stopped at Dokploy**, and it is not ticked, as it would start here. What runs
-  on another server of Dokploy says so, and so do commands it runs on a schedule on the server.
+- **You see what is stopped at Dokploy or Coolify**, and it is not ticked, as it would start here.
+  What runs on another server of Dokploy says so, and so do commands it runs on a schedule on the
+  server.
 - **The switch says whether the old app still runs and how old the copy is.** Before you turn
   Dokploy off, DokForge names what has no backups here.
 - **What a copy left out is shown on the Move in page**, and not only on the page of each app.

@@ -97,7 +97,7 @@ In DokForge, press **New project** and then **Move them in**. The search box fin
 
 You see every project with its apps, databases and Compose files. Under each one is what will be different here. Untick what should stay, and change the names of the projects if you like.
 
-What is stopped at Dokploy is not ticked, as it would start here. If Dokploy has several servers, what runs on another one says so: its data has to come [from there](#4-copy-the-databases). Commands that Dokploy runs on a schedule on the server itself or in a database are listed, and end with Dokploy.
+What is stopped at Dokploy or Coolify is not ticked, as it would start here. Coolify may take a minute to notice that an app started or stopped. If Dokploy has several servers, what runs on another one says so: its data has to come [from there](#4-copy-the-databases). Commands that Dokploy runs on a schedule on the server itself or in a database are listed, and end with Dokploy.
 
 ## 3. Recreate it
 

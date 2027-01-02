@@ -64,6 +64,10 @@ type coolifyApp struct {
 	// Labels are those of its proxy, as base64.
 	Labels string `json:"custom_labels"`
 
+	// Status is how it runs, and after a colon how healthy it is. One that was
+	// stopped, or never deployed, has exited.
+	Status string `json:"status"`
+
 	ComposeFile    string `json:"docker_compose_location"`
 	ComposeDomains string `json:"docker_compose_domains"`
 	ComposeRaw     string `json:"docker_compose_raw"`
@@ -263,6 +267,9 @@ func readCoolify(ctx context.Context, c *client) (*Survey, error) {
 			j.a.compose(j.it, vars, j.st)
 		default:
 			j.a.application(j.it, vars, j.st)
+		}
+		if strings.HasPrefix(j.a.Status, "exited") {
+			j.it.stopped()
 		}
 		if j.it.Problem == "" {
 			for _, t := range j.t {
