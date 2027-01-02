@@ -599,7 +599,10 @@ rm -rf "$broken"
 echo "--- the installer has dokd upgrade itself, then the servers"
 out="$(sh deploy/install.sh --binaries "$next" --unsigned 2>&1)" || { echo "$out"; fail "the installer, run again with a newer release"; }
 echo "$out"
-echo "$out" | grep -q "Saving dokd's database" || fail "the installer replaced dokd without a way back"
+# Not each step is shown: who waits looks once a second, and some are quicker.
+echo "$out" | grep -qF "Upgrade of $before to v99.0.0-test: done" || fail "the installer replaced dokd by itself"
+undo="$(/usr/local/bin/dokd upgrade undo 2>&1)" && fail "dokd upgrade undo did not ask"
+echo "$undo" | grep -q "upgrade undo --yes" || fail "the installer replaced dokd without a way back: $undo"
 [ "$(running_version)" = v99.0.0-test ] || fail "dokd runs $(running_version), not v99.0.0-test"
 /usr/local/bin/dok-agent version | grep -q v99.0.0-test || fail "this server's agent was not upgraded"
 systemctl is-active --quiet dok-agent || fail "dok-agent is not running after its upgrade"
