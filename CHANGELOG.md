@@ -95,7 +95,8 @@ that somebody typed into one.
 - **Recreating goes on when you close the page.** Apps without their domains were left behind.
 - **You can give the ports back after a clean-up of Coolify's.** It deletes the networks its stopped
   proxy was on, and then that proxy did not start any more. And when DokForge deletes Dokploy or
-  Coolify, the networks that those made for your Compose files go too.
+  Coolify, the networks that those made for your Compose files go too, and so do their own images
+  that no container uses.
 - **What is left at Coolify has the names you gave it**, and not Coolify's made-up ones. Once Coolify is
   deleted, DokForge tells you that its SSH key still opens the server.
 

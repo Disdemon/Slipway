@@ -45,6 +45,7 @@ type RetireDocker interface {
 	RemoveContainer(ctx context.Context, id string) error
 	RemoveNetwork(ctx context.Context, name string) error
 	RemoveVolume(ctx context.Context, name string) error
+	ListImages(ctx context.Context) ([]docker.Image, error)
 	DeleteImage(ctx context.Context, ref string) ([]string, error)
 	PruneBuildCache(ctx context.Context) error
 }
@@ -726,8 +727,10 @@ func (m *Manager) dropNetworks(ctx context.Context, d RetireDocker, apps []strin
 	return errors.Join(errs...)
 }
 
-// dropImages deletes the images of what is gone, apart from those that a
-// container still has: Docker keeps these too, but could take their name.
+// dropImages deletes the images of what is gone, and the platform's own, of
+// which some never had a container that stays, and older ones are left from its
+// updates. It keeps those that a container still has: Docker does too, but could
+// take their name.
 func (m *Manager) dropImages(ctx context.Context, d RetireDocker, things []Thing) {
 	list, err := d.ListAllContainers(ctx)
 	if err != nil {
@@ -753,6 +756,25 @@ func (m *Manager) dropImages(ctx context.Context, d RetireDocker, things []Thing
 		}
 		if err != nil {
 			m.Log.Warn("an image of the other platform is still there", "image", t.image, "err", err)
+		}
+	}
+	images, err := d.ListImages(ctx)
+	if err != nil {
+		m.Log.Warn("the other platform's own images are still there", "err", err)
+		return
+	}
+	for _, i := range images {
+		for _, name := range i.RepoTags {
+			repo, _ := docker.SplitTag(name)
+			for _, from := range []string{"docker.io/", "ghcr.io/"} {
+				repo = strings.TrimPrefix(repo, from)
+			}
+			if !slices.Contains(m.Platform.Images, repo) || used[name] {
+				continue
+			}
+			if _, err := d.DeleteImage(ctx, name); err != nil {
+				m.Log.Warn("an image of the other platform is still there", "image", name, "err", err)
+			}
 		}
 	}
 }

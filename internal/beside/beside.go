@@ -45,6 +45,9 @@ type Platform struct {
 	// Parts are the other containers and swarm services of the platform
 	// itself, and Units its systemd units.
 	Parts, Units []string
+	// Images are the repositories of the platform's own images, wherever it
+	// gets them from.
+	Images []string
 	// Folder is where it keeps its settings and the files of its apps.
 	// Deployed are the folders in it that have one for each Compose file.
 	Folder   string
@@ -63,11 +66,12 @@ var Platforms = []Platform{
 	{ID: "dokploy", Title: "Dokploy", Proxy: "dokploy-traefik", Dir: "/etc/dokploy/traefik/dynamic", Certificates: "/etc/dokploy/traefik/dynamic/acme.json",
 		Networks: []string{"dokploy-network"}, HTTP: "web", HTTPS: "websecure", Resolver: "letsencrypt", Core: "dokploy",
 		Parts: []string{"dokploy-postgres", "dokploy-redis", "dokploy-monitoring", "dokploy-traefik-previous", "dokploy-traefik-next"},
-		Units: []string{"dokploy-traefik.timer", "dokploy-traefik.service"}, Folder: "/etc/dokploy", Deployed: []string{"/etc/dokploy/compose"}, Swarm: true},
+		Units: []string{"dokploy-traefik.timer", "dokploy-traefik.service"}, Images: []string{"dokploy/dokploy", "dokploy/monitoring"}, Folder: "/etc/dokploy", Deployed: []string{"/etc/dokploy/compose"}, Swarm: true},
 	{ID: "coolify", Title: "Coolify", Proxy: "coolify-proxy", Dir: "/data/coolify/proxy/dynamic", Certificates: "/data/coolify/proxy/acme.json",
 		Networks: []string{"coolify", "coolify-overlay"}, HTTP: "http", HTTPS: "https", Resolver: "letsencrypt", Core: "coolify",
 		Parts: []string{"coolify-db", "coolify-redis", "coolify-realtime", "coolify-sentinel", "coolify-log-drain",
 			"coolify-proxy-logrotate", "coolify-proxy-error-pages"},
+		Images: []string{"coollabsio/coolify", "coollabsio/coolify-helper", "coollabsio/coolify-realtime", "coollabsio/sentinel"},
 		Folder: "/data/coolify", Deployed: []string{"/data/coolify/applications", "/data/coolify/services", "/data/coolify/databases"}, Label: "coolify.managed", Key: "coolify"},
 }
 

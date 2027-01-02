@@ -22,6 +22,7 @@ type retiring struct {
 	stuck   string // a container that does not stop
 	// patience is how long the last one had to stop.
 	patience time.Duration
+	images   []docker.Image
 	forgets  bool // the swarm leaves a stopped container of each service
 }
 
@@ -79,6 +80,7 @@ func (r *retiring) RemoveNetwork(_ context.Context, n string) error {
 func (r *retiring) RemoveVolume(_ context.Context, n string) error {
 	return r.note("remove volume " + n)
 }
+func (r *retiring) ListImages(context.Context) ([]docker.Image, error) { return r.images, nil }
 func (r *retiring) DeleteImage(_ context.Context, ref string) ([]string, error) {
 	return nil, r.note("remove image " + ref)
 }
@@ -237,6 +239,15 @@ func TestTurningOffHalfway(t *testing.T) {
 func TestDeletingThePlatform(t *testing.T) {
 	m, r := theirServer(t)
 	r.forgets = true
+	// Two of Dokploy's own that no container has, one that somebody else's has,
+	// and one that only sounds like it.
+	r.images = []docker.Image{{RepoTags: []string{"dokploy/dokploy:v0.31.13", "dokploy/monitoring:latest"}},
+		{RepoTags: []string{"ghcr.io/dokploy/dokploy:canary"}}, {RepoTags: []string{"me/dokploy:1", "nginx:1"}}}
+	for i := range r.list {
+		if r.list[i].ID == "theirs-app-1" {
+			r.list[i].Image = "ghcr.io/dokploy/dokploy:canary"
+		}
+	}
 	if err := m.TurnOff(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -269,6 +280,16 @@ func TestDeletingThePlatform(t *testing.T) {
 	for _, want := range []string{"remove image dokploy:1", "remove image dokploy:1@sha256:abc"} {
 		if !slices.Contains(r.calls, want) {
 			t.Errorf("no %q", want)
+		}
+	}
+	for _, want := range []string{"remove image dokploy/dokploy:v0.31.13", "remove image dokploy/monitoring:latest"} {
+		if !slices.Contains(r.calls, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	for _, c := range r.calls {
+		if c == "remove image ghcr.io/dokploy/dokploy:canary" || c == "remove image me/dokploy:1" || c == "remove image nginx:1" {
+			t.Errorf("%s: it is not Dokploy's to lose", c)
 		}
 	}
 	var removed []string
