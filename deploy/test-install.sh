@@ -161,7 +161,7 @@ echo_running() {
 retry 120 "shop/echo never ran two replicas" echo_running
 api GET /api/v1/projects/shop/services/echo | jq -e '[.replica_status[].node_id] | unique | length == 2' >/dev/null ||
 	fail "both replicas of shop/echo are on one server"
-node2_ip="$(docker inspect -f '{{.NetworkSettings.IPAddress}}' node2)"
+node2_ip="$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' node2)"
 # backends IP: the containers that answer echo.localhost through the proxy at IP.
 backends() {
 	for _ in 1 2 3 4 5 6 7 8; do
