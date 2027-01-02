@@ -159,9 +159,9 @@ done
 
 # ---- checks ----
 
+# The systems every change to this installer is tried on, by .github/workflows:
+# ci.yml and systems.yml.
 supported_os() { case "$1" in ubuntu:22.04 | ubuntu:24.04 | ubuntu:26.04 | debian:12 | debian:13) return 0 ;; *) return 1 ;; esac; }
-# The systems every change to this installer is tried on.
-tested_os() { case "$1" in ubuntu:22.04 | ubuntu:24.04) return 0 ;; *) return 1 ;; esac; }
 
 # arch prints the name releases use for this server's processor.
 arch() {
@@ -211,8 +211,6 @@ preflight() {
 			die "DokForge supports Ubuntu 22.04, 24.04 and 26.04 and Debian 12 and 13; this is ${OS_NAME:-unknown}. Set DOKFORGE_ANY_OS=1 to try anyway."
 		fi
 		warn "${OS_NAME:-this Linux} is not supported; going on because DOKFORGE_ANY_OS is set"
-	elif ! tested_os "$OS_ID:$(os_release VERSION_ID)"; then
-		say "${OS_NAME:-this Linux} should work, but is not tested by us yet. Please tell us if something does not."
 	fi
 	ARCH="$(arch)" || die "DokForge runs on amd64 and arm64; this server is $(uname -m)"
 	check_arguments

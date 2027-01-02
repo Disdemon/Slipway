@@ -5,7 +5,7 @@ sidebar: { order: 2 }
 ---
 ## What you need
 
-- A server running **Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13**, amd64 or arm64, with a public address. Nothing else needs to be installed. Each change to the installer is tried on Ubuntu 22.04 and 24.04. Ubuntu 26.04 and Debian are not tested by us yet.
+- A server running **Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13**, amd64 or arm64, with a public address. Nothing else needs to be installed. Each change to the installer is tried on all of them.
 - Ports **80 and 443** open to the internet, so that people can reach your apps.
 - If you add more servers: **TCP 7443** open on this first server, where the others connect to it, and **UDP 51820** open between all of them. The installer opens these in `ufw`; open them in your cloud's own firewall too.
 - Optionally, a DNS name pointing at the server, such as `dok.example.com`.

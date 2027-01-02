@@ -51,7 +51,7 @@ install, guides, the CLI reference and the [architecture decisions](docs/adr/).
 ## Install
 
 On a fresh Ubuntu 22.04, 24.04 or 26.04 or Debian 12 or 13 server, with a DNS name pointing at it
-(we test on Ubuntu 22.04 and 24.04):
+(we try each change to the installer on all of them):
 
 ```sh
 curl -fsSL https://github.com/Disdemon/DokForge/releases/latest/download/install.sh | sudo sh -s -- --domain dok.example.com --email you@example.com
