@@ -19,7 +19,7 @@ version="${3:-latest}"
 here="$(realpath "$(dirname "$0")")"
 domain="dokforge.localhost"
 work="$(mktemp -d)"
-trap 'kill "$(cat "$work/visits.pid" 2>/dev/null)" 2>/dev/null || true; docker rm -f server >/dev/null 2>&1 || true; docker volume rm server-docker >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+trap 'kill "$(cat "$work/visits.pid" 2>/dev/null)" 2>/dev/null || true; docker rm -f server >/dev/null 2>&1 || true; docker volume rm server-docker server-containerd >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
 on() { docker exec server "$@"; }
 case "$platform" in dokploy | coolify) ;; *) echo "$platform is neither dokploy nor coolify" >&2; exit 1 ;; esac
@@ -33,6 +33,7 @@ fail() {
 	done
 	on docker ps -a >&2 || true
 	on sh -c 'docker ps -aq | xargs docker inspect --format "{{.Name}} {{.State.Status}} {{json .Mounts}} {{json .NetworkSettings.Networks}}"' 2>&1 | cut -c1-1500 >&2 || true
+	# shellcheck disable=SC2016 # the server's shell expands it
 	on sh -c 'tail -n 60 "$1"/dokforge.yml; cat /var/lib/dok-agent/beside.json*' - "$routes" >&2 || true
 	on docker logs --tail 40 "$proxy" >&2 || true
 	report >&2 || true
@@ -98,9 +99,12 @@ RUN apt-get update -q && apt-get install -yq --no-install-recommends systemd sys
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
 EOF
+# Since 29, Docker keeps its images in containerd's folder. On the file system of
+# a container, neither could unpack them.
 docker volume create server-docker >/dev/null
+docker volume create server-containerd >/dev/null
 docker run -d --privileged --cgroupns=private --name server --hostname server --tmpfs /run --tmpfs /run/lock \
-	-v server-docker:/var/lib/docker -v /lib/modules:/lib/modules:ro -v "$dist:/dist:ro" -v "$here:/deploy:ro" dokforge-test-server >/dev/null
+	-v server-docker:/var/lib/docker -v server-containerd:/var/lib/containerd -v /lib/modules:/lib/modules:ro -v "$dist:/dist:ro" -v "$here:/deploy:ro" dokforge-test-server >/dev/null
 ip="$(docker inspect server --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
 booted() { case "$(on systemctl is-system-running 2>/dev/null || true)" in running | degraded) ;; *) return 1 ;; esac; }
 retry 60 "the server never started" booted
