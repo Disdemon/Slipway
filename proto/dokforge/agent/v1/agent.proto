@@ -422,12 +422,15 @@ message OldPlatformReply {
 
 // OldThing is an app of the other platform's, or a part of the platform.
 message OldThing {
+  // What the platform knows it by.
   string name = 1;
   string part = 2;
   bool core = 3;
   bool running = 4;
   repeated string volumes = 5;
   repeated string folders = 6;
+  // What people call it, if the name is made up, as Coolify's are.
+  string title = 7;
 }
 
 message OldFolder {

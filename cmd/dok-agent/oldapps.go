@@ -183,7 +183,7 @@ func (o *oldApps) platform(ctx context.Context, r *agentv1.OldPlatformRequest) (
 		out.OffAt = old.Off.Unix()
 	}
 	for _, t := range old.Things {
-		out.Things = append(out.Things, &agentv1.OldThing{Name: t.Name, Part: t.Part, Core: t.Core, Running: t.Running, Volumes: t.Volumes, Folders: t.Folders})
+		out.Things = append(out.Things, &agentv1.OldThing{Name: t.Name, Part: t.Part, Title: t.Title, Core: t.Core, Running: t.Running, Volumes: t.Volumes, Folders: t.Folders})
 	}
 	return out, nil
 }

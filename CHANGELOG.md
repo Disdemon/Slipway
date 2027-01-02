@@ -92,6 +92,8 @@ that somebody typed into one.
   Dokploy off, DokForge names what has no backups here.
 - **What a copy left out is shown on the Move in page**, and not only on the page of each app.
 - **Recreating goes on when you close the page.** Apps without their domains were left behind.
+- **What is left at Coolify has the names you gave it**, and not Coolify's made-up ones. Once Coolify is
+  deleted, DokForge tells you that its SSH key still opens the server.
 
 ### Dashboard
 

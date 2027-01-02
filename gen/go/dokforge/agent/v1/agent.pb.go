@@ -3091,13 +3091,16 @@ func (x *OldPlatformReply) GetKept() []string {
 
 // OldThing is an app of the other platform's, or a part of the platform.
 type OldThing struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Part          string                 `protobuf:"bytes,2,opt,name=part,proto3" json:"part,omitempty"`
-	Core          bool                   `protobuf:"varint,3,opt,name=core,proto3" json:"core,omitempty"`
-	Running       bool                   `protobuf:"varint,4,opt,name=running,proto3" json:"running,omitempty"`
-	Volumes       []string               `protobuf:"bytes,5,rep,name=volumes,proto3" json:"volumes,omitempty"`
-	Folders       []string               `protobuf:"bytes,6,rep,name=folders,proto3" json:"folders,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the platform knows it by.
+	Name    string   `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Part    string   `protobuf:"bytes,2,opt,name=part,proto3" json:"part,omitempty"`
+	Core    bool     `protobuf:"varint,3,opt,name=core,proto3" json:"core,omitempty"`
+	Running bool     `protobuf:"varint,4,opt,name=running,proto3" json:"running,omitempty"`
+	Volumes []string `protobuf:"bytes,5,rep,name=volumes,proto3" json:"volumes,omitempty"`
+	Folders []string `protobuf:"bytes,6,rep,name=folders,proto3" json:"folders,omitempty"`
+	// What people call it, if the name is made up, as Coolify's are.
+	Title         string `protobuf:"bytes,7,opt,name=title,proto3" json:"title,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3172,6 +3175,13 @@ func (x *OldThing) GetFolders() []string {
 		return x.Folders
 	}
 	return nil
+}
+
+func (x *OldThing) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
 }
 
 type OldFolder struct {
@@ -13190,14 +13200,15 @@ const file_dokforge_agent_v1_agent_proto_rawDesc = "" +
 	"\x05doing\x18\x05 \x01(\tR\x05doing\x12\x16\n" +
 	"\x06failed\x18\x06 \x01(\tR\x06failed\x12\x12\n" +
 	"\x04gone\x18\a \x01(\bR\x04gone\x12\x12\n" +
-	"\x04kept\x18\b \x03(\tR\x04kept\"\x94\x01\n" +
+	"\x04kept\x18\b \x03(\tR\x04kept\"\xaa\x01\n" +
 	"\bOldThing\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04part\x18\x02 \x01(\tR\x04part\x12\x12\n" +
 	"\x04core\x18\x03 \x01(\bR\x04core\x12\x18\n" +
 	"\arunning\x18\x04 \x01(\bR\arunning\x12\x18\n" +
 	"\avolumes\x18\x05 \x03(\tR\avolumes\x12\x18\n" +
-	"\afolders\x18\x06 \x03(\tR\afolders\"7\n" +
+	"\afolders\x18\x06 \x03(\tR\afolders\x12\x14\n" +
+	"\x05title\x18\a \x01(\tR\x05title\"7\n" +
 	"\tOldFolder\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
 	"\x06volume\x18\x02 \x01(\tR\x06volume\"\xa3\x01\n" +

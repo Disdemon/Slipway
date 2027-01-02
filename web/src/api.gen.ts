@@ -7325,6 +7325,8 @@ export interface components {
             project?: string;
             running: boolean;
             service?: string;
+            /** @description What people call it, if the name is made up, as Coolify's are. */
+            title?: string;
             /** @description `volumes` and `folders` are where its data is. */
             volumes: string[];
         };

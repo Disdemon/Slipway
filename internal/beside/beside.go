@@ -51,6 +51,9 @@ type Platform struct {
 	Deployed []string
 	// Label is on every container it starts, if it marks them.
 	Label string
+	// Key is the comment of the SSH key with which it signs in to the server
+	// that it runs on, if it does.
+	Key string
 	// Swarm is that it made the server a swarm.
 	Swarm bool
 }
@@ -65,7 +68,7 @@ var Platforms = []Platform{
 		Networks: []string{"coolify", "coolify-overlay"}, HTTP: "http", HTTPS: "https", Resolver: "letsencrypt", Core: "coolify",
 		Parts: []string{"coolify-db", "coolify-redis", "coolify-realtime", "coolify-sentinel", "coolify-log-drain",
 			"coolify-proxy-logrotate", "coolify-proxy-error-pages"},
-		Folder: "/data/coolify", Deployed: []string{"/data/coolify/applications", "/data/coolify/services", "/data/coolify/databases"}, Label: "coolify.managed"},
+		Folder: "/data/coolify", Deployed: []string{"/data/coolify/applications", "/data/coolify/services", "/data/coolify/databases"}, Label: "coolify.managed", Key: "coolify"},
 }
 
 const (

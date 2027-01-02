@@ -31,7 +31,7 @@ DokForge can run beside Dokploy or Coolify, take over from it, and then remove i
 7. **Look at it.** **Go back** undoes the move. Turn on the cron jobs in the app's **Cron jobs** tab, if you did not let the move do it.
 8. **Let DokForge take the ports.** When everything has moved, open the server's page and press **Take over ports 80 and 443**. The old proxy stops, and DokForge goes on with its certificates. All sites are away for a few seconds. If it does not work, the old proxy gets the ports back.
 9. **Turn the old platform off.** The same page lists what is only there, and whose data was never copied. Press **Turn Dokploy off**. All of it stops, which frees its memory, and nothing is deleted. Its scheduled backups stop as well. DokForge names the databases and apps that have no [backups here](/guides/databases/) yet. **Turn it on again** undoes it.
-10. **Delete it.** Wait about a week, so that a weekly job or a worker without a domain is missed in time. Then press **Delete Dokploy** and choose which of its data goes too. What you copied is ticked, and what you did not copy stays unless you tick it. This cannot be undone.
+10. **Delete it.** Wait about a week, so that a weekly job or a worker without a domain is missed in time. Then press **Delete Dokploy** and choose which of its data goes too. What you copied is ticked, and what you did not copy stays unless you tick it. This cannot be undone. Coolify signed in to its own server with an SSH key. DokForge leaves it and names it: delete the line that ends in `coolify` from `/root/.ssh/authorized_keys`, as Coolify's copies of that key may still be in a backup.
 
 ### Moving an app over
 

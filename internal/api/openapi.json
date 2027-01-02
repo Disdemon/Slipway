@@ -7522,6 +7522,10 @@
      "service": {
       "type": "string"
      },
+     "title": {
+      "description": "What people call it, if the name is made up, as Coolify's are.",
+      "type": "string"
+     },
      "volumes": {
       "description": "`volumes` and `folders` are where its data is.",
       "items": {

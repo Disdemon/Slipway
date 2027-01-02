@@ -13,7 +13,8 @@ import { Panel } from './Server'
 
 // here is where an app is in DokForge. Two projects may each have a "db".
 const here = (a: OldPlatformApp) => [a.project, a.environment !== 'production' && a.environment, a.service].filter(Boolean).join(' / ')
-const nameOf = (a: OldPlatformApp) => a.part ? `${a.name} / ${a.part}` : a.name
+const nameOf = (a: OldPlatformApp) => a.part ? `${a.title ?? a.name} / ${a.part}` : a.title ?? a.name
+const idOf = (a: OldPlatformApp) => `${a.name}/${a.part ?? ''}`
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 // short is a volume without a name of its own, by the start of its number.
 const short = (v: string) => /^[0-9a-f]{64}$/.test(v) ? `${v.slice(0, 12)}…` : v
@@ -29,7 +30,7 @@ export function NotCopied({ apps, label, bad }: { apps: OldPlatformApp[]; label:
   return (
     <div>
       <p className={`mb-1 text-xs ${bad ? 'text-rose-300' : 'text-amber-200'}`}>{label}</p>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">{apps.map((a) => <li key={nameOf(a)}><Link to={servicePath(a.project!, a.environment!, a.service!)} className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">{here(a)}</Link></li>)}</ul>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">{apps.map((a) => <li key={idOf(a)}><Link to={servicePath(a.project!, a.environment!, a.service!)} className="text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:decoration-current">{here(a)}</Link></li>)}</ul>
     </div>
   )
 }
@@ -59,7 +60,7 @@ function Apps({ apps, tone }: { apps: OldPlatformApp[]; tone?: 'warn' }) {
     <div>
       <ul className="divide-y divide-line rounded-xl border border-line">
         {shown.map((a) => (
-          <li key={nameOf(a)} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2 text-xs">
+          <li key={idOf(a)} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2 text-xs">
             <StatusDot tone={a.running ? tone ?? 'ok' : 'idle'} />
             <span className="min-w-0 flex-1 basis-40 break-all font-mono text-zinc-200">{nameOf(a)}</span>
             <span className="text-zinc-400">{a.running ? 'Running' : 'Stopped'}{keeps(a) && ', keeps data'}</span>

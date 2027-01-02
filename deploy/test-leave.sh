@@ -331,8 +331,9 @@ retry 60 "the ports changed hands" settled true
 data || fail "data is missing after a restart"
 
 step "what $title still has"
-has_old . | jq -c '.apps[] | {name, service, copied_at, note, running}'
+has_old . | jq -c '.apps[] | {name, title, service, copied_at, note, running}'
 has_old "[.apps[] | select(.service == null or .service == \"\") | .name] | length == 1 and (.[0] | startswith(\"$(name_of bot)\"))" >/dev/null || fail "not only the bot is only there"
+has_old "[.apps[] | select(.service == null or .service == \"\") | .title // \"\"] == [\"$bot_title\"]" >/dev/null || fail "the bot is not called $bot_title"
 has_old '[.apps[] | select(.service) | .copied_at] | all' >/dev/null || fail "a copy is not noted"
 
 theirs() { on docker ps --format '{{.Names}}' | grep -v dokforge | grep -vx other || true; }
@@ -354,6 +355,7 @@ volumes="$(has_old '([.apps[] | select(.copied_at) | .volumes[]] + [.core[].volu
 change "{\"do\":\"delete\",\"volumes\":$(echo "$volumes" | jq -c .),\"folder\":true}"
 mine
 retry 60 "the server still says it is shared" has '.beside == null and .former.title == "'"$title"'"'
+has "(.former.kept // []) | any(contains(\"${stays:-the volume}\"))" || fail "it does not say what stays"
 on docker ps -a --format '{{.Names}}'
 left="$(on sh -c 'docker ps -a --format "{{.Names}}"; docker network ls --format "{{.Name}}"; docker volume ls -q; docker image ls --format "{{.Repository}}"; ls -d /etc/* /data/*; ls /etc/systemd/system' 2>/dev/null | grep -iE "$traces" || true)"
 [ -z "$left" ] || fail "left behind: $left"

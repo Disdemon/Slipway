@@ -229,10 +229,10 @@ func TestMovingInOnTheSameServer(t *testing.T) {
 			t.Errorf("asked %v", req)
 		}
 		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_OldPlatform{OldPlatform: &agentv1.OldPlatformReply{Folder: "/etc/dokploy", Things: []*agentv1.OldThing{
-			{Name: "dokploy", Core: true, Running: true}, {Name: item.Hosts[0], Running: true, Volumes: []string{"main-db-data"}}, {Name: "bot", Running: true}}}}}
+			{Name: "dokploy", Core: true, Running: true}, {Name: item.Hosts[0], Running: true, Volumes: []string{"main-db-data"}}, {Name: "x0abc", Title: "bot", Running: true}}}}}
 	})
 	old, err := cp.OldPlatform(ctx, "n1")
-	if err != nil || len(old.Core) != 1 || len(old.Apps) != 2 || old.Apps[0].Name != "bot" || old.Apps[0].Service != "" {
+	if err != nil || len(old.Core) != 1 || len(old.Apps) != 2 || old.Apps[0].Title != "bot" || old.Apps[0].Service != "" {
 		t.Fatalf("%+v %v", old, err)
 	}
 	if a := old.Apps[1]; a.Service != "main-db" || a.Project != "shop" || a.CopiedAt == nil || !a.CopiedAt.Equal(copiedAt) || a.Note != "the database logs stayed there" {

@@ -6,6 +6,9 @@ proxy=dokploy-traefik
 proxy_restarts=always
 # What nothing may be called in the end.
 traces='dokploy|traefik'
+# Its own names for apps can be read.
+bot_title=""
+stays=""
 
 answers() { curl -fsS --max-time 5 "http://$ip:3000/api/auth/ok"; }
 report() { on docker service ls; }

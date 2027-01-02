@@ -43,6 +43,8 @@ type OldPlatform struct {
 // OldPlatformApp is something the other platform runs.
 type OldPlatformApp struct {
 	Name string `json:"name"`
+	// Title is what people call it, if the name is made up, as Coolify's are.
+	Title string `json:"title,omitempty"`
 	// Part is the service of its Compose file.
 	Part    string `json:"part,omitempty"`
 	Running bool   `json:"running"`
@@ -132,7 +134,7 @@ func (cp *ControlPlane) oldPlatform(ctx context.Context, nodeID string, req *age
 		return OldPlatform{}, err
 	}
 	for _, t := range p.GetThings() {
-		a := OldPlatformApp{Name: clean(t.GetName()), Part: clean(t.GetPart()), Running: t.GetRunning(),
+		a := OldPlatformApp{Name: clean(t.GetName()), Title: clean(t.GetTitle()), Part: clean(t.GetPart()), Running: t.GetRunning(),
 			Volumes: append([]string{}, cleanList(t.GetVolumes())...), Folders: append([]string{}, cleanList(t.GetFolders())...)}
 		if t.GetCore() {
 			out.Core = append(out.Core, a)
@@ -148,7 +150,7 @@ func (cp *ControlPlane) oldPlatform(ctx context.Context, nodeID string, req *age
 	slices.SortStableFunc(out.Apps, func(a, b OldPlatformApp) int {
 		switch {
 		case (a.Service == "") == (b.Service == ""):
-			return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Part, b.Part))
+			return cmp.Or(strings.Compare(cmp.Or(a.Title, a.Name), cmp.Or(b.Title, b.Name)), strings.Compare(a.Name, b.Name), strings.Compare(a.Part, b.Part))
 		case a.Service == "":
 			return -1
 		}

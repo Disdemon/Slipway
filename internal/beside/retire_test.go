@@ -294,6 +294,69 @@ func TestDeletingThePlatform(t *testing.T) {
 	}
 }
 
+// Coolify makes up the names of apps, but says on them what people call them.
+func TestWhatPeopleCallAnApp(t *testing.T) {
+	for _, tc := range []struct {
+		want   string
+		labels map[string]string
+	}{
+		{"", map[string]string{composeProject: "wiki"}},
+		{"web", map[string]string{"coolify.resourceName": "web"}},
+		{"shop/web", map[string]string{"coolify.resourceName": "web", "coolify.projectName": "shop", "coolify.pullRequestId": "0"}},
+		{"shop/web, pull request 7", map[string]string{"coolify.resourceName": "web", "coolify.projectName": "shop", "coolify.pullRequestId": "7"}},
+	} {
+		var thing Thing
+		thing.add(docker.Container{Labels: tc.labels})
+		thing.add(docker.Container{}) // one that says nothing
+		if thing.Title != tc.want {
+			t.Errorf("%v: %q, want %q", tc.labels, thing.Title, tc.want)
+		}
+	}
+}
+
+// An SSH key that Coolify signed in with opens the server as long as it stays.
+func TestTheKeyThatStaysIsNamed(t *testing.T) {
+	m, _ := theirServer(t)
+	file := m.path(authorizedKeys)
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		key, keys string
+		want      bool
+	}{
+		{"coolify", "ssh-ed25519 AAAA me@laptop\nssh-ed25519 BBBB coolify\n", true},
+		{"coolify", "from=\"10.0.0.0/8\" ssh-ed25519 BBBB coolify", true},
+		{"coolify", "ssh-ed25519 AAAA me@coolify\n# ssh-ed25519 BBBB coolify\n\n", false},
+		{"", "ssh-ed25519 BBBB coolify\n", false},
+	} {
+		m.Platform.Key = tc.key
+		if err := os.WriteFile(file, []byte(tc.keys), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := m.signsIn(); got != tc.want {
+			t.Errorf("%q in %q: %v", tc.key, tc.keys, got)
+		}
+	}
+	m.Platform.Key = "coolify"
+	if err := m.TurnOff(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	m.finished(t)
+	if err := os.WriteFile(file, []byte("ssh-ed25519 BBBB coolify\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Delete(t.Context(), nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if old := m.finished(t); !old.Gone || !strings.Contains(strings.Join(old.Kept, "; "), `the SSH key "coolify" in /root/.ssh/authorized_keys`) {
+		t.Errorf("%+v", old)
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Error(err)
+	}
+}
+
 // Somebody else's swarm services, and the swarm with them, stay.
 func TestDeletingKeepsAForeignSwarm(t *testing.T) {
 	m, r := theirServer(t)

@@ -6,6 +6,9 @@ proxy=coolify-proxy
 proxy_restarts=unless-stopped
 # What nothing may be called in the end.
 traces=coolify
+# What people call the bot, and what DokForge says at last that still is there.
+bot_title=shop/bot
+stays="SSH key"
 
 answers() { curl -fsS --max-time 5 "http://$ip:8000/api/health"; }
 report() {

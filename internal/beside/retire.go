@@ -55,6 +55,8 @@ var _ RetireDocker = (*docker.Client)(nil)
 // of the platform itself.
 type Thing struct {
 	App
+	// Title is what people call it, if its name is made up.
+	Title string
 	// Core is that it belongs to the platform itself.
 	Core bool
 	// Running is that at least one container of it does.
@@ -208,9 +210,26 @@ func (m *Manager) look(ctx context.Context) ([]Thing, []string, error) {
 	return things, foreign, nil
 }
 
+// title is an app's project and name at Coolify, whose own names for apps are
+// made up.
+func title(labels map[string]string) string {
+	name := labels["coolify.resourceName"]
+	if name == "" {
+		return ""
+	}
+	if p := labels["coolify.projectName"]; p != "" {
+		name = p + "/" + name
+	}
+	if n := labels["coolify.pullRequestId"]; n != "" && n != "0" {
+		name += ", pull request " + n
+	}
+	return name
+}
+
 func (t *Thing) add(c docker.Container) {
 	t.containers = append(t.containers, c)
 	t.Running = t.Running || c.Running()
+	t.Title = cmp.Or(t.Title, title(c.Labels))
 	for _, x := range c.Mounts {
 		t.mounts(x.Type, x.Name, x.Source)
 	}
@@ -481,6 +500,27 @@ func joinedLast(list []docker.Container) []docker.Container {
 	return append(on, joined...)
 }
 
+// authorizedKeys are the SSH keys that root can be signed in with.
+const authorizedKeys = "/root/.ssh/authorized_keys"
+
+// signsIn reports whether the platform's SSH key still opens the server. It
+// stays, as its comment alone does not prove whose it is, but is named.
+func (m *Manager) signsIn() bool {
+	if m.Platform.Key == "" {
+		return false
+	}
+	keys, err := os.ReadFile(m.path(authorizedKeys))
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(keys)) {
+		if f := strings.Fields(line); len(f) > 2 && !strings.HasPrefix(f[0], "#") && f[len(f)-1] == m.Platform.Key {
+			return true
+		}
+	}
+	return false
+}
+
 // Delete removes the other platform once it is off: what it runs, its networks,
 // its swarm if nobody else uses it, and its images. Of the data it deletes only
 // the named volumes and, if asked, the platform's folder. What is kept is in
@@ -616,6 +656,9 @@ func (m *Manager) remove(ctx context.Context, d RetireDocker, volumes []string, 
 	}
 	for _, f := range folders {
 		kept = append(kept, "the folder "+f)
+	}
+	if m.signsIn() {
+		kept = append(kept, fmt.Sprintf("the SSH key %q in %s, with which it signed in here", m.Platform.Key, authorizedKeys))
 	}
 	for _, v := range theirs {
 		if !slices.Contains(volumes, v) {
