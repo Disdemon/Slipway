@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   look:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: write
@@ -66,7 +66,7 @@ jobs:
   propose:
     needs: [look, start]
     if: ${{ !cancelled() && needs.start.result != 'skipped' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
       issues: write
@@ -100,7 +100,7 @@ jobs:
           git push -qf origin catalogue-updates
           echo "changed=true" >>"$GITHUB_OUTPUT"
       - if: steps.commit.outputs.changed == 'true'
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const repo = context.repo
