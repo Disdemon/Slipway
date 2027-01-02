@@ -1,0 +1,4019 @@
+{
+  "apps": {
+    "2fauth": {
+      "at": "2027-01-02",
+      "digest": "5011af22fd331fd2",
+      "ok": true,
+      "why": ""
+    },
+    "9router": {
+      "at": "2027-01-02",
+      "digest": "5d78c8dec3d320fe",
+      "ok": true,
+      "why": ""
+    },
+    "ackee": {
+      "at": "2027-01-02",
+      "digest": "b9ed8f3d8e004c88",
+      "ok": true,
+      "why": ""
+    },
+    "activepieces": {
+      "at": "2027-01-02",
+      "digest": "d9f98d2d6333919d",
+      "ok": true,
+      "why": ""
+    },
+    "actualbudget": {
+      "at": "2027-01-02",
+      "digest": "6504e870cf1bb5c0",
+      "ok": true,
+      "why": ""
+    },
+    "adminer": {
+      "at": "2027-01-02",
+      "digest": "977b63f8b325a56a",
+      "ok": true,
+      "why": ""
+    },
+    "adventurelog": {
+      "at": "2027-01-02",
+      "digest": "ea2580ce8410c409",
+      "ok": true,
+      "why": ""
+    },
+    "affine": {
+      "at": "2027-01-02",
+      "digest": "deef79cbcd858466",
+      "ok": true,
+      "why": ""
+    },
+    "agent-zero": {
+      "at": "2027-01-02",
+      "digest": "5216bcfb12f3344b",
+      "ok": true,
+      "why": ""
+    },
+    "agentdvr": {
+      "at": "2027-01-02",
+      "digest": "aac85d80fec55484",
+      "ok": true,
+      "why": ""
+    },
+    "ai-relay": {
+      "at": "2027-01-02",
+      "digest": "8f1b436fe36c1dcc",
+      "ok": true,
+      "why": ""
+    },
+    "alarik": {
+      "at": "2027-01-02",
+      "digest": "83152b77d72c5c9e",
+      "ok": true,
+      "why": ""
+    },
+    "alexandrie": {
+      "at": "2027-01-02",
+      "digest": "232b2addb15c589e",
+      "ok": true,
+      "why": ""
+    },
+    "alist": {
+      "at": "2027-01-02",
+      "digest": "d1b0cb8fcc1159e5",
+      "ok": true,
+      "why": ""
+    },
+    "alltube": {
+      "at": "2027-01-02",
+      "digest": "27070806a54a9c85",
+      "ok": true,
+      "why": ""
+    },
+    "almyty": {
+      "at": "2027-01-02",
+      "digest": "acfb6a4e7c1ab65a",
+      "ok": true,
+      "why": ""
+    },
+    "altcha": {
+      "at": "2027-01-02",
+      "digest": "86cf7a6991db471c",
+      "ok": true,
+      "why": ""
+    },
+    "anonupload": {
+      "at": "2027-01-02",
+      "digest": "2841fb06fde845f5",
+      "ok": true,
+      "why": ""
+    },
+    "anse": {
+      "at": "2027-01-02",
+      "digest": "15a637bd3ab287bc",
+      "ok": true,
+      "why": ""
+    },
+    "answer": {
+      "at": "2027-01-02",
+      "digest": "4a34ab3fbd4529d5",
+      "ok": true,
+      "why": ""
+    },
+    "anubis": {
+      "at": "2027-01-02",
+      "digest": "0b0b36440dd33d26",
+      "ok": false,
+      "why": "anubis: health check (GET / on port 8923) did not pass within 5m0s: GET / answered 500 Internal Server Error"
+    },
+    "apprise-api": {
+      "at": "2027-01-02",
+      "digest": "519fd6f5fc1362bd",
+      "ok": true,
+      "why": ""
+    },
+    "appsmith": {
+      "at": "2027-01-02",
+      "digest": "44c9e461ebed9afa",
+      "ok": true,
+      "why": ""
+    },
+    "arangodb": {
+      "at": "2027-01-02",
+      "digest": "6d04bfe573bac89b",
+      "ok": true,
+      "why": ""
+    },
+    "archivebox": {
+      "at": "2027-01-02",
+      "digest": "bddbb66c77681d5a",
+      "ok": true,
+      "why": ""
+    },
+    "argilla": {
+      "at": "2027-01-02",
+      "digest": "e960aed06de742e3",
+      "ok": true,
+      "why": ""
+    },
+    "atlantis": {
+      "at": "2027-01-02",
+      "digest": "a802dbd4f44cc839",
+      "ok": true,
+      "why": ""
+    },
+    "audiobookshelf": {
+      "at": "2027-01-02",
+      "digest": "19b86298e92324ab",
+      "ok": true,
+      "why": ""
+    },
+    "authelia": {
+      "at": "2027-01-02",
+      "digest": "2eaf65389230a9b7",
+      "ok": true,
+      "why": ""
+    },
+    "authentik": {
+      "at": "2027-01-02",
+      "digest": "570c5b9176fef728",
+      "ok": true,
+      "why": ""
+    },
+    "authorizer": {
+      "at": "2027-01-02",
+      "digest": "2bb61ae50a4068db",
+      "ok": true,
+      "why": ""
+    },
+    "autogpt": {
+      "at": "2027-01-02",
+      "digest": "710bd9cb1d24bef1",
+      "ok": true,
+      "why": ""
+    },
+    "automatisch": {
+      "at": "2027-01-02",
+      "digest": "c869483f627dda82",
+      "ok": true,
+      "why": ""
+    },
+    "autotouch-webhook-starter": {
+      "at": "2027-01-02",
+      "digest": "81a60026f8585911",
+      "ok": true,
+      "why": ""
+    },
+    "azuracast": {
+      "at": "2027-01-02",
+      "digest": "c77363fe080a0701",
+      "ok": true,
+      "why": ""
+    },
+    "babybuddy": {
+      "at": "2027-01-02",
+      "digest": "c633da1e0cc85af1",
+      "ok": true,
+      "why": ""
+    },
+    "backrest": {
+      "at": "2027-01-02",
+      "digest": "8ebd394740b93270",
+      "ok": true,
+      "why": ""
+    },
+    "baikal": {
+      "at": "2027-01-02",
+      "digest": "4c926808987dec42",
+      "ok": true,
+      "why": ""
+    },
+    "barrage": {
+      "at": "2027-01-02",
+      "digest": "fc1708e457172697",
+      "ok": true,
+      "why": ""
+    },
+    "baserow": {
+      "at": "2027-01-02",
+      "digest": "2bcbf318c533fc4f",
+      "ok": true,
+      "why": ""
+    },
+    "bento-pdf": {
+      "at": "2027-01-02",
+      "digest": "3f07085712fd2bec",
+      "ok": true,
+      "why": ""
+    },
+    "billmora": {
+      "at": "2027-01-02",
+      "digest": "35fc99464e509321",
+      "ok": true,
+      "why": ""
+    },
+    "blinko": {
+      "at": "2027-01-02",
+      "digest": "14e2bc0657556e91",
+      "ok": true,
+      "why": ""
+    },
+    "bludit": {
+      "at": "2027-01-02",
+      "digest": "3dd14f5e8a64a7ab",
+      "ok": true,
+      "why": ""
+    },
+    "bluesky-pds": {
+      "at": "2027-01-02",
+      "digest": "5a1f09068e9cfcec",
+      "ok": true,
+      "why": ""
+    },
+    "bolt-diy": {
+      "at": "2027-01-02",
+      "digest": "c748baa758a187d5",
+      "ok": true,
+      "why": ""
+    },
+    "bonfire": {
+      "at": "2027-01-02",
+      "digest": "2bf70f2ef4eebd9d",
+      "ok": true,
+      "why": ""
+    },
+    "booklore": {
+      "at": "2027-01-02",
+      "digest": "e47f0b2af739f853",
+      "ok": true,
+      "why": ""
+    },
+    "bookorbit": {
+      "at": "2027-01-02",
+      "digest": "00b5bcbd7929c762",
+      "ok": true,
+      "why": ""
+    },
+    "bookstack": {
+      "at": "2027-01-02",
+      "digest": "e402013e8b65a2cb",
+      "ok": true,
+      "why": ""
+    },
+    "botpress": {
+      "at": "2027-01-02",
+      "digest": "5dbbc76c64cd7176",
+      "ok": true,
+      "why": ""
+    },
+    "browserless": {
+      "at": "2027-01-02",
+      "digest": "dd91fe813335aa3b",
+      "ok": true,
+      "why": ""
+    },
+    "budgero": {
+      "at": "2027-01-02",
+      "digest": "a36341f817e46612",
+      "ok": true,
+      "why": ""
+    },
+    "budget-board": {
+      "at": "2027-01-02",
+      "digest": "b5ea037723a2c71b",
+      "ok": true,
+      "why": ""
+    },
+    "budibase": {
+      "at": "2027-01-02",
+      "digest": "cd32a540c50c56b2",
+      "ok": true,
+      "why": ""
+    },
+    "bugsink": {
+      "at": "2027-01-02",
+      "digest": "0eadabda35caaf17",
+      "ok": true,
+      "why": ""
+    },
+    "bulwark": {
+      "at": "2027-01-02",
+      "digest": "d085491356ce02ca",
+      "ok": true,
+      "why": ""
+    },
+    "bulwarkmail": {
+      "at": "2027-01-02",
+      "digest": "7a97b5d1cf33f8b1",
+      "ok": true,
+      "why": ""
+    },
+    "buzz": {
+      "at": "2027-01-02",
+      "digest": "b5b9b9745b3acd0f",
+      "ok": true,
+      "why": ""
+    },
+    "bytestash": {
+      "at": "2027-01-02",
+      "digest": "2879e503acb2c0bc",
+      "ok": true,
+      "why": ""
+    },
+    "cachkey": {
+      "at": "2027-01-02",
+      "digest": "7e9c16cf8e726339",
+      "ok": true,
+      "why": ""
+    },
+    "cakephp": {
+      "at": "2027-01-02",
+      "digest": "aa2cf19c9c69426e",
+      "ok": true,
+      "why": ""
+    },
+    "calcom": {
+      "at": "2027-01-02",
+      "digest": "2055a8bcd395c665",
+      "ok": true,
+      "why": ""
+    },
+    "calibre": {
+      "at": "2027-01-02",
+      "digest": "3bd1d88da4eca0ed",
+      "ok": true,
+      "why": ""
+    },
+    "calibre-web": {
+      "at": "2027-01-02",
+      "digest": "2aa2759cf5e51369",
+      "ok": true,
+      "why": ""
+    },
+    "calnode": {
+      "at": "2027-01-02",
+      "digest": "78dd59f835161653",
+      "ok": true,
+      "why": ""
+    },
+    "cap": {
+      "at": "2027-01-02",
+      "digest": "64dc18cc0e5ba420",
+      "ok": true,
+      "why": ""
+    },
+    "cap-captcha": {
+      "at": "2027-01-02",
+      "digest": "0dede4352a8082b1",
+      "ok": true,
+      "why": ""
+    },
+    "carbone": {
+      "at": "2027-01-02",
+      "digest": "8d7e21f335568f1b",
+      "ok": true,
+      "why": ""
+    },
+    "casdoor": {
+      "at": "2027-01-02",
+      "digest": "c7d42a6c71ce0def",
+      "ok": false,
+      "why": "casdoor: the container exited with code 2"
+    },
+    "castopod": {
+      "at": "2027-01-02",
+      "digest": "be84b0255d560e68",
+      "ok": true,
+      "why": ""
+    },
+    "celld": {
+      "at": "2026-12-26",
+      "digest": "2a12671baea06625",
+      "ok": false,
+      "why": "celld: the container exited with code 1"
+    },
+    "certmate": {
+      "at": "2027-01-02",
+      "digest": "bff8ef3765b8ae0e",
+      "ok": true,
+      "why": ""
+    },
+    "changedetection": {
+      "at": "2027-01-02",
+      "digest": "7d85df5570ee94f4",
+      "ok": true,
+      "why": ""
+    },
+    "chatto": {
+      "at": "2027-01-02",
+      "digest": "bc44977dfa8b535b",
+      "ok": true,
+      "why": ""
+    },
+    "chatwoot": {
+      "at": "2027-01-02",
+      "digest": "cab851d632e472a4",
+      "ok": true,
+      "why": ""
+    },
+    "checkcle": {
+      "at": "2027-01-02",
+      "digest": "02dd1e407cf52445",
+      "ok": true,
+      "why": ""
+    },
+    "checkmate": {
+      "at": "2027-01-02",
+      "digest": "ff6966a18f3cec40",
+      "ok": true,
+      "why": ""
+    },
+    "chevereto": {
+      "at": "2027-01-02",
+      "digest": "cf7d3edce2ff00a0",
+      "ok": true,
+      "why": ""
+    },
+    "chiefonboarding": {
+      "at": "2027-01-02",
+      "digest": "dd97d615c85ba4b6",
+      "ok": true,
+      "why": ""
+    },
+    "chroma": {
+      "at": "2027-01-02",
+      "digest": "290632762432c53b",
+      "ok": true,
+      "why": ""
+    },
+    "chromium": {
+      "at": "2027-01-02",
+      "digest": "f58103fd08dc1f54",
+      "ok": true,
+      "why": ""
+    },
+    "classicpress": {
+      "at": "2027-01-02",
+      "digest": "fbb4165cbfb0b03b",
+      "ok": true,
+      "why": ""
+    },
+    "classicpress-with-mariadb": {
+      "at": "2027-01-02",
+      "digest": "83f77c9c9e3f2a46",
+      "ok": true,
+      "why": ""
+    },
+    "classicpress-with-mysql": {
+      "at": "2027-01-02",
+      "digest": "e35cb703ae1eb594",
+      "ok": true,
+      "why": ""
+    },
+    "classroomio": {
+      "at": "2027-01-02",
+      "digest": "0315c1fdf5b67184",
+      "ok": true,
+      "why": ""
+    },
+    "clickhouse": {
+      "at": "2027-01-02",
+      "digest": "b652c27d568a011d",
+      "ok": true,
+      "why": ""
+    },
+    "cloudbeaver": {
+      "at": "2027-01-02",
+      "digest": "b3e4fee752cae7bb",
+      "ok": true,
+      "why": ""
+    },
+    "cloudreve": {
+      "at": "2027-01-02",
+      "digest": "4413e9b3c05be75c",
+      "ok": true,
+      "why": ""
+    },
+    "cockpit": {
+      "at": "2027-01-02",
+      "digest": "4d53100392c821b1",
+      "ok": true,
+      "why": ""
+    },
+    "code-server": {
+      "at": "2027-01-02",
+      "digest": "7a0c2f8158a04da1",
+      "ok": true,
+      "why": ""
+    },
+    "codex-docs": {
+      "at": "2027-01-02",
+      "digest": "9a4826693f699158",
+      "ok": true,
+      "why": ""
+    },
+    "codimd": {
+      "at": "2027-01-02",
+      "digest": "61780a970f4991a5",
+      "ok": true,
+      "why": ""
+    },
+    "coinio": {
+      "at": "2027-01-02",
+      "digest": "29b28f7cd7376248",
+      "ok": true,
+      "why": ""
+    },
+    "collabora-office": {
+      "at": "2027-01-02",
+      "digest": "446d9f5e009dbb93",
+      "ok": true,
+      "why": ""
+    },
+    "commafeed": {
+      "at": "2027-01-02",
+      "digest": "c1c944defeb37456",
+      "ok": true,
+      "why": ""
+    },
+    "commento": {
+      "at": "2027-01-02",
+      "digest": "2b0664e1b94597c2",
+      "ok": true,
+      "why": ""
+    },
+    "commentoplusplus": {
+      "at": "2027-01-02",
+      "digest": "131e69ff8fa384ae",
+      "ok": true,
+      "why": ""
+    },
+    "conduit": {
+      "at": "2027-01-02",
+      "digest": "809b7f97af517d74",
+      "ok": true,
+      "why": ""
+    },
+    "confluence": {
+      "at": "2027-01-02",
+      "digest": "b27c8f5b7746e1fe",
+      "ok": true,
+      "why": ""
+    },
+    "converter-studio": {
+      "at": "2027-01-02",
+      "digest": "cfbdf03548cf4ccb",
+      "ok": true,
+      "why": ""
+    },
+    "convertx": {
+      "at": "2027-01-02",
+      "digest": "bfc6e476468b97e7",
+      "ok": true,
+      "why": ""
+    },
+    "convex": {
+      "at": "2027-01-02",
+      "digest": "3e0e84bb8d88d67d",
+      "ok": true,
+      "why": ""
+    },
+    "cookie-cloud": {
+      "at": "2027-01-02",
+      "digest": "1d76938551347284",
+      "ok": true,
+      "why": ""
+    },
+    "copyparty": {
+      "at": "2027-01-02",
+      "digest": "64f4b012b340c286",
+      "ok": true,
+      "why": ""
+    },
+    "coralproject": {
+      "at": "2027-01-02",
+      "digest": "3c2436f814332517",
+      "ok": true,
+      "why": ""
+    },
+    "corsfix": {
+      "at": "2027-01-02",
+      "digest": "47cc8dd2690a4b83",
+      "ok": true,
+      "why": ""
+    },
+    "couchdb": {
+      "at": "2027-01-02",
+      "digest": "274e52531f7cd95c",
+      "ok": true,
+      "why": ""
+    },
+    "crawl4ai": {
+      "at": "2027-01-02",
+      "digest": "b2a72936a34a33c3",
+      "ok": true,
+      "why": ""
+    },
+    "crawlab-master": {
+      "at": "2027-01-02",
+      "digest": "65b1d03d5970ca54",
+      "ok": true,
+      "why": ""
+    },
+    "cryptgeon": {
+      "at": "2027-01-02",
+      "digest": "9e35ad460b907e0f",
+      "ok": true,
+      "why": ""
+    },
+    "customermates": {
+      "at": "2027-01-02",
+      "digest": "4c61934d347c4ff0",
+      "ok": true,
+      "why": ""
+    },
+    "cut": {
+      "at": "2027-01-02",
+      "digest": "1f6bf1d9d7820ef8",
+      "ok": true,
+      "why": ""
+    },
+    "cyberchef": {
+      "at": "2027-01-02",
+      "digest": "8275e340f2ac4a9c",
+      "ok": true,
+      "why": ""
+    },
+    "cypht": {
+      "at": "2027-01-02",
+      "digest": "a8d03fba584a2320",
+      "ok": true,
+      "why": ""
+    },
+    "dagu": {
+      "at": "2027-01-02",
+      "digest": "8f469e5f3dbeb7b3",
+      "ok": true,
+      "why": ""
+    },
+    "dashy": {
+      "at": "2027-01-02",
+      "digest": "5aaa2f96183c3eb1",
+      "ok": true,
+      "why": ""
+    },
+    "databasement": {
+      "at": "2027-01-02",
+      "digest": "357b13797232b942",
+      "ok": true,
+      "why": ""
+    },
+    "databasus": {
+      "at": "2027-01-02",
+      "digest": "0f78019cdcd55f7e",
+      "ok": true,
+      "why": ""
+    },
+    "datasette": {
+      "at": "2027-01-02",
+      "digest": "b2b61c8ec3d5c4fd",
+      "ok": true,
+      "why": ""
+    },
+    "daylog": {
+      "at": "2027-01-02",
+      "digest": "d379276eecd6c762",
+      "ok": true,
+      "why": ""
+    },
+    "dbgate": {
+      "at": "2027-01-02",
+      "digest": "ee8a19bfb6c91efc",
+      "ok": true,
+      "why": ""
+    },
+    "dbx": {
+      "at": "2027-01-02",
+      "digest": "545c0bda325fb74e",
+      "ok": true,
+      "why": ""
+    },
+    "defectdojo": {
+      "at": "2027-01-02",
+      "digest": "8f1d069ab941da67",
+      "ok": true,
+      "why": ""
+    },
+    "dexio": {
+      "at": "2027-01-02",
+      "digest": "bc78d3357b2d5826",
+      "ok": true,
+      "why": ""
+    },
+    "didacta": {
+      "at": "2027-01-02",
+      "digest": "f40a7633a24bff6f",
+      "ok": true,
+      "why": ""
+    },
+    "dify": {
+      "at": "2027-01-02",
+      "digest": "d8a8ef0e4632d93c",
+      "ok": true,
+      "why": ""
+    },
+    "directory-lister": {
+      "at": "2027-01-02",
+      "digest": "0539f0b8120c3a69",
+      "ok": true,
+      "why": ""
+    },
+    "discord-tickets": {
+      "at": "2026-12-26",
+      "digest": "ca945a550d63c8ff",
+      "ok": false,
+      "why": "discord-tickets: the container exited with code 1"
+    },
+    "discourse": {
+      "at": "2027-01-02",
+      "digest": "75f2c2965b4a89c3",
+      "ok": true,
+      "why": ""
+    },
+    "docling": {
+      "at": "2027-01-02",
+      "digest": "011feecf69b85a93",
+      "ok": true,
+      "why": ""
+    },
+    "docling-serve": {
+      "at": "2027-01-02",
+      "digest": "28e4039a61f5dd4b",
+      "ok": true,
+      "why": ""
+    },
+    "docmost": {
+      "at": "2027-01-02",
+      "digest": "aef1eaa4604d340f",
+      "ok": true,
+      "why": ""
+    },
+    "documenso": {
+      "at": "2027-01-02",
+      "digest": "fedb2232f45819a4",
+      "ok": true,
+      "why": ""
+    },
+    "docuseal": {
+      "at": "2027-01-02",
+      "digest": "2402a8894a6161d8",
+      "ok": true,
+      "why": ""
+    },
+    "docuseal-with-postgres": {
+      "at": "2027-01-02",
+      "digest": "922c9a253b64a39b",
+      "ok": true,
+      "why": ""
+    },
+    "dokuwiki": {
+      "at": "2027-01-02",
+      "digest": "e92b61ac544e9313",
+      "ok": true,
+      "why": ""
+    },
+    "dolibarr": {
+      "at": "2027-01-02",
+      "digest": "9e478c5b5ea2a0e8",
+      "ok": true,
+      "why": ""
+    },
+    "domain-locker": {
+      "at": "2027-01-02",
+      "digest": "12f66e932ce8c4a3",
+      "ok": true,
+      "why": ""
+    },
+    "domoticz": {
+      "at": "2027-01-02",
+      "digest": "4a126cfc2cdeb435",
+      "ok": true,
+      "why": ""
+    },
+    "donetick": {
+      "at": "2027-01-02",
+      "digest": "a49e034ee860d7ab",
+      "ok": true,
+      "why": ""
+    },
+    "dossier": {
+      "at": "2027-01-02",
+      "digest": "39faed05be900e61",
+      "ok": true,
+      "why": ""
+    },
+    "doublezero": {
+      "at": "2027-01-02",
+      "digest": "60d97e15ff424400",
+      "ok": true,
+      "why": ""
+    },
+    "dragonfly-db": {
+      "at": "2027-01-02",
+      "digest": "05e198e36551a21b",
+      "ok": true,
+      "why": ""
+    },
+    "drawio": {
+      "at": "2027-01-02",
+      "digest": "678c2e1628289bca",
+      "ok": true,
+      "why": ""
+    },
+    "drawnix": {
+      "at": "2027-01-02",
+      "digest": "4dcb03bfdd9ac83e",
+      "ok": true,
+      "why": ""
+    },
+    "drizzle-gateway": {
+      "at": "2027-01-02",
+      "digest": "872bf64fa27b3e89",
+      "ok": true,
+      "why": ""
+    },
+    "drupal-with-postgresql": {
+      "at": "2027-01-02",
+      "digest": "807bb11dd10856b4",
+      "ok": true,
+      "why": ""
+    },
+    "dumbassets": {
+      "at": "2027-01-02",
+      "digest": "55d32cbc3a01cce2",
+      "ok": true,
+      "why": ""
+    },
+    "dumbbudget": {
+      "at": "2027-01-02",
+      "digest": "8de038c24d4d260b",
+      "ok": true,
+      "why": ""
+    },
+    "dumbdrop": {
+      "at": "2027-01-02",
+      "digest": "a5a7033541ebfb7a",
+      "ok": true,
+      "why": ""
+    },
+    "dumbpad": {
+      "at": "2027-01-02",
+      "digest": "4aeb1e529a1620cf",
+      "ok": true,
+      "why": ""
+    },
+    "duplicati": {
+      "at": "2027-01-02",
+      "digest": "5a774bfdc31adc61",
+      "ok": true,
+      "why": ""
+    },
+    "easyappointments": {
+      "at": "2027-01-02",
+      "digest": "4b84bfa36e684720",
+      "ok": true,
+      "why": ""
+    },
+    "ejabberd": {
+      "at": "2027-01-02",
+      "digest": "6c6588a3a90ed348",
+      "ok": true,
+      "why": ""
+    },
+    "elasticsearch": {
+      "at": "2027-01-02",
+      "digest": "27e79a589d2d6270",
+      "ok": true,
+      "why": ""
+    },
+    "electricsql": {
+      "at": "2027-01-02",
+      "digest": "3018a004bd38b2d3",
+      "ok": true,
+      "why": ""
+    },
+    "emaki-video-starter": {
+      "at": "2027-01-02",
+      "digest": "43d9b7f6dc7ad1d5",
+      "ok": true,
+      "why": ""
+    },
+    "embroidery-converter": {
+      "at": "2027-01-02",
+      "digest": "ac00de6676a1dbd7",
+      "ok": true,
+      "why": ""
+    },
+    "emby": {
+      "at": "2027-01-02",
+      "digest": "40ff64e90b0d5a7c",
+      "ok": true,
+      "why": ""
+    },
+    "embystat": {
+      "at": "2027-01-02",
+      "digest": "9b97ed1bb31856fb",
+      "ok": true,
+      "why": ""
+    },
+    "engram": {
+      "at": "2027-01-02",
+      "digest": "0dfe007f3eba7da2",
+      "ok": true,
+      "why": ""
+    },
+    "ente": {
+      "at": "2027-01-02",
+      "digest": "d7450b2e7628259e",
+      "ok": true,
+      "why": ""
+    },
+    "enterplace": {
+      "at": "2027-01-02",
+      "digest": "9cb37294c0c7b542",
+      "ok": true,
+      "why": ""
+    },
+    "erd-builder-pro": {
+      "at": "2027-01-02",
+      "digest": "8a07c0b81cc15820",
+      "ok": true,
+      "why": ""
+    },
+    "erpnext-v16": {
+      "at": "2027-01-02",
+      "digest": "cf25bb2afe6b1715",
+      "ok": true,
+      "why": ""
+    },
+    "errbit": {
+      "at": "2027-01-02",
+      "digest": "ddf3ccae1c24549c",
+      "ok": true,
+      "why": ""
+    },
+    "esphome": {
+      "at": "2027-01-02",
+      "digest": "17f8006fce04c3b4",
+      "ok": true,
+      "why": ""
+    },
+    "etherpad": {
+      "at": "2027-01-02",
+      "digest": "1e7a657540a58da0",
+      "ok": true,
+      "why": ""
+    },
+    "evershop": {
+      "at": "2027-01-02",
+      "digest": "bf779ca91587a334",
+      "ok": true,
+      "why": ""
+    },
+    "evolution-api": {
+      "at": "2027-01-02",
+      "digest": "a2c3c52de0e75991",
+      "ok": true,
+      "why": ""
+    },
+    "evolutiongo": {
+      "at": "2027-01-02",
+      "digest": "3ecdc1f46e5c8823",
+      "ok": true,
+      "why": ""
+    },
+    "excaliself": {
+      "at": "2027-01-02",
+      "digest": "e453d826af59a963",
+      "ok": true,
+      "why": ""
+    },
+    "ezbookkeeping": {
+      "at": "2027-01-02",
+      "digest": "881795fd7688287b",
+      "ok": true,
+      "why": ""
+    },
+    "falkordb": {
+      "at": "2027-01-02",
+      "digest": "86e78b80a466005d",
+      "ok": true,
+      "why": ""
+    },
+    "faraday": {
+      "at": "2027-01-02",
+      "digest": "000955dbfb5097c8",
+      "ok": true,
+      "why": ""
+    },
+    "fava": {
+      "at": "2027-01-02",
+      "digest": "cdc2395a1c97af2a",
+      "ok": true,
+      "why": ""
+    },
+    "ferret": {
+      "at": "2027-01-02",
+      "digest": "cb38c2ab0fbb3f29",
+      "ok": true,
+      "why": ""
+    },
+    "fider": {
+      "at": "2027-01-02",
+      "digest": "96a114eb08d854ac",
+      "ok": true,
+      "why": ""
+    },
+    "filebrowser": {
+      "at": "2027-01-02",
+      "digest": "6186bca5ca2fbbc4",
+      "ok": true,
+      "why": ""
+    },
+    "filegator": {
+      "at": "2027-01-02",
+      "digest": "4bc5242f9968f021",
+      "ok": true,
+      "why": ""
+    },
+    "filerun": {
+      "at": "2027-01-02",
+      "digest": "e7995095eb0f5ddb",
+      "ok": true,
+      "why": ""
+    },
+    "filestash": {
+      "at": "2027-01-02",
+      "digest": "de2a6aef9461fd84",
+      "ok": true,
+      "why": ""
+    },
+    "firefly-iii": {
+      "at": "2027-01-02",
+      "digest": "88168e08c62b1b26",
+      "ok": true,
+      "why": ""
+    },
+    "firefox": {
+      "at": "2027-01-02",
+      "digest": "c0954fb0fd1ae121",
+      "ok": true,
+      "why": ""
+    },
+    "fizzy": {
+      "at": "2027-01-02",
+      "digest": "dba0f936431d6518",
+      "ok": true,
+      "why": ""
+    },
+    "flagsmith": {
+      "at": "2027-01-02",
+      "digest": "a8dffb92c1c91b4b",
+      "ok": true,
+      "why": ""
+    },
+    "flarepanel": {
+      "at": "2027-01-02",
+      "digest": "24949014be3637af",
+      "ok": true,
+      "why": ""
+    },
+    "flaresolverr": {
+      "at": "2027-01-02",
+      "digest": "175154ffe72d9e80",
+      "ok": true,
+      "why": ""
+    },
+    "flarum": {
+      "at": "2027-01-02",
+      "digest": "1485b13536d283c8",
+      "ok": true,
+      "why": ""
+    },
+    "flatnotes": {
+      "at": "2027-01-02",
+      "digest": "da9fe42152e626ea",
+      "ok": true,
+      "why": ""
+    },
+    "flatnotes-totp": {
+      "at": "2027-01-02",
+      "digest": "ec63e0cb653bff04",
+      "ok": true,
+      "why": ""
+    },
+    "flipt": {
+      "at": "2027-01-02",
+      "digest": "0378d8b5ae9947b5",
+      "ok": true,
+      "why": ""
+    },
+    "flowise": {
+      "at": "2027-01-02",
+      "digest": "6bddd92825ed084b",
+      "ok": true,
+      "why": ""
+    },
+    "fmd-server": {
+      "at": "2027-01-02",
+      "digest": "18f9cc46a73d0a16",
+      "ok": true,
+      "why": ""
+    },
+    "focalboard": {
+      "at": "2027-01-02",
+      "digest": "29bb1705b0f6a79b",
+      "ok": true,
+      "why": ""
+    },
+    "foliowiki": {
+      "at": "2027-01-02",
+      "digest": "3c6bcdd0c5d0b354",
+      "ok": true,
+      "why": ""
+    },
+    "forgejo": {
+      "at": "2027-01-02",
+      "digest": "40ff503d089f8a41",
+      "ok": true,
+      "why": ""
+    },
+    "formbricks": {
+      "at": "2027-01-02",
+      "digest": "3fd974913d20b797",
+      "ok": true,
+      "why": ""
+    },
+    "frameleaf": {
+      "at": "2027-01-02",
+      "digest": "4cdcc8451e6e4670",
+      "ok": true,
+      "why": ""
+    },
+    "frappe-lms": {
+      "at": "2027-01-02",
+      "digest": "a69dc18f221c90b3",
+      "ok": true,
+      "why": ""
+    },
+    "freeframe": {
+      "at": "2027-01-02",
+      "digest": "83385b1c810a2821",
+      "ok": true,
+      "why": ""
+    },
+    "freellmapi": {
+      "at": "2027-01-02",
+      "digest": "2745b6c8e5bf9b33",
+      "ok": true,
+      "why": ""
+    },
+    "freescout": {
+      "at": "2027-01-02",
+      "digest": "c3bec5c2c4ea6371",
+      "ok": true,
+      "why": ""
+    },
+    "freshrss": {
+      "at": "2027-01-02",
+      "digest": "3e2be9e3d8b18300",
+      "ok": true,
+      "why": ""
+    },
+    "freshrss-with-mariadb": {
+      "at": "2027-01-02",
+      "digest": "d194652f81b60d06",
+      "ok": true,
+      "why": ""
+    },
+    "freshrss-with-mysql": {
+      "at": "2027-01-02",
+      "digest": "505c880c1db78063",
+      "ok": true,
+      "why": ""
+    },
+    "freshrss-with-postgresql": {
+      "at": "2027-01-02",
+      "digest": "fdaa5ada89fb8f77",
+      "ok": true,
+      "why": ""
+    },
+    "gami-fied": {
+      "at": "2027-01-02",
+      "digest": "ccdc1f8a327af97d",
+      "ok": true,
+      "why": ""
+    },
+    "garage": {
+      "at": "2027-01-02",
+      "digest": "db190c0efc60e2f2",
+      "ok": true,
+      "why": ""
+    },
+    "gathergate": {
+      "at": "2027-01-02",
+      "digest": "ce4133d2fa1ac1af",
+      "ok": true,
+      "why": ""
+    },
+    "gatus": {
+      "at": "2027-01-02",
+      "digest": "e122296a3c73c789",
+      "ok": true,
+      "why": ""
+    },
+    "gel": {
+      "at": "2027-01-02",
+      "digest": "662c25d5b7590b03",
+      "ok": true,
+      "why": ""
+    },
+    "getoutline": {
+      "at": "2027-01-02",
+      "digest": "b642252a4f705dc1",
+      "ok": true,
+      "why": ""
+    },
+    "ghostfolio": {
+      "at": "2027-01-02",
+      "digest": "85de643f3bca2f81",
+      "ok": true,
+      "why": ""
+    },
+    "gitbucket": {
+      "at": "2027-01-02",
+      "digest": "8ddeb1961cedd1a3",
+      "ok": true,
+      "why": ""
+    },
+    "gitea-mirror": {
+      "at": "2027-01-02",
+      "digest": "d311f2003cdf6536",
+      "ok": true,
+      "why": ""
+    },
+    "gitea-mysql": {
+      "at": "2027-01-02",
+      "digest": "23ec1bc54017d2d1",
+      "ok": true,
+      "why": ""
+    },
+    "gitea-postgres": {
+      "at": "2027-01-02",
+      "digest": "49a2909f80a25e92",
+      "ok": true,
+      "why": ""
+    },
+    "gitea-sqlite": {
+      "at": "2027-01-02",
+      "digest": "151b62c24e4dd128",
+      "ok": true,
+      "why": ""
+    },
+    "gitingest": {
+      "at": "2027-01-02",
+      "digest": "465bfb3eac7cf978",
+      "ok": true,
+      "why": ""
+    },
+    "glance": {
+      "at": "2027-01-02",
+      "digest": "80ae3adf46bab1df",
+      "ok": true,
+      "why": ""
+    },
+    "glitchtip": {
+      "at": "2027-01-02",
+      "digest": "d5fa011729d76bbb",
+      "ok": true,
+      "why": ""
+    },
+    "glpi": {
+      "at": "2027-01-02",
+      "digest": "137212a3839109bd",
+      "ok": true,
+      "why": ""
+    },
+    "go2rtc": {
+      "at": "2027-01-02",
+      "digest": "8468a6dcbd80e15b",
+      "ok": true,
+      "why": ""
+    },
+    "goatcounter": {
+      "at": "2027-01-02",
+      "digest": "7df3acb0d236cfe5",
+      "ok": true,
+      "why": ""
+    },
+    "gonic": {
+      "at": "2027-01-02",
+      "digest": "4eaf8d36e6d9d20b",
+      "ok": true,
+      "why": ""
+    },
+    "gopeed": {
+      "at": "2027-01-02",
+      "digest": "bb75f738e97a41cc",
+      "ok": true,
+      "why": ""
+    },
+    "gotenberg": {
+      "at": "2027-01-02",
+      "digest": "81e997fe29cedab2",
+      "ok": true,
+      "why": ""
+    },
+    "gotify": {
+      "at": "2027-01-02",
+      "digest": "d57dc28d83aa8f2d",
+      "ok": true,
+      "why": ""
+    },
+    "grafana-with-postgresql": {
+      "at": "2027-01-02",
+      "digest": "def20e212cb431bc",
+      "ok": true,
+      "why": ""
+    },
+    "gramps-web": {
+      "at": "2027-01-02",
+      "digest": "64a10410c865976a",
+      "ok": true,
+      "why": ""
+    },
+    "grav": {
+      "at": "2027-01-02",
+      "digest": "ce576cbf5f4b4acd",
+      "ok": true,
+      "why": ""
+    },
+    "graylog": {
+      "at": "2027-01-02",
+      "digest": "6de962cfee7d07e2",
+      "ok": true,
+      "why": ""
+    },
+    "grimmory": {
+      "at": "2027-01-02",
+      "digest": "d3ddb3b936a5bcbb",
+      "ok": true,
+      "why": ""
+    },
+    "grimoire": {
+      "at": "2027-01-02",
+      "digest": "3c057088bf78834f",
+      "ok": true,
+      "why": ""
+    },
+    "grist": {
+      "at": "2027-01-02",
+      "digest": "c97c371112a754f5",
+      "ok": true,
+      "why": ""
+    },
+    "grocy": {
+      "at": "2027-01-02",
+      "digest": "e6077ba9539391f4",
+      "ok": true,
+      "why": ""
+    },
+    "grovs": {
+      "at": "2027-01-02",
+      "digest": "3a4ef69283a508c0",
+      "ok": true,
+      "why": ""
+    },
+    "hatchet": {
+      "at": "2027-01-02",
+      "digest": "2f6900650f56748c",
+      "ok": true,
+      "why": ""
+    },
+    "healthchecks": {
+      "at": "2027-01-02",
+      "digest": "eef1d84835ec7291",
+      "ok": true,
+      "why": ""
+    },
+    "hedgedoc": {
+      "at": "2027-01-02",
+      "digest": "7520fd5b55ce330c",
+      "ok": true,
+      "why": ""
+    },
+    "heimdall": {
+      "at": "2027-01-02",
+      "digest": "785ad49ba59705e3",
+      "ok": true,
+      "why": ""
+    },
+    "hermes-agent": {
+      "at": "2027-01-02",
+      "digest": "822faf942eba7ffc",
+      "ok": true,
+      "why": ""
+    },
+    "hermoso": {
+      "at": "2027-01-02",
+      "digest": "c961a7ea10f788e8",
+      "ok": true,
+      "why": ""
+    },
+    "heyform": {
+      "at": "2027-01-02",
+      "digest": "174e43293d84b455",
+      "ok": true,
+      "why": ""
+    },
+    "heym": {
+      "at": "2027-01-02",
+      "digest": "0154129778595357",
+      "ok": true,
+      "why": ""
+    },
+    "hi-events": {
+      "at": "2027-01-02",
+      "digest": "04c9a7318328e7be",
+      "ok": true,
+      "why": ""
+    },
+    "hivemq-ce": {
+      "at": "2027-01-02",
+      "digest": "6b466f60dec2dd06",
+      "ok": true,
+      "why": ""
+    },
+    "homarr": {
+      "at": "2027-01-02",
+      "digest": "6e591dbd08fe6d53",
+      "ok": true,
+      "why": ""
+    },
+    "homebox": {
+      "at": "2027-01-02",
+      "digest": "850d142103a3e9dc",
+      "ok": true,
+      "why": ""
+    },
+    "homebridge": {
+      "at": "2027-01-02",
+      "digest": "9a290b8e673eeb99",
+      "ok": true,
+      "why": ""
+    },
+    "homelable": {
+      "at": "2027-01-02",
+      "digest": "5ca8fa4e290ea6f0",
+      "ok": true,
+      "why": ""
+    },
+    "homepage": {
+      "at": "2027-01-02",
+      "digest": "4c0b7452c3925ec0",
+      "ok": true,
+      "why": ""
+    },
+    "homer": {
+      "at": "2027-01-02",
+      "digest": "dd2896a605870e97",
+      "ok": true,
+      "why": ""
+    },
+    "honcho": {
+      "at": "2027-01-02",
+      "digest": "eee4e47e9c4d41b5",
+      "ok": true,
+      "why": ""
+    },
+    "hoppscotch": {
+      "at": "2027-01-02",
+      "digest": "aa9c549659082cb2",
+      "ok": true,
+      "why": ""
+    },
+    "hortusfox": {
+      "at": "2027-01-02",
+      "digest": "ee8631ac8b76e501",
+      "ok": true,
+      "why": ""
+    },
+    "hydrodactyl": {
+      "at": "2027-01-02",
+      "digest": "e6c4a3b176afeeae",
+      "ok": true,
+      "why": ""
+    },
+    "i18n-blog": {
+      "at": "2027-01-02",
+      "digest": "ddc75a61cc3e01d9",
+      "ok": true,
+      "why": ""
+    },
+    "ihatemoney": {
+      "at": "2027-01-02",
+      "digest": "1b432bdf291822a0",
+      "ok": true,
+      "why": ""
+    },
+    "imgcompress": {
+      "at": "2027-01-02",
+      "digest": "ef6dd6eaf02b1558",
+      "ok": true,
+      "why": ""
+    },
+    "immich": {
+      "at": "2027-01-02",
+      "digest": "727c2f49307fefd4",
+      "ok": true,
+      "why": ""
+    },
+    "infisical": {
+      "at": "2027-01-02",
+      "digest": "e2cd5b7f656676d2",
+      "ok": true,
+      "why": ""
+    },
+    "influxdb": {
+      "at": "2027-01-02",
+      "digest": "db9f13be46568504",
+      "ok": true,
+      "why": ""
+    },
+    "inkvoice": {
+      "at": "2027-01-02",
+      "digest": "7a4ba7c38d73add0",
+      "ok": true,
+      "why": ""
+    },
+    "inngest": {
+      "at": "2027-01-02",
+      "digest": "b0f60e5cc2f3ae82",
+      "ok": true,
+      "why": ""
+    },
+    "instantdb": {
+      "at": "2026-12-26",
+      "digest": "a671ca127a2da4fc",
+      "ok": false,
+      "why": "instantdb: health check (GET / on port 8888) did not pass within 5m0s: Get \"http://10.240.0.67:8888/\": dial tcp 10.240.0.67:8888: connect: connection refused"
+    },
+    "instatic": {
+      "at": "2027-01-02",
+      "digest": "ec73e82806e28e52",
+      "ok": true,
+      "why": ""
+    },
+    "invoice-ninja": {
+      "at": "2027-01-02",
+      "digest": "c31a57be01bdcabe",
+      "ok": true,
+      "why": ""
+    },
+    "invoiceplane": {
+      "at": "2027-01-02",
+      "digest": "61846c3011d8ecbe",
+      "ok": true,
+      "why": ""
+    },
+    "invoiceshelf": {
+      "at": "2027-01-02",
+      "digest": "ba640ca996ea541c",
+      "ok": true,
+      "why": ""
+    },
+    "ipfs": {
+      "at": "2027-01-02",
+      "digest": "18fca6d52217a9f9",
+      "ok": true,
+      "why": ""
+    },
+    "it-tools": {
+      "at": "2027-01-02",
+      "digest": "35ca397452a2d188",
+      "ok": true,
+      "why": ""
+    },
+    "itemized": {
+      "at": "2027-01-02",
+      "digest": "149ef1a2d60935a3",
+      "ok": true,
+      "why": ""
+    },
+    "itsaplan": {
+      "at": "2027-01-02",
+      "digest": "fefa611aba3e24ec",
+      "ok": true,
+      "why": ""
+    },
+    "jaeger": {
+      "at": "2027-01-02",
+      "digest": "fffda2cf72f2a3fe",
+      "ok": true,
+      "why": ""
+    },
+    "jean": {
+      "at": "2027-01-02",
+      "digest": "64ffb9303a4a962a",
+      "ok": true,
+      "why": ""
+    },
+    "jellyfin": {
+      "at": "2027-01-02",
+      "digest": "5740c0ea25aba925",
+      "ok": true,
+      "why": ""
+    },
+    "jellyseerr": {
+      "at": "2027-01-02",
+      "digest": "8cbd18c1f0b38bc9",
+      "ok": true,
+      "why": ""
+    },
+    "jitsi": {
+      "at": "2027-01-02",
+      "digest": "1f288c19ff06ca4f",
+      "ok": true,
+      "why": ""
+    },
+    "joomla": {
+      "at": "2027-01-02",
+      "digest": "666d6afa3e00e641",
+      "ok": true,
+      "why": ""
+    },
+    "joomla-with-mariadb": {
+      "at": "2027-01-02",
+      "digest": "562793e579a76c3e",
+      "ok": true,
+      "why": ""
+    },
+    "joplin": {
+      "at": "2027-01-02",
+      "digest": "7328029f5cef7e1f",
+      "ok": true,
+      "why": ""
+    },
+    "joplin-server": {
+      "at": "2027-01-02",
+      "digest": "7c3631fe38fbd1ef",
+      "ok": true,
+      "why": ""
+    },
+    "jotty": {
+      "at": "2027-01-02",
+      "digest": "40c417be5abdaa15",
+      "ok": true,
+      "why": ""
+    },
+    "junctio": {
+      "at": "2027-01-02",
+      "digest": "8e747ffdbf5b7abc",
+      "ok": true,
+      "why": ""
+    },
+    "kanbn": {
+      "at": "2027-01-02",
+      "digest": "84ef64200e19021b",
+      "ok": true,
+      "why": ""
+    },
+    "kanboard": {
+      "at": "2027-01-02",
+      "digest": "a2c1dd97e7b07808",
+      "ok": true,
+      "why": ""
+    },
+    "kaneo": {
+      "at": "2027-01-02",
+      "digest": "bf77d55ead9f4c11",
+      "ok": true,
+      "why": ""
+    },
+    "karakeep": {
+      "at": "2027-01-02",
+      "digest": "2a2d76b3d34a9654",
+      "ok": true,
+      "why": ""
+    },
+    "kavel-image-starter": {
+      "at": "2027-01-02",
+      "digest": "8d3288194b411fcf",
+      "ok": true,
+      "why": ""
+    },
+    "kavita": {
+      "at": "2027-01-02",
+      "digest": "2f8e175aa4a0bd6b",
+      "ok": true,
+      "why": ""
+    },
+    "keila": {
+      "at": "2027-01-02",
+      "digest": "7d8da3c89e850163",
+      "ok": true,
+      "why": ""
+    },
+    "kener": {
+      "at": "2027-01-02",
+      "digest": "b40ff88cdcc42e6c",
+      "ok": true,
+      "why": ""
+    },
+    "keycloak": {
+      "at": "2027-01-02",
+      "digest": "181d8967acfab23c",
+      "ok": true,
+      "why": ""
+    },
+    "keycloak-with-postgres": {
+      "at": "2027-01-02",
+      "digest": "2f8d066b9c2cd0b2",
+      "ok": true,
+      "why": ""
+    },
+    "kimai": {
+      "at": "2027-01-02",
+      "digest": "f7ed0e1d27cabf9a",
+      "ok": true,
+      "why": ""
+    },
+    "kitchenowl": {
+      "at": "2027-01-02",
+      "digest": "d185504c75b47feb",
+      "ok": true,
+      "why": ""
+    },
+    "kokoro-web": {
+      "at": "2027-01-02",
+      "digest": "eb83e65b2f357670",
+      "ok": true,
+      "why": ""
+    },
+    "komari-monitor": {
+      "at": "2027-01-02",
+      "digest": "91ae9f3ee6dbec8f",
+      "ok": true,
+      "why": ""
+    },
+    "kortix": {
+      "at": "2027-01-02",
+      "digest": "108de44e1fe7e636",
+      "ok": true,
+      "why": ""
+    },
+    "kotonoba": {
+      "at": "2027-01-02",
+      "digest": "390fee966fa1ffba",
+      "ok": true,
+      "why": ""
+    },
+    "kroki": {
+      "at": "2027-01-02",
+      "digest": "490084efa4ecbb25",
+      "ok": true,
+      "why": ""
+    },
+    "kutt": {
+      "at": "2027-01-02",
+      "digest": "d0885dae3885eafc",
+      "ok": true,
+      "why": ""
+    },
+    "kuukura": {
+      "at": "2027-01-02",
+      "digest": "7ce323f86342d3c0",
+      "ok": true,
+      "why": ""
+    },
+    "kuzzle": {
+      "at": "2027-01-02",
+      "digest": "153fa0f16ca6da2f",
+      "ok": true,
+      "why": ""
+    },
+    "kwant": {
+      "at": "2027-01-02",
+      "digest": "ae1a4ed48e9f00e6",
+      "ok": true,
+      "why": ""
+    },
+    "labelstudio": {
+      "at": "2027-01-02",
+      "digest": "3725b81b4134d104",
+      "ok": true,
+      "why": ""
+    },
+    "langflow": {
+      "at": "2027-01-02",
+      "digest": "7446348209f7579d",
+      "ok": true,
+      "why": ""
+    },
+    "langfuse": {
+      "at": "2027-01-02",
+      "digest": "8f9c2d596234e44b",
+      "ok": true,
+      "why": ""
+    },
+    "languagetool": {
+      "at": "2027-01-02",
+      "digest": "cc51ddfc423873c0",
+      "ok": true,
+      "why": ""
+    },
+    "lanraragi": {
+      "at": "2027-01-02",
+      "digest": "e869ebc55e244423",
+      "ok": true,
+      "why": ""
+    },
+    "lavalink": {
+      "at": "2027-01-02",
+      "digest": "52c4e6d4136d9bea",
+      "ok": true,
+      "why": ""
+    },
+    "lazu": {
+      "at": "2027-01-02",
+      "digest": "ee9f2e94a3157d2d",
+      "ok": true,
+      "why": ""
+    },
+    "leafdesk": {
+      "at": "2027-01-02",
+      "digest": "08acfb3925c99079",
+      "ok": true,
+      "why": ""
+    },
+    "leaka": {
+      "at": "2027-01-02",
+      "digest": "aa12bf7a4aec73d5",
+      "ok": true,
+      "why": ""
+    },
+    "leantime": {
+      "at": "2027-01-02",
+      "digest": "4651017ea7cd5ffa",
+      "ok": true,
+      "why": ""
+    },
+    "legejo": {
+      "at": "2027-01-02",
+      "digest": "52b371dde15b20ff",
+      "ok": true,
+      "why": ""
+    },
+    "letterfeed": {
+      "at": "2027-01-02",
+      "digest": "9e8eca0d29b78401",
+      "ok": true,
+      "why": ""
+    },
+    "lfsx": {
+      "at": "2027-01-02",
+      "digest": "726e6729f8cf6571",
+      "ok": true,
+      "why": ""
+    },
+    "librechat": {
+      "at": "2027-01-02",
+      "digest": "997372f8e4b3ff5d",
+      "ok": true,
+      "why": ""
+    },
+    "libredb-studio": {
+      "at": "2027-01-02",
+      "digest": "b337e7bccb540e11",
+      "ok": true,
+      "why": ""
+    },
+    "libredesk": {
+      "at": "2027-01-02",
+      "digest": "1beeb23f5b90a4d4",
+      "ok": true,
+      "why": ""
+    },
+    "libreoffice": {
+      "at": "2027-01-02",
+      "digest": "17a89f6eecedeafa",
+      "ok": true,
+      "why": ""
+    },
+    "librespeed": {
+      "at": "2027-01-02",
+      "digest": "a87e3ec978791e70",
+      "ok": true,
+      "why": ""
+    },
+    "libretranslate": {
+      "at": "2027-01-02",
+      "digest": "290f639000842c50",
+      "ok": true,
+      "why": ""
+    },
+    "lidarr": {
+      "at": "2027-01-02",
+      "digest": "86cdeace8a139178",
+      "ok": true,
+      "why": ""
+    },
+    "life-console": {
+      "at": "2027-01-02",
+      "digest": "c3074576cae69523",
+      "ok": true,
+      "why": ""
+    },
+    "limesurvey": {
+      "at": "2027-01-02",
+      "digest": "ac189e3948954508",
+      "ok": true,
+      "why": ""
+    },
+    "linkace": {
+      "at": "2027-01-02",
+      "digest": "b6c786020ee23d4d",
+      "ok": true,
+      "why": ""
+    },
+    "linkding": {
+      "at": "2027-01-02",
+      "digest": "520a7de5b5491604",
+      "ok": true,
+      "why": ""
+    },
+    "linkding-plus": {
+      "at": "2027-01-02",
+      "digest": "4df3c7f57c75f106",
+      "ok": true,
+      "why": ""
+    },
+    "linkwarden": {
+      "at": "2027-01-02",
+      "digest": "cc08d3a4a144f7c0",
+      "ok": true,
+      "why": ""
+    },
+    "litellm": {
+      "at": "2027-01-02",
+      "digest": "418f9182dfc4af9b",
+      "ok": true,
+      "why": ""
+    },
+    "livebook": {
+      "at": "2027-01-02",
+      "digest": "7b8d2df08c027dda",
+      "ok": true,
+      "why": ""
+    },
+    "lldap": {
+      "at": "2027-01-02",
+      "digest": "8486b09431b323cf",
+      "ok": true,
+      "why": ""
+    },
+    "lobe-chat": {
+      "at": "2027-01-02",
+      "digest": "1f3ccd22586ae47f",
+      "ok": true,
+      "why": ""
+    },
+    "logseq": {
+      "at": "2027-01-02",
+      "digest": "c351afa18b712074",
+      "ok": true,
+      "why": ""
+    },
+    "logto": {
+      "at": "2027-01-02",
+      "digest": "1ecf1593c0563fd8",
+      "ok": true,
+      "why": ""
+    },
+    "lowcoder": {
+      "at": "2027-01-02",
+      "digest": "383a445e3f9dec2a",
+      "ok": true,
+      "why": ""
+    },
+    "lubelogger": {
+      "at": "2027-01-02",
+      "digest": "b82060b99ef7bd42",
+      "ok": true,
+      "why": ""
+    },
+    "lychee": {
+      "at": "2027-01-02",
+      "digest": "807eff259a420261",
+      "ok": true,
+      "why": ""
+    },
+    "mage-ai": {
+      "at": "2027-01-02",
+      "digest": "a248d85bb3651ac7",
+      "ok": true,
+      "why": ""
+    },
+    "mailcatcher-ng": {
+      "at": "2027-01-02",
+      "digest": "f8e94b3bebd39913",
+      "ok": true,
+      "why": ""
+    },
+    "mailpit": {
+      "at": "2027-01-02",
+      "digest": "20e29cd7d8f9db41",
+      "ok": true,
+      "why": ""
+    },
+    "maily": {
+      "at": "2027-01-02",
+      "digest": "f6a2265b5c19c1ac",
+      "ok": true,
+      "why": ""
+    },
+    "maintainerr": {
+      "at": "2027-01-02",
+      "digest": "b7e9700a1bb25f7c",
+      "ok": true,
+      "why": ""
+    },
+    "marketing-dashboard": {
+      "at": "2027-01-02",
+      "digest": "e85d3594c8b36d0a",
+      "ok": true,
+      "why": ""
+    },
+    "markup": {
+      "at": "2027-01-02",
+      "digest": "898c2003cee2d570",
+      "ok": true,
+      "why": ""
+    },
+    "marqius-kern": {
+      "at": "2027-01-02",
+      "digest": "1c1de5b2a9e923fd",
+      "ok": true,
+      "why": ""
+    },
+    "martin": {
+      "at": "2027-01-02",
+      "digest": "3d011a1340f1f42b",
+      "ok": true,
+      "why": ""
+    },
+    "matomo": {
+      "at": "2027-01-02",
+      "digest": "f193e0c9fe306bfd",
+      "ok": true,
+      "why": ""
+    },
+    "mautic": {
+      "at": "2027-01-02",
+      "digest": "5526004c33e915da",
+      "ok": true,
+      "why": ""
+    },
+    "maxio": {
+      "at": "2027-01-02",
+      "digest": "bfbc1a11c409b027",
+      "ok": true,
+      "why": ""
+    },
+    "maybe": {
+      "at": "2027-01-02",
+      "digest": "d795caa5208fb2df",
+      "ok": true,
+      "why": ""
+    },
+    "mazanoke": {
+      "at": "2027-01-02",
+      "digest": "8ef4ffda6267dcd1",
+      "ok": true,
+      "why": ""
+    },
+    "mcphub": {
+      "at": "2027-01-02",
+      "digest": "7fccc4855a598add",
+      "ok": true,
+      "why": ""
+    },
+    "mcpspan": {
+      "at": "2027-01-02",
+      "digest": "5fa0a012ff4d4b4c",
+      "ok": true,
+      "why": ""
+    },
+    "mealie": {
+      "at": "2027-01-02",
+      "digest": "8bcfb963ef4f8f35",
+      "ok": true,
+      "why": ""
+    },
+    "mediacms": {
+      "at": "2027-01-02",
+      "digest": "ab291c270d432bc6",
+      "ok": true,
+      "why": ""
+    },
+    "mediafetch": {
+      "at": "2027-01-02",
+      "digest": "2be31d47aebfce1a",
+      "ok": true,
+      "why": ""
+    },
+    "mediawiki": {
+      "at": "2027-01-02",
+      "digest": "c0dfda6dd6c8df89",
+      "ok": true,
+      "why": ""
+    },
+    "memos": {
+      "at": "2027-01-02",
+      "digest": "fd96cf8c1f68936d",
+      "ok": true,
+      "why": ""
+    },
+    "metamcp": {
+      "at": "2027-01-02",
+      "digest": "8a79c24764d821df",
+      "ok": true,
+      "why": ""
+    },
+    "metube": {
+      "at": "2027-01-02",
+      "digest": "7fe1dff1530319fd",
+      "ok": true,
+      "why": ""
+    },
+    "microbin": {
+      "at": "2027-01-02",
+      "digest": "e2fdb9cac0067eaa",
+      "ok": true,
+      "why": ""
+    },
+    "mikrodash": {
+      "at": "2027-01-02",
+      "digest": "f91cfbe13b519e34",
+      "ok": true,
+      "why": ""
+    },
+    "mindsdb": {
+      "at": "2027-01-02",
+      "digest": "c57182b1bd5a1f60",
+      "ok": true,
+      "why": ""
+    },
+    "miniflux": {
+      "at": "2027-01-02",
+      "digest": "23e946f0a2963e48",
+      "ok": true,
+      "why": ""
+    },
+    "minio": {
+      "at": "2027-01-02",
+      "digest": "a15d901fd65a0777",
+      "ok": true,
+      "why": ""
+    },
+    "misaka-danmu-server": {
+      "at": "2027-01-02",
+      "digest": "ac619b2d4f580b78",
+      "ok": true,
+      "why": ""
+    },
+    "mockserver": {
+      "at": "2027-01-02",
+      "digest": "62d5db0a486c10ab",
+      "ok": true,
+      "why": ""
+    },
+    "monica": {
+      "at": "2027-01-02",
+      "digest": "1db25ff4f420aaf8",
+      "ok": true,
+      "why": ""
+    },
+    "montara-mail": {
+      "at": "2027-01-02",
+      "digest": "d0bd6069d60e3817",
+      "ok": true,
+      "why": ""
+    },
+    "montara-pass": {
+      "at": "2027-01-02",
+      "digest": "92c5d22240a2c03c",
+      "ok": true,
+      "why": ""
+    },
+    "moodle": {
+      "at": "2027-01-02",
+      "digest": "a78c54fe94b2e18e",
+      "ok": true,
+      "why": ""
+    },
+    "morphos": {
+      "at": "2027-01-02",
+      "digest": "f99f73ffe0d223f6",
+      "ok": true,
+      "why": ""
+    },
+    "mosquitto": {
+      "at": "2027-01-02",
+      "digest": "1353741e0078474c",
+      "ok": true,
+      "why": ""
+    },
+    "motioneye": {
+      "at": "2027-01-02",
+      "digest": "8cbb1716c83e09e9",
+      "ok": true,
+      "why": ""
+    },
+    "movary": {
+      "at": "2027-01-02",
+      "digest": "10275fdcf125191e",
+      "ok": true,
+      "why": ""
+    },
+    "mulesoft-esb": {
+      "at": "2027-01-02",
+      "digest": "98ffee2fd2d38f70",
+      "ok": false,
+      "why": "mulesoft-esb: health check (GET / on port 8081) did not pass within 5m0s: Get \"http://10.240.0.66:8081/\": dial tcp 10.240.0.66:8081: connect: connection refused"
+    },
+    "my-links": {
+      "at": "2027-01-02",
+      "digest": "b83218672edacf08",
+      "ok": true,
+      "why": ""
+    },
+    "n8n-queue": {
+      "at": "2027-01-02",
+      "digest": "bd80f4ad354751d0",
+      "ok": true,
+      "why": ""
+    },
+    "n8n-with-postgresql": {
+      "at": "2027-01-02",
+      "digest": "6423660e6a6f8a4f",
+      "ok": true,
+      "why": ""
+    },
+    "navidrome": {
+      "at": "2027-01-02",
+      "digest": "270a7d6f6a6d5c30",
+      "ok": true,
+      "why": ""
+    },
+    "neon-ws-proxy": {
+      "at": "2027-01-02",
+      "digest": "97b0989c4f5a0998",
+      "ok": true,
+      "why": ""
+    },
+    "networking-toolbox": {
+      "at": "2027-01-02",
+      "digest": "db3cb9c371de926d",
+      "ok": true,
+      "why": ""
+    },
+    "newapi": {
+      "at": "2027-01-02",
+      "digest": "823ec22c996c325d",
+      "ok": true,
+      "why": ""
+    },
+    "nextcloud-with-mysql": {
+      "at": "2027-01-02",
+      "digest": "3740718636571ef7",
+      "ok": true,
+      "why": ""
+    },
+    "nexus": {
+      "at": "2027-01-02",
+      "digest": "9cd1470d0fabbed4",
+      "ok": true,
+      "why": ""
+    },
+    "nexus-arm": {
+      "at": "2027-01-02",
+      "digest": "7512b56266feff7f",
+      "ok": true,
+      "why": ""
+    },
+    "nezha": {
+      "at": "2027-01-02",
+      "digest": "ede8269a35f2dd45",
+      "ok": true,
+      "why": ""
+    },
+    "nginx": {
+      "at": "2027-01-02",
+      "digest": "f88ccf43fdbf2bb1",
+      "ok": true,
+      "why": ""
+    },
+    "nightingale": {
+      "at": "2027-01-02",
+      "digest": "040882e40c97e2af",
+      "ok": true,
+      "why": ""
+    },
+    "nitropage": {
+      "at": "2027-01-02",
+      "digest": "8d6f7328dcaa4bbf",
+      "ok": true,
+      "why": ""
+    },
+    "nitropage-with-postgresql": {
+      "at": "2027-01-02",
+      "digest": "77ca9a3be0fc0995",
+      "ok": true,
+      "why": ""
+    },
+    "nocobase": {
+      "at": "2027-01-02",
+      "digest": "54c4b4eeefc50b50",
+      "ok": true,
+      "why": ""
+    },
+    "node-red": {
+      "at": "2027-01-02",
+      "digest": "fe50962b250a28a2",
+      "ok": true,
+      "why": ""
+    },
+    "nodebb": {
+      "at": "2027-01-02",
+      "digest": "d002ccef2006fe62",
+      "ok": true,
+      "why": ""
+    },
+    "nodelink": {
+      "at": "2027-01-02",
+      "digest": "e0047cf602254808",
+      "ok": true,
+      "why": ""
+    },
+    "nolvi": {
+      "at": "2027-01-02",
+      "digest": "f6f5a4741d1a27f4",
+      "ok": true,
+      "why": ""
+    },
+    "notifuse": {
+      "at": "2027-01-02",
+      "digest": "899e479e8dd63dc1",
+      "ok": true,
+      "why": ""
+    },
+    "novu": {
+      "at": "2027-01-02",
+      "digest": "ee6b21c8c464f111",
+      "ok": true,
+      "why": ""
+    },
+    "ntfy": {
+      "at": "2027-01-02",
+      "digest": "3aa1bb6cff98652f",
+      "ok": true,
+      "why": ""
+    },
+    "nyxiontech-pdf-tools": {
+      "at": "2027-01-02",
+      "digest": "102215ffde924e7c",
+      "ok": true,
+      "why": ""
+    },
+    "obscreen": {
+      "at": "2027-01-02",
+      "digest": "7d2a6a2ee2b94c92",
+      "ok": true,
+      "why": ""
+    },
+    "obscura": {
+      "at": "2027-01-02",
+      "digest": "fdb8a719e1443be9",
+      "ok": true,
+      "why": ""
+    },
+    "obsidian": {
+      "at": "2027-01-02",
+      "digest": "7792855fa6916938",
+      "ok": true,
+      "why": ""
+    },
+    "obsidian-livesync": {
+      "at": "2027-01-02",
+      "digest": "e8a5831f7df6fd14",
+      "ok": true,
+      "why": ""
+    },
+    "octoprint": {
+      "at": "2027-01-02",
+      "digest": "681cd095d951d419",
+      "ok": true,
+      "why": ""
+    },
+    "odoo": {
+      "at": "2027-01-02",
+      "digest": "3a971352ab70c262",
+      "ok": true,
+      "why": ""
+    },
+    "odoo-17": {
+      "at": "2027-01-02",
+      "digest": "c235c05a48d22d42",
+      "ok": true,
+      "why": ""
+    },
+    "odoo-18": {
+      "at": "2027-01-02",
+      "digest": "5e81bea7c4de2f65",
+      "ok": true,
+      "why": ""
+    },
+    "odoo-19": {
+      "at": "2027-01-02",
+      "digest": "21bc42fb74633470",
+      "ok": true,
+      "why": ""
+    },
+    "olivetin": {
+      "at": "2027-01-02",
+      "digest": "92c523d457d63c81",
+      "ok": true,
+      "why": ""
+    },
+    "ollama-chat-tone": {
+      "at": "2027-01-02",
+      "digest": "92b4d725584188cc",
+      "ok": true,
+      "why": ""
+    },
+    "omni-tools": {
+      "at": "2027-01-02",
+      "digest": "36d2572c29b73311",
+      "ok": true,
+      "why": ""
+    },
+    "once-campfire": {
+      "at": "2027-01-02",
+      "digest": "8ac815907dc841e5",
+      "ok": true,
+      "why": ""
+    },
+    "onedev": {
+      "at": "2027-01-02",
+      "digest": "7ef0d75f9e39bc43",
+      "ok": true,
+      "why": ""
+    },
+    "onetimesecret": {
+      "at": "2027-01-02",
+      "digest": "007a60f717dc37ac",
+      "ok": true,
+      "why": ""
+    },
+    "ontime": {
+      "at": "2027-01-02",
+      "digest": "4e0bf154a3b33060",
+      "ok": true,
+      "why": ""
+    },
+    "open-archiver": {
+      "at": "2027-01-02",
+      "digest": "bfd6be64deb2e0fe",
+      "ok": true,
+      "why": ""
+    },
+    "open-design": {
+      "at": "2027-01-02",
+      "digest": "eb8cd8d21e65aad7",
+      "ok": true,
+      "why": ""
+    },
+    "open-fiesta": {
+      "at": "2027-01-02",
+      "digest": "efde985abbd1ec09",
+      "ok": true,
+      "why": ""
+    },
+    "open-webui": {
+      "at": "2027-01-02",
+      "digest": "c178ea125afecbbb",
+      "ok": true,
+      "why": ""
+    },
+    "openalgo": {
+      "at": "2027-01-02",
+      "digest": "c5366cbec600bf92",
+      "ok": true,
+      "why": ""
+    },
+    "openbao": {
+      "at": "2027-01-02",
+      "digest": "22c4ad2ca98f907b",
+      "ok": true,
+      "why": ""
+    },
+    "openclaw": {
+      "at": "2027-01-02",
+      "digest": "a1f9e4eda2ceb671",
+      "ok": true,
+      "why": ""
+    },
+    "opencloud": {
+      "at": "2027-01-02",
+      "digest": "aa4c9d8ebb34897e",
+      "ok": true,
+      "why": ""
+    },
+    "opencode": {
+      "at": "2027-01-02",
+      "digest": "6c773c3c8708cff6",
+      "ok": true,
+      "why": ""
+    },
+    "openfamily": {
+      "at": "2027-01-02",
+      "digest": "64adef76f42d7983",
+      "ok": true,
+      "why": ""
+    },
+    "openfault": {
+      "at": "2027-01-02",
+      "digest": "0e90ed4a45c93899",
+      "ok": true,
+      "why": ""
+    },
+    "opengist": {
+      "at": "2027-01-02",
+      "digest": "375f086bb65eb452",
+      "ok": true,
+      "why": ""
+    },
+    "openhabittracker": {
+      "at": "2027-01-02",
+      "digest": "e7c34dc8dd2d2cd9",
+      "ok": true,
+      "why": ""
+    },
+    "openlivery": {
+      "at": "2027-01-02",
+      "digest": "4539d539dc2cf996",
+      "ok": true,
+      "why": ""
+    },
+    "openlmnp": {
+      "at": "2027-01-02",
+      "digest": "b256e664ba10e6d5",
+      "ok": true,
+      "why": ""
+    },
+    "openobserve": {
+      "at": "2027-01-02",
+      "digest": "34c733da552a5f37",
+      "ok": true,
+      "why": ""
+    },
+    "openpanel": {
+      "at": "2027-01-02",
+      "digest": "284ab30010c1b78a",
+      "ok": true,
+      "why": ""
+    },
+    "openproject": {
+      "at": "2027-01-02",
+      "digest": "c0c0dee5f92d8dfd",
+      "ok": true,
+      "why": ""
+    },
+    "openpromoter": {
+      "at": "2027-01-02",
+      "digest": "347a7d563156ae54",
+      "ok": true,
+      "why": ""
+    },
+    "opensearch": {
+      "at": "2027-01-02",
+      "digest": "f7d7e73c56a2e219",
+      "ok": true,
+      "why": ""
+    },
+    "openseo": {
+      "at": "2027-01-02",
+      "digest": "72bf32bce3ba25b9",
+      "ok": true,
+      "why": ""
+    },
+    "opensign": {
+      "at": "2027-01-02",
+      "digest": "e17c6aed812a6f31",
+      "ok": true,
+      "why": ""
+    },
+    "opensourcepos": {
+      "at": "2027-01-02",
+      "digest": "67d824a9b77c8b63",
+      "ok": true,
+      "why": ""
+    },
+    "openspeedtest": {
+      "at": "2027-01-02",
+      "digest": "209cc9ad58d943ea",
+      "ok": true,
+      "why": ""
+    },
+    "opentodo": {
+      "at": "2027-01-02",
+      "digest": "ede80608dd4b3c3e",
+      "ok": true,
+      "why": ""
+    },
+    "orbit": {
+      "at": "2027-01-02",
+      "digest": "01ea201746296271",
+      "ok": true,
+      "why": ""
+    },
+    "orbit-coollabs": {
+      "at": "2027-01-02",
+      "digest": "66f60f45a1724ca7",
+      "ok": true,
+      "why": ""
+    },
+    "orchard-core": {
+      "at": "2027-01-02",
+      "digest": "ae5db38e478fe73b",
+      "ok": true,
+      "why": ""
+    },
+    "orderrestro": {
+      "at": "2027-01-02",
+      "digest": "94ad50e901aee700",
+      "ok": true,
+      "why": ""
+    },
+    "organizr": {
+      "at": "2027-01-02",
+      "digest": "8b4486b38646e5bf",
+      "ok": true,
+      "why": ""
+    },
+    "osync": {
+      "at": "2027-01-02",
+      "digest": "2d013756c37482a6",
+      "ok": true,
+      "why": ""
+    },
+    "otterwiki": {
+      "at": "2027-01-02",
+      "digest": "07c6f40fe732b11b",
+      "ok": true,
+      "why": ""
+    },
+    "overseerr": {
+      "at": "2027-01-02",
+      "digest": "8722e82466458e3c",
+      "ok": true,
+      "why": ""
+    },
+    "owncast": {
+      "at": "2027-01-02",
+      "digest": "186454e03a09bff1",
+      "ok": true,
+      "why": ""
+    },
+    "pairdrop": {
+      "at": "2027-01-02",
+      "digest": "d7706ade3d2f5716",
+      "ok": true,
+      "why": ""
+    },
+    "paisa": {
+      "at": "2027-01-02",
+      "digest": "2eb28e7cf48f6999",
+      "ok": true,
+      "why": ""
+    },
+    "palmr": {
+      "at": "2027-01-02",
+      "digest": "28ee8d27d1087cc9",
+      "ok": true,
+      "why": ""
+    },
+    "paperclip": {
+      "at": "2027-01-02",
+      "digest": "cf3b5a65a51eba07",
+      "ok": true,
+      "why": ""
+    },
+    "papra": {
+      "at": "2027-01-02",
+      "digest": "d06b47e907da73c0",
+      "ok": true,
+      "why": ""
+    },
+    "parca": {
+      "at": "2027-01-02",
+      "digest": "1e2a95e75c6a865e",
+      "ok": true,
+      "why": ""
+    },
+    "parseable": {
+      "at": "2027-01-02",
+      "digest": "4e0633ba3f5dc3ce",
+      "ok": true,
+      "why": ""
+    },
+    "passbolt": {
+      "at": "2027-01-02",
+      "digest": "3dda271b7885302d",
+      "ok": true,
+      "why": ""
+    },
+    "pastefy": {
+      "at": "2027-01-02",
+      "digest": "0cc4aa024b025206",
+      "ok": true,
+      "why": ""
+    },
+    "paymenter": {
+      "at": "2027-01-02",
+      "digest": "f6c607d88c3a0d4f",
+      "ok": true,
+      "why": ""
+    },
+    "peertube": {
+      "at": "2027-01-02",
+      "digest": "39311d4df446093c",
+      "ok": true,
+      "why": ""
+    },
+    "penpot": {
+      "at": "2027-01-02",
+      "digest": "4da7a7fbce50a9b8",
+      "ok": true,
+      "why": ""
+    },
+    "peppermint": {
+      "at": "2027-01-02",
+      "digest": "444b2225cf1c5d1c",
+      "ok": true,
+      "why": ""
+    },
+    "pgadmin": {
+      "at": "2027-01-02",
+      "digest": "bc5d0b74da60dba3",
+      "ok": true,
+      "why": ""
+    },
+    "pgbackweb": {
+      "at": "2027-01-02",
+      "digest": "fb69d281e13f42fd",
+      "ok": true,
+      "why": ""
+    },
+    "phpmyadmin": {
+      "at": "2027-01-02",
+      "digest": "a21eeba9d76a5742",
+      "ok": true,
+      "why": ""
+    },
+    "pigallery2": {
+      "at": "2027-01-02",
+      "digest": "894e64b30304d864",
+      "ok": true,
+      "why": ""
+    },
+    "pinchflat": {
+      "at": "2027-01-02",
+      "digest": "d9f4d9e9e299b56f",
+      "ok": true,
+      "why": ""
+    },
+    "pingvin-share": {
+      "at": "2027-01-02",
+      "digest": "47b57f1171a414f4",
+      "ok": true,
+      "why": ""
+    },
+    "piwigo": {
+      "at": "2027-01-02",
+      "digest": "9c701c3303a79a47",
+      "ok": true,
+      "why": ""
+    },
+    "planka": {
+      "at": "2027-01-02",
+      "digest": "b05605b178a023a9",
+      "ok": true,
+      "why": ""
+    },
+    "plantuml": {
+      "at": "2027-01-02",
+      "digest": "55c6e6481f3f0f33",
+      "ok": true,
+      "why": ""
+    },
+    "plark": {
+      "at": "2027-01-02",
+      "digest": "a732382ba5604a96",
+      "ok": true,
+      "why": ""
+    },
+    "playmat": {
+      "at": "2027-01-02",
+      "digest": "7e0b9f480059ce3a",
+      "ok": true,
+      "why": ""
+    },
+    "plex": {
+      "at": "2027-01-02",
+      "digest": "6503716c1d074b30",
+      "ok": true,
+      "why": ""
+    },
+    "plunk": {
+      "at": "2027-01-02",
+      "digest": "e7897c6986b96f0d",
+      "ok": true,
+      "why": ""
+    },
+    "pocket-id": {
+      "at": "2027-01-02",
+      "digest": "38fdbcd4368f5898",
+      "ok": true,
+      "why": ""
+    },
+    "pocket-id-with-postgresql": {
+      "at": "2027-01-02",
+      "digest": "afd36bc9fb1a0e5c",
+      "ok": true,
+      "why": ""
+    },
+    "pocketrun": {
+      "at": "2027-01-02",
+      "digest": "63fb927ea6922573",
+      "ok": true,
+      "why": ""
+    },
+    "podfetch": {
+      "at": "2027-01-02",
+      "digest": "49fb56cd64b0bd4c",
+      "ok": true,
+      "why": ""
+    },
+    "ponos": {
+      "at": "2027-01-02",
+      "digest": "7eafa1d361b4c78a",
+      "ok": true,
+      "why": ""
+    },
+    "portabase": {
+      "at": "2027-01-02",
+      "digest": "91013fbfff81f092",
+      "ok": true,
+      "why": ""
+    },
+    "postgres-pgadmin": {
+      "at": "2027-01-02",
+      "digest": "baa41c152d6f943a",
+      "ok": true,
+      "why": ""
+    },
+    "postgresus": {
+      "at": "2027-01-02",
+      "digest": "85ee2f32ee1b62bc",
+      "ok": true,
+      "why": ""
+    },
+    "powersync": {
+      "at": "2027-01-02",
+      "digest": "1df6dfa86c8c5c91",
+      "ok": true,
+      "why": ""
+    },
+    "prefect": {
+      "at": "2027-01-02",
+      "digest": "ba2e5ffdc7327299",
+      "ok": true,
+      "why": ""
+    },
+    "pretix": {
+      "at": "2027-01-02",
+      "digest": "c38d0936ff8d963c",
+      "ok": true,
+      "why": ""
+    },
+    "privatebin": {
+      "at": "2027-01-02",
+      "digest": "25e94c87a00b7bd7",
+      "ok": true,
+      "why": ""
+    },
+    "privatepaste": {
+      "at": "2027-01-02",
+      "digest": "4e24203dc908de0a",
+      "ok": true,
+      "why": ""
+    },
+    "prometheus": {
+      "at": "2027-01-02",
+      "digest": "5f4a50605c8a8f97",
+      "ok": true,
+      "why": ""
+    },
+    "promptfoo": {
+      "at": "2027-01-02",
+      "digest": "b2ddd773371326aa",
+      "ok": true,
+      "why": ""
+    },
+    "prowlarr": {
+      "at": "2027-01-02",
+      "digest": "92f7e1604805d39c",
+      "ok": true,
+      "why": ""
+    },
+    "proxyscotch": {
+      "at": "2027-01-02",
+      "digest": "2dce9f29f955540d",
+      "ok": true,
+      "why": ""
+    },
+    "prozesswerk": {
+      "at": "2027-01-02",
+      "digest": "3a98c4d7cdbb7c2d",
+      "ok": true,
+      "why": ""
+    },
+    "psitransfer": {
+      "at": "2027-01-02",
+      "digest": "d1b8fc29d916a787",
+      "ok": true,
+      "why": ""
+    },
+    "pterodactyl": {
+      "at": "2027-01-02",
+      "digest": "fa5155b749f42933",
+      "ok": true,
+      "why": ""
+    },
+    "puppetflow": {
+      "at": "2027-01-02",
+      "digest": "4826043429beb8e4",
+      "ok": true,
+      "why": ""
+    },
+    "pwpush": {
+      "at": "2027-01-02",
+      "digest": "fe12f5e7b464b60e",
+      "ok": true,
+      "why": ""
+    },
+    "pyrodactyl": {
+      "at": "2027-01-02",
+      "digest": "cacd30c314bb7553",
+      "ok": true,
+      "why": ""
+    },
+    "pyroscope": {
+      "at": "2027-01-02",
+      "digest": "69c522729793c443",
+      "ok": true,
+      "why": ""
+    },
+    "qbittorrent": {
+      "at": "2027-01-02",
+      "digest": "01fb827d109d3788",
+      "ok": true,
+      "why": ""
+    },
+    "qdrant": {
+      "at": "2027-01-02",
+      "digest": "c2c717afd1eeb04d",
+      "ok": true,
+      "why": ""
+    },
+    "quant-ux": {
+      "at": "2027-01-02",
+      "digest": "cf13a3f2fba47521",
+      "ok": true,
+      "why": ""
+    },
+    "qui": {
+      "at": "2027-01-02",
+      "digest": "6ddc84bda24d8fee",
+      "ok": true,
+      "why": ""
+    },
+    "quickwit": {
+      "at": "2027-01-02",
+      "digest": "f21820f3d475fd8f",
+      "ok": true,
+      "why": ""
+    },
+    "quireink": {
+      "at": "2027-01-02",
+      "digest": "ac2fbc71b34340a7",
+      "ok": true,
+      "why": ""
+    },
+    "rabbitmq": {
+      "at": "2027-01-02",
+      "digest": "57f06a64bfe330d8",
+      "ok": true,
+      "why": ""
+    },
+    "radarr": {
+      "at": "2027-01-02",
+      "digest": "8727bf971c6f770b",
+      "ok": true,
+      "why": ""
+    },
+    "rallly": {
+      "at": "2027-01-02",
+      "digest": "86c888f06450cb1a",
+      "ok": true,
+      "why": ""
+    },
+    "reactive-resume": {
+      "at": "2027-01-02",
+      "digest": "b51cf78960a5a227",
+      "ok": true,
+      "why": ""
+    },
+    "readeck": {
+      "at": "2027-01-02",
+      "digest": "8c85cf085853d311",
+      "ok": true,
+      "why": ""
+    },
+    "redis-insight": {
+      "at": "2027-01-02",
+      "digest": "918f0bf16cc56137",
+      "ok": true,
+      "why": ""
+    },
+    "redlib": {
+      "at": "2027-01-02",
+      "digest": "580d7286d391e2c1",
+      "ok": true,
+      "why": ""
+    },
+    "redmine": {
+      "at": "2027-01-02",
+      "digest": "c33a22d9744c943a",
+      "ok": true,
+      "why": ""
+    },
+    "reelsaw": {
+      "at": "2027-01-02",
+      "digest": "a7538b60664ee7ce",
+      "ok": true,
+      "why": ""
+    },
+    "registry": {
+      "at": "2027-01-02",
+      "digest": "849ff28a915f6c55",
+      "ok": true,
+      "why": ""
+    },
+    "relaticle": {
+      "at": "2027-01-02",
+      "digest": "53c4c92544b38229",
+      "ok": true,
+      "why": ""
+    },
+    "rivet": {
+      "at": "2027-01-02",
+      "digest": "f0299a3253dcb694",
+      "ok": true,
+      "why": ""
+    },
+    "rivet-engine": {
+      "at": "2027-01-02",
+      "digest": "ea9553e9223e6577",
+      "ok": true,
+      "why": ""
+    },
+    "rocketchat": {
+      "at": "2027-01-02",
+      "digest": "1917ee918468b26a",
+      "ok": true,
+      "why": ""
+    },
+    "roundcube": {
+      "at": "2027-01-02",
+      "digest": "2345e559fef1d9fb",
+      "ok": true,
+      "why": ""
+    },
+    "rss-bridge": {
+      "at": "2027-01-02",
+      "digest": "1f1ce449d9b03e8f",
+      "ok": true,
+      "why": ""
+    },
+    "rsshub": {
+      "at": "2027-01-02",
+      "digest": "86abe3df9950181b",
+      "ok": true,
+      "why": ""
+    },
+    "rustrak": {
+      "at": "2027-01-02",
+      "digest": "d9ed8339deb09583",
+      "ok": true,
+      "why": ""
+    },
+    "rybbit": {
+      "at": "2027-01-02",
+      "digest": "aa1c0d2d549f65bb",
+      "ok": true,
+      "why": ""
+    },
+    "ryot": {
+      "at": "2027-01-02",
+      "digest": "f69e4e6aa8f4443d",
+      "ok": true,
+      "why": ""
+    },
+    "satgas": {
+      "at": "2027-01-02",
+      "digest": "09cf47ecf09b2549",
+      "ok": true,
+      "why": ""
+    },
+    "screego": {
+      "at": "2027-01-02",
+      "digest": "ab7d4a7bc64646a0",
+      "ok": true,
+      "why": ""
+    },
+    "scrypted": {
+      "at": "2027-01-02",
+      "digest": "45d14226228752b1",
+      "ok": true,
+      "why": ""
+    },
+    "seafile": {
+      "at": "2027-01-02",
+      "digest": "1aa1e16cb993cf3b",
+      "ok": true,
+      "why": ""
+    },
+    "seanime": {
+      "at": "2027-01-02",
+      "digest": "e9e383523e7002ff",
+      "ok": true,
+      "why": ""
+    },
+    "searxng": {
+      "at": "2027-01-02",
+      "digest": "15094e136c3a7e59",
+      "ok": true,
+      "why": ""
+    },
+    "seaweedfs": {
+      "at": "2027-01-02",
+      "digest": "4f178a36e87095f1",
+      "ok": true,
+      "why": ""
+    },
+    "semantius": {
+      "at": "2027-01-02",
+      "digest": "bb8680e8ed85047b",
+      "ok": true,
+      "why": ""
+    },
+    "semaphore": {
+      "at": "2027-01-02",
+      "digest": "4910e2526c05750d",
+      "ok": true,
+      "why": ""
+    },
+    "senddock": {
+      "at": "2027-01-02",
+      "digest": "31e39185f2f1ddfe",
+      "ok": true,
+      "why": ""
+    },
+    "seq": {
+      "at": "2027-01-02",
+      "digest": "e47b84f13dc0d488",
+      "ok": true,
+      "why": ""
+    },
+    "sequin": {
+      "at": "2027-01-02",
+      "digest": "651d8ea9f51c70ef",
+      "ok": true,
+      "why": ""
+    },
+    "serangkai": {
+      "at": "2027-01-02",
+      "digest": "e017354c6c46284d",
+      "ok": true,
+      "why": ""
+    },
+    "sessy": {
+      "at": "2027-01-02",
+      "digest": "611b053e3a560be7",
+      "ok": true,
+      "why": ""
+    },
+    "sftpgo": {
+      "at": "2027-01-02",
+      "digest": "ed6fec858dc12f3c",
+      "ok": true,
+      "why": ""
+    },
+    "shaarli": {
+      "at": "2027-01-02",
+      "digest": "7a2bec4a7d32d5bb",
+      "ok": true,
+      "why": ""
+    },
+    "shiori": {
+      "at": "2027-01-02",
+      "digest": "5020a5d2ce7b8fd5",
+      "ok": true,
+      "why": ""
+    },
+    "shlink": {
+      "at": "2027-01-02",
+      "digest": "283e246d42a65bd6",
+      "ok": true,
+      "why": ""
+    },
+    "shopware": {
+      "at": "2027-01-02",
+      "digest": "d60ee1ef6580f16b",
+      "ok": true,
+      "why": ""
+    },
+    "shoutrrr": {
+      "at": "2027-01-02",
+      "digest": "b861a2311326613d",
+      "ok": true,
+      "why": ""
+    },
+    "signoz": {
+      "at": "2027-01-02",
+      "digest": "36358bb814a99b0b",
+      "ok": true,
+      "why": ""
+    },
+    "silentsuite": {
+      "at": "2027-01-02",
+      "digest": "25e20a60f2d93824",
+      "ok": true,
+      "why": ""
+    },
+    "silex": {
+      "at": "2027-01-02",
+      "digest": "b07c80be3ac02eb6",
+      "ok": true,
+      "why": ""
+    },
+    "sillytavern": {
+      "at": "2027-01-02",
+      "digest": "d49148639b8df4b3",
+      "ok": true,
+      "why": ""
+    },
+    "silo": {
+      "at": "2027-01-02",
+      "digest": "5655598fcdb2add0",
+      "ok": true,
+      "why": ""
+    },
+    "silverbullet": {
+      "at": "2027-01-02",
+      "digest": "773980846f3b9783",
+      "ok": true,
+      "why": ""
+    },
+    "sim": {
+      "at": "2027-01-02",
+      "digest": "6ae0137c06424587",
+      "ok": true,
+      "why": ""
+    },
+    "siyuan": {
+      "at": "2027-01-02",
+      "digest": "255b84dfcc90bba6",
+      "ok": true,
+      "why": ""
+    },
+    "slash": {
+      "at": "2027-01-02",
+      "digest": "34a3aa4050ee8220",
+      "ok": true,
+      "why": ""
+    },
+    "smtp4dev": {
+      "at": "2027-01-02",
+      "digest": "613b24d918ae8bde",
+      "ok": true,
+      "why": ""
+    },
+    "snipe-it": {
+      "at": "2027-01-02",
+      "digest": "5856ac52a42027d8",
+      "ok": true,
+      "why": ""
+    },
+    "soketi": {
+      "at": "2027-01-02",
+      "digest": "bcc948b5d33d8d19",
+      "ok": true,
+      "why": ""
+    },
+    "solidping": {
+      "at": "2027-01-02",
+      "digest": "fbc4ade8176dc180",
+      "ok": true,
+      "why": ""
+    },
+    "sonarqube": {
+      "at": "2027-01-02",
+      "digest": "c6daeab3f0edaf18",
+      "ok": true,
+      "why": ""
+    },
+    "sonarr": {
+      "at": "2027-01-02",
+      "digest": "fb87b27f339aba37",
+      "ok": true,
+      "why": ""
+    },
+    "sourcebot": {
+      "at": "2027-01-02",
+      "digest": "fcef2f05b6d9b447",
+      "ok": true,
+      "why": ""
+    },
+    "spacetimedb": {
+      "at": "2027-01-02",
+      "digest": "e7809a94544013f6",
+      "ok": true,
+      "why": ""
+    },
+    "sparkyfitness": {
+      "at": "2027-01-02",
+      "digest": "dfb38da2bbdfa7a7",
+      "ok": true,
+      "why": ""
+    },
+    "speedtest-tracker": {
+      "at": "2027-01-02",
+      "digest": "21e3cc45780f2880",
+      "ok": true,
+      "why": ""
+    },
+    "srs": {
+      "at": "2027-01-02",
+      "digest": "e9373138ccec955d",
+      "ok": true,
+      "why": ""
+    },
+    "stack-auth": {
+      "at": "2027-01-02",
+      "digest": "aa23b0dac1c9c6f9",
+      "ok": true,
+      "why": ""
+    },
+    "stalwart": {
+      "at": "2027-01-02",
+      "digest": "d1ca36dd1ba45f89",
+      "ok": true,
+      "why": ""
+    },
+    "statping-ng": {
+      "at": "2027-01-02",
+      "digest": "66d6ec30372b760e",
+      "ok": true,
+      "why": ""
+    },
+    "statusnook": {
+      "at": "2027-01-02",
+      "digest": "19814a226df082e6",
+      "ok": true,
+      "why": ""
+    },
+    "steedos": {
+      "at": "2027-01-02",
+      "digest": "5e5c934931f38e2a",
+      "ok": true,
+      "why": ""
+    },
+    "stirling-pdf": {
+      "at": "2027-01-02",
+      "digest": "625ef3273094d89e",
+      "ok": true,
+      "why": ""
+    },
+    "storyden": {
+      "at": "2027-01-02",
+      "digest": "c80e7eed842153c4",
+      "ok": true,
+      "why": ""
+    },
+    "strapi": {
+      "at": "2027-01-02",
+      "digest": "9aa9a52d780739e0",
+      "ok": true,
+      "why": ""
+    },
+    "supabase": {
+      "at": "2027-01-02",
+      "digest": "8578b38c49516271",
+      "ok": true,
+      "why": ""
+    },
+    "super-productivity": {
+      "at": "2027-01-02",
+      "digest": "65a4f5181a52ffe0",
+      "ok": true,
+      "why": ""
+    },
+    "superset": {
+      "at": "2027-01-02",
+      "digest": "8330c2458cd325c4",
+      "ok": true,
+      "why": ""
+    },
+    "supertokens": {
+      "at": "2027-01-02",
+      "digest": "5e1249c6b7371a6d",
+      "ok": true,
+      "why": ""
+    },
+    "supertokens-with-mysql": {
+      "at": "2027-01-02",
+      "digest": "d75b52994bbff1ab",
+      "ok": true,
+      "why": ""
+    },
+    "supertokens-with-postgresql": {
+      "at": "2027-01-02",
+      "digest": "2347f5e461c31006",
+      "ok": true,
+      "why": ""
+    },
+    "sure": {
+      "at": "2027-01-02",
+      "digest": "258469e0c31bf2b4",
+      "ok": true,
+      "why": ""
+    },
+    "surrealdb": {
+      "at": "2027-01-02",
+      "digest": "e6aa4092f6e157aa",
+      "ok": true,
+      "why": ""
+    },
+    "swagger-ui": {
+      "at": "2027-01-02",
+      "digest": "ef4857ba59cfbe96",
+      "ok": true,
+      "why": ""
+    },
+    "synapse": {
+      "at": "2027-01-02",
+      "digest": "09565d11f506cea5",
+      "ok": true,
+      "why": ""
+    },
+    "syncthing": {
+      "at": "2027-01-02",
+      "digest": "19a5415564c554d3",
+      "ok": true,
+      "why": ""
+    },
+    "systemprompt": {
+      "at": "2026-12-26",
+      "digest": "e5aaf7cf6d7e9721",
+      "ok": false,
+      "why": "systemprompt: the container exited with code 1"
+    },
+    "tandoor-recipes": {
+      "at": "2027-01-02",
+      "digest": "b422e6520d1e696f",
+      "ok": true,
+      "why": ""
+    },
+    "tautulli": {
+      "at": "2027-01-02",
+      "digest": "b2c9d67364990431",
+      "ok": true,
+      "why": ""
+    },
+    "teable": {
+      "at": "2027-01-02",
+      "digest": "6bbeb2e21f8e7439",
+      "ok": true,
+      "why": ""
+    },
+    "technitium": {
+      "at": "2027-01-02",
+      "digest": "24aef080beb2a4d9",
+      "ok": true,
+      "why": ""
+    },
+    "teedy": {
+      "at": "2027-01-02",
+      "digest": "27591f7ca2130104",
+      "ok": true,
+      "why": ""
+    },
+    "tela": {
+      "at": "2027-01-02",
+      "digest": "ead0a151a3b2485b",
+      "ok": true,
+      "why": ""
+    },
+    "termix": {
+      "at": "2027-01-02",
+      "digest": "ec46737b29ab858b",
+      "ok": true,
+      "why": ""
+    },
+    "tessera": {
+      "at": "2027-01-02",
+      "digest": "16af8426481b9f69",
+      "ok": true,
+      "why": ""
+    },
+    "thanos": {
+      "at": "2027-01-02",
+      "digest": "87e50600368dba64",
+      "ok": true,
+      "why": ""
+    },
+    "thingsboard": {
+      "at": "2027-01-02",
+      "digest": "74495c5d9e66d7ed",
+      "ok": true,
+      "why": ""
+    },
+    "tianji": {
+      "at": "2027-01-02",
+      "digest": "c0355ab66e1b31a0",
+      "ok": true,
+      "why": ""
+    },
+    "tolgee": {
+      "at": "2027-01-02",
+      "digest": "8e2c9bc577151530",
+      "ok": true,
+      "why": ""
+    },
+    "tor-browser": {
+      "at": "2027-01-02",
+      "digest": "bf1fc3f64f416fe5",
+      "ok": true,
+      "why": ""
+    },
+    "traccar": {
+      "at": "2027-01-02",
+      "digest": "502ce3eb08721e7b",
+      "ok": true,
+      "why": ""
+    },
+    "trackhop": {
+      "at": "2027-01-02",
+      "digest": "947c36bdcf8fdcb4",
+      "ok": true,
+      "why": ""
+    },
+    "traggo": {
+      "at": "2027-01-02",
+      "digest": "4536ea0d0f0271dd",
+      "ok": true,
+      "why": ""
+    },
+    "trailbase": {
+      "at": "2027-01-02",
+      "digest": "a3a53d9970a889f8",
+      "ok": true,
+      "why": ""
+    },
+    "transfer-sh": {
+      "at": "2027-01-02",
+      "digest": "e07b617d8e58f6d1",
+      "ok": true,
+      "why": ""
+    },
+    "transmission": {
+      "at": "2027-01-02",
+      "digest": "be812a32278aeba9",
+      "ok": true,
+      "why": ""
+    },
+    "trek": {
+      "at": "2027-01-02",
+      "digest": "66f1099110823ffd",
+      "ok": true,
+      "why": ""
+    },
+    "triliumnext": {
+      "at": "2027-01-02",
+      "digest": "d86ae9a550379b36",
+      "ok": true,
+      "why": ""
+    },
+    "trmnl-larapaper": {
+      "at": "2027-01-02",
+      "digest": "c9f01ec1021d468f",
+      "ok": true,
+      "why": ""
+    },
+    "tubesync": {
+      "at": "2027-01-02",
+      "digest": "b3750364d11c0d9f",
+      "ok": true,
+      "why": ""
+    },
+    "tududi": {
+      "at": "2027-01-02",
+      "digest": "9b214d8aa8a79ecd",
+      "ok": true,
+      "why": ""
+    },
+    "tuwunel": {
+      "at": "2027-01-02",
+      "digest": "9b802e9d145cabff",
+      "ok": true,
+      "why": ""
+    },
+    "twenty": {
+      "at": "2027-01-02",
+      "digest": "7c9c460d3b184233",
+      "ok": true,
+      "why": ""
+    },
+    "typebot": {
+      "at": "2027-01-02",
+      "digest": "715bbcdff93e56a4",
+      "ok": true,
+      "why": ""
+    },
+    "typesense": {
+      "at": "2027-01-02",
+      "digest": "fc2029a24e49774b",
+      "ok": true,
+      "why": ""
+    },
+    "unleash": {
+      "at": "2027-01-02",
+      "digest": "10044c56fc3591fa",
+      "ok": true,
+      "why": ""
+    },
+    "unleash-with-postgresql": {
+      "at": "2027-01-02",
+      "digest": "282af52241e04fd8",
+      "ok": true,
+      "why": ""
+    },
+    "unleash-without-database": {
+      "at": "2027-01-02",
+      "digest": "5aa14d212a406cf7",
+      "ok": false,
+      "why": "unleash-without-database: the container exited and Docker restarted it (13 restart(s))"
+    },
+    "unstructured": {
+      "at": "2027-01-02",
+      "digest": "8c12e7146108ca26",
+      "ok": true,
+      "why": ""
+    },
+    "upsnap": {
+      "at": "2027-01-02",
+      "digest": "67840179bcda99a4",
+      "ok": true,
+      "why": ""
+    },
+    "uptime-kotlin": {
+      "at": "2027-01-02",
+      "digest": "2c8f4e09579e27d0",
+      "ok": true,
+      "why": ""
+    },
+    "uptime-kuma-with-mariadb": {
+      "at": "2027-01-02",
+      "digest": "bdc2a1d23807d11a",
+      "ok": true,
+      "why": ""
+    },
+    "uptime-kuma-with-mysql": {
+      "at": "2027-01-02",
+      "digest": "7511f3e38e780258",
+      "ok": true,
+      "why": ""
+    },
+    "uptimekit": {
+      "at": "2027-01-02",
+      "digest": "7fcb6329dd0fe150",
+      "ok": true,
+      "why": ""
+    },
+    "uptimy-agent": {
+      "at": "2027-01-02",
+      "digest": "c028b1463c06aa25",
+      "ok": true,
+      "why": ""
+    },
+    "vault": {
+      "at": "2027-01-02",
+      "digest": "cc0eaa74962cae38",
+      "ok": true,
+      "why": ""
+    },
+    "velix-api": {
+      "at": "2027-01-02",
+      "digest": "5abf635323c3c49c",
+      "ok": true,
+      "why": ""
+    },
+    "versitygw": {
+      "at": "2027-01-02",
+      "digest": "ac34f020cd36506b",
+      "ok": true,
+      "why": ""
+    },
+    "vert": {
+      "at": "2027-01-02",
+      "digest": "cecc69185b112225",
+      "ok": true,
+      "why": ""
+    },
+    "victoriametrics": {
+      "at": "2027-01-02",
+      "digest": "7562aad289b16e14",
+      "ok": true,
+      "why": ""
+    },
+    "vikunja": {
+      "at": "2027-01-02",
+      "digest": "05ad36e9195dcf66",
+      "ok": true,
+      "why": ""
+    },
+    "wakapi": {
+      "at": "2027-01-02",
+      "digest": "dddd43ac367af23a",
+      "ok": true,
+      "why": ""
+    },
+    "wallabag": {
+      "at": "2027-01-02",
+      "digest": "11540e0137cc0ce7",
+      "ok": true,
+      "why": ""
+    },
+    "wallos": {
+      "at": "2027-01-02",
+      "digest": "fc5c78cd193b8fcf",
+      "ok": true,
+      "why": ""
+    },
+    "wanderer": {
+      "at": "2027-01-02",
+      "digest": "6f40a5354180f718",
+      "ok": true,
+      "why": ""
+    },
+    "waxum": {
+      "at": "2027-01-02",
+      "digest": "b0d849ad5e72f522",
+      "ok": true,
+      "why": ""
+    },
+    "wbo": {
+      "at": "2027-01-02",
+      "digest": "6ebe945934852542",
+      "ok": true,
+      "why": ""
+    },
+    "wealthfolio": {
+      "at": "2027-01-02",
+      "digest": "4e20d9dbf4761292",
+      "ok": true,
+      "why": ""
+    },
+    "weaviate": {
+      "at": "2027-01-02",
+      "digest": "037297b076ac35d2",
+      "ok": true,
+      "why": ""
+    },
+    "web-check": {
+      "at": "2027-01-02",
+      "digest": "fdd7348ec1c49ec3",
+      "ok": true,
+      "why": ""
+    },
+    "weblate": {
+      "at": "2027-01-02",
+      "digest": "c3f54454c4ed4610",
+      "ok": true,
+      "why": ""
+    },
+    "wekan": {
+      "at": "2027-01-02",
+      "digest": "6ffd0d4ad2750274",
+      "ok": true,
+      "why": ""
+    },
+    "whoogle": {
+      "at": "2027-01-02",
+      "digest": "eb1ffd7aa8b26d02",
+      "ok": true,
+      "why": ""
+    },
+    "wikijs": {
+      "at": "2027-01-02",
+      "digest": "3827a74b808ad446",
+      "ok": true,
+      "why": ""
+    },
+    "windshift": {
+      "at": "2027-01-02",
+      "digest": "8fa7ffaa963bce23",
+      "ok": true,
+      "why": ""
+    },
+    "wise-mcp": {
+      "at": "2027-01-02",
+      "digest": "5b381746a4aa3989",
+      "ok": true,
+      "why": ""
+    },
+    "wizarr": {
+      "at": "2027-01-02",
+      "digest": "683a1b4720b8a36a",
+      "ok": true,
+      "why": ""
+    },
+    "wordpress-with-mariadb": {
+      "at": "2027-01-02",
+      "digest": "d7889b9a2ef17a8a",
+      "ok": true,
+      "why": ""
+    },
+    "wordpress-with-mysql": {
+      "at": "2027-01-02",
+      "digest": "24f0599a5b6d2757",
+      "ok": true,
+      "why": ""
+    },
+    "wordpress-without-database": {
+      "at": "2027-01-02",
+      "digest": "6829de67143a7ec1",
+      "ok": true,
+      "why": ""
+    },
+    "wrenlore": {
+      "at": "2027-01-02",
+      "digest": "0449771eb43c2282",
+      "ok": true,
+      "why": ""
+    },
+    "writefreely": {
+      "at": "2027-01-02",
+      "digest": "c619f84d2ceb5d63",
+      "ok": true,
+      "why": ""
+    },
+    "wupnext": {
+      "at": "2027-01-02",
+      "digest": "5845997f2a76def9",
+      "ok": true,
+      "why": ""
+    },
+    "wuzapi": {
+      "at": "2027-01-02",
+      "digest": "ba7fea96b6175514",
+      "ok": true,
+      "why": ""
+    },
+    "yamtrack": {
+      "at": "2027-01-02",
+      "digest": "1ba30cded1e6fdc2",
+      "ok": true,
+      "why": ""
+    },
+    "yourls": {
+      "at": "2027-01-02",
+      "digest": "f823ede71461ea95",
+      "ok": true,
+      "why": ""
+    },
+    "yt-dlp-webui": {
+      "at": "2027-01-02",
+      "digest": "fe4d473730a53ac9",
+      "ok": true,
+      "why": ""
+    },
+    "yuvomi": {
+      "at": "2027-01-02",
+      "digest": "1f97bc3d6a63dc00",
+      "ok": true,
+      "why": ""
+    },
+    "zabbix-mcp-server": {
+      "at": "2027-01-02",
+      "digest": "896499a8c43d3881",
+      "ok": true,
+      "why": ""
+    },
+    "zeqqat": {
+      "at": "2027-01-02",
+      "digest": "e85311ce0c7a9d3b",
+      "ok": true,
+      "why": ""
+    },
+    "zero": {
+      "at": "2027-01-02",
+      "digest": "591237c5c42a499f",
+      "ok": true,
+      "why": ""
+    },
+    "zipline": {
+      "at": "2027-01-02",
+      "digest": "04b310a4a46b14eb",
+      "ok": true,
+      "why": ""
+    },
+    "zoraxy": {
+      "at": "2027-01-02",
+      "digest": "da93884efa93a68e",
+      "ok": true,
+      "why": ""
+    },
+    "zurg": {
+      "at": "2027-01-02",
+      "digest": "2281dc04d8b3df44",
+      "ok": true,
+      "why": ""
+    }
+  },
+  "version": 1
+}
