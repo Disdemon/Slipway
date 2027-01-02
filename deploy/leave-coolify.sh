@@ -17,7 +17,8 @@ start_platform() {
 	[ "$version" != latest ] || version=""
 	curl -fsSL --retry 3 https://cdn.coollabs.io/coolify/install.sh -o "$work/coolify.sh"
 	docker cp -q "$work/coolify.sh" server:/root/coolify.sh
-	docker exec -e ROOT_USERNAME=Owner -e ROOT_USER_EMAIL=ci@example.com -e ROOT_USER_PASSWORD="$password_there" -e AUTOUPDATE=false server bash /root/coolify.sh "$version" >"$work/coolify.log" 2>&1 ||
+	# As who signs in over SSH has it: the name that Coolify then uses for itself.
+	docker exec -e USER=root -e ROOT_USERNAME=Owner -e ROOT_USER_EMAIL=ci@example.com -e ROOT_USER_PASSWORD="$password_there" -e AUTOUPDATE=false server bash /root/coolify.sh "$version" >"$work/coolify.log" 2>&1 ||
 		{ cat "$work/coolify.log" >&2; on sh -c 'tail -n 80 /data/coolify/source/installation-*.log /data/coolify/source/upgrade-*.log' >&2; fail "Coolify's installer"; }
 	cat "$work/coolify.log"
 }
