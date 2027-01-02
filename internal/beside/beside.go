@@ -170,9 +170,10 @@ type saved struct {
 	// moving.
 	Halted []halted `json:"halted,omitempty"`
 	// Volumes and Outside are the volumes and folders of what was deleted,
-	// and Services the names of its swarm services.
+	// Services the names of its swarm services, and Projects those of its apps.
 	Volumes  []string `json:"volumes,omitempty"`
 	Services []string `json:"services,omitempty"`
+	Projects []string `json:"projects,omitempty"`
 	Outside  []string `json:"outside,omitempty"`
 	// Gone is that it was deleted, and Kept what was left.
 	Gone bool     `json:"gone,omitempty"`
@@ -595,7 +596,7 @@ func (m *Manager) StartOld(ctx context.Context) error {
 			return fmt.Errorf("%s's proxy was deleted, and making it again failed: %w", m.Title(), err)
 		}
 		m.Log.Info("the other platform's proxy was deleted, so it was made again", "platform", m.Platform.ID)
-		old = &docker.Container{ID: id, State: "created"}
+		old, spec = &docker.Container{ID: id, State: "created"}, nil
 	}
 	if policy != "" {
 		if err := m.Docker.SetRestartPolicy(ctx, old.ID, docker.RestartPolicy{Name: policy}); err != nil {
@@ -605,6 +606,13 @@ func (m *Manager) StartOld(ctx context.Context) error {
 	if old.Running() {
 		if stays, err := m.staysUp(ctx, old.ID); err != nil || stays {
 			return err
+		}
+	}
+	// Coolify's clean-up leaves its proxy, but deletes the networks that only
+	// the stopped one was on, such as those of apps that moved over.
+	if spec != nil {
+		if err := m.Docker.Reattach(ctx, old.ID, spec); err != nil {
+			return fmt.Errorf("start %s's proxy: %w", m.Title(), err)
 		}
 	}
 	if err := m.Docker.StartContainer(ctx, old.ID); err != nil {

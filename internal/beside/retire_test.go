@@ -3,6 +3,7 @@ package beside
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -291,6 +292,56 @@ func TestDeletingThePlatform(t *testing.T) {
 	plan, err := again.Plan(t.Context())
 	if st := again.Publish(t.Context(), plan, []string{"a.example.com"}, nil, nil); err != nil || plan.Beside || plan.Step != Stay || !st.GetGone() {
 		t.Errorf("plan = %+v, %v, status = %v", plan, err, st)
+	}
+}
+
+// Both platforms make networks by hand that are called like an app and say no
+// more about whose they are. They go with it, unless somebody else is on one.
+func TestDeletingTheNetworksMadeByHand(t *testing.T) {
+	m, r := theirServer(t)
+	for _, n := range []string{"wiki", "blog", "cleaned", "bridge", "dokforge-shop"} {
+		r.nets = append(r.nets, docker.Network{ID: "id-" + n, Name: n})
+	}
+	on := func(id string, nets ...string) {
+		for i := range r.list {
+			if r.list[i].ID == id {
+				r.list[i].NetworkSettings = traefik().NetworkSettings
+				was := r.list[i].NetworkSettings.Networks["dokploy-network"]
+				r.list[i].NetworkSettings.Networks = maps.Clone(r.list[i].NetworkSettings.Networks)
+				clear(r.list[i].NetworkSettings.Networks)
+				for _, n := range nets {
+					r.list[i].NetworkSettings.Networks[n] = was
+				}
+			}
+		}
+	}
+	on("wiki-app-1", "wiki")
+	on("theirs-app-1", "theirs", "blog")
+	on("mine", "bridge", "dokforge-shop", "wiki")
+	// The containers of one that moved here are gone: a clean-up had them. And
+	// names that are also Docker's or DokForge's mean nothing.
+	for _, n := range []string{"cleaned", "bridge", "dokforge-shop"} {
+		m.state.Halted = append(m.state.Halted, halted{App: App{Name: n}})
+	}
+	if err := m.TurnOff(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	m.finished(t)
+	if err := m.Delete(t.Context(), nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if old := m.finished(t); !old.Gone || old.Failed != "" {
+		t.Fatalf("%+v", old)
+	}
+	var done []string
+	for _, c := range r.calls {
+		if strings.HasPrefix(c, "remove network") || strings.HasPrefix(c, "disconnect") {
+			done = append(done, c)
+		}
+	}
+	slices.Sort(done)
+	if want := []string{"disconnect mine wiki", "remove network cleaned", "remove network dokploy-network", "remove network wiki", "remove network wiki_default"}; !slices.Equal(done, want) {
+		t.Errorf("done = %v, want %v", done, want)
 	}
 }
 

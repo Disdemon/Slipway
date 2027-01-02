@@ -359,6 +359,9 @@ has "(.former.kept // []) | any(contains(\"${stays:-the volume}\"))" || fail "it
 on docker ps -a --format '{{.Names}}'
 left="$(on sh -c 'docker ps -a --format "{{.Names}}"; docker network ls --format "{{.Name}}"; docker volume ls -q; docker image ls --format "{{.Repository}}"; ls -d /etc/* /data/*; ls /etc/systemd/system' 2>/dev/null | grep -iE "$traces" || true)"
 [ -z "$left" ] || fail "left behind: $left"
+# Those of Compose files are called like the app, with no label.
+nets="$(on docker network ls --format '{{.Name}}' | grep -vxE 'bridge|host|none|ingress|docker_gwbridge|dokforge.*' || true)"
+[ -z "$nets" ] || fail "networks left behind: $nets"
 [ "$(on docker info --format '{{.Swarm.LocalNodeState}}')" = inactive ] || fail "the swarm is still there"
 if on docker volume inspect "$(files_of web)" >/dev/null 2>&1; then fail "the old data is still there, although it was to go"; fi
 on docker volume inspect "$(files_of bot)" other-data >/dev/null || fail "data that nobody asked to delete is gone"

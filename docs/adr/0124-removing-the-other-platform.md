@@ -34,12 +34,14 @@ whose data came over, and the platform's own. The rest stays on the server unles
 and is named afterwards. A volume that anything else uses is never deleted.
 
 **What is not the platform's stays.** Its things are known by their names and labels. Other
-containers on the server are listed as staying. The swarm is left only if nothing else uses it and
-no other server is in it.
+containers on the server are listed as staying. Both platforms make networks by hand that only have
+the name of an app. Those go as well, unless something else is on them. The swarm is left only if
+nothing else uses it and no other server is in it.
 
 **What is DokForge's is out of reach of the other's clean-ups.** A volume of a stopped app is held
 by a small container that runs, so a prune does not take it. The definition of the other proxy is
-kept when DokForge stops it, so it can be made again if a clean-up removed it.
+kept when DokForge stops it, so it can be made again if a clean-up removed it, and so can its
+networks, which are all that Coolify's clean-up takes.
 
 **A takeover can be cut off anywhere.** The agent writes down what it is about to do before it
 does it. After a crash or a restart it finishes or undoes that. `dok-agent ports back` on the

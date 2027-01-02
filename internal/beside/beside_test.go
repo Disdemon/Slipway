@@ -349,7 +349,8 @@ func TestThePortsChangeHands(t *testing.T) {
 	if err := m.Change(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"restart traefik always", "start traefik"}; !slices.Equal(d.calls, want) {
+	// A clean-up may have deleted its networks while it was stopped.
+	if want := []string{"restart traefik always", "reattach traefik", "start traefik"}; !slices.Equal(d.calls, want) {
 		t.Errorf("calls = %v", d.calls)
 	}
 

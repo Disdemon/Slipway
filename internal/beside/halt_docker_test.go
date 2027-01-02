@@ -121,3 +121,75 @@ func TestAnAppStartsAgainAfterACleanUp(t *testing.T) {
 		works(when)
 	}
 }
+
+// The other platform's proxy starts again after the clean-ups that it has for
+// what is stopped: Coolify's deletes the networks, and Dokploy's the proxy too.
+func TestTheOtherProxyStartsAgainAfterACleanUp(t *testing.T) {
+	if os.Getenv("DOKFORGE_DOCKER_TESTS") != "1" {
+		t.Skip("set DOKFORGE_DOCKER_TESTS=1 to clean up in Docker")
+	}
+	const proxy, app, label = "test-other-proxy", "test-other-app", "test-other-proxy=1"
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("docker", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("docker %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	clean := func() {
+		_ = exec.Command("docker", "rm", "-f", proxy, app).Run()
+		_ = exec.Command("docker", "network", "rm", proxy, app).Run()
+	}
+	clean()
+	t.Cleanup(clean)
+	run("network", "create", "--label", label, proxy)
+	run("network", "create", "--label", label, "--attachable", app)
+	run("run", "-d", "--init", "--name", app, "--label", label, "--network", app, "alpine:3.22", "sleep", "infinity")
+	run("run", "-d", "--init", "--name", proxy, "--label", label, "--restart", "unless-stopped", "--network", proxy, "alpine:3.22", "sleep", "infinity")
+	run("network", "connect", app, proxy)
+
+	d, err := docker.NewFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := New("coolify", d, "node-1", filepath.Join(t.TempDir(), "beside.json"), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Platform.Proxy = proxy
+	prune := func(what string) { run(what, "prune", "-f", "--filter", "label="+label) }
+	for _, c := range []struct {
+		when string
+		// The app moved over, so only the stopped proxy is on its network.
+		moved bool
+		prune []string
+	}{
+		{"nothing was deleted", false, nil},
+		{"its own network was deleted", false, []string{"network"}},
+		{"the network of an app that moved was deleted", true, []string{"network"}},
+		{"the proxy was deleted, too", true, []string{"container", "network"}},
+	} {
+		if c.moved {
+			_ = exec.Command("docker", "rm", "-f", app).Run()
+		}
+		if err := m.StopOld(t.Context()); err != nil {
+			t.Fatal(c.when, err)
+		}
+		for _, p := range c.prune {
+			prune(p)
+		}
+		if err := m.StartOld(t.Context()); err != nil {
+			t.Fatalf("%s: %v", c.when, err)
+		}
+		if s := run("inspect", "--format", "{{.State.Status}} {{.HostConfig.RestartPolicy.Name}}", proxy); s != "running unless-stopped" {
+			t.Errorf("%s: it is %s", c.when, s)
+		}
+		if on := run("inspect", "--format", "{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}", proxy); strings.TrimSpace(on) != app+" "+proxy {
+			t.Errorf("%s: it is on %q", c.when, on)
+		}
+		if !c.moved {
+			run("exec", proxy, "ping", "-c1", "-W2", app)
+		}
+	}
+}
