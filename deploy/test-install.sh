@@ -251,8 +251,11 @@ mongo_tx() {
 retry 90 "shop/docs never took a transaction through its MONGO_URL" mongo_tx
 
 echo "--- the server says what system it runs and which updates there are"
-api POST "/api/v1/nodes/$node1/updates/check" | grep -q "\"name\":\"Ubuntu $(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' /etc/os-release).*\"control_plane\":true.*\"packages\":" ||
-	fail "looking for system updates on this server"
+system="$(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release)"
+looked="$(api POST "/api/v1/nodes/$node1/updates/check")" || fail "looking for system updates on this server"
+echo "$looked" | jq -e --arg system "$system" '.name == $system and .control_plane and (.unsupported // "") == "" and (.packages | type) == "array"' >/dev/null ||
+	fail "the system updates of $system: $looked"
+echo "$looked" | jq -c '{name, kernel, updates, security, docker, automatic, check_error}'
 
 echo "--- a build on one server runs on the other"
 api PUT "/api/v1/nodes/$node1/builder" >/dev/null || fail "make this server a builder"
