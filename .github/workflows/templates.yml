@@ -40,7 +40,7 @@ env:
 
 jobs:
   pick:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       templates: ${{ steps.pick.outputs.templates }}
     steps:
@@ -78,7 +78,7 @@ jobs:
   deploy:
     needs: pick
     if: needs.pick.outputs.templates != '[]'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -113,7 +113,7 @@ jobs:
   candidate:
     needs: deploy
     if: ${{ !cancelled() && needs.deploy.result != 'skipped' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     outputs:
@@ -162,7 +162,7 @@ jobs:
   released:
     needs: candidate
     if: ${{ !cancelled() && needs.candidate.outputs.templates != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 240
     env:
       RELEASE: ${{ needs.candidate.outputs.release }}
@@ -201,7 +201,7 @@ jobs:
   collect:
     needs: [candidate, released]
     if: ${{ !cancelled() && needs.candidate.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       changed: ${{ steps.collect.outputs.changed }}
       before: ${{ steps.collect.outputs.before }}
@@ -253,7 +253,7 @@ jobs:
   sign:
     needs: collect
     if: ${{ !cancelled() && needs.collect.outputs.changed == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       id-token: write
     steps:
@@ -278,7 +278,7 @@ jobs:
   publish:
     needs: [collect, sign]
     if: ${{ !cancelled() && needs.sign.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     concurrency:
       group: tested-templates
     permissions:
@@ -304,11 +304,11 @@ jobs:
   report:
     needs: [pick, deploy, candidate, released, collect, sign, publish]
     if: failure() && (github.event_name == 'schedule' || github.event_name == 'push')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       issues: write
     steps:
-      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const title = 'Template deploys failed'
